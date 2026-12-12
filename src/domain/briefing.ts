@@ -104,6 +104,15 @@ export interface BriefingInput {
     readonly severity: "warning" | "critical";
     readonly text: string;
   } | null;
+  /** Etap IV autonomy: executed PCAFE operations, mandate usage, alerts. */
+  readonly autonomy?: {
+    readonly executedLines: readonly string[];
+    readonly usageLines: readonly string[];
+    readonly alerts: readonly {
+      readonly text: string;
+      readonly severity: "warning" | "critical";
+    }[];
+  } | null;
   readonly reviewQueueCount: number;
   readonly needsReconciliationCount: number;
   /** Categories whose last-30d outflow grew vs the previous 30d. */
@@ -327,6 +336,10 @@ function actionsSection(input: BriefingInput): BriefingItem[] {
   );
   const items: BriefingItem[] = [
     ...learningItems,
+    ...(input.autonomy?.executedLines ?? []).map((text) => ({ text })),
+    ...(input.autonomy?.usageLines ?? []).map((text) => ({
+      text: `[AUTONOMIA] ${text}`,
+    })),
     ...(input.monthlyReports ?? []).map((report) => ({
       text: `Wygenerowano miesięczny raport finansowy za ${report.periodLabel} — rachunek wyników, bilans uproszczony, przepływy i struktura kosztów czekają w zakładce Raporty.`,
     })),
@@ -391,6 +404,9 @@ function attentionSection(input: BriefingInput): BriefingItem[] {
       text: `[OPERATOR] Zadanie wewnętrzne „${alert.kind}” ${alert.status === "failed" ? "nie powiodło się po wszystkich próbach (dead-letter)" : "jest zablokowane"}${alert.error ? `: ${alert.error}` : ""} Sprawdź kolejkę na ekranie OPERATOR.`,
       severity: alert.status === "failed" ? "warning" : "info",
     });
+  }
+  for (const alert of (input.autonomy?.alerts ?? []).slice(0, 4)) {
+    items.push({ text: alert.text, severity: alert.severity });
   }
   if (input.billingAlert) {
     items.push({

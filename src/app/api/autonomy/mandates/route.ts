@@ -1,0 +1,47 @@
+import { NextResponse } from "next/server";
+import {
+  AutonomyError,
+  createMandate,
+  listMandates,
+} from "@/server/autonomy/service";
+import { getPool } from "@/server/db";
+import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { guardOrganization } from "@/server/ksef/guard";
+
+export async function GET(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const organizationId = new URL(request.url).searchParams.get("organizationId");
+  const guard = await guardOrganization(pool, organizationId, "autonomy:read");
+  if (!guard.ok) return guard.response;
+  return NextResponse.json({
+    mandates: await listMandates(pool, organizationId as string),
+  });
+}
+
+/** Create a mandate: owner only, password + MFA verified in the service. */
+export async function POST(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const body = await readJsonBody(request);
+  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  const guard = await guardOrganization(
+    pool,
+    body.organizationId,
+    "autonomy:manage",
+  );
+  if (!guard.ok) return guard.response;
+  try {
+    const mandate = await createMandate(pool, {
+      organizationId: body.organizationId as string,
+      actorUserId: guard.user.id,
+      body,
+    });
+    return NextResponse.json({ mandate }, { status: 201 });
+  } catch (error) {
+    if (error instanceof AutonomyError) {
+      return jsonError(error.status, error.message, error.extra);
+    }
+    throw error;
+  }
+}

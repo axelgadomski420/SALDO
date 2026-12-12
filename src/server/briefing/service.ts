@@ -471,6 +471,13 @@ export async function generateBriefing(
       )
       .catch(() => []),
     backupAlert: await loadBackupAlert(pool, now).catch(() => null),
+    // Dynamic import: autonomy enqueues OPERATOR tasks and OPERATOR
+    // generates briefings, so a static cycle would exist.
+    autonomy: await import("@/server/autonomy/service")
+      .then((m) =>
+        m.loadAutonomyBriefingSignals(pool, input.organizationId, now),
+      )
+      .catch(() => null),
     billingAlert: await loadBillingAlert(pool, input.organizationId).catch(
       () => null,
     ),

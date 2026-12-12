@@ -455,7 +455,9 @@ async function executeTask(
     operatorStep(
       "plan",
       true,
-      `Plan: ${task.label}. Operacja wewnętrzna, odwracalna, bez skutku finansowego i prawnego.`,
+      task.kind === "pcafe-execute"
+        ? `Plan: ${task.label}. Operacja PCAFE zatwierdzona w mandacie albo przez człowieka; wykonanie wyłącznie z jednorazowym tokenem.`
+        : `Plan: ${task.label}. Operacja wewnętrzna, odwracalna, bez skutku finansowego i prawnego.`,
     ),
   );
   const actorUserId = await resolveActor(pool, organizationId, task.createdBy);
@@ -463,7 +465,9 @@ async function executeTask(
     operatorStep(
       "check",
       true,
-      "Kontrola: rodzaj zadania na liście dozwolonych OPERATORA, aktor organizacji ustalony, brak operacji mandatowej.",
+      task.kind === "pcafe-execute"
+        ? "Kontrola: kill switch, status mandatu i token wykonania zweryfikowane w executeOperation przed skutkiem."
+        : "Kontrola: rodzaj zadania na liście dozwolonych OPERATORA, aktor organizacji ustalony, brak operacji mandatowej.",
     ),
   );
 
@@ -729,6 +733,48 @@ async function executeTask(
                 .map((f) => f.evidenceId)
                 .join(", ")}). Dokumentów nie modyfikowano — sprawdź magazyn i kopie zapasowe.`,
       };
+      break;
+    }
+    case "pcafe-execute": {
+      // Dynamic import: autonomy enqueues operator tasks, so a static
+      // cycle would exist. Execution re-checks kill switch, mandate
+      // status and the one-time token inside executeOperation.
+      const { executeOperation, AutonomyError } = await import(
+        "@/server/autonomy/service"
+      );
+      const operationId =
+        typeof task.payload.operationId === "string"
+          ? task.payload.operationId
+          : null;
+      const executionToken =
+        typeof task.payload.executionToken === "string"
+          ? task.payload.executionToken
+          : null;
+      if (!operationId || !executionToken) {
+        throw new BlockedTaskError(
+          "Zadanie pcafe-execute wymaga payload.operationId i jednorazowego tokenu wykonania.",
+        );
+      }
+      try {
+        const executed = await executeOperation(pool, {
+          organizationId,
+          operationId,
+          executionToken,
+        });
+        outcome = {
+          result: {
+            operationId: executed.operation.id,
+            action: executed.operation.action,
+            status: executed.operation.status,
+          },
+          verifyNote: executed.verifyNote,
+        };
+      } catch (error) {
+        if (error instanceof AutonomyError && error.status === 409) {
+          throw new BlockedTaskError(error.message);
+        }
+        throw error;
+      }
       break;
     }
   }

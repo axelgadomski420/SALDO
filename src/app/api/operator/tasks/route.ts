@@ -31,7 +31,7 @@ export async function GET(request: Request) {
       label: OPERATOR_TASK_LABELS[kind],
     })),
     boundary:
-      "OPERATOR wykonuje wyłącznie bezpieczne operacje wewnętrzne. Płatności, wysyłka faktur, księgowanie bez człowieka i e-maile do kontrahentów wymagają mandatu Etapu IV i są odrzucane.",
+      "OPERATOR wykonuje bezpieczne operacje wewnętrzne oraz zatwierdzone operacje PCAFE z jednorazowym tokenem (mandat Etapu IV albo akceptacja człowieka). Bezpośrednie płatności, wysyłka faktur i księgowanie poza PCAFE są odrzucane; przelewów SALDO nie wykonuje wcale.",
   });
 }
 

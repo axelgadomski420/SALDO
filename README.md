@@ -176,12 +176,27 @@ propozycje dekretacji, briefing, raport miesięczny, ocena prognoz, kursy
 NBP, synchronizacja KSeF read-only, przypomnienia wewnętrzne, przegląd
 LEARNING, cykl CEO) z harmonogramami, retry i dead-letter oraz śladem
 PCAFE-lite — płatności, wysyłkę faktur, księgowanie bez człowieka
-i e-maile do kontrahentów odrzuca jako operacje mandatowe Etapu IV.
+i e-maile do kontrahentów odrzuca jako operacje mandatowe — te wykonuje
+wyłącznie protokół PCAFE poniżej.
 LEARNING prowadzi karty skuteczności agentów, wykrywa dryf i proponuje
 strojenie priorytetów po backteście shadow; parametry (±15 pkt) aktywuje
 wyłącznie decyzja człowieka, są wersjonowane i odwracalne rollbackiem.
 Ekrany /operator i /learning, szczegóły w
 [docs/OPERATOR_LEARNING.md](docs/OPERATOR_LEARNING.md).
+
+Rozpoczęty Etap IV (SALDO AUTONOMOUS): właściciel udziela mandatu
+z hasłem i MFA (zakres akcji, limity pojedynczy/miesięczny, listy
+kontrahentów, okno godzin, pewność, ważność), kill switch wyłącza
+autonomię natychmiast, a każda operacja przechodzi pełny protokół
+PCAFE — plan, pakiet dowodów, symulacja wpływu, kontrola GUARDIAN,
+akceptacja automatyczna tylko w mandacie albo człowieka, wykonanie
+OPERATORA z jednorazowym tokenem powiązanym z hashem pakietu,
+ewaluacja rezultatu w źródle; nieudana ewaluacja wstrzymuje mandat
+z alertem. Autonomicznie SALDO księguje propozycje w mandacie, wysyła
+faktury do KSeF w mandacie i przypomnienia o należnościach tylko
+z mandatem i SMTP. Płatności bankowych SALDO nie wykonuje: przygotowuje
+pakiet przelewu (IBAN szyfrowany) do akceptacji człowieka. Ekran
+`/autonomy`, szczegóły w [docs/AUTONOMY_PCAFE.md](docs/AUTONOMY_PCAFE.md).
 
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
 ma: generowanie JPK i deklaracje roczne
@@ -238,5 +253,6 @@ npm run typecheck
 - [Tax Engine](docs/TAX_ENGINE.md)
 - [Bankowość](docs/BANKING.md)
 - [AI Router](docs/AI_ROUTER.md)
+- [Autonomia: mandaty i PCAFE](docs/AUTONOMY_PCAFE.md)
 - [Migracje bazy danych](docs/MIGRATIONS.md)
 - [Snapshot schematu](db/schema.sql)

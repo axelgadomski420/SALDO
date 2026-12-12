@@ -461,6 +461,37 @@ const ORG_AREAS: readonly {
            order by created_at`,
   },
   {
+    file: "data/autonomy-settings.json",
+    sql: `select enabled, paused_until, pause_reason, updated_at
+            from autonomy_settings where organization_id = $1`,
+  },
+  {
+    file: "data/mandates.json",
+    sql: `select id, name, actions, single_limit_minor, monthly_limit_minor,
+                 counterparty_allow, counterparty_deny, window_json,
+                 min_confidence, valid_from, valid_to, status,
+                 suspend_reason, created_at, updated_at
+            from mandates where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/pcafe-operations.json",
+    sql: `select id, mandate_id, action, status, subject_type, subject_id,
+                 amount_minor, counterparty_nip, counterparty_label,
+                 confidence, plan, evidence, simulation, guardian, approval,
+                 package_hash, result, evaluation, error, attempts,
+                 created_by_kind, created_at, updated_at
+            from pcafe_operations where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/payment-packages.json",
+    sql: `select id, operation_id, recipient_name, recipient_nip,
+                 iban_masked, amount_minor, currency, title, due_date,
+                 status, decided_at, created_at, updated_at
+            from payment_packages where organization_id = $1
+           order by created_at`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

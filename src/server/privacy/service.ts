@@ -1109,6 +1109,11 @@ async function purgeOrganization(
       "operator_schedules",
       "legal_profiles",
       "onboarding_state",
+      "payment_packages",
+      "mandate_usage",
+      "pcafe_operations",
+      "mandates",
+      "autonomy_settings",
     ]) {
       deleted[table] = await deleteCount(
         client,

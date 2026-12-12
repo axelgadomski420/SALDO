@@ -24,10 +24,16 @@ strategy_outcome), SCOUT i LEGAL (sygnały rosnącego/uśpionego
 kontrahenta z faktur, rejestr źródeł, kalendarz compliance JDG kontra
 spółka, rejestr zmian prawnych i ostrzeżenie agenta LEGAL; odświeżenie
 kursów NBP tylko gdy sieć dostępna — inaczej jawny błąd 502 i pominięcie
-kroku), P0 S3 i backupy (verify-storage, backup-database, roundtrip backup→restore z odmową bez potwierdzenia), P0-5 auth (weryfikacja email z przechwyconej poczty testowej, enrollment MFA, logowanie TOTP i kodem odzyskiwania, zaproszenie i zmiana roli, sesje, reset hasła z anty-enumeracją), P0 hardening (health z wersją migracji, nagłówki bezpieczeństwa,
+kroku), P0 S3 i backupy (verify-storage, backup-database, roundtrip backup→restore z odmową bez potwierdzenia), P0-5 auth (weryfikacja email z przechwyconej poczty testowej, enrollment MFA, logowanie TOTP i kodem odzyskiwania, zaproszenie i zmiana roli, sesje, reset hasła z anty-enumeracją), Etap IV mandaty i PCAFE (mandat z MFA i odrzucenie akcji płatności,
+auto-akceptacja księgowania w mandacie, wykonanie OPERATORA z tokenem,
+ewaluacja w księdze i zużycie limitu, duplikat operacji, operacja ponad
+limit czeka na człowieka, kill switch zatrzymuje zatwierdzoną operację,
+pakiet płatności przygotowany bez wykonania przelewu i akceptacja
+człowieka odsłaniająca IBAN, briefing autonomii, granica tenanta;
+wymaga AUTH_SECRET_KEY), P0 hardening (health z wersją migracji, nagłówki bezpieczeństwa,
 413/415, rate limit logowania 429, opcjonalnie szyfrowanie TOTP
 w bazie przy SALDO_E2E_DATABASE_URL), OPERATOR i LEARNING (kolejkowanie briefingu i propozycji,
-idempotencja, odrzucenie płatności jako operacji mandatowej, harmonogram,
+idempotencja, odrzucenie płatności jako bezpośredniego zadania OPERATORA, harmonogram,
 przetwarzanie cronem/przez API ze śladem PCAFE-lite, zablokowana
 synchronizacja KSeF bez połączenia, anulowanie, karty skuteczności
 13 agentów, propozycja strojenia z backtestem, zatwierdzenie parametru

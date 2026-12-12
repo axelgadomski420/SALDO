@@ -1759,7 +1759,7 @@ r = await alice.request("/api/operator/tasks", {
   json: { organizationId: orgId, kind: "payment" },
 });
 expectStatus(r, 422, "mandate-only task rejected");
-assert.match(r.data.error, /mandatu Etapu IV/);
+assert.match(r.data.error, /protokół PCAFE/);
 ok("OPERATOR: płatność odrzucona jako operacja mandatowa Etapu IV");
 
 r = await alice.request("/api/operator/schedules", {
@@ -3309,5 +3309,320 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
     ok("system: platform admin widzi scheduler, alert testowy i ręczny przebieg działają; zwykły użytkownik 403");
   }
 }
+
+// 11. Etap IV: mandaty i PCAFE (autonomia w mandacie, kill switch,
+//     operacja ponad limit czeka na człowieka, pakiet płatności bez wykonania)
+{
+  const owner = new Client();
+  const ownerEmail = `e2e-autonomy-${runId}@example.invalid`;
+  r = await owner.request("/api/auth/register", {
+    method: "POST",
+    json: { email: ownerEmail, password: PASSWORD, displayName: "E2E Właściciel Autonomii", acceptTerms: true, acceptPrivacy: true },
+  });
+  expectStatus(r, 201, "autonomy owner register");
+  r = await owner.request("/api/organizations", {
+    method: "POST",
+    json: { kind: "jdg", legalName: `E2E Autonomia ${runId}`, nip: randomNip(), taxRegime: "kpir" },
+  });
+  expectStatus(r, 201, "autonomy organization");
+  const autonomyOrgId = r.data.organization.id;
+  await activateBillingIfFake(owner, autonomyOrgId);
+
+  // Mandate requires MFA: enrollment first, recovery code authorizes creation.
+  r = await owner.request("/api/auth/mfa/enroll/start", {
+    method: "POST", json: { password: PASSWORD },
+  });
+  expectStatus(r, 200, "autonomy MFA enroll start (AUTH_SECRET_KEY required)");
+  const { createHmac } = await import("node:crypto");
+  const totp = (secretBase32) => {
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let bits = 0; let value = 0; const bytes = [];
+    for (const ch of secretBase32.replace(/\s/g, "")) {
+      value = (value << 5) | alphabet.indexOf(ch); bits += 5;
+      if (bits >= 8) { bytes.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
+    }
+    const counter = Math.floor(Date.now() / 1000 / 30);
+    const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(counter));
+    const digest = createHmac("sha1", Buffer.from(bytes)).update(msg).digest();
+    const offset = digest[digest.length - 1] & 0x0f;
+    return String(
+      (((digest[offset] & 0x7f) << 24) | ((digest[offset + 1] & 0xff) << 16) |
+        ((digest[offset + 2] & 0xff) << 8) | (digest[offset + 3] & 0xff)) % 1_000_000,
+    ).padStart(6, "0");
+  };
+  r = await owner.request("/api/auth/mfa/enroll/confirm", {
+    method: "POST", json: { code: totp(r.data.enrollment.manualCode) },
+  });
+  expectStatus(r, 200, "autonomy MFA enroll confirm");
+  const recoveryCodes = r.data.result.recoveryCodes;
+
+  const mandateBody = {
+    organizationId: autonomyOrgId,
+    name: "Księgowanie rutynowe E2E",
+    actions: ["post-proposal", "prepare-payment-package"],
+    singleLimitMinor: 50000,
+    monthlyLimitMinor: 100000,
+    minConfidence: 0.5,
+    window: { fromHour: 0, toHour: 24, days: [] },
+    password: PASSWORD,
+    code: recoveryCodes[0],
+  };
+  r = await owner.request("/api/autonomy/mandates", {
+    method: "POST",
+    json: { ...mandateBody, actions: ["execute-payment"] },
+  });
+  expectStatus(r, 400, "forbidden mandate action rejected");
+  assert.match(r.data.error + JSON.stringify(r.data.errors ?? {}), /nigdy|walidacji/);
+  r = await owner.request("/api/autonomy/mandates", {
+    method: "POST",
+    json: { ...mandateBody, code: "000000" },
+  });
+  expectStatus(r, 401, "mandate creation requires valid MFA code");
+  r = await owner.request("/api/autonomy/mandates", {
+    method: "POST", json: mandateBody,
+  });
+  expectStatus(r, 201, "mandate created with MFA");
+  const mandate = r.data.mandate;
+  assert.equal(mandate.status, "active");
+  assert.equal(mandate.createdWithMfa, true);
+  ok("mandat utworzony przez właściciela z MFA; akcja płatności zakazana, zły kod MFA odrzucony");
+
+  r = await owner.request("/api/autonomy/settings", {
+    method: "POST", json: { organizationId: autonomyOrgId, enabled: true, pausedUntil: null },
+  });
+  expectStatus(r, 200, "enable autonomy");
+  assert.equal(r.data.settings.enabled, true);
+
+  async function invoiceAndProposal(grossLines) {
+    const inv = await owner.request("/api/invoices", {
+      method: "POST",
+      json: {
+        organizationId: autonomyOrgId,
+        sellerName: `E2E Autonomia ${runId}`,
+        sellerNip: randomNip(),
+        sellerAddressLine1: "ul. Testowa 1, 00-001 Warszawa",
+        buyerName: "E2E Nabywca Autonomii",
+        buyerNip: "1234567883",
+        issueDate: "2026-12-12",
+        paymentDueDate: "2026-12-26",
+        lines: grossLines,
+      },
+    });
+    expectStatus(inv, 201, "autonomy invoice");
+    const gen = await owner.request("/api/accounting/proposals/generate", {
+      method: "POST",
+      json: { organizationId: autonomyOrgId, salesInvoiceId: inv.data.invoice.id },
+    });
+    expectStatus(gen, 200, "autonomy proposal generate");
+    const list = await owner.request(
+      `/api/accounting/proposals?organizationId=${autonomyOrgId}&status=proposed`,
+    );
+    const proposal = list.data.proposals.find(
+      (p) => p.sourceId === inv.data.invoice.id,
+    );
+    assert.ok(proposal, "proposal for invoice exists");
+    return { invoice: inv.data.invoice, proposal };
+  }
+
+  // Auto-approval inside the mandate -> OPERATOR executes -> verified.
+  const first = await invoiceAndProposal([
+    { name: "Usługa", unit: "szt", quantityMilli: 1000, unitNetMinor: 20000, vatRate: "23" },
+  ]);
+  assert.equal(first.invoice.grossMinor, 24600);
+  r = await owner.request("/api/autonomy/operations", {
+    method: "POST",
+    json: {
+      organizationId: autonomyOrgId,
+      action: "post-proposal",
+      subjectId: first.proposal.id,
+      justification: "E2E: księgowanie w mandacie",
+    },
+  });
+  expectStatus(r, 201, "create PCAFE operation");
+  assert.equal(r.data.mandateDecision, "auto");
+  assert.equal(r.data.operation.status, "approved");
+  assert.equal(r.data.operation.guardian.verdict, "pass");
+  const autoOperationId = r.data.operation.id;
+
+  // Duplicate plan for the same proposal returns the existing operation.
+  r = await owner.request("/api/autonomy/operations", {
+    method: "POST",
+    json: {
+      organizationId: autonomyOrgId,
+      action: "post-proposal",
+      subjectId: first.proposal.id,
+    },
+  });
+  expectStatus(r, 200, "duplicate operation idempotent");
+  assert.equal(r.data.created, false);
+  assert.equal(r.data.operation.id, autoOperationId);
+
+  r = await owner.request("/api/operator/process", {
+    method: "POST", json: { organizationId: autonomyOrgId },
+  });
+  expectStatus(r, 200, "operator processes pcafe-execute");
+  r = await owner.request(`/api/autonomy?organizationId=${autonomyOrgId}`);
+  expectStatus(r, 200, "autonomy summary");
+  const autoOp = r.data.operations.find((o) => o.id === autoOperationId);
+  assert.equal(autoOp.status, "evaluated", "auto operation evaluated");
+  assert.equal(autoOp.evaluation.verified, true);
+  const usedMandate = r.data.mandates.find((m) => m.id === mandate.id);
+  assert.equal(usedMandate.monthlyUsedMinor, 24600, "mandate usage consumed");
+  r = await owner.request(
+    `/api/accounting/proposals?organizationId=${autonomyOrgId}&status=posted`,
+  );
+  assert.ok(
+    r.data.proposals.some((p) => p.id === first.proposal.id && p.journalEntryId),
+    "proposal booked by PCAFE",
+  );
+  ok("PCAFE: mandat auto-akceptuje, OPERATOR księguje z tokenem, ewaluacja w księdze, limit zużyty");
+
+  // Over the single limit -> waits for a human -> human approves -> executes.
+  const second = await invoiceAndProposal([
+    { name: "Duża usługa", unit: "szt", quantityMilli: 1000, unitNetMinor: 60000, vatRate: "23" },
+  ]);
+  assert.equal(second.invoice.grossMinor, 73800);
+  r = await owner.request("/api/autonomy/operations", {
+    method: "POST",
+    json: {
+      organizationId: autonomyOrgId,
+      action: "post-proposal",
+      subjectId: second.proposal.id,
+    },
+  });
+  expectStatus(r, 201, "over-limit operation planned");
+  assert.equal(r.data.mandateDecision, "human");
+  assert.equal(r.data.operation.status, "awaiting_approval");
+  const humanOperationId = r.data.operation.id;
+  r = await owner.request("/api/operator/process", {
+    method: "POST", json: { organizationId: autonomyOrgId },
+  });
+  expectStatus(r, 200, "process without approval does nothing");
+  r = await owner.request(
+    `/api/autonomy/operations/${humanOperationId}/decide`,
+    { method: "POST", json: { organizationId: autonomyOrgId, decision: "approve" } },
+  );
+  expectStatus(r, 200, "human approves over-limit operation");
+  assert.equal(r.data.operation.status, "approved");
+  r = await owner.request("/api/operator/process", {
+    method: "POST", json: { organizationId: autonomyOrgId },
+  });
+  expectStatus(r, 200, "process human-approved operation");
+  r = await owner.request(`/api/autonomy?organizationId=${autonomyOrgId}`);
+  assert.equal(
+    r.data.operations.find((o) => o.id === humanOperationId).status,
+    "evaluated",
+  );
+  ok("operacja ponad limit mandatu czeka na człowieka; po akceptacji wykonana i zweryfikowana");
+
+  // Kill switch stops an already auto-approved operation before execution.
+  const third = await invoiceAndProposal([
+    { name: "Mała usługa", unit: "szt", quantityMilli: 1000, unitNetMinor: 10000, vatRate: "23" },
+  ]);
+  r = await owner.request("/api/autonomy/operations", {
+    method: "POST",
+    json: {
+      organizationId: autonomyOrgId,
+      action: "post-proposal",
+      subjectId: third.proposal.id,
+    },
+  });
+  expectStatus(r, 201, "third operation auto-approved");
+  assert.equal(r.data.operation.status, "approved");
+  const killedOperationId = r.data.operation.id;
+  r = await owner.request("/api/autonomy/settings", {
+    method: "POST",
+    json: {
+      organizationId: autonomyOrgId,
+      enabled: false,
+      pauseReason: "E2E kill switch",
+    },
+  });
+  expectStatus(r, 200, "kill switch off");
+  r = await owner.request("/api/operator/process", {
+    method: "POST", json: { organizationId: autonomyOrgId },
+  });
+  expectStatus(r, 200, "process after kill switch");
+  r = await owner.request(`/api/autonomy?organizationId=${autonomyOrgId}`);
+  const killed = r.data.operations.find((o) => o.id === killedOperationId);
+  assert.equal(killed.status, "failed", "kill switch stopped execution");
+  assert.match(killed.error, /kill switch|wyłączona/i);
+  const mandateAfterKill = r.data.mandates.find((m) => m.id === mandate.id);
+  assert.equal(mandateAfterKill.status, "active", "kill switch does not suspend mandate");
+  assert.equal(mandateAfterKill.monthlyUsedMinor, 24600, "reservation released");
+  r = await owner.request(
+    `/api/accounting/proposals?organizationId=${autonomyOrgId}&status=proposed`,
+  );
+  assert.ok(
+    r.data.proposals.some((p) => p.id === third.proposal.id),
+    "proposal not booked after kill switch",
+  );
+  ok("kill switch zatrzymuje zatwierdzoną operację przed wykonaniem i zwalnia rezerwację limitu");
+
+  // Payment package: prepared only, human accepts, IBAN revealed, no transfer.
+  r = await owner.request("/api/autonomy/settings", {
+    method: "POST", json: { organizationId: autonomyOrgId, enabled: true, pausedUntil: null },
+  });
+  expectStatus(r, 200, "re-enable autonomy");
+  r = await owner.request("/api/autonomy/operations", {
+    method: "POST",
+    json: {
+      organizationId: autonomyOrgId,
+      action: "prepare-payment-package",
+      subjectId: "new",
+      params: {
+        payment: {
+          recipientName: "E2E Dostawca",
+          recipientNip: "5261040828",
+          iban: "PL61 1090 1014 0000 0712 1981 2874",
+          amountMinor: 12345,
+          title: "Zapłata za FV/2026/99",
+        },
+      },
+    },
+  });
+  expectStatus(r, 201, "payment package operation planned");
+  assert.equal(r.data.operation.status, "awaiting_approval");
+  assert.ok(!JSON.stringify(r.data).includes("PL611090"), "full IBAN never in API plan");
+  const packageOperationId = r.data.operation.id;
+  r = await owner.request(
+    `/api/autonomy/operations/${packageOperationId}/decide`,
+    { method: "POST", json: { organizationId: autonomyOrgId, decision: "approve" } },
+  );
+  expectStatus(r, 200, "human approves payment package preparation");
+  r = await owner.request("/api/operator/process", {
+    method: "POST", json: { organizationId: autonomyOrgId },
+  });
+  expectStatus(r, 200, "process payment package");
+  r = await owner.request(`/api/autonomy?organizationId=${autonomyOrgId}`);
+  assert.equal(
+    r.data.operations.find((o) => o.id === packageOperationId).status,
+    "evaluated",
+  );
+  const pkg = r.data.paymentPackages[0];
+  assert.ok(pkg, "payment package prepared");
+  assert.equal(pkg.status, "prepared");
+  assert.match(pkg.ibanMasked, /2874$/);
+  r = await owner.request(
+    `/api/autonomy/payment-packages/${pkg.id}/decide`,
+    { method: "POST", json: { organizationId: autonomyOrgId, decision: "accept" } },
+  );
+  expectStatus(r, 200, "human accepts payment package");
+  assert.equal(r.data.paymentPackage.status, "accepted_by_human");
+  assert.equal(r.data.paymentPackage.iban, "PL61109010140000071219812874");
+  ok("pakiet płatności przygotowany bez wykonania przelewu; akceptacja człowieka odsłania IBAN");
+
+  // Briefing reports autonomy; tenant boundary holds.
+  r = await owner.request("/api/briefing/generate", {
+    method: "POST", json: { organizationId: autonomyOrgId, force: true },
+  });
+  assert.ok(r.status === 200 || r.status === 201, `briefing with autonomy: ${r.status}`);
+  const briefingText = JSON.stringify(r.data.briefing.content);
+  assert.match(briefingText, /PCAFE|AUTONOMIA|Mandat/);
+  r = await alice.request(`/api/autonomy?organizationId=${autonomyOrgId}`);
+  expectStatus(r, 404, "autonomy tenant boundary");
+  ok("briefing raportuje operacje i limity autonomii; granica tenanta 404");
+}
+
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

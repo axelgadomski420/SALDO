@@ -15,6 +15,7 @@ const KINDS = [
   "strategy_outcome",
   "operator_outcome",
   "learning_outcome",
+  "pcafe_outcome",
 ];
 const OUTCOMES = ["pending", "confirmed", "refuted", "partial"];
 

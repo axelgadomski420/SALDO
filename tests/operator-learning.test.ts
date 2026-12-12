@@ -79,7 +79,7 @@ test("operator: allow-list accepts safe kinds, rejects mandate-only work", () =>
   ]) {
     const verdict = validateOperatorTaskKind(forbidden);
     assert.equal(verdict.ok, false, forbidden);
-    if (!verdict.ok) assert.match(verdict.error, /mandatu Etapu IV/);
+    if (!verdict.ok) assert.match(verdict.error, /protokół PCAFE/);
   }
   assert.equal(validateOperatorTaskKind("whatever").ok, false);
   assert.equal(validateOperatorTaskKind(null).ok, false);

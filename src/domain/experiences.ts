@@ -25,7 +25,8 @@ export type ExperienceKind =
   | "posting_outcome"
   | "strategy_outcome"
   | "operator_outcome"
-  | "learning_outcome";
+  | "learning_outcome"
+  | "pcafe_outcome";
 
 export type ExperienceOutcome = "pending" | "confirmed" | "refuted" | "partial";
 export type VerificationStatus = "unverified" | "verified";
@@ -81,6 +82,7 @@ const COMPETENCE: Record<
   guardian: [
     { kind: "extraction_correction" },
     { kind: "match_outcome" },
+    { kind: "pcafe_outcome" },
     { kind: "finding_outcome", sourceAgents: ["guardian"] },
   ],
   tax: [
@@ -104,6 +106,7 @@ const COMPETENCE: Record<
   // rejections (its critique is only as good as the outcomes it predicted).
   ceo: [
     { kind: "strategy_outcome" },
+    { kind: "pcafe_outcome" },
     { kind: "finding_outcome" },
   ],
   strategist: [
@@ -129,10 +132,12 @@ const COMPETENCE: Record<
   // every verified outcome — it is the collective's meta-analyst.
   operator: [
     { kind: "operator_outcome" },
+    { kind: "pcafe_outcome" },
     { kind: "finding_outcome", sourceAgents: ["operator"] },
   ],
   learning: [
     { kind: "learning_outcome" },
+    { kind: "pcafe_outcome" },
     { kind: "operator_outcome" },
     { kind: "finding_outcome" },
     { kind: "forecast_outcome" },
@@ -450,6 +455,53 @@ export function learningOutcomeExperience(input: {
       { kind: "learning-proposal", id: input.proposalId, label: input.parameterKey },
     ],
     reliability: 0.95,
+    verificationStatus: "verified",
+    version: EXPERIENCE_VERSION,
+  };
+}
+
+/**
+ * Etap IV: a PCAFE operation outcome verified in the source system
+ * (journal entry exists, KSeF status known, reminder delivered,
+ * payment package prepared). The collective learns which mandated
+ * actions succeed; a refuted outcome suspends the mandate by policy.
+ */
+export function pcafeOutcomeExperience(input: {
+  operationId: string;
+  action: string;
+  status: "evaluated" | "failed" | "needs_reconciliation" | "rejected";
+  approvalMode: "auto" | "human" | "none";
+  amountMinor: number;
+  mandateName: string | null;
+  error: string | null;
+}): ExperienceDraft {
+  const evaluated = input.status === "evaluated";
+  return {
+    agentId: "operator",
+    kind: "pcafe_outcome",
+    subjectKey: `pcafe-operation:${input.operationId}`,
+    problem: `Operacja PCAFE „${input.action}” na ${input.amountMinor} gr${input.mandateName ? ` w mandacie „${input.mandateName}”` : " bez mandatu (akceptacja człowieka)"}.`,
+    assumptions: {
+      action: input.action,
+      approvalMode: input.approvalMode,
+      amountMinor: input.amountMinor,
+      mandateName: input.mandateName,
+    },
+    action:
+      "Plan → kontrola GUARDIAN z pakietem dowodów i symulacją → akceptacja → wykonanie z jednorazowym tokenem → weryfikacja rezultatu w źródle.",
+    predicted: { executesAndVerifies: true },
+    actual: { status: input.status, error: input.error },
+    outcome: evaluated
+      ? "confirmed"
+      : input.status === "needs_reconciliation"
+        ? "partial"
+        : "refuted",
+    effectiveness: evaluated ? 1 : input.status === "needs_reconciliation" ? 0.5 : 0,
+    costMicroUsd: 0,
+    sourceRefs: [
+      { kind: "pcafe-operation", id: input.operationId, label: input.action },
+    ],
+    reliability: 1,
     verificationStatus: "verified",
     version: EXPERIENCE_VERSION,
   };

@@ -1,0 +1,37 @@
+import { NextResponse } from "next/server";
+import {
+  AutonomyError,
+  setAutonomySettings,
+} from "@/server/autonomy/service";
+import { getPool } from "@/server/db";
+import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { guardOrganization } from "@/server/ksef/guard";
+
+/** Kill switch: owner only (autonomy:manage), effective immediately. */
+export async function POST(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const body = await readJsonBody(request);
+  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  const guard = await guardOrganization(
+    pool,
+    body.organizationId,
+    "autonomy:manage",
+  );
+  if (!guard.ok) return guard.response;
+  try {
+    const settings = await setAutonomySettings(pool, {
+      organizationId: body.organizationId as string,
+      actorUserId: guard.user.id,
+      enabled: body.enabled,
+      pausedUntil: body.pausedUntil,
+      pauseReason: body.pauseReason,
+    });
+    return NextResponse.json({ settings });
+  } catch (error) {
+    if (error instanceof AutonomyError) {
+      return jsonError(error.status, error.message, error.extra);
+    }
+    throw error;
+  }
+}

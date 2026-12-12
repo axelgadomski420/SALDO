@@ -496,9 +496,23 @@ export async function runCeoCollective(
       [runId, findings.length, created.length],
     );
 
+    // Etap IV: CEO proposes PCAFE operations for posting proposals an
+    // active mandate could book. Auto-approval happens only inside the
+    // mandate; everything else waits for a human on /autonomy. Dynamic
+    // import avoids the strategy -> autonomy -> operator -> strategy cycle.
+    const autonomyProposals = await import("@/server/autonomy/service")
+      .then((m) =>
+        m.proposeCeoOperations(pool, {
+          organizationId: input.organizationId,
+          actorUserId: input.actorUserId,
+        }),
+      )
+      .catch(() => ({ proposed: 0, autoApproved: 0, awaitingHuman: 0 }));
+
     return {
       runId,
       analystRuns,
+      autonomyProposals,
       priorities,
       conflicts,
       packages: created,

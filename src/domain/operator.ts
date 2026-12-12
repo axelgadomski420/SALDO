@@ -5,9 +5,12 @@
  * human still approves booking), briefings, monthly reports, forecast
  * evaluation, NBP rate refresh, read-only KSeF purchase sync, internal
  * reminders, a LEARNING review and a CEO cycle (decision packages for a
- * human). Payments, invoice sending, booking without a human and e-mails
- * to counterparties are explicitly out of scope — they require a Stage IV
- * mandate, and the operator rejects them by name instead of queueing.
+ * human). Etap IV adds exactly one effectful kind, "pcafe-execute": it
+ * executes a PCAFE operation that is already approved (automatically
+ * inside an owner mandate or by a human) and carries a valid one-time
+ * execution token bound to the checked package. Direct payment,
+ * invoice-sending or booking kinds are still rejected by name — the
+ * only path to those effects is a PCAFE operation on /autonomy.
  */
 
 export const OPERATOR_TASK_KINDS = [
@@ -25,6 +28,7 @@ export const OPERATOR_TASK_KINDS = [
   "verify-storage",
   "export-data",
   "purge-deleted",
+  "pcafe-execute",
 ] as const;
 
 export type OperatorTaskKind = (typeof OPERATOR_TASK_KINDS)[number];
@@ -48,6 +52,8 @@ export const OPERATOR_TASK_LABELS: Record<OperatorTaskKind, string> = {
     "Generowanie pakietu eksportu danych RODO (ZIP z manifestem, link jednorazowy 24 h)",
   "purge-deleted":
     "Purge danych po karencji usunięcia konta/organizacji (legal hold respektowany)",
+  "pcafe-execute":
+    "Wykonanie zatwierdzonej operacji PCAFE z jednorazowym tokenem (mandat Etapu IV albo akceptacja człowieka)",
 };
 
 /** Kinds that must never run without a Stage IV mandate. */
@@ -79,7 +85,7 @@ export function validateOperatorTaskKind(raw: unknown): OperatorKindVerdict {
   if (MANDATE_ONLY_KINDS.includes(raw)) {
     return {
       ok: false,
-      error: `Zadanie „${raw}” jest poza zakresem OPERATORA: ma skutek finansowy lub prawny i wymaga mandatu Etapu IV (PCAFE z limitem i weryfikacją GUARDIAN). OPERATOR wykonuje wyłącznie bezpieczne operacje wewnętrzne.`,
+      error: `Zadanie „${raw}” nie może być zakolejkowane bezpośrednio: operacje ze skutkiem finansowym lub prawnym wykonuje wyłącznie protokół PCAFE (mandat właściciela albo akceptacja człowieka, kontrola GUARDIAN, jednorazowy token) na ekranie Autonomia. Płatności bankowych SALDO nie wykonuje wcale — przygotowuje pakiet do akceptacji człowieka.`,
     };
   }
   return {

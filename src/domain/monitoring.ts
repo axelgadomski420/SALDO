@@ -198,6 +198,7 @@ export type AlertKind =
   | "backup-stale"
   | "health-degraded"
   | "operator-dead-letter"
+  | "autonomy-suspended"
   | "test";
 
 export interface AlertInput {

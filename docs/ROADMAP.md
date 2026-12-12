@@ -156,10 +156,32 @@ klientem zamykamy listę P0 (migracje, wdrożenie, backupy, S3, auth,
 bezpieczeństwo, observability, płatności, dokumenty prawne, CI, test
 KSeF, scheduler, onboarding).
 
-## Etap IV — SALDO AUTONOMOUS
+## Etap IV — SALDO AUTONOMOUS (rozpoczęty: mandaty i PCAFE)
 
-Mandaty i tokeny wykonawcze, kontrolowane płatności, automatyczne
-uzgadnianie, interwencje zapobiegawcze, monitoring skutków.
+- [x] Mandaty właściciela z MFA: zakres akcji (allow-lista), limity
+      pojedynczy/miesięczny z rezerwacją transakcyjną, listy
+      kontrahentów, okno godzin Europe/Warsaw, wymagana pewność,
+      ważność, wstrzymanie/odwołanie natychmiastowe z anulowaniem
+      oczekujących operacji; kill switch organizacji (domyślnie
+      wyłączona autonomia) sprawdzany przy planowaniu i wykonaniu
+- [x] Pełny protokół PCAFE: plan z uzasadnieniem, pakiet dowodów
+      z Evidence ID, symulacja wpływu na twin, kontrola GUARDIAN
+      (duplikaty, podmiot wykonany, Grant Firewall, integracje),
+      akceptacja automatyczna tylko w mandacie albo człowieka,
+      wykonanie OPERATORA z jednorazowym tokenem (TTL 5 min, hash
+      pakietu), ewaluacja rezultatu w źródle, nieudana ewaluacja
+      wstrzymuje mandat z alertem, doświadczenie pcafe_outcome
+- [x] Akcje: księgowanie propozycji w mandacie, wysyłka faktury do
+      KSeF w mandacie, przypomnienie o należności e-mailem tylko
+      z mandatem i SMTP, pakiet płatności wyłącznie do akceptacji
+      człowieka (IBAN szyfrowany, SALDO nie wykonuje przelewów)
+- [x] CEO proponuje operacje księgowania, briefing raportuje
+      wykonania, zużycie limitów i alerty, ekran /autonomy, status
+      autonomii w Intelligence Status; szczegóły
+      w docs/AUTONOMY_PCAFE.md
+- [ ] Prawdziwe płatności bankowe (licencjonowany dostawca, ocena
+      prawna), mandaty 4-eyes, automatyczne uzgadnianie
+      i interwencje zapobiegawcze poza powyższymi akcjami
 
 ## Etap V — SALDO GLOBAL
 

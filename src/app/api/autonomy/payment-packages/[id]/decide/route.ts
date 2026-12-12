@@ -1,0 +1,54 @@
+import { NextResponse } from "next/server";
+import {
+  AutonomyError,
+  decidePaymentPackage,
+} from "@/server/autonomy/service";
+import { getPool } from "@/server/db";
+import { UUID_PATTERN } from "@/server/documents/documents";
+import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { guardOrganization } from "@/server/ksef/guard";
+
+/**
+ * Human accepts/rejects a prepared payment package. Acceptance reveals
+ * the full IBAN to the decider so they can pay in their own bank;
+ * SALDO executes no transfer.
+ */
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const { id } = await params;
+  const body = await readJsonBody(request);
+  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  const guard = await guardOrganization(
+    pool,
+    body.organizationId,
+    "payments:prepare",
+  );
+  if (!guard.ok) return guard.response;
+  if (!UUID_PATTERN.test(id)) {
+    return jsonError(404, "Nie znaleziono pakietu płatności.");
+  }
+  if (body.decision !== "accept" && body.decision !== "reject") {
+    return jsonError(400, "Decyzja: accept albo reject.");
+  }
+  try {
+    const paymentPackage = await decidePaymentPackage(pool, {
+      organizationId: body.organizationId as string,
+      packageId: id,
+      actorUserId: guard.user.id,
+      decision: body.decision,
+    });
+    if (!paymentPackage) {
+      return jsonError(404, "Nie znaleziono pakietu płatności.");
+    }
+    return NextResponse.json({ paymentPackage });
+  } catch (error) {
+    if (error instanceof AutonomyError) {
+      return jsonError(error.status, error.message, error.extra);
+    }
+    throw error;
+  }
+}

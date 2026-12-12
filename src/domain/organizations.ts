@@ -22,6 +22,7 @@ export type Permission =
   | "payments:execute"
   | "audit:read"
   | "autonomy:manage"
+  | "autonomy:read"
   | "ai:use"
   | "ai:manage"
   | "twin:read"
@@ -60,6 +61,7 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "payments:execute",
     "audit:read",
     "autonomy:manage",
+    "autonomy:read",
     "ai:use",
     "ai:manage",
     "twin:read",
@@ -76,6 +78,7 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "legal:manage",
     "operator:read",
     "operator:manage",
+    "autonomy:read",
     "learning:read",
     "learning:manage",
     "billing:read",
@@ -108,6 +111,7 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "legal:manage",
     "operator:read",
     "operator:manage",
+    "autonomy:read",
     "learning:read",
     "learning:manage",
     "billing:read",
@@ -138,16 +142,17 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "legal:manage",
     "operator:read",
     "operator:manage",
+    "autonomy:read",
     "learning:read",
     "learning:manage",
     "billing:read",
     "onboarding:read",
     "import:write",
   ],
-  viewer: ["documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "onboarding:read"],
+  viewer: ["documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "onboarding:read", "autonomy:read"],
   // Agents never hold standing payment or autonomy rights. Execution requires
   // a short-lived, scoped mandate token issued after Guardian verification.
-  agent: ["documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read", "tax:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read"],
+  agent: ["documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read", "tax:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "autonomy:read"],
 };
 
 export function can(role: Role, permission: Permission): boolean {

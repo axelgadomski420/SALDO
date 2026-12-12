@@ -59,6 +59,7 @@ export default function IntelligenceStatus() {
         startingKnown: boolean;
         openFindings: number;
         briefingHeadline: string | null;
+        autonomyLine: string | null;
       }
   >({ kind: "loading" });
 
@@ -79,12 +80,13 @@ export default function IntelligenceStatus() {
           return;
         }
         const query = `organizationId=${encodeURIComponent(organizationId)}`;
-        const [twinResponse, forecastResponse, findingsResponse, briefingResponse] =
+        const [twinResponse, forecastResponse, findingsResponse, briefingResponse, autonomyResponse] =
           await Promise.all([
             fetch(`/api/twin?${query}`),
             fetch(`/api/future/cashflow?${query}&days=90`),
             fetch(`/api/agents/findings?${query}&status=open`),
             fetch(`/api/briefing/today?${query}`),
+            fetch(`/api/autonomy?${query}`),
           ]);
         if (!twinResponse.ok) {
           setState({ kind: "empty" });
@@ -106,6 +108,23 @@ export default function IntelligenceStatus() {
               briefing: { headline: string } | null;
             }).briefing?.headline ?? null
           : null;
+        let autonomyLine: string | null = null;
+        if (autonomyResponse.ok) {
+          const autonomy = (await autonomyResponse.json()) as {
+            settings: { enabled: boolean; pausedUntil: string | null };
+            mandates: { status: string }[];
+            operations: { status: string }[];
+          };
+          const activeMandates = autonomy.mandates.filter(
+            (m) => m.status === "active",
+          ).length;
+          const awaiting = autonomy.operations.filter(
+            (o) => o.status === "awaiting_approval",
+          ).length;
+          autonomyLine = autonomy.settings.enabled
+            ? `Autonomia WŁĄCZONA: ${activeMandates} aktywnych mandatów${awaiting > 0 ? `, ${awaiting} operacji PCAFE czeka na Twoją decyzję` : ""}.`
+            : "Autonomia wyłączona (kill switch) — operacje wymagają akceptacji człowieka.";
+        }
         setState({
           kind: "ready",
           twin,
@@ -113,6 +132,7 @@ export default function IntelligenceStatus() {
           startingKnown: forecast?.startingKnown ?? false,
           openFindings: findings.length,
           briefingHeadline,
+          autonomyLine,
         });
       } catch {
         setState({ kind: "empty" });
@@ -136,7 +156,7 @@ export default function IntelligenceStatus() {
     );
   }
 
-  const { twin, base, startingKnown, openFindings, briefingHeadline } = state;
+  const { twin, base, startingKnown, openFindings, briefingHeadline, autonomyLine } = state;
   const risk = base?.firstNegativeDate && startingKnown;
   return (
     <div style={{ display: "grid", gap: 12 }}>
@@ -165,6 +185,11 @@ export default function IntelligenceStatus() {
           ? `Agenci mają ${openFindings} otwartych ustaleń.`
           : "Brak otwartych ustaleń agentów."}
       </p>
+      {autonomyLine ? (
+        <p className="status-empty">
+          {autonomyLine} <Link href="/autonomy">Mandaty i operacje PCAFE</Link>
+        </p>
+      ) : null}
       {briefingHeadline ? (
         <p className="status-empty">
           Dzisiejszy briefing: {briefingHeadline}{" "}

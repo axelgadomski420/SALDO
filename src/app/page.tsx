@@ -15,7 +15,7 @@ export default function HomePage() {
       <header className="topbar">
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label="Konto">
-          <span className="stage">Etap III · Collective</span>
+          <span className="stage">Etap IV · Autonomous</span>
           <a href="/invoices">Faktury</a>
           <a href="/documents">Dokumenty</a>
           <a href="/integrations/ksef">KSeF</a>
@@ -29,6 +29,7 @@ export default function HomePage() {
           <a href="/strategy">Strategia</a>
           <a href="/scout-legal">SCOUT i LEGAL</a>
           <a href="/operator">OPERATOR</a>
+          <a href="/autonomy">Autonomia</a>
           <a href="/learning">LEARNING</a>
           <a href="/briefing">Briefing</a>
           <a href="/onboarding">Onboarding</a>
