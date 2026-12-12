@@ -14,7 +14,7 @@ rezultaty — przy pełnej rozliczalności każdej operacji.
 
 ## Status
 
-**Etap I — SALDO FOUNDATION (w budowie).**
+**Etap I — SALDO FOUNDATION (kompletny w kodzie, przed testem integracyjnym na żywej bazie).**
 
 Ten etap obejmuje fundament: model organizacji i ról, deterministyczny rdzeń
 pieniężny i księgowy, rejestr audytu, schemat bazy danych, pulpit ze stanami
@@ -40,10 +40,17 @@ transakcji, kategoryzacja regułami oraz propozycje dopasowań transakcji
 do faktur potwierdzane przez użytkownika (nic nie księguje się samo).
 Bez skonfigurowanego dostawcy import wyciągów działa, a połączenie z
 bankiem uczciwie zgłasza brak konfiguracji. Szczegóły i źródła:
-[docs/BANKING.md](docs/BANKING.md). Świadomie **nie** udajemy, że działają
-integracje, których jeszcze nie ma: OCR i agenci AI pojawią się jako
-rzeczywiste adaptery z ekranami podłączenia, a nie atrapy. Żadne fikcyjne
-dane nie są prezentowane jako rzeczywiste.
+[docs/BANKING.md](docs/BANKING.md). Działa też AI Router: jeden klient OpenAI-compatible dla OpenRouter,
+Gemini, Groq, Mistral, Cerebras i Cloudflare, dynamiczny katalog modeli
+z cenami, deterministyczny wybór najtańszego modelu, twarda polityka
+danych (poufne finansowe nigdy do modeli darmowych ani dostawców bez
+zatwierdzonej polityki), budżety i księga użycia w mikro-USD. Router nie
+wykonuje obliczeń finansowych — odpowiedź modelu jest niezweryfikowaną
+propozycją. Szczegóły i źródła: [docs/AI_ROUTER.md](docs/AI_ROUTER.md).
+Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
+ma: OCR i agenci AI pojawią się jako rzeczywiste adaptery z ekranami
+podłączenia, a nie atrapy. Żadne fikcyjne dane nie są prezentowane jako
+rzeczywiste.
 
 ## Cennik PRO (netto / miesiąc)
 
@@ -86,4 +93,7 @@ npm run typecheck
 - [Architektura](docs/ARCHITECTURE.md)
 - [Mapa etapów](docs/ROADMAP.md)
 - [Bezpieczeństwo](docs/SECURITY.md)
+- [KSeF](docs/KSEF.md)
+- [Bankowość](docs/BANKING.md)
+- [AI Router](docs/AI_ROUTER.md)
 - [Schemat bazy danych](db/schema.sql)

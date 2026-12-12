@@ -38,7 +38,19 @@
 - [ ] Bankowość: webhooki dostawcy z weryfikacją podpisu, harmonogram
       synchronizacji, drugi dostawca (Kontomatik), AI-kategoryzacja;
       płatności dopiero w Etapie IV
-- [ ] AI Router z katalogiem modeli i limitami kosztów
+- [x] AI Router: klient OpenAI-compatible (OpenRouter, Gemini, Groq,
+      Mistral, Cerebras, Cloudflare), dynamiczny katalog modeli z cenami,
+      deterministyczny wybór najtańszego modelu, polityka danych (poufne
+      finansowe nigdy do free/niezatwierdzonych), budżety i księga użycia
+      w mikro-USD, cache niepoufnej klasyfikacji, ekran /ai; research
+      i źródła w docs/AI_ROUTER.md
+
+**Etap I jest kompletny w kodzie.** Zastrzeżenie: żaden przyrost SQL nie
+był jeszcze testowany na żywej bazie PostgreSQL, a integracje (KSeF,
+Salt Edge, dostawcy AI) nie przeszły testu end-to-end z prawdziwymi
+poświadczeniami. Następny krok przed Etapem II to test integracyjny
+całości: baza + schemat + scenariusz rejestracja → organizacja →
+dokument → KSeF → bank → AI.
 
 ## Etap II — SALDO INTELLIGENCE
 

@@ -358,3 +358,75 @@ create unique index transaction_matches_document_unique
   where document_id is not null;
 create index transaction_matches_organization_status_idx
   on transaction_matches (organization_id, status, score desc);
+
+-- AI Router (SALDO BRAIN foundation). Costs are integer micro-USD
+-- (1 USD = 1_000_000); model prices are micro-USD per 1M tokens.
+-- Prompt content is NEVER stored: the usage ledger keeps only task
+-- class, sensitivity, provider/model, token counts and cost.
+create table ai_models (
+  provider text not null,
+  model_id text not null,
+  name text not null,
+  context_tokens int not null check (context_tokens > 0),
+  input_modalities jsonb not null default '["text"]'::jsonb,
+  output_modalities jsonb not null default '["text"]'::jsonb,
+  prompt_micro_usd_per_million bigint
+    check (prompt_micro_usd_per_million is null or prompt_micro_usd_per_million >= 0),
+  completion_micro_usd_per_million bigint
+    check (completion_micro_usd_per_million is null or completion_micro_usd_per_million >= 0),
+  is_free boolean not null default false,
+  -- Set only after an operator verifies the provider's DPA/ZDR terms.
+  -- Free models are never policy-approved (enforced in application code).
+  data_policy_approved boolean not null default false,
+  source text not null check (source in ('catalog', 'configured')),
+  fetched_at timestamptz not null default now(),
+  primary key (provider, model_id)
+);
+
+create table ai_budgets (
+  organization_id uuid primary key references organizations(id),
+  -- Null means unlimited; absence of a row means server defaults.
+  monthly_limit_micro_usd bigint
+    check (monthly_limit_micro_usd is null or monthly_limit_micro_usd >= 0),
+  per_task_limit_micro_usd bigint
+    check (per_task_limit_micro_usd is null or per_task_limit_micro_usd >= 0),
+  updated_at timestamptz not null default now()
+);
+
+create table ai_usage (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  actor_user_id uuid references users(id),
+  task_class text not null
+    check (task_class in ('classification', 'extraction', 'reasoning',
+                          'document-vision', 'legal-research',
+                          'high-risk-verification')),
+  sensitivity text not null
+    check (sensitivity in ('public', 'internal', 'confidential-financial')),
+  provider text not null,
+  model_id text not null,
+  prompt_tokens int,
+  completion_tokens int,
+  cost_micro_usd bigint,
+  status text not null check (status in ('success', 'error', 'cache_hit', 'blocked')),
+  latency_ms int,
+  error text,
+  created_at timestamptz not null default now()
+);
+create index ai_usage_organization_created_idx
+  on ai_usage (organization_id, created_at desc);
+
+-- Response cache for non-confidential classification only, scoped per
+-- organization and keyed by hash; confidential-financial content is
+-- never cached (enforced in application code).
+create table ai_response_cache (
+  organization_id uuid not null references organizations(id),
+  cache_hash char(64) not null,
+  task_class text not null,
+  provider text not null,
+  model_id text not null,
+  response_text text not null,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  primary key (organization_id, cache_hash)
+);

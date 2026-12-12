@@ -17,6 +17,7 @@ export default function HomePage() {
           <a href="/documents">Dokumenty</a>
           <a href="/integrations/ksef">KSeF</a>
           <a href="/banking">Bankowość</a>
+          <a href="/ai">AI Router</a>
           <a href="/login">Zaloguj się</a>
           <a href="/register">Załóż konto</a>
         </nav>

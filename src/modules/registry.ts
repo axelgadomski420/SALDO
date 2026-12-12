@@ -29,5 +29,6 @@ export const MODULES: readonly SaldoModule[] = [
   { id: "guardian", name: "SALDO GUARDIAN", responsibility: "Niezależna weryfikacja danych i planów", status: "planned", stage: 2 },
   { id: "memory", name: "SALDO MEMORY", responsibility: "Pamięć zweryfikowanych doświadczeń", status: "planned", stage: 2 },
   { id: "evolution", name: "SALDO EVOLUTION", responsibility: "Kontrolowane doskonalenie systemu", status: "planned", stage: 3 },
+  { id: "ai-router", name: "SALDO AI ROUTER", responsibility: "Multi-LLM: katalog modeli, polityka danych, budżety i księga użycia", status: "foundation", stage: 1 },
   { id: "audit", name: "SALDO AUDIT", responsibility: "Niezmienny ślad operacji z łańcuchem hashy", status: "foundation", stage: 1 },
 ];

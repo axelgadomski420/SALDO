@@ -160,7 +160,7 @@ body {
 }
 .field { display: grid; gap: 6px; font-size: 14px; }
 .field span { color: var(--muted); }
-.field input, .field select {
+.field input, .field select, .field textarea {
   background: var(--bg);
   border: 1px solid var(--panel-border);
   border-radius: 12px;
@@ -169,7 +169,7 @@ body {
   font-size: 16px;
   width: 100%;
 }
-.field input:focus, .field select:focus {
+.field input:focus, .field select:focus, .field textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -203,3 +203,5 @@ body {
 }
 .auth-alt { color: var(--muted); font-size: 14px; margin-top: 18px; }
 .auth-alt a { color: var(--accent); }
+
+.field textarea { font-family: inherit; resize: vertical; }
