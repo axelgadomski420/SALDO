@@ -22,7 +22,8 @@ export type ExperienceKind =
   | "match_outcome"
   | "extraction_correction"
   | "tax_outcome"
-  | "posting_outcome";
+  | "posting_outcome"
+  | "strategy_outcome";
 
 export type ExperienceOutcome = "pending" | "confirmed" | "refuted" | "partial";
 export type VerificationStatus = "unverified" | "verified";
@@ -94,6 +95,23 @@ const COMPETENCE: Record<
     { kind: "extraction_correction" },
     { kind: "match_outcome" },
     { kind: "finding_outcome", sourceAgents: ["accountant"] },
+  ],
+  // Collective roles (Etap III): CEO learns from human decisions on
+  // decision packages and from all finding outcomes; STRATEGIST from
+  // strategy decisions and forecast calibration; RED TEAM from strategy
+  // rejections (its critique is only as good as the outcomes it predicted).
+  ceo: [
+    { kind: "strategy_outcome" },
+    { kind: "finding_outcome" },
+  ],
+  strategist: [
+    { kind: "strategy_outcome" },
+    { kind: "forecast_outcome" },
+    { kind: "finding_outcome", sourceAgents: ["cfo", "future"] },
+  ],
+  "red-team": [
+    { kind: "strategy_outcome" },
+    { kind: "finding_outcome" },
   ],
 };
 
@@ -295,6 +313,53 @@ export function postingOutcomeExperience(input: {
     costMicroUsd: 0,
     sourceRefs: [
       { kind: "posting-proposal", id: input.proposalId, label: input.description },
+    ],
+    reliability: 0.95,
+    verificationStatus: "verified",
+    version: EXPERIENCE_VERSION,
+  };
+}
+
+/**
+ * Human decision on a CEO decision package. Accepted = the collective's
+ * recommendation was useful; rejected = refuted (RED TEAM reads these
+ * before the next similar scenario); deferred = partial, decision pending.
+ */
+export function strategyOutcomeExperience(input: {
+  packageId: string;
+  topic: string;
+  problem: string;
+  recommendedOptionId: string;
+  scenarioKind: string | null;
+  decision: "accepted" | "rejected" | "deferred";
+  reason?: string | null;
+}): ExperienceDraft {
+  const outcome: ExperienceOutcome =
+    input.decision === "accepted"
+      ? "confirmed"
+      : input.decision === "rejected"
+        ? "refuted"
+        : "partial";
+  return {
+    agentId: "ceo",
+    kind: "strategy_outcome",
+    subjectKey: `decision-package:${input.packageId}`,
+    problem: input.problem,
+    assumptions: {
+      topic: input.topic,
+      recommendedOptionId: input.recommendedOptionId,
+      scenarioKind: input.scenarioKind,
+    },
+    action:
+      "Kolektyw (STRATEGIST, RED TEAM, GUARDIAN, CEO) przygotował pakiet decyzyjny; człowiek podjął decyzję.",
+    predicted: { recommendedOptionId: input.recommendedOptionId, useful: true },
+    actual: { decision: input.decision, reason: input.reason ?? null },
+    outcome,
+    effectiveness:
+      input.decision === "accepted" ? 1 : input.decision === "rejected" ? 0 : 0.5,
+    costMicroUsd: 0,
+    sourceRefs: [
+      { kind: "decision-package", id: input.packageId, label: input.problem },
     ],
     reliability: 0.95,
     verificationStatus: "verified",

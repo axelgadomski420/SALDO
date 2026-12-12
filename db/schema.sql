@@ -455,7 +455,8 @@ create index twin_snapshots_organization_taken_idx
 create table agent_runs (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
-  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo')),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo',
+                        'ceo', 'strategist', 'red-team')),
   trigger text not null default 'manual' check (trigger in ('manual', 'schedule')),
   status text not null default 'running'
     check (status in ('running', 'completed', 'failed')),
@@ -474,7 +475,8 @@ create table agent_findings (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
   run_id uuid references agent_runs(id),
-  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo')),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo',
+                        'ceo', 'strategist', 'red-team')),
   type text not null,
   severity text not null check (severity in ('info', 'warning', 'critical')),
   title text not null,
@@ -666,11 +668,12 @@ create index briefings_organization_date_idx
 create table agent_experiences (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
-  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo')),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo',
+                        'ceo', 'strategist', 'red-team')),
   kind text not null
     check (kind in ('finding_outcome', 'forecast_outcome', 'match_outcome',
                     'extraction_correction', 'tax_outcome',
-                    'posting_outcome')),
+                    'posting_outcome', 'strategy_outcome')),
   subject_key text not null,
   problem text not null,
   assumptions jsonb not null default '{}'::jsonb,
@@ -997,3 +1000,37 @@ create table reports (
 );
 create index reports_organization_generated_idx
   on reports (organization_id, generated_at desc);
+
+-- Etap III COLLECTIVE: CEO decision packages. STRATEGIST simulates,
+-- RED TEAM criticizes, GUARDIAN verifies, CEO coordinates — the human
+-- decides. A package never executes anything; the decision (with reason)
+-- feeds the experience memory as strategy_outcome. One open (proposed)
+-- package per dedupe_key so repeated CEO runs do not pile up duplicates.
+create table decision_packages (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  run_id uuid references agent_runs(id),
+  topic text not null,
+  problem text not null,
+  options jsonb not null default '[]'::jsonb,
+  red_team jsonb not null default '{}'::jsonb,
+  guardian jsonb not null default '{}'::jsonb,
+  ceo_recommendation text not null,
+  recommended_option_id text not null,
+  priorities jsonb not null default '[]'::jsonb,
+  conflicts jsonb not null default '[]'::jsonb,
+  finding_ids jsonb not null default '[]'::jsonb,
+  dedupe_key text not null,
+  status text not null default 'proposed'
+    check (status in ('proposed', 'accepted', 'rejected', 'deferred')),
+  decision_reason text,
+  decided_by uuid references users(id),
+  decided_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index decision_packages_open_dedupe_unique
+  on decision_packages (organization_id, dedupe_key)
+  where status = 'proposed';
+create index decision_packages_organization_status_idx
+  on decision_packages (organization_id, status, created_at desc);

@@ -108,6 +108,18 @@ się autonomicznie endpointem cron za poprzedni miesiąc (idempotentnie,
 z powiadomieniem w briefingu), a zapisane raporty eksportują się do CSV
 i drukowalnego HTML. Szczegóły: [docs/REPORTS.md](docs/REPORTS.md).
 
+Działa też fundament Etapu III (SALDO COLLECTIVE): STRATEGIST symuluje
+scenariusze decyzyjne (podwyżka cen z wariantem utraty klientów, redukcja
+kosztów, skrócenie DSO, nadwyżka powyżej bufora bez rekomendacji
+produktów finansowych, tempo wydatkowania dotacji NGO) z jawnymi
+założeniami i rankingiem, RED TEAM krytykuje je z danych i pamięci
+doświadczeń, GUARDIAN weryfikuje pakiet (przeliczenie liczb, Grant
+Firewall, brak rekomendacji wymagających mandatu), a CEO deduplikuje
+ustalenia agentów, wykrywa konflikty, ustala Top 3 priorytety (sekcja
+w briefingu) i przygotowuje pakiety decyzyjne na ekranie /strategy.
+Decyzja człowieka zasila pamięć doświadczeń; agenci nadal niczego nie
+wykonują finansowo. Szczegóły: [docs/COLLECTIVE.md](docs/COLLECTIVE.md).
+
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
 ma: generowanie JPK i deklaracje roczne
 pojawią się jako rzeczywiste moduły, a nie atrapy. Żadne fikcyjne dane nie są prezentowane

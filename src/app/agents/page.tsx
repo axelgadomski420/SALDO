@@ -144,6 +144,7 @@ export default function AgentsPage() {
           <Link href="/banking">Bankowość</Link>
           <Link href="/invoices">Faktury</Link>
           <Link href="/agents/memory">Pamięć agentów</Link>
+          <Link href="/strategy">Strategia CEO</Link>
         </nav>
       </header>
 

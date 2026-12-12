@@ -17,7 +17,10 @@ zakupowej, blokady >100% źródła / po okresie / ponad limit linii,
 wolontariat, darowizna celowa z alokacją, Grant Firewall w twinie,
 raport CSV/HTML, agent NGO), raporty finansowe (summary z ksiąg grudnia,
 bilans z wyrównaniem, zapis idempotentny, eksport CSV/HTML, cron raportów
-miesięcznych), uczciwe statusy integracji
+miesięcznych), kolektyw CEO/STRATEGIST (scenariusze z krytyką RED TEAM
+i weryfikacją GUARDIAN, cykl CEO z priorytetami i pakietami decyzyjnymi,
+sekcja priorytetów w briefingu, decyzja człowieka i doświadczenie
+strategy_outcome), uczciwe statusy integracji
 (KSeF/bankowość/AI nieskonfigurowane), granica tenanta oraz wylogowanie
 i ponowne logowanie.
 

@@ -14,6 +14,7 @@ import {
 import { appendAudit } from "@/server/audit";
 import { recordForecastPrediction } from "@/server/agents/experiences";
 import { complete } from "@/server/ai/service";
+import { loadCeoPrioritiesForBriefing } from "@/server/strategy/service";
 import { loadTwinBundle } from "@/server/twin/service";
 import { listDeadlines } from "@/server/ngo/service";
 import { sendBriefingEmail, smtpConfigured } from "./email";
@@ -423,6 +424,10 @@ export async function generateBriefing(
       status: o.status,
       estimatedAmountMinor: o.estimatedAmountMinor,
     })),
+    ceoPriorities: await loadCeoPrioritiesForBriefing(
+      pool,
+      input.organizationId,
+    ).catch(() => []),
     reviewQueueCount: Number(
       (reviewQueue.rows[0] as { count: number }).count,
     ),

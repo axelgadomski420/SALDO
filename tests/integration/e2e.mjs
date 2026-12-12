@@ -284,7 +284,7 @@ r = await alice.request("/api/agents/run", {
   json: { organizationId: orgId },
 });
 expectStatus(r, 200, "run agents");
-assert.equal(r.data.runs.length, 6); // + agent NGO
+assert.equal(r.data.runs.length, 9); // + NGO, CEO, STRATEGIST, RED TEAM
 assert.ok(r.data.runs.every((run) => run.status === "completed"), JSON.stringify(r.data.runs));
 const firstNew = r.data.runs.reduce((sum, run) => sum + run.newFindingsCount, 0);
 assert.ok(firstNew > 0, "agents must find the unconnected integrations");
@@ -669,7 +669,7 @@ ok("doświadczenia zapisane z ustaleń, dopasowania, korekty, podatku i prognozy
 
 r = await alice.request(`/api/agents/metrics?organizationId=${orgId}`);
 expectStatus(r, 200, "agent metrics");
-assert.equal(r.data.metrics.perAgent.length, 6); // + agent NGO
+assert.equal(r.data.metrics.perAgent.length, 9); // + NGO, CEO, STRATEGIST, RED TEAM
 const guardianMetrics = r.data.metrics.perAgent.find((a) => a.agentId === "guardian");
 assert.ok(
   guardianMetrics.experiencesVerified >= 2,
@@ -1448,6 +1448,91 @@ if (cronSecret) {
   ok("cron raportów bez CRON_SECRET odpowiada uczciwe 503");
 }
 
+
+// 6b. Etap III COLLECTIVE: STRATEGIST scenarios, CEO cycle, decision
+// packages, human decision feeding strategy_outcome experience.
+r = await alice.request(
+  `/api/strategy/scenarios?organizationId=${orgId}&priceIncreasePercent=10&churnPercent=5`,
+);
+expectStatus(r, 200, "strategy scenarios");
+assert.ok(Array.isArray(r.data.scenarios), "scenarios array");
+assert.ok(r.data.scenarios.length >= 1, "at least one scenario simulated");
+assert.notEqual(r.data.guardian.verdict, "block", "guardian does not block clean package");
+for (const scenario of r.data.scenarios) {
+  assert.ok(scenario.assumptions.length >= 2, "scenario assumptions explicit");
+  assert.ok(scenario.redTeam.counterarguments.length >= 1, "red team critique present");
+  assert.ok(scenario.score.total >= 0 && scenario.score.total <= 100, "score in range");
+}
+const priceScenario = r.data.scenarios.find((item) => item.kind === "price-increase");
+assert.ok(priceScenario, "price increase scenario present");
+assert.ok(
+  priceScenario.impact.result90Minor > 0,
+  "price increase raises 90-day result",
+);
+ok("STRATEGIST: scenariusze z założeniami, krytyką RED TEAM, rankingiem i weryfikacją GUARDIAN");
+
+r = await alice.request("/api/agents/ceo/run", {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+expectStatus(r, 200, "ceo collective run");
+assert.ok(Array.isArray(r.data.priorities), "ceo priorities array");
+assert.ok(r.data.priorities.length >= 1, "ceo top priorities present");
+assert.ok(r.data.priorities.length <= 3, "ceo priorities capped at top 3");
+assert.ok(Array.isArray(r.data.conflicts), "ceo conflicts array");
+assert.ok(r.data.packagesProposed >= 1, "decision packages prepared");
+assert.notEqual(r.data.guardian.verdict, "block");
+ok("CEO: cykl kolektywu ustala priorytety, konflikty i pakiety decyzyjne");
+
+r = await alice.request(`/api/strategy/packages?organizationId=${orgId}&status=proposed`);
+expectStatus(r, 200, "decision packages list");
+assert.ok(r.data.packages.length >= 1, "proposed package persisted");
+const decisionPackage = r.data.packages[0];
+assert.ok(decisionPackage.options.some((option) => option.id === "status-quo"));
+assert.ok(decisionPackage.ceoRecommendation.length > 10);
+assert.ok(decisionPackage.guardian.checks.length >= 4);
+ok("pakiet decyzyjny: opcje ze status quo, krytyka, weryfikacja i rekomendacja CEO");
+
+// Briefing regenerated after the CEO run carries the priorities section.
+r = await alice.request("/api/briefing/generate", {
+  method: "POST",
+  json: { organizationId: orgId, force: true },
+});
+expectStatus(r, 201, "briefing regeneration after ceo run");
+assert.ok(
+  r.data.briefing.content.sections.some((section) => section.id === "ceo-priorities"),
+  "briefing has CEO priorities section",
+);
+ok("briefing zawiera sekcję priorytetów CEO po cyklu kolektywu");
+
+r = await alice.request(`/api/strategy/packages/${decisionPackage.id}/decide`, {
+  method: "POST",
+  json: {
+    organizationId: orgId,
+    decision: "accepted",
+    reason: "E2E: akceptuję rekomendację kolektywu",
+  },
+});
+expectStatus(r, 200, "decide package accepted");
+assert.equal(r.data.package.status, "accepted");
+assert.equal(r.data.package.decisionReason, "E2E: akceptuję rekomendację kolektywu");
+r = await alice.request(`/api/strategy/packages/${decisionPackage.id}/decide`, {
+  method: "POST",
+  json: { organizationId: orgId, decision: "rejected" },
+});
+expectStatus(r, 409, "second decision on resolved package conflicts");
+r = await alice.request(
+  `/api/agents/experiences?organizationId=${orgId}&kind=strategy_outcome`,
+);
+expectStatus(r, 200, "strategy outcome experiences");
+assert.ok(
+  r.data.experiences.some(
+    (exp) => exp.outcome === "confirmed" && exp.agentId === "ceo",
+  ),
+  "human decision recorded as verified strategy_outcome",
+);
+ok("decyzja człowieka zapisana, ponowna decyzja 409, doświadczenie strategy_outcome w pamięci");
+
 // 7. Tenant boundary: second user sees nothing of the first
 const bob = new Client();
 r = await bob.request("/api/auth/register", {
@@ -1494,6 +1579,8 @@ for (const [path, what] of [
   [`/api/reports/summary?organizationId=${orgId}&from=2026-12-01&to=2026-12-31`, "reports summary"],
   [`/api/reports?organizationId=${orgId}`, "saved reports"],
   [`/api/reports/${savedReportId}/export?organizationId=${orgId}&format=csv`, "report export"],
+  [`/api/strategy/packages?organizationId=${orgId}`, "decision packages"],
+  [`/api/strategy/scenarios?organizationId=${orgId}`, "strategy scenarios"],
 ]) {
   const probe = await bob.request(path);
   assert.equal(

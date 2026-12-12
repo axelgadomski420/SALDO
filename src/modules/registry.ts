@@ -15,10 +15,10 @@ export interface SaldoModule {
 
 export const MODULES: readonly SaldoModule[] = [
   { id: "brain", name: "SALDO BRAIN", responsibility: "Koordynacja inteligencji i priorytetów", status: "planned", stage: 2 },
-  { id: "collective", name: "SALDO COLLECTIVE", responsibility: "Współpraca agentów i uczenie na zweryfikowanych doświadczeniach (fundament)", status: "foundation", stage: 3 },
+  { id: "collective", name: "SALDO COLLECTIVE", responsibility: "Koordynacja CEO, krytyka RED TEAM i uczenie na zweryfikowanych doświadczeniach (fundament)", status: "foundation", stage: 3 },
   { id: "digital-twin", name: "SALDO DIGITAL TWIN", responsibility: "Cyfrowy model przedsiębiorstwa z provenance i Health Score", status: "foundation", stage: 2 },
   { id: "future", name: "SALDO FUTURE", responsibility: "Prognoza płynności 90 dni w czterech scenariuszach z jawnymi założeniami", status: "foundation", stage: 2 },
-  { id: "strategy", name: "SALDO STRATEGY ENGINE", responsibility: "Generowanie i symulacja strategii", status: "planned", stage: 3 },
+  { id: "strategy", name: "SALDO STRATEGY ENGINE", responsibility: "STRATEGIST: scenariusze what-if z rankingiem, RED TEAM, weryfikacja GUARDIAN i pakiety decyzyjne CEO", status: "foundation", stage: 3 },
   { id: "accounting", name: "SALDO ACCOUNTING", responsibility: "Plan kont, dekretacja z zatwierdzaniem człowieka, księga, rejestry VAT/KPiR, rozrachunki i zamykanie okresów", status: "foundation", stage: 1 },
   { id: "tax", name: "SALDO TAX ENGINE", responsibility: "Wersjonowane reguły podatkowe, kalendarz obowiązków i obliczenia VAT/PIT/CIT/ZUS", status: "foundation", stage: 2 },
   { id: "cfo", name: "SALDO CFO", responsibility: "Agent regułowy: płynność, rosnące koszty, koncentracja kontrahentów", status: "foundation", stage: 2 },

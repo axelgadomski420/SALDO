@@ -14,7 +14,7 @@ export default function HomePage() {
       <header className="topbar">
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label="Konto">
-          <span className="stage">Etap II · Intelligence</span>
+          <span className="stage">Etap III · Collective</span>
           <a href="/invoices">Faktury</a>
           <a href="/documents">Dokumenty</a>
           <a href="/integrations/ksef">KSeF</a>
@@ -25,6 +25,7 @@ export default function HomePage() {
           <a href="/reports">Raporty</a>
           <a href="/ngo">NGO PRO</a>
           <a href="/agents">Agenci</a>
+          <a href="/strategy">Strategia</a>
           <a href="/briefing">Briefing</a>
           <a href="/ai">AI Router</a>
           <a href="/login">Zaloguj się</a>

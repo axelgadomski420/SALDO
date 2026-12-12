@@ -69,6 +69,12 @@ export interface BriefingInput {
   }[];
   /** Monthly autonomous reports generated in the last day (notification). */
   readonly monthlyReports?: readonly { readonly periodLabel: string }[];
+  /** CEO collective Top 3 priorities from the latest decision package. */
+  readonly ceoPriorities?: readonly {
+    readonly rank: number;
+    readonly title: string;
+    readonly justification: string;
+  }[];
   readonly reviewQueueCount: number;
   readonly needsReconciliationCount: number;
   /** Categories whose last-30d outflow grew vs the previous 30d. */
@@ -82,6 +88,7 @@ export interface BriefingInput {
 export type BriefingSectionId =
   | "changes"
   | "future"
+  | "ceo-priorities"
   | "actions"
   | "attention"
   | "opportunities";
@@ -417,7 +424,21 @@ function opportunitiesSection(input: BriefingInput): BriefingItem[] {
   return items;
 }
 
+function ceoPrioritiesSection(input: BriefingInput): BriefingItem[] {
+  const priorities = input.ceoPriorities ?? [];
+  if (priorities.length === 0) return [];
+  return [
+    ...priorities.map((priority) => ({
+      text: `${priority.rank}. ${priority.title} — ${priority.justification}`,
+    })),
+    {
+      text: "Pakiety decyzyjne kolektywu (opcje STRATEGIST, krytyka RED TEAM, weryfikacja GUARDIAN) czekają na decyzję człowieka na ekranie Strategia.",
+    },
+  ];
+}
+
 export function buildBriefing(input: BriefingInput): Briefing {
+  const ceoItems = ceoPrioritiesSection(input);
   return {
     organizationName: input.organizationName,
     date: input.date,
@@ -426,6 +447,15 @@ export function buildBriefing(input: BriefingInput): Briefing {
     sections: [
       { id: "changes", title: "Co się zmieniło", items: changesSection(input) },
       { id: "future", title: "Co może się wydarzyć", items: futureSection(input) },
+      ...(ceoItems.length > 0
+        ? [
+            {
+              id: "ceo-priorities" as const,
+              title: "Priorytety CEO (kolektyw agentów)",
+              items: ceoItems,
+            },
+          ]
+        : []),
       { id: "actions", title: "Działania wykonane przez SALDO", items: actionsSection(input) },
       { id: "attention", title: "Wymaga uwagi", items: attentionSection(input) },
       { id: "opportunities", title: "Możliwości", items: opportunitiesSection(input) },

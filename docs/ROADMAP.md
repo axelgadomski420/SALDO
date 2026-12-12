@@ -76,8 +76,9 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       na priorytet ustaleń w jawnych granicach (±15 pkt, critical nigdy
       nieobniżane), mierniki skuteczności, ekran /agents/memory;
       szczegóły w docs/COLLECTIVE_LEARNING.md
-- [ ] Collective: embeddingi/Qdrant, tryb shadow, wzajemna krytyka
-      decyzji, Strategy Engine i API Composer (Etap III)
+- [ ] Collective: embeddingi/Qdrant, tryb shadow i API Composer (Etap III);
+      wzajemna krytyka decyzji i Strategy Engine dostarczone w fundamencie
+      Etapu III poniżej
 - [x] Tax Engine z wersjonowanymi regułami ze źródłami prawnymi
       (2025/2026): kalendarz obowiązków z przesunięciami terminów,
       obliczenia VAT (z ekstrakcją FA XML zakupów)/PIT/ryczałt/CIT/ZUS,
@@ -112,10 +113,19 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
 - [ ] Push notifications i SMS
 - [ ] Wykrywanie anomalii (poza regułami Guardian)
 
-## Etap III — SALDO COLLECTIVE
+## Etap III — SALDO COLLECTIVE (fundament koordynacji dostarczony)
 
-Współdzielenie doświadczeń agentów, wzajemna krytyka decyzji, uczenie na
-zweryfikowanych wynikach, Strategy Engine, API Composer, symulacje what-if.
+- [x] CEO i STRATEGIST: scenariusze what-if (ceny, koszty, DSO, bufor,
+      tempo dotacji NGO) z założeniami, rankingiem i pewnością danych,
+      krytyka RED TEAM z danych i pamięci doświadczeń, weryfikacja pakietu
+      GUARDIAN (przeliczenie liczb, Grant Firewall, brak mandatów),
+      koordynacja CEO: deduplikacja ustaleń, konflikty z rozstrzygnięciem
+      bezpieczeństwa, Top 3 priorytety w briefingu, pakiety decyzyjne
+      z decyzją człowieka zasilającą pamięć (strategy_outcome), ekran
+      /strategy; szczegóły w docs/COLLECTIVE.md
+- [ ] SCOUT, LEGAL, API ARCHITECT, OPERATOR, LEARNING jako osobni agenci
+- [ ] Negocjacje między agentami LLM, embeddingi/Qdrant, tryb shadow,
+      API Composer
 
 ## Etap IV — SALDO AUTONOMOUS
 

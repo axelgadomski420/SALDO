@@ -11,7 +11,16 @@
 import type { CashflowForecast } from "./forecast.ts";
 import { diffDays, type DigitalTwin, type TwinTransactionInput } from "./twin.ts";
 
-export type AgentId = "cfo" | "future" | "guardian" | "tax" | "accountant" | "ngo";
+export type AgentId =
+  | "cfo"
+  | "future"
+  | "guardian"
+  | "tax"
+  | "accountant"
+  | "ngo"
+  | "ceo"
+  | "strategist"
+  | "red-team";
 
 export interface AgentDefinition {
   readonly id: AgentId;
@@ -54,8 +63,26 @@ export const AGENTS: readonly AgentDefinition[] = [
   {
     id: "guardian",
     name: "SALDO GUARDIAN",
-    responsibility: "Niezależna kontrola: niedopasowane transakcje, problematyczne faktury, świeżość integracji",
-    tools: ["digital-twin", "documents", "integrations"],
+    responsibility: "Niezależna kontrola: niedopasowane transakcje, problematyczne faktury, świeżość integracji; weryfikacja pakietów decyzyjnych kolektywu",
+    tools: ["digital-twin", "documents", "integrations", "decision-packages"],
+  },
+  {
+    id: "strategist",
+    name: "SALDO STRATEGIST",
+    responsibility: "Scenariusze decyzyjne what-if na twinie, prognozie i raportach: ceny, koszty, DSO, bufor, tempo dotacji — z założeniami i rankingiem",
+    tools: ["digital-twin", "cashflow-forecast", "financial-reports", "strategy-simulations"],
+  },
+  {
+    id: "red-team",
+    name: "SALDO RED TEAM",
+    responsibility: "Regułowa krytyka scenariuszy z danych: koncentracja, odrzucenia z pamięci doświadczeń, braki danych, sezonowość",
+    tools: ["strategy-simulations", "experience-memory", "digital-twin"],
+  },
+  {
+    id: "ceo",
+    name: "SALDO CEO",
+    responsibility: "Koordynator kolektywu: deduplikacja ustaleń, konflikty między agentami, Top 3 priorytety i pakiety decyzyjne dla człowieka",
+    tools: ["agent-findings", "strategy-simulations", "decision-packages", "experience-memory"],
   },
 ];
 
@@ -986,6 +1013,13 @@ export function runAgentRules(
       return accountantFindings(twin, extras);
     case "ngo":
       return ngoFindings(twin, extras);
+    case "ceo":
+    case "strategist":
+    case "red-team":
+      // Collective roles work in the CEO cycle (src/domain/strategy.ts):
+      // STRATEGIST simulates, RED TEAM criticizes, CEO coordinates and
+      // prepares decision packages. They emit no standalone findings.
+      return [];
   }
 }
 

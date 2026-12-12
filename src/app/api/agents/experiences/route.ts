@@ -12,6 +12,7 @@ const KINDS = [
   "extraction_correction",
   "tax_outcome",
   "posting_outcome",
+  "strategy_outcome",
 ];
 const OUTCOMES = ["pending", "confirmed", "refuted", "partial"];
 
