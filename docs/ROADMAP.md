@@ -123,7 +123,16 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       bezpieczeństwa, Top 3 priorytety w briefingu, pakiety decyzyjne
       z decyzją człowieka zasilającą pamięć (strategy_outcome), ekran
       /strategy; szczegóły w docs/COLLECTIVE.md
-- [ ] SCOUT, LEGAL, API ARCHITECT, OPERATOR, LEARNING jako osobni agenci
+- [x] SCOUT i LEGAL: sygnały okazji z danych wewnętrznych (rosnący
+      i uśpieni kontrahenci, koszty vs przychody, sezonowość, nadwyżka,
+      miękka windykacja), kursy NBP tabela A z oficjalnego API (cache,
+      odświeżanie na żądanie, jawne błędy), rejestr źródeł zewnętrznych
+      (GUS BDL/MF/ZUS zarejestrowane bez pobierania), kalendarz compliance
+      per rodzaj organizacji z podstawą prawną (sprawozdania, CIT-8/PIT,
+      CRBR, KRS, OPP, KSeF, RODO), rejestr zmian prawnych ze źródłami,
+      flagi ryzyka umów z danych w systemie, konflikty CEO SCOUT/FUTURE
+      i LEGAL/wzrost, ekran /scout-legal; szczegóły w docs/SCOUT_LEGAL.md
+- [ ] API ARCHITECT, OPERATOR, LEARNING jako osobni agenci
 - [ ] Negocjacje między agentami LLM, embeddingi/Qdrant, tryb shadow,
       API Composer
 

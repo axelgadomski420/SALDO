@@ -904,6 +904,8 @@ export type TopicId =
   | "accounting"
   | "grants"
   | "integrations"
+  | "opportunities"
+  | "compliance"
   | "other";
 
 const TOPIC_BY_TYPE: Record<string, TopicId> = {
@@ -941,6 +943,18 @@ const TOPIC_BY_TYPE: Record<string, TopicId> = {
   "ksef-sync-stale": "integrations",
   "banking-not-connected": "integrations",
   "banking-sync-stale": "integrations",
+  "growing-buyer": "opportunities",
+  "dormant-buyer": "opportunities",
+  "cost-outpacing-revenue": "costs",
+  "revenue-seasonality": "opportunities",
+  "cash-surplus": "opportunities",
+  "soft-collections": "receivables",
+  "fx-exposure": "costs",
+  "legal-obligation-overdue": "compliance",
+  "legal-obligation-due-soon": "compliance",
+  "legal-change-upcoming": "compliance",
+  "document-risk-no-payment-term": "compliance",
+  "document-risk-no-indexation-clause": "compliance",
 };
 
 export function findingTopic(finding: CollectiveFinding): TopicId {
@@ -957,6 +971,8 @@ const TOPIC_LABELS: Record<TopicId, string> = {
   accounting: "Księgowość",
   grants: "Projekty grantowe",
   integrations: "Integracje",
+  opportunities: "Okazje (SCOUT)",
+  compliance: "Compliance (LEGAL)",
   other: "Pozostałe",
 };
 
@@ -1119,6 +1135,39 @@ export function detectConflicts(
       agents: ["future", "strategist"],
     });
   }
+  const scoutOpportunity = open.some(
+    (f) =>
+      f.agentId === "scout" &&
+      ["growing-buyer", "dormant-buyer", "cash-surplus"].includes(f.type),
+  );
+  if (
+    scoutOpportunity &&
+    (has("liquidity-risk") || has("liquidity-buffer-low"))
+  ) {
+    conflicts.push({
+      id: "scout-opportunity-vs-liquidity",
+      title: "Konflikt: okazja SCOUT kontra ryzyko płynności FUTURE",
+      description:
+        "SCOUT widzi okazję sprzedażową lub nadwyżkę, a FUTURE/CFO sygnalizują ryzyko płynności. Inwestowanie uwagi i środków w wzrost przed zabezpieczeniem płynności może pogłębić lukę gotówkową.",
+      resolution:
+        "Priorytet bezpieczeństwa: najpierw płynność (należności, terminy), okazję SCOUT realizuj działaniami niskokosztowymi (kontakt z klientem) i dopiero potem wydatkami.",
+      agents: ["scout", "future", "cfo"],
+    });
+  }
+  if (
+    has("legal-obligation-overdue") &&
+    scenarios.some((s) => s.kind === "price-increase")
+  ) {
+    conflicts.push({
+      id: "legal-overdue-vs-growth",
+      title: "Konflikt: przeterminowany obowiązek prawny kontra scenariusz wzrostu",
+      description:
+        "LEGAL zgłasza przeterminowany obowiązek compliance, a STRATEGIST proponuje scenariusz przychodowy. Wzrost nie usuwa zaległości prawnej i może zwiększyć ekspozycję.",
+      resolution:
+        "Priorytet legalności: ureguluj obowiązek prawny przed wdrażaniem scenariuszy wzrostu; LEGAL nie zastępuje porady prawnej.",
+      agents: ["legal", "strategist"],
+    });
+  }
   return conflicts;
 }
 
@@ -1160,6 +1209,8 @@ const TOPIC_SCENARIOS: Record<TopicId, readonly ScenarioKind[]> = {
   accounting: ["cost-reduction"],
   grants: ["grant-spending-pace", "surplus-buffer"],
   integrations: [],
+  opportunities: ["price-increase", "dso-reduction"],
+  compliance: [],
   other: ["price-increase", "cost-reduction", "dso-reduction"],
 };
 

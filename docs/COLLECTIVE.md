@@ -1,7 +1,7 @@
 # SALDO COLLECTIVE — CEO, STRATEGIST, RED TEAM (Etap III, fundament)
 
 Etap III zaczyna się od koordynacji: agenci analityczni (CFO, FUTURE, TAX,
-GUARDIAN, ACCOUNTANT, NGO) zgłaszają ustalenia, a role kolektywu zamieniają
+GUARDIAN, ACCOUNTANT, NGO, SCOUT, LEGAL) zgłaszają ustalenia, a role kolektywu zamieniają
 je w decyzje przygotowane dla człowieka. **Nikt w kolektywie nie wykonuje
 operacji finansowych** — wykonanie wymaga mandatu z Etapu IV. Opcjonalny
 komentarz LLM może dotyczyć wyłącznie agregatów i jest oznaczony
@@ -15,6 +15,8 @@ komentarz LLM może dotyczyć wyłącznie agregatów i jest oznaczony
 | SALDO RED TEAM | Regułowa krytyka scenariuszy z danych: koncentracja kontrahentów, odrzucenia podobnych rekomendacji z pamięci doświadczeń, braki danych, niewidoczna sezonowość, matematyka utraty klientów |
 | SALDO GUARDIAN | Weryfikacja pakietu: przeliczenie liczb ze źródeł, Grant Firewall, brak rekomendacji wymagających mandatu, kompletność założeń i pewności |
 | SALDO CEO | Koordynator: deduplikacja ustaleń agentów, wykrywanie konfliktów, Top 3 priorytety, pakiety decyzyjne z rekomendacją |
+| SALDO SCOUT | Okazje i sygnały z danych wewnętrznych, kursy NBP z oficjalnego źródła, rejestr źródeł zewnętrznych (szczegóły: docs/SCOUT_LEGAL.md) |
+| SALDO LEGAL | Kalendarz compliance z podstawą prawną i rejestr zmian prawnych ze źródłami; informacyjnie, nie porada prawna (szczegóły: docs/SCOUT_LEGAL.md) |
 
 ## Scenariusze STRATEGIST (`src/domain/strategy.ts`)
 

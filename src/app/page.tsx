@@ -26,6 +26,7 @@ export default function HomePage() {
           <a href="/ngo">NGO PRO</a>
           <a href="/agents">Agenci</a>
           <a href="/strategy">Strategia</a>
+          <a href="/scout-legal">SCOUT i LEGAL</a>
           <a href="/briefing">Briefing</a>
           <a href="/ai">AI Router</a>
           <a href="/login">Zaloguj się</a>

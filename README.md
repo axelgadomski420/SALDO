@@ -120,6 +120,19 @@ w briefingu) i przygotowuje pakiety decyzyjne na ekranie /strategy.
 Decyzja człowieka zasila pamięć doświadczeń; agenci nadal niczego nie
 wykonują finansowo. Szczegóły: [docs/COLLECTIVE.md](docs/COLLECTIVE.md).
 
+Działają też agenci SCOUT i LEGAL (kolektyw liczy 11 agentów): SCOUT
+wykrywa okazje z danych firmy (rosnący i uśpieni kontrahenci, koszty
+rosnące szybciej niż przychody, sezonowość, nadwyżka ponad bufor) ze
+szacunkową wartością i dowodami oraz wycenia faktury walutowe kursem
+średnim NBP pobieranym wyłącznie na żądanie z oficjalnego API (cache
+z datą kursu, jawne błędy, bez kursów zastępczych); rejestr źródeł
+zewnętrznych uczciwie pokazuje status GUS BDL/MF/ZUS. LEGAL prowadzi
+kalendarz compliance per rodzaj organizacji z podstawą prawną
+(sprawozdania finansowe, CIT-8/PIT, CRBR, KRS, OPP, KSeF, RODO) i rejestr
+zmian prawnych wyłącznie ze zweryfikowanymi źródłami — informacyjnie,
+nie jako porada prawna. Ekran /scout-legal, szczegóły w
+[docs/SCOUT_LEGAL.md](docs/SCOUT_LEGAL.md).
+
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
 ma: generowanie JPK i deklaracje roczne
 pojawią się jako rzeczywiste moduły, a nie atrapy. Żadne fikcyjne dane nie są prezentowane

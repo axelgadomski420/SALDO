@@ -20,13 +20,19 @@ bilans z wyrównaniem, zapis idempotentny, eksport CSV/HTML, cron raportów
 miesięcznych), kolektyw CEO/STRATEGIST (scenariusze z krytyką RED TEAM
 i weryfikacją GUARDIAN, cykl CEO z priorytetami i pakietami decyzyjnymi,
 sekcja priorytetów w briefingu, decyzja człowieka i doświadczenie
-strategy_outcome), uczciwe statusy integracji
+strategy_outcome), SCOUT i LEGAL (sygnały rosnącego/uśpionego
+kontrahenta z faktur, rejestr źródeł, kalendarz compliance JDG kontra
+spółka, rejestr zmian prawnych i ostrzeżenie agenta LEGAL; odświeżenie
+kursów NBP tylko gdy sieć dostępna — inaczej jawny błąd 502 i pominięcie
+kroku), uczciwe statusy integracji
 (KSeF/bankowość/AI nieskonfigurowane), granica tenanta oraz wylogowanie
 i ponowne logowanie.
 
 Skrypt: `tests/integration/e2e.mjs`. Tworzy świeże dane testowe z unikalnymi
-emailami i NIP-em przy każdym uruchomieniu, nie zawiera sekretów i nie woła
-żadnego zewnętrznego API produkcyjnego.
+emailami i NIP-em przy każdym uruchomieniu i nie zawiera sekretów.
+Jedyny zewnętrzny wywołanie to publiczne API kursów NBP (bez klucza)
+w kroku SCOUT; przy braku sieci krok jest jawnie pomijany po asercji
+błędu 502.
 
 ## Wariant A: Docker (deweloper)
 

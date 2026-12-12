@@ -284,7 +284,7 @@ r = await alice.request("/api/agents/run", {
   json: { organizationId: orgId },
 });
 expectStatus(r, 200, "run agents");
-assert.equal(r.data.runs.length, 9); // + NGO, CEO, STRATEGIST, RED TEAM
+assert.equal(r.data.runs.length, 11); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL
 assert.ok(r.data.runs.every((run) => run.status === "completed"), JSON.stringify(r.data.runs));
 const firstNew = r.data.runs.reduce((sum, run) => sum + run.newFindingsCount, 0);
 assert.ok(firstNew > 0, "agents must find the unconnected integrations");
@@ -669,7 +669,7 @@ ok("doświadczenia zapisane z ustaleń, dopasowania, korekty, podatku i prognozy
 
 r = await alice.request(`/api/agents/metrics?organizationId=${orgId}`);
 expectStatus(r, 200, "agent metrics");
-assert.equal(r.data.metrics.perAgent.length, 9); // + NGO, CEO, STRATEGIST, RED TEAM
+assert.equal(r.data.metrics.perAgent.length, 11); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL
 const guardianMetrics = r.data.metrics.perAgent.find((a) => a.agentId === "guardian");
 assert.ok(
   guardianMetrics.experiencesVerified >= 2,
@@ -1533,6 +1533,147 @@ assert.ok(
 );
 ok("decyzja człowieka zapisana, ponowna decyzja 409, doświadczenie strategy_outcome w pamięci");
 
+// 6b. SCOUT + LEGAL: signals from invoices, NBP refresh (network-aware),
+//     compliance calendar differs by kind, legal change warning
+async function scoutInvoice(buyerName, issueDate, unitNetMinor) {
+  const res = await alice.request("/api/invoices", {
+    method: "POST",
+    json: {
+      organizationId: orgId,
+      sellerName: `E2E Firma Testowa ${runId}`,
+      sellerNip: nip,
+      sellerAddressLine1: "ul. Testowa 1, 00-001 Warszawa",
+      buyerName,
+      issueDate,
+      lines: [
+        { name: "Usługa SCOUT", unit: "szt", quantityMilli: 1000, unitNetMinor, vatRate: "23" },
+      ],
+    },
+  });
+  expectStatus(res, 201, `scout invoice ${buyerName} ${issueDate}`);
+  return res.data.invoice;
+}
+await scoutInvoice("E2E Rosnący Kontrahent", isoDay(-120), 100000);
+await scoutInvoice("E2E Rosnący Kontrahent", isoDay(-30), 100000);
+await scoutInvoice("E2E Rosnący Kontrahent", isoDay(-10), 100000);
+await scoutInvoice("E2E Uśpiony Klient", isoDay(-330), 50000);
+await scoutInvoice("E2E Uśpiony Klient", isoDay(-270), 50000);
+await scoutInvoice("E2E Uśpiony Klient", isoDay(-210), 50000);
+await scoutInvoice("E2E Uśpiony Klient", isoDay(-150), 50000);
+
+r = await alice.request(`/api/scout/signals?organizationId=${orgId}`);
+expectStatus(r, 200, "scout signals");
+assert.ok(
+  r.data.signals.some((signal) => signal.type === "growing-buyer"),
+  "growing buyer signal from invoices",
+);
+assert.ok(
+  r.data.signals.some((signal) => signal.type === "dormant-buyer"),
+  "dormant buyer signal from invoices",
+);
+assert.ok(
+  r.data.sources.some((source) => source.id === "nbp" && source.url.includes("api.nbp.pl")),
+  "external source registry with official NBP link",
+);
+assert.ok(
+  r.data.sources.some((source) => source.id === "gus-bdl" && source.status === "registered"),
+  "GUS BDL registered honestly as not fetched",
+);
+ok("SCOUT: sygnały rosnącego i uśpionego kontrahenta z faktur, rejestr źródeł oficjalnych");
+
+r = await alice.request("/api/scout/refresh-fx", {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+if (r.status === 200) {
+  assert.ok(r.data.ratesCount > 10, "NBP table A rates cached");
+  assert.ok(
+    r.data.fxRates.some((rate) => rate.code === "EUR" && rate.mid > 0),
+    "EUR rate from NBP",
+  );
+  ok(`SCOUT: kursy NBP pobrane z api.nbp.pl (tabela ${r.data.tableNo}, ${r.data.effectiveDate})`);
+} else {
+  assert.equal(r.status, 502, `NBP refresh explicit error, got ${r.status}`);
+  console.log("  (pominięto krok NBP: sieć niedostępna, endpoint zwrócił jawny błąd 502)");
+  ok("SCOUT: brak sieci do NBP = jawny błąd 502, bez kursów zastępczych (krok sieciowy pominięty)");
+}
+
+r = await alice.request(`/api/legal/obligations?organizationId=${orgId}`);
+expectStatus(r, 200, "legal obligations JDG");
+assert.match(r.data.disclaimer, /nie jest poradą prawną/);
+assert.ok(r.data.obligations.some((o) => o.kind === "pit-annual"), "JDG PIT annual");
+assert.ok(!r.data.obligations.some((o) => o.kind === "cit-8"), "JDG has no CIT-8");
+assert.ok(!r.data.obligations.some((o) => o.kind === "crbr-update"), "JDG has no CRBR");
+ok("LEGAL: kalendarz JDG (PIT roczny, bez CIT-8/CRBR) z disclaimerem");
+
+const companyNip = randomNip();
+r = await alice.request("/api/organizations", {
+  method: "POST",
+  json: {
+    kind: "company",
+    legalName: `E2E Spółka Testowa ${runId}`,
+    nip: companyNip,
+    taxRegime: "full-accounting",
+  },
+});
+expectStatus(r, 201, "create company organization");
+const companyOrgId = r.data.organization.id;
+r = await alice.request(`/api/legal/obligations?organizationId=${companyOrgId}`);
+expectStatus(r, 200, "legal obligations company");
+for (const kind of ["cit-8", "crbr-update", "krs-changes", "financial-statement-prepare"]) {
+  assert.ok(
+    r.data.obligations.some((o) => o.kind === kind),
+    `company obligation ${kind}`,
+  );
+}
+assert.ok(
+  r.data.obligations.every((o) => o.legalBasis && o.legalBasis.length > 3),
+  "every obligation carries legal basis",
+);
+ok("LEGAL: kalendarz spółki (CIT-8, CRBR, KRS, sprawozdanie) różni się od JDG");
+
+r = await alice.request(`/api/legal/changes?organizationId=${companyOrgId}`);
+expectStatus(r, 200, "legal changes seed");
+assert.ok(
+  r.data.changes.some((c) => c.effectiveDate === "2027-01-01" && c.sourceUrl.startsWith("https://")),
+  "seeded KSeF 2027 change with source",
+);
+r = await alice.request("/api/legal/changes", {
+  method: "POST",
+  json: {
+    organizationId: companyOrgId,
+    title: `E2E zmiana testowa ${runId}`,
+    description: "Testowa zmiana prawna dodana w e2e ze źródłem oficjalnym.",
+    legalBasis: "ustawa testowa e2e",
+    sourceName: "gov.pl",
+    sourceUrl: "https://www.gov.pl/web/finanse",
+    effectiveDate: isoDay(10),
+    appliesTo: ["company"],
+    impact: "Organizacja ma 10 dni na przygotowanie.",
+  },
+});
+expectStatus(r, 201, "create legal change");
+ok("LEGAL: rejestr zmian (seed KSeF 2027 ze źródłem) i wpis ręczny organizacji");
+
+r = await alice.request("/api/agents/run", {
+  method: "POST",
+  json: { organizationId: companyOrgId, agents: ["legal", "scout"] },
+});
+expectStatus(r, 200, "run legal+scout agents");
+assert.ok(r.data.runs.every((run) => run.status === "completed"), JSON.stringify(r.data.runs));
+r = await alice.request(
+  `/api/agents/findings?organizationId=${companyOrgId}&status=open`,
+);
+expectStatus(r, 200, "legal findings");
+assert.ok(
+  r.data.findings.some(
+    (f) => f.agentId === "legal" && f.type === "legal-change-upcoming",
+  ),
+  "LEGAL warns about upcoming change",
+);
+ok("agenci SCOUT i LEGAL: przebieg zakończony, LEGAL ostrzega o zmianie prawnej");
+
+
 // 7. Tenant boundary: second user sees nothing of the first
 const bob = new Client();
 r = await bob.request("/api/auth/register", {
@@ -1581,6 +1722,10 @@ for (const [path, what] of [
   [`/api/reports/${savedReportId}/export?organizationId=${orgId}&format=csv`, "report export"],
   [`/api/strategy/packages?organizationId=${orgId}`, "decision packages"],
   [`/api/strategy/scenarios?organizationId=${orgId}`, "strategy scenarios"],
+  [`/api/scout/signals?organizationId=${orgId}`, "scout signals"],
+  [`/api/legal/obligations?organizationId=${orgId}`, "legal obligations"],
+  [`/api/legal/changes?organizationId=${orgId}`, "legal changes"],
+  [`/api/legal/profile?organizationId=${orgId}`, "legal profile"],
 ]) {
   const probe = await bob.request(path);
   assert.equal(

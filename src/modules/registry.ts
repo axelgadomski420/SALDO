@@ -32,5 +32,7 @@ export const MODULES: readonly SaldoModule[] = [
   { id: "ai-router", name: "SALDO AI ROUTER", responsibility: "Multi-LLM: katalog modeli, polityka danych, budżety i księga użycia", status: "foundation", stage: 1 },
   { id: "ngo", name: "SALDO NGO PRO", responsibility: "Projekty grantowe, Grant Firewall, darowizny, raporty dla grantodawców i agent NGO", status: "foundation", stage: 2 },
   { id: "reporting", name: "SALDO REPORTING", responsibility: "Raporty finansowe: rachunek wyników, bilans uproszczony, przepływy, struktura kosztów, raport miesięczny autonomiczny", status: "foundation", stage: 2 },
+  { id: "scout", name: "SALDO SCOUT", responsibility: "Okazje i sygnały z danych wewnętrznych oraz kursy NBP z oficjalnego źródła; rejestr źródeł zewnętrznych ze statusem", status: "foundation", stage: 3 },
+  { id: "legal", name: "SALDO LEGAL", responsibility: "Kalendarz compliance z podstawą prawną, rejestr zmian prawnych ze źródłami, flagi ryzyka umów — informacyjnie, nie porada prawna", status: "foundation", stage: 3 },
   { id: "audit", name: "SALDO AUDIT", responsibility: "Niezmienny ślad operacji z łańcuchem hashy", status: "foundation", stage: 1 },
 ];

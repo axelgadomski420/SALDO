@@ -46,6 +46,8 @@ const ANALYST_AGENTS: readonly AgentId[] = [
   "tax",
   "accountant",
   "ngo",
+  "scout",
+  "legal",
 ];
 
 export async function loadStrategyContext(

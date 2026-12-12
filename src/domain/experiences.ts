@@ -113,6 +113,16 @@ const COMPETENCE: Record<
     { kind: "strategy_outcome" },
     { kind: "finding_outcome" },
   ],
+  // SCOUT learns which opportunity signals the human confirmed; LEGAL
+  // from its own deadline/change warnings and tax outcomes.
+  scout: [
+    { kind: "finding_outcome", sourceAgents: ["scout", "cfo"] },
+    { kind: "strategy_outcome" },
+  ],
+  legal: [
+    { kind: "finding_outcome", sourceAgents: ["legal", "tax"] },
+    { kind: "tax_outcome" },
+  ],
 };
 
 /**

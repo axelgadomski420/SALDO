@@ -75,6 +75,17 @@ export interface BriefingInput {
     readonly title: string;
     readonly justification: string;
   }[];
+  /** Top SCOUT opportunity signals (internal data + cached NBP rates). */
+  readonly scoutSignals?: readonly {
+    readonly title: string;
+    readonly estimatedValueMinor: number | null;
+  }[];
+  /** LEGAL compliance deadlines due within 30 days or overdue. */
+  readonly legalDeadlines?: readonly {
+    readonly title: string;
+    readonly dueDate: string;
+    readonly status: string;
+  }[];
   readonly reviewQueueCount: number;
   readonly needsReconciliationCount: number;
   /** Categories whose last-30d outflow grew vs the previous 30d. */
@@ -351,6 +362,12 @@ function attentionSection(input: BriefingInput): BriefingItem[] {
       });
     }
   }
+  for (const deadline of (input.legalDeadlines ?? []).slice(0, 3)) {
+    items.push({
+      text: `[LEGAL] ${deadline.title} — termin ${formatDatePl(deadline.dueDate)}${deadline.status === "overdue" ? " (przeterminowany)" : ""}. Informacja compliance, nie porada prawna; szczegóły na ekranie SCOUT i LEGAL.`,
+      severity: deadline.status === "overdue" ? "critical" : "warning",
+    });
+  }
   const { integrations } = input.twin;
   if (!integrations.ksefConnected) {
     items.push({ text: "KSeF nie jest połączony — faktury zakupowe nie pobierają się automatycznie." });
@@ -413,6 +430,11 @@ function opportunitiesSection(input: BriefingInput): BriefingItem[] {
         text: `Gotówka przekracza bufor 3 miesięcy obciążeń o ${zl(surplus)} — rozważ lokatę, wcześniejszą spłatę zobowiązań albo inwestycję; SALDO nie dysponuje środkami samodzielnie.`,
       });
     }
+  }
+  for (const signal of (input.scoutSignals ?? []).slice(0, 3)) {
+    items.push({
+      text: `[SCOUT] ${signal.title}${signal.estimatedValueMinor !== null ? ` — szacunkowa wartość okazji ${zl(signal.estimatedValueMinor)}` : ""}. Szczegóły i dowody na ekranie SCOUT i LEGAL.`,
+    });
   }
   if (items.length === 0) {
     items.push({

@@ -267,7 +267,7 @@ test("agents produce findings from twin and forecast", () => {
 
   // Healthy integrations: no stale-sync findings.
   assert.ok(!guardian.some((f) => f.type.includes("stale")));
-  assert.equal(AGENTS.length, 9); // + NGO, CEO, STRATEGIST, RED TEAM
+  assert.equal(AGENTS.length, 11); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL
 });
 
 test("guardian flags missing integrations and unmatched large transactions", () => {

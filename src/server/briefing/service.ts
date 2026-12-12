@@ -424,6 +424,23 @@ export async function generateBriefing(
       status: o.status,
       estimatedAmountMinor: o.estimatedAmountMinor,
     })),
+    scoutSignals: (bundle.extras.scout?.signals ?? []).map((signal) => ({
+      title: signal.title,
+      estimatedValueMinor: signal.estimatedValueMinor,
+    })),
+    legalDeadlines: (bundle.extras.legal?.obligations ?? [])
+      .filter(
+        (o) =>
+          o.dueDate !== null &&
+          (o.status === "overdue" || o.status === "due-soon") &&
+          o.kind !== "jpk-v7-reference" &&
+          o.kind !== "zus-reference",
+      )
+      .map((o) => ({
+        title: o.title,
+        dueDate: o.dueDate as string,
+        status: o.status,
+      })),
     ceoPriorities: await loadCeoPrioritiesForBriefing(
       pool,
       input.organizationId,

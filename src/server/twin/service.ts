@@ -24,6 +24,10 @@ import {
   loadGrantFirewall,
   loadNgoAgentContext,
 } from "@/server/ngo/service";
+import {
+  loadLegalContext,
+  loadScoutContext,
+} from "@/server/scout-legal/service";
 
 /**
  * Loads the organization's confirmed data and builds the Digital Twin,
@@ -280,10 +284,25 @@ export async function loadTwinBundle(
     () => undefined,
   );
 
+  const scoutContext = await loadScoutContext(
+    pool,
+    organizationId,
+    twin,
+    txInputs,
+  ).catch(() => undefined);
+
+  const legalContext = await loadLegalContext(
+    pool,
+    organizationId,
+    asOf,
+  ).catch(() => undefined);
+
   const extras: AgentExtras = {
     accounting: accountingContext,
     ngo: ngoContext,
     reports: reportContext,
+    scout: scoutContext,
+    legal: legalContext,
     transactions: txInputs,
     problematicInvoices: invoiceInputs
       .filter((i) => i.status === "rejected" || i.status === "needs_reconciliation")

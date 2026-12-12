@@ -9,6 +9,14 @@
  * are marked verified:false, and never change a finding.
  */
 import type { CashflowForecast } from "./forecast.ts";
+import {
+  legalFindings,
+  type DocumentRiskFlag,
+  type LegalChange,
+  type LegalObligation,
+} from "./legal.ts";
+import type { OrganizationKind } from "./organizations.ts";
+import { scoutFindings, type ScoutSignal } from "./scout.ts";
 import { diffDays, type DigitalTwin, type TwinTransactionInput } from "./twin.ts";
 
 export type AgentId =
@@ -20,7 +28,9 @@ export type AgentId =
   | "ngo"
   | "ceo"
   | "strategist"
-  | "red-team";
+  | "red-team"
+  | "scout"
+  | "legal";
 
 export interface AgentDefinition {
   readonly id: AgentId;
@@ -79,6 +89,18 @@ export const AGENTS: readonly AgentDefinition[] = [
     tools: ["strategy-simulations", "experience-memory", "digital-twin"],
   },
   {
+    id: "scout",
+    name: "SALDO SCOUT",
+    responsibility: "Okazje i sygnały: rosnący i uśpieni kontrahenci, koszty rosnące szybciej niż przychody, sezonowość, nadwyżka gotówki, kursy NBP z oficjalnego źródła",
+    tools: ["sales-invoices", "bank-transactions", "digital-twin", "nbp-fx"],
+  },
+  {
+    id: "legal",
+    name: "SALDO LEGAL",
+    responsibility: "Compliance informacyjnie (nie porada prawna): kalendarz obowiązków z podstawą prawną, rejestr zmian prawnych ze źródłami, flagi ryzyka umów z danych w systemie",
+    tools: ["legal-calendar", "legal-changes", "documents"],
+  },
+  {
     id: "ceo",
     name: "SALDO CEO",
     responsibility: "Koordynator kolektywu: deduplikacja ustaleń, konflikty między agentami, Top 3 priorytety i pakiety decyzyjne dla człowieka",
@@ -100,7 +122,10 @@ export interface FindingEvidence {
     | "accounting-period"
     | "grant-project"
     | "donation"
-    | "grant-deadline";
+    | "grant-deadline"
+    | "legal-obligation"
+    | "legal-change"
+    | "external-source";
   readonly id: string;
   readonly label: string;
 }
@@ -134,6 +159,21 @@ export interface AgentExtras {
   readonly ngo?: NgoAgentContext;
   /** Financial-report context for the CFO; absent without report data. */
   readonly reports?: CfoReportContext;
+  /** SCOUT signals computed from internal data + cached NBP rates. */
+  readonly scout?: ScoutAgentContext;
+  /** LEGAL compliance context; absent only in pure-domain tests. */
+  readonly legal?: LegalAgentContext;
+}
+
+export interface ScoutAgentContext {
+  readonly signals: readonly ScoutSignal[];
+}
+
+export interface LegalAgentContext {
+  readonly kind: OrganizationKind;
+  readonly obligations: readonly LegalObligation[];
+  readonly changes: readonly LegalChange[];
+  readonly documentFlags: readonly DocumentRiskFlag[];
 }
 
 export interface CfoReportContext {
@@ -1013,6 +1053,18 @@ export function runAgentRules(
       return accountantFindings(twin, extras);
     case "ngo":
       return ngoFindings(twin, extras);
+    case "scout":
+      return extras.scout ? scoutFindings(extras.scout.signals) : [];
+    case "legal":
+      return extras.legal
+        ? legalFindings({
+            asOf: twin.asOf,
+            kind: extras.legal.kind,
+            obligations: extras.legal.obligations,
+            changes: extras.legal.changes,
+            documentFlags: extras.legal.documentFlags,
+          })
+        : [];
     case "ceo":
     case "strategist":
     case "red-team":

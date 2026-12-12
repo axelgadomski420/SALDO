@@ -456,7 +456,7 @@ create table agent_runs (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
   agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo',
-                        'ceo', 'strategist', 'red-team')),
+                        'ceo', 'strategist', 'red-team', 'scout', 'legal')),
   trigger text not null default 'manual' check (trigger in ('manual', 'schedule')),
   status text not null default 'running'
     check (status in ('running', 'completed', 'failed')),
@@ -476,7 +476,7 @@ create table agent_findings (
   organization_id uuid not null references organizations(id),
   run_id uuid references agent_runs(id),
   agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo',
-                        'ceo', 'strategist', 'red-team')),
+                        'ceo', 'strategist', 'red-team', 'scout', 'legal')),
   type text not null,
   severity text not null check (severity in ('info', 'warning', 'critical')),
   title text not null,
@@ -669,7 +669,7 @@ create table agent_experiences (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
   agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo',
-                        'ceo', 'strategist', 'red-team')),
+                        'ceo', 'strategist', 'red-team', 'scout', 'legal')),
   kind text not null
     check (kind in ('finding_outcome', 'forecast_outcome', 'match_outcome',
                     'extraction_correction', 'tax_outcome',
@@ -1034,3 +1034,61 @@ create unique index decision_packages_open_dedupe_unique
   where status = 'proposed';
 create index decision_packages_organization_status_idx
   on decision_packages (organization_id, status, created_at desc);
+
+-- Etap III SCOUT: cached NBP table-A middle rates (public official
+-- source, no key). Global reference data, not tenant data; fetched only
+-- on explicit refresh, never fabricated on error. The effective date
+-- and table number travel with every rate so provenance is explicit.
+create table fx_rates (
+  id uuid primary key default gen_random_uuid(),
+  currency_code char(3) not null,
+  currency_name text not null,
+  mid_rate numeric(18,6) not null check (mid_rate > 0),
+  table_no text not null,
+  effective_date date not null,
+  source text not null default 'nbp-table-a',
+  fetched_at timestamptz not null default now(),
+  unique (currency_code, effective_date)
+);
+create index fx_rates_effective_idx on fx_rates (effective_date desc);
+
+-- Etap III LEGAL: compliance profile per organization (fiscal-year end
+-- drives statement/CIT deadlines; OPP status adds public-benefit
+-- reporting duties). Defaults: calendar fiscal year, no OPP status.
+create table legal_profiles (
+  organization_id uuid primary key references organizations(id),
+  fiscal_year_end_month int not null default 12
+    check (fiscal_year_end_month between 1 and 12),
+  opp_status boolean not null default false,
+  updated_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Etap III LEGAL: legal-change registry. Global seed entries
+-- (organization_id null) are verified against official sources; manual
+-- entries belong to one organization and require a source link.
+-- A change without a verifiable source does not enter the registry.
+create table legal_changes (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid references organizations(id),
+  dedupe_key text not null,
+  title text not null,
+  description text not null,
+  legal_basis text not null,
+  source_name text not null,
+  source_url text not null check (source_url like 'https://%'),
+  effective_date date not null,
+  applies_to jsonb not null default '[]'::jsonb,
+  impact text not null,
+  origin text not null default 'manual' check (origin in ('seed', 'manual')),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now()
+);
+create unique index legal_changes_global_dedupe_unique
+  on legal_changes (dedupe_key) where organization_id is null;
+create unique index legal_changes_org_dedupe_unique
+  on legal_changes (organization_id, dedupe_key)
+  where organization_id is not null;
+create index legal_changes_effective_idx
+  on legal_changes (effective_date);
