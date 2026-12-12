@@ -45,12 +45,15 @@
       w mikro-USD, cache niepoufnej klasyfikacji, ekran /ai; research
       i źródła w docs/AI_ROUTER.md
 
-**Etap I jest kompletny w kodzie.** Zastrzeżenie: żaden przyrost SQL nie
-był jeszcze testowany na żywej bazie PostgreSQL, a integracje (KSeF,
-Salt Edge, dostawcy AI) nie przeszły testu end-to-end z prawdziwymi
-poświadczeniami. Następny krok przed Etapem II to test integracyjny
-całości: baza + schemat + scenariusz rejestracja → organizacja →
-dokument → KSeF → bank → AI.
+**Etap I jest kompletny i przetestowany integracyjnie na żywej bazie
+PostgreSQL** (2026-12-12): schemat zastosowany od zera, scenariusz
+rejestracja → organizacja → dokument → faktura → import wyciągu →
+dopasowanie → statusy integracji → granica tenanta → wylogowanie/logowanie
+przechodzi w całości (`npm run test:integration`, opis w
+docs/INTEGRATION_TEST.md). Zastrzeżenie: integracje zewnętrzne (KSeF,
+Salt Edge, dostawcy AI) nadal nie przeszły testu end-to-end z prawdziwymi
+poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
+„niepołączony/nieskonfigurowany”.
 
 ## Etap II — SALDO INTELLIGENCE
 

@@ -14,7 +14,7 @@ rezultaty — przy pełnej rozliczalności każdej operacji.
 
 ## Status
 
-**Etap I — SALDO FOUNDATION (kompletny w kodzie, przed testem integracyjnym na żywej bazie).**
+**Etap I — SALDO FOUNDATION (kompletny; przetestowany integracyjnie na żywej bazie PostgreSQL, 2026-12-12).**
 
 Ten etap obejmuje fundament: model organizacji i ról, deterministyczny rdzeń
 pieniężny i księgowy, rejestr audytu, schemat bazy danych, pulpit ze stanami
@@ -85,6 +85,7 @@ i odpowiedzialności prawnej. Ceny bazowe zmienia wyłącznie właściciel produ
 npm install
 npm run dev     # pulpit deweloperski
 npm test        # testy rdzenia domenowego (Node, bez zależności)
+npm run test:integration  # scenariusz e2e na żywej bazie (docs/INTEGRATION_TEST.md)
 npm run typecheck
 ```
 

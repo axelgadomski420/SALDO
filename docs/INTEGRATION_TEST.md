@@ -1,0 +1,57 @@
+# Test integracyjny całości
+
+Scenariusz end-to-end przez prawdziwe HTTP API na żywej bazie PostgreSQL:
+rejestracja i sesja, organizacja JDG, upload dokumentu z Evidence ID
+i deduplikacją, faktura sprzedażowa z mieszanymi stawkami VAT, import
+wyciągu CSV, kategoryzacja i dopasowanie transakcji do faktury, uczciwe
+statusy integracji (KSeF/bankowość/AI nieskonfigurowane), granica tenanta
+oraz wylogowanie i ponowne logowanie.
+
+Skrypt: `tests/integration/e2e.mjs`. Tworzy świeże dane testowe z unikalnymi
+emailami i NIP-em przy każdym uruchomieniu, nie zawiera sekretów i nie woła
+żadnego zewnętrznego API produkcyjnego.
+
+## Wariant A: Docker (deweloper)
+
+```bash
+docker run -d --name saldo-pg -e POSTGRES_PASSWORD=saldo-dev \
+  -e POSTGRES_DB=saldo -p 54329:5432 postgres:16
+psql "postgres://postgres:saldo-dev@127.0.0.1:54329/saldo" -f db/schema.sql
+
+DATABASE_URL="postgres://postgres:saldo-dev@127.0.0.1:54329/saldo" \
+KSEF_CREDENTIAL_KEY="$(openssl rand -base64 32)" \
+DOCUMENT_STORAGE_DIR="$(mktemp -d)" \
+npm run build && npm run start -- -p 3000
+```
+
+W drugim terminalu:
+
+```bash
+npm run test:integration
+```
+
+## Wariant B: lokalny PostgreSQL bez Dockera
+
+```bash
+sudo apt-get install postgresql postgresql-contrib   # Debian/Ubuntu
+initdb -D /tmp/saldo-pgdata
+pg_ctl -D /tmp/saldo-pgdata -o "-p 54329 -k /tmp" start
+createdb -h /tmp -p 54329 saldo
+psql -h /tmp -p 54329 -d saldo -f db/schema.sql
+```
+
+Następnie uruchom aplikację z `DATABASE_URL` wskazującym tę bazę (jak wyżej)
+i `npm run test:integration`.
+
+## Zmienne
+
+| Zmienna | Znaczenie |
+| --- | --- |
+| `SALDO_BASE_URL` | adres działającej aplikacji (domyślnie `http://127.0.0.1:3000`) |
+| `DATABASE_URL` | połączenie aplikacji z bazą testową |
+| `KSEF_CREDENTIAL_KEY` | 32 bajty base64; w teście dowolny wygenerowany lokalnie |
+| `DOCUMENT_STORAGE_DIR` | katalog magazynu dokumentów (tymczasowy) |
+
+Klucze dostawców (KSeF token, Salt Edge, AI) celowo **nie** są ustawiane —
+test sprawdza uczciwe stany „niepołączony/nieskonfigurowany”. Testy
+jednostkowe (`npm test`) nie wymagają bazy.

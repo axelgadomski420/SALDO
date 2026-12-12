@@ -1,0 +1,334 @@
+/**
+ * SALDO integration test — full scenario over real HTTP against a running
+ * app backed by a real PostgreSQL database.
+ *
+ * Prerequisites (see docs/INTEGRATION_TEST.md):
+ *   - database created and db/schema.sql applied,
+ *   - app running with DATABASE_URL set (SALDO_BASE_URL, default
+ *     http://127.0.0.1:3000).
+ *
+ * The script creates fresh, clearly-marked test data with unique emails and
+ * a unique valid NIP on every run, so it can be re-run against the same
+ * database. It contains no secrets and calls no external production API.
+ * KSeF / banking provider / AI providers are expected to be unconfigured —
+ * the test asserts their honest "not connected / not configured" states.
+ */
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+
+const BASE = process.env.SALDO_BASE_URL ?? "http://127.0.0.1:3000";
+const runId = `${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
+const PASSWORD = "Testowe-Haslo-123";
+
+let step = 0;
+function ok(name) {
+  step += 1;
+  console.log(`ok ${step} - ${name}`);
+}
+
+/** Generate a random NIP with a valid checksum (test data only). */
+function randomNip() {
+  const weights = [6, 5, 7, 2, 3, 4, 5, 6, 7];
+  for (;;) {
+    const digits = Array.from({ length: 9 }, () =>
+      Math.floor(Math.random() * 10),
+    );
+    const sum = digits.reduce((acc, d, i) => acc + d * weights[i], 0);
+    const check = sum % 11;
+    if (check !== 10) return digits.join("") + String(check);
+  }
+}
+
+class Client {
+  constructor() {
+    this.cookie = null;
+  }
+  async request(path, { method = "GET", json, form } = {}) {
+    const headers = {};
+    if (this.cookie) headers.cookie = this.cookie;
+    let body;
+    if (json !== undefined) {
+      headers["content-type"] = "application/json";
+      body = JSON.stringify(json);
+    } else if (form) {
+      body = form;
+    }
+    const response = await fetch(`${BASE}${path}`, { method, headers, body });
+    const setCookie = response.headers.get("set-cookie");
+    if (setCookie) {
+      const pair = setCookie.split(";")[0];
+      this.cookie = pair.endsWith("=") ? null : pair;
+      this.lastSetCookie = setCookie;
+    }
+    const text = await response.text();
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      /* non-JSON body stays null; assertions below report the status */
+    }
+    return { status: response.status, data, text };
+  }
+}
+
+function expectStatus(result, status, what) {
+  assert.equal(
+    result.status,
+    status,
+    `${what}: expected HTTP ${status}, got ${result.status} — ${result.text.slice(0, 400)}`,
+  );
+}
+
+const alice = new Client();
+const aliceEmail = `e2e-alice-${runId}@example.invalid`;
+const nip = randomNip();
+
+// 1. Register → session cookie → /me
+let r = await alice.request("/api/auth/register", {
+  method: "POST",
+  json: { email: aliceEmail, password: PASSWORD, displayName: "E2E Alicja Testowa" },
+});
+expectStatus(r, 201, "register");
+assert.equal(r.data.user.email, aliceEmail);
+assert.ok(alice.cookie, "session cookie must be set");
+assert.match(alice.lastSetCookie, /httponly/i, "session cookie must be httpOnly");
+ok("rejestracja ustawia sesję httpOnly");
+
+r = await alice.request("/api/auth/me");
+expectStatus(r, 200, "me after register");
+assert.equal(r.data.user.email, aliceEmail);
+ok("/api/auth/me zwraca zalogowanego użytkownika");
+
+r = await new Client().request("/api/auth/register", {
+  method: "POST",
+  json: { email: aliceEmail, password: PASSWORD, displayName: "E2E Duplikat" },
+});
+expectStatus(r, 409, "duplicate email registration");
+ok("duplikat adresu email odrzucony (409)");
+
+// 2. Organization JDG with NIP → list
+r = await alice.request("/api/organizations", {
+  method: "POST",
+  json: {
+    kind: "jdg",
+    legalName: `E2E Firma Testowa Żródło ${runId}`,
+    nip,
+    taxRegime: "kpir",
+  },
+});
+expectStatus(r, 201, "create organization");
+const orgId = r.data.organization.id;
+assert.equal(r.data.organization.nip, nip);
+assert.equal(r.data.organization.role, "owner");
+ok("utworzenie organizacji JDG z NIP");
+
+r = await alice.request("/api/organizations");
+expectStatus(r, 200, "list organizations");
+assert.ok(
+  r.data.organizations.some(
+    (o) => o.id === orgId && o.legalName.includes("Żródło"),
+  ),
+  "Polish diacritics must round-trip through the database",
+);
+ok("lista organizacji zawiera nową organizację");
+
+// 3. Document upload → Evidence ID; duplicate; bad content rejected
+const pdf = new Blob(
+  [
+    `%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n% e2e ${runId}\n`,
+  ],
+  { type: "application/pdf" },
+);
+function uploadForm(blob, filename) {
+  const form = new FormData();
+  form.set("organizationId", orgId);
+  form.set("file", blob, filename);
+  return form;
+}
+r = await alice.request("/api/documents", {
+  method: "POST",
+  form: uploadForm(pdf, "faktura-testowa.pdf"),
+});
+expectStatus(r, 201, "upload pdf");
+assert.match(r.data.document.evidenceId, /^EV-\d{4}-[0-9A-Z-]{19}$/);
+const documentId = r.data.document.id;
+ok(`upload PDF przyjęty, Evidence ID ${r.data.document.evidenceId}`);
+
+r = await alice.request("/api/documents", {
+  method: "POST",
+  form: uploadForm(pdf, "faktura-testowa-kopia.pdf"),
+});
+expectStatus(r, 200, "duplicate upload");
+assert.equal(r.data.duplicate, true);
+assert.equal(r.data.document.id, documentId);
+ok("ponowny upload tego samego pliku wykryty jako duplikat");
+
+r = await alice.request("/api/documents", {
+  method: "POST",
+  form: uploadForm(
+    new Blob([new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00])], {
+      type: "application/pdf",
+    }),
+    "przebrany.pdf",
+  ),
+});
+assert.ok(
+  r.status === 400 || r.status === 415,
+  `bad content must be rejected, got ${r.status} — ${r.text.slice(0, 200)}`,
+);
+ok("plik o złej zawartości (EXE jako PDF) odrzucony");
+
+// 4. Sales invoice, mixed VAT rates → deterministic totals
+//    2 × 100,00 zł netto @23% = 200,00 + 46,00 VAT
+//    1 ×  50,00 zł netto @ 8% =  50,00 +  4,00 VAT
+//    razem netto 250,00 / VAT 50,00 / brutto 300,00 zł
+r = await alice.request("/api/invoices", {
+  method: "POST",
+  json: {
+    organizationId: orgId,
+    sellerName: `E2E Firma Testowa ${runId}`,
+    sellerNip: nip,
+    sellerAddressLine1: "ul. Testowa 1, 00-001 Warszawa",
+    buyerName: "E2E Nabywca Sp. z o.o.",
+    buyerNip: "1234567883",
+    issueDate: "2026-12-12",
+    lines: [
+      { name: "Usługa testowa A", unit: "szt", quantityMilli: 2000, unitNetMinor: 10000, vatRate: "23" },
+      { name: "Usługa testowa B", unit: "szt", quantityMilli: 1000, unitNetMinor: 5000, vatRate: "8" },
+    ],
+  },
+});
+expectStatus(r, 201, "create invoice");
+const invoice = r.data.invoice;
+assert.equal(invoice.netMinor, 25000, "netto");
+assert.equal(invoice.vatMinor, 5000, "VAT");
+assert.equal(invoice.grossMinor, 30000, "brutto");
+assert.match(invoice.number, /^FV\/\d{4}\/\d+$/);
+ok(`faktura ${invoice.number}: netto/VAT/brutto zgodne z obliczeniami domenowymi`);
+
+r = await alice.request(`/api/invoices?organizationId=${orgId}`);
+expectStatus(r, 200, "list invoices");
+assert.ok(r.data.invoices.some((i) => i.id === invoice.id));
+ok("lista faktur zawiera nową fakturę");
+
+// 5. CSV statement import → categories → match proposal → confirm
+const csv = [
+  "Data operacji;Kwota;Kontrahent;Tytuł",
+  `2026-12-12;300,00;E2E Nabywca Sp. z o.o.;Zapłata za ${invoice.number}`,
+  "2026-12-12;-1 500,00;ZUS;Składki ZUS za listopad",
+  "",
+].join("\n");
+r = await alice.request("/api/banking/import", {
+  method: "POST",
+  form: uploadForm(new Blob([csv], { type: "text/csv" }), "wyciag-e2e.csv"),
+});
+expectStatus(r, 201, "csv import");
+assert.equal(r.data.report.transactionsNew, 2, JSON.stringify(r.data.report));
+assert.equal(r.data.report.transactionsDuplicate, 0);
+ok("import wyciągu CSV: 2 nowe transakcje");
+
+r = await alice.request(`/api/banking/transactions?organizationId=${orgId}`);
+expectStatus(r, 200, "list transactions");
+const txs = r.data.transactions ?? r.data.items ?? [];
+assert.equal(txs.length, 2, JSON.stringify(r.data).slice(0, 400));
+const inflow = txs.find((t) => Number(t.amountMinor ?? t.amount_minor) === 30000);
+const zus = txs.find((t) => Number(t.amountMinor ?? t.amount_minor) === -150000);
+assert.ok(inflow && zus, "both transactions present with signed grosze");
+assert.equal(zus.category, "zus", "ZUS transaction categorized");
+ok("transakcje z kwotami w groszach i kategorią ZUS");
+
+r = await alice.request(`/api/banking/matches?organizationId=${orgId}&status=proposed`);
+expectStatus(r, 200, "list match proposals");
+const match = r.data.matches.find(
+  (m) => m.target?.kind === "sales_invoice" && m.target.label.includes(invoice.number),
+);
+assert.ok(match, `match proposal for ${invoice.number}: ${JSON.stringify(r.data.matches)}`);
+ok(`propozycja dopasowania wpływu do faktury ${invoice.number} (score ${match.score})`);
+
+r = await alice.request("/api/banking/matches", {
+  method: "POST",
+  json: { organizationId: orgId, matchId: match.id, decision: "confirmed" },
+});
+expectStatus(r, 200, "confirm match");
+r = await alice.request(`/api/banking/matches?organizationId=${orgId}&status=confirmed`);
+expectStatus(r, 200, "list confirmed matches");
+assert.ok(r.data.matches.some((m) => m.id === match.id));
+ok("dopasowanie potwierdzone przez użytkownika");
+
+// 6. Honest integration statuses (nothing configured in this environment)
+r = await alice.request(`/api/integrations/ksef?organizationId=${orgId}`);
+expectStatus(r, 200, "ksef status");
+assert.equal(r.data.connection.connected, false);
+ok("status KSeF: uczciwie niepołączony");
+
+r = await alice.request(`/api/ai/status?organizationId=${orgId}`);
+expectStatus(r, 200, "ai status");
+assert.ok(
+  r.data.providers.every((p) => p.configured === false),
+  "no AI provider may claim to be configured without keys",
+);
+assert.ok(r.data.budget, "budget reported");
+ok("status AI: brak dostawców, budżet raportowany");
+
+r = await alice.request(`/api/banking/connections?organizationId=${orgId}`);
+expectStatus(r, 200, "banking status");
+assert.equal(r.data.providerConfigured, false);
+assert.deepEqual(r.data.connections, []);
+ok("status bankowości: dostawca nieskonfigurowany, brak połączeń");
+
+// 7. Tenant boundary: second user sees nothing of the first
+const bob = new Client();
+r = await bob.request("/api/auth/register", {
+  method: "POST",
+  json: {
+    email: `e2e-bob-${runId}@example.invalid`,
+    password: PASSWORD,
+    displayName: "E2E Bob Testowy",
+  },
+});
+expectStatus(r, 201, "register second user");
+for (const [path, what] of [
+  [`/api/documents?organizationId=${orgId}`, "documents"],
+  [`/api/documents/${documentId}`, "document by id"],
+  [`/api/invoices?organizationId=${orgId}`, "invoices"],
+  [`/api/invoices/${invoice.id}?organizationId=${orgId}`, "invoice by id"],
+  [`/api/banking/transactions?organizationId=${orgId}`, "transactions"],
+  [`/api/integrations/ksef?organizationId=${orgId}`, "ksef status"],
+]) {
+  const probe = await bob.request(path);
+  assert.equal(
+    probe.status,
+    404,
+    `tenant boundary ${what}: expected 404, got ${probe.status}`,
+  );
+}
+r = await bob.request("/api/organizations");
+expectStatus(r, 200, "second user organizations");
+assert.deepEqual(r.data.organizations, []);
+ok("granica tenanta: drugi użytkownik nie widzi danych pierwszego (404)");
+
+// 8. Logout → 401; wrong password → 401; login again works
+r = await alice.request("/api/auth/logout", { method: "POST" });
+expectStatus(r, 200, "logout");
+r = await alice.request("/api/auth/me");
+expectStatus(r, 401, "me after logout");
+ok("wylogowanie kończy sesję (401)");
+
+r = await alice.request("/api/auth/login", {
+  method: "POST",
+  json: { email: aliceEmail, password: "Zle-Haslo-999" },
+});
+expectStatus(r, 401, "login with wrong password");
+ok("złe hasło odrzucone (401)");
+
+r = await alice.request("/api/auth/login", {
+  method: "POST",
+  json: { email: aliceEmail, password: PASSWORD },
+});
+expectStatus(r, 200, "login again");
+r = await alice.request("/api/auth/me");
+expectStatus(r, 200, "me after re-login");
+assert.equal(r.data.user.email, aliceEmail);
+ok("ponowne logowanie działa");
+
+console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);
