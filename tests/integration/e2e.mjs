@@ -3193,4 +3193,121 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   ok("onboarding: granica tenanta 404 dla stanu, kroku i importu");
 }
 
+
+// 10. P0-12/P0-7: unified scheduler dispatch + monitoring
+{
+  const dispatch = async (secret) => {
+    const response = await fetch(`${BASE}/api/cron/dispatch`, {
+      method: "POST",
+      headers: secret ? { authorization: `Bearer ${secret}` } : {},
+    });
+    const data = await response.json().catch(() => null);
+    return { status: response.status, data };
+  };
+  if (cronSecret) {
+    let d = await dispatch(null);
+    assert.equal(d.status, 401, "dispatch without secret");
+    d = await dispatch(cronSecret);
+    assert.ok(
+      d.status === 200 || d.status === 500,
+      `dispatch with secret executes, got ${d.status}`,
+    );
+    const outcomes = d.data.outcomes;
+    assert.ok(Array.isArray(outcomes) && outcomes.length >= 7, "all jobs reported");
+    const byId = Object.fromEntries(outcomes.map((o) => [o.jobId, o]));
+    assert.ok(byId["operator-due"], "operator-due job present");
+    assert.ok(byId["briefings"], "briefings job present");
+    assert.ok(byId["backup"], "backup job present");
+    if (!process.env.OPENROUTER_API_KEY) {
+      assert.equal(byId["ai-catalog-refresh"].action, "disabled", "optional AI job honestly disabled without key");
+    }
+    const firstRanSlots = outcomes
+      .filter((o) => o.action === "ran")
+      .map((o) => `${o.jobId}@${o.slotAt}`);
+    const second = await dispatch(cronSecret);
+    assert.ok(second.status === 200 || second.status === 500, "second dispatch executes");
+    const secondRanSlots = second.data.outcomes
+      .filter((o) => o.action === "ran")
+      .map((o) => `${o.jobId}@${o.slotAt}`);
+    for (const slot of secondRanSlots) {
+      assert.ok(!firstRanSlots.includes(slot), `slot must not run twice: ${slot}`);
+    }
+    ok("scheduler: dispatch wykonuje due sloty raz, drugi dispatch idempotentny");
+  } else {
+    const d = await dispatch(null);
+    assert.equal(d.status, 503, "dispatch without configured secret");
+    ok("scheduler: bez CRON_SECRET dispatch odpowiada uczciwe 503");
+  }
+
+  r = await alice.request("/api/health");
+  expectStatus(r, 200, "health with components");
+  assert.ok(r.data.components, "health components present");
+  for (const name of ["database", "migrations", "storage", "scheduler", "backup"]) {
+    assert.ok(r.data.components[name]?.status, `health component ${name}`);
+  }
+  assert.equal(r.data.components.database.status, "ok");
+  assert.ok(r.data.migrationVersion >= 8, "migration version 8 applied");
+  ok("health: komponenty baza/migracje/storage/scheduler/backup");
+
+  const metricsToken = process.env.METRICS_TOKEN;
+  const metricsNoToken = await fetch(`${BASE}/api/metrics`);
+  if (metricsToken) {
+    assert.equal(metricsNoToken.status, 401, "metrics without token");
+    const metrics = await fetch(`${BASE}/api/metrics`, {
+      headers: { authorization: `Bearer ${metricsToken}` },
+    });
+    assert.equal(metrics.status, 200, "metrics with token");
+    const text = await metrics.text();
+    assert.match(text, /saldo_database_up 1/);
+    assert.match(text, /saldo_backup_age_seconds/);
+    assert.match(text, /saldo_operator_tasks\{status="queued"\}/);
+    assert.match(text, /# TYPE saldo_http_requests_total counter|saldo_process_uptime_seconds/);
+    ok("metryki Prometheus: token wymagany, serie bazy/backupu/kolejki obecne");
+  } else {
+    assert.equal(metricsNoToken.status, 503, "metrics without configured token");
+    ok("metryki: bez METRICS_TOKEN uczciwe 503");
+  }
+
+  const adminEmail = process.env.SALDO_E2E_PLATFORM_ADMIN_EMAIL;
+  if (adminEmail) {
+    const admin = new Client();
+    r = await admin.request("/api/auth/register", {
+      method: "POST",
+      json: { email: adminEmail, password: PASSWORD, displayName: "E2E Platform Admin", acceptTerms: true, acceptPrivacy: true },
+    });
+    if (r.status === 409) {
+      r = await admin.request("/api/auth/login", {
+        method: "POST", json: { email: adminEmail, password: PASSWORD },
+      });
+    }
+    expectStatus(r, r.status === 201 ? 201 : 200, "platform admin auth");
+    r = await alice.request("/api/settings/system");
+    expectStatus(r, 403, "non-admin cannot see system state");
+    r = await admin.request("/api/settings/system");
+    expectStatus(r, 200, "platform admin system state");
+    assert.ok(Array.isArray(r.data.jobs) && r.data.jobs.length >= 7, "jobs listed");
+    assert.ok(r.data.monitoring, "monitoring status present");
+    r = await admin.request("/api/settings/system", {
+      method: "POST", json: { action: "test-alert" },
+    });
+    expectStatus(r, 200, "test alert");
+    assert.ok(r.data.alert?.channels, "alert channels reported honestly");
+    const captureUrl = process.env.SALDO_E2E_ALERT_CAPTURE_URL;
+    if (captureUrl) {
+      assert.equal(r.data.alert.channels.webhook, "sent", "webhook alert delivered");
+      const captured = await (await fetch(`${captureUrl}/__test__/alerts`)).json();
+      assert.ok(
+        captured.some((a) => a.kind === "test"),
+        "alert webhook captured the test alert",
+      );
+    }
+    r = await admin.request("/api/settings/system", {
+      method: "POST", json: { action: "run-job", jobId: "operator-due" },
+    });
+    expectStatus(r, 200, "manual job run");
+    assert.ok(["ran", "locked"].includes(r.data.outcome.action), "manual run outcome");
+    ok("system: platform admin widzi scheduler, alert testowy i ręczny przebieg działają; zwykły użytkownik 403");
+  }
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { logEvent, resolveRequestId } from "./server/logger.ts";
 import { clientIp, requestIsHttps, securityHeaders } from "./server/security/headers.ts";
+import { recordHttpRequest } from "./server/monitoring/registry.ts";
 import {
   InMemoryRateLimitStore,
   MAX_JSON_BODY_BYTES,
@@ -139,6 +140,11 @@ export async function middleware(request: NextRequest) {
     error: string,
     extraHeaders: Record<string, string> = {},
   ) => {
+    recordHttpRequest({
+      method,
+      status,
+      durationMs: Date.now() - started,
+    });
     logEvent(status >= 500 ? "error" : "warn", "http_request_rejected", {
       requestId,
       method,
@@ -219,6 +225,11 @@ export async function middleware(request: NextRequest) {
     response.headers.set(name, value);
   }
   response.headers.set("X-Request-Id", requestId);
+  recordHttpRequest({
+    method,
+    status: null,
+    durationMs: Date.now() - started,
+  });
   if (isApi) {
     // Access log at the edge. Downstream status/duration are reported by
     // the hosting platform and by onRequestError for failures; middleware
@@ -233,5 +244,8 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
+  // Node.js runtime so the in-process metrics registry is shared with
+  // route handlers in a single-instance deployment (P0-7).
+  runtime: "nodejs",
   matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };

@@ -58,6 +58,14 @@ podglądem, raportem błędów per wiersz, deduplikacją i Evidence ID
 (faktury sprzedażowe ze statusem `imported`, nigdy jako przyjęte przez KSeF).
 Saldo początkowe można zadeklarować jawnie jako niezweryfikowane w banku.
 Szczegóły: [docs/ONBOARDING.md](docs/ONBOARDING.md).
+Działa też zunifikowany scheduler i monitoring: rejestr zadań systemowych
+(OPERATOR, briefingi, raporty, backup, purge RODO, ocena prognoz, katalog
+AI) z jednym dispatcherem `POST /api/cron/dispatch`, slotami idempotentnymi
+i politykami nadrabiania, workerem `npm run worker`, panelem
+`/settings/system` dla administratorów platformy, raportowaniem błędów
+kompatybilnym z Sentry, metrykami Prometheus za tokenem, alertami
+webhook/e-mail z cooldownem oraz health checkiem komponentów.
+Szczegóły i runbooki: [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 Szczegóły i źródła:
 [docs/KSEF.md](docs/KSEF.md).

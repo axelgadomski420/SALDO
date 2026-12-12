@@ -35,7 +35,8 @@
     "db:migrate:verify": "node scripts/migrate.mjs verify",
     "backup": "node scripts/backup.mjs",
     "restore": "node scripts/restore.mjs",
-    "storage:migrate-to-s3": "node scripts/migrate-documents-to-s3.mjs"
+    "storage:migrate-to-s3": "node scripts/migrate-documents-to-s3.mjs",
+    "worker": "node scripts/worker.mjs"
   },
   "version": "0.1.0",
   "type": "module"

@@ -106,7 +106,15 @@ export function rateLimitRulesFor(
   pathname: string,
   method: string,
 ): RateLimitRule[] {
-  if (method !== "POST" && method !== "PUT" && method !== "PATCH") return [];
+  if (
+    method !== "POST" &&
+    method !== "PUT" &&
+    method !== "PATCH" &&
+    pathname !== "/api/metrics" &&
+    !pathname.startsWith("/api/settings/system")
+  ) {
+    return [];
+  }
   switch (pathname) {
     case "/api/auth/login":
       return [
@@ -190,6 +198,17 @@ export function rateLimitRulesFor(
   }
   if (pathname.startsWith("/api/cron/")) {
     return [{ name: "cron-ip", keyKind: "ip", limit: 60, windowMs: MINUTE }];
+  }
+  if (pathname === "/api/metrics") {
+    // Token is the real gate; cap probing. Prometheus scrapes are
+    // infrequent (typically 15-60 s), so 30/min is generous.
+    return [{ name: "metrics-ip", keyKind: "ip", limit: 30, windowMs: MINUTE }];
+  }
+  if (pathname.startsWith("/api/settings/system")) {
+    return [
+      { name: "system-admin-session", keyKind: "session", limit: 30, windowMs: MINUTE },
+      { name: "system-admin-ip", keyKind: "ip", limit: 60, windowMs: MINUTE },
+    ];
   }
   if (/^\/api\/documents\/[^/]+\/extract$/.test(pathname)) {
     return [

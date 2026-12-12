@@ -1631,3 +1631,40 @@ create table onboarding_imports (
 );
 create index onboarding_imports_organization_idx
   on onboarding_imports (organization_id, created_at desc);
+
+-- P0-12/P0-7 scheduler + monitoring (migration 0008 snapshot).
+create table job_runs (
+  id uuid primary key default gen_random_uuid(),
+  job_id text not null,
+  slot_at timestamptz not null,
+  status text not null
+    check (status in ('running', 'done', 'failed', 'skipped')),
+  trigger text not null default 'dispatch'
+    check (trigger in ('dispatch', 'catch-up', 'manual', 'skipped')),
+  started_at timestamptz,
+  finished_at timestamptz,
+  duration_ms int check (duration_ms is null or duration_ms >= 0),
+  result jsonb,
+  error text,
+  created_at timestamptz not null default now(),
+  unique (job_id, slot_at)
+);
+create index job_runs_job_started_idx on job_runs (job_id, created_at desc);
+create index job_runs_status_idx on job_runs (status, created_at desc);
+
+create table alert_events (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null
+    check (kind in ('job-failed', 'backup-stale', 'health-degraded',
+                    'operator-dead-letter', 'test')),
+  dedupe_key text not null,
+  severity text not null check (severity in ('warning', 'critical')),
+  title text not null,
+  detail text not null,
+  channels jsonb not null default '{}'::jsonb,
+  suppressed boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index alert_events_dedupe_idx
+  on alert_events (dedupe_key, created_at desc);
+create index alert_events_created_idx on alert_events (created_at desc);

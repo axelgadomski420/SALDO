@@ -93,6 +93,9 @@ i `npm run test:integration`.
 | `SALDO_E2E_STRIPE_FAKE_URL` + `SALDO_E2E_STRIPE_WEBHOOK_SECRET` | włącza scenariusz P0-8 billing; aplikacja musi działać z `STRIPE_SECRET_KEY=sk_test_fake`, `STRIPE_API_BASE_URL=<fake>`, `STRIPE_WEBHOOK_SECRET=<ten sam sekret>` i `BILLING_TRIAL_DAYS=0` (fake: `node tests/helpers/fake-stripe.mjs <port>`) |
 | `SALDO_E2E_DATABASE_URL` + `CRON_SECRET` | scenariusz P0-9 RODO purge: symulowana karencja i wygaśnięcie legal hold w bazie, purge przez cron OPERATORA; eksport/usunięcie z cofnięciem działają bez tych zmiennych |
 | `SALDO_E2E_BACKUP` | `1` włącza krok zadania OPERATORA `backup-database` (aplikacja musi mieć `pg_dump` i cel backupu) |
+| `METRICS_TOKEN` | włącza asercje metryk Prometheus (bez niego oczekiwane 503) |
+| `SALDO_E2E_PLATFORM_ADMIN_EMAIL` | e-mail na allowliście `PLATFORM_ADMIN_EMAILS` aplikacji; włącza scenariusz panelu systemowego i alertu testowego |
+| `SALDO_E2E_ALERT_CAPTURE_URL` | adres fake'a webhooka alertów (`node tests/helpers/fake-alert-webhook.mjs <port>`); aplikacja musi mieć `ALERT_WEBHOOK_URL=<fake>/alerts` |
 | `STORAGE_BACKEND=s3` + `S3_*` | opcjonalnie cały scenariusz na magazynie S3; lokalnie wystarczy fake protokołu z `tests/helpers/fake-s3.mjs` (weryfikuje podpisy SigV4), produkcyjnie prawdziwy bucket |
 
 Klucze dostawców (KSeF token, Salt Edge, AI) celowo **nie** są ustawiane —

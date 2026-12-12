@@ -1,29 +1,35 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import { checkDatabaseHealth } from "@/server/health";
+import { checkReadiness } from "@/server/health";
 import { logEvent, resolveRequestId } from "@/server/logger";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Readiness: verifies the database answers (SELECT 1 with timeout) and
- * reports the applied schema migration version. 503 when degraded so
- * load balancers and uptime monitors see the truth. Liveness without
- * the database lives at /api/health/live.
+ * Readiness with components (P0-7): database, migration version vs
+ * this build, document storage configuration, scheduler liveness and
+ * backup age. HTTP 503 only when the instance cannot serve (database
+ * or storage down); a degraded component (stale backup, scheduler not
+ * poked yet) returns 200 with status "degraded" in the body so load
+ * balancers do not pull a working instance out of rotation while
+ * uptime monitors can still alert on the body. Liveness without the
+ * database lives at /api/health/live.
  */
 export async function GET(request: Request) {
   const requestId = resolveRequestId(request.headers.get("x-request-id"));
-  const report = await checkDatabaseHealth(getPool());
+  const report = await checkReadiness(getPool());
   if (report.status !== "ok") {
     logEvent("warn", "health_degraded", {
       requestId,
       path: "/api/health",
-      status: 503,
+      status: report.status === "down" ? 503 : 200,
       database: report.database,
+      scheduler: report.components.scheduler.status,
+      backup: report.components.backup.status,
     });
   }
   return NextResponse.json(
     { service: "saldo", ...report },
-    { status: report.status === "ok" ? 200 : 503 },
+    { status: report.status === "down" ? 503 : 200 },
   );
 }

@@ -37,6 +37,7 @@ export default function HomePage() {
           <a href="/settings/security">Bezpieczeństwo</a>
           <a href="/settings/members">Członkowie</a>
           <a href="/settings/privacy">Prywatność</a>
+          <a href="/settings/system">System</a>
           <a href="/login">Zaloguj się</a>
           <a href="/register">Załóż konto</a>
         </nav>
