@@ -467,6 +467,8 @@ test("ZUS relief timeline and expiry transitions", () => {
   );
   assert.equal(expired.variant, "preferential");
   assert.ok(expired.warnings.length > 0);
+  // Preference runs to the end of its final month, not its first day.
+  assert.equal(expired.preferenceEndDate, "2028-07-31");
 
   const fullAfter = effectiveZusVariant(
     settings({ zusVariant: "preferential", businessStartDate: "2023-01-01" }),

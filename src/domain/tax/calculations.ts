@@ -568,7 +568,7 @@ export function effectiveZusVariant(
           ? "full"
           : "preferential",
       preferenceEndDate: preferentialEndMonth
-        ? `${preferentialEndMonth}-01`
+        ? (parsePeriod(preferentialEndMonth)?.endDate ?? null)
         : null,
       warnings,
     };
@@ -591,7 +591,7 @@ export function effectiveZusVariant(
         : null;
   return {
     variant: settings.zusVariant,
-    preferenceEndDate: endMonth ? `${endMonth}-01` : null,
+    preferenceEndDate: endMonth ? (parsePeriod(endMonth)?.endDate ?? null) : null,
     warnings,
   };
 }
