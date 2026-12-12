@@ -976,3 +976,24 @@ create table grant_deadlines (
 );
 create index grant_deadlines_organization_due_idx
   on grant_deadlines (organization_id, status, due_date);
+
+-- Saved financial reports (Autonomous Reporting). The payload is the full
+-- deterministic report JSON at generation time, so history never changes
+-- when source data is later corrected. One report per kind+period makes
+-- the monthly autonomous generation idempotent.
+create table reports (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  kind text not null check (kind in ('summary', 'monthly')),
+  period_start date not null,
+  period_end date not null,
+  payload jsonb not null,
+  generated_by uuid references users(id),
+  generation_source text not null default 'manual'
+    check (generation_source in ('manual', 'cron')),
+  generated_at timestamptz not null default now(),
+  check (period_end >= period_start),
+  unique (organization_id, kind, period_start, period_end)
+);
+create index reports_organization_generated_idx
+  on reports (organization_id, generated_at desc);

@@ -97,6 +97,17 @@ z eksportem CSV, rozrachunki z wiekowaniem, zestawienie obrotów i sald
 oraz agent ACCOUNTANT pilnujący kolejki dekretacji. Szczegóły:
 [docs/ACCOUNTING.md](docs/ACCOUNTING.md).
 
+Działają też raporty finansowe (Autonomous Reporting): rachunek wyników
+uproszczony z zaksięgowanych wpisów (przy ich braku jawnie oznaczony
+fallback z dokumentów), bilans uproszczony z pozycją wyrównującą —
+wprost nie sprawozdanie finansowe — przepływy pieniężne z transakcji,
+struktura kosztów z koncentracją i progiem rentowności, wiekowanie
+należności/zobowiązań z DSO/DPO, porównanie z poprzednim okresem
+i wykresy 12-miesięczne na ekranie /reports. Raport miesięczny generuje
+się autonomicznie endpointem cron za poprzedni miesiąc (idempotentnie,
+z powiadomieniem w briefingu), a zapisane raporty eksportują się do CSV
+i drukowalnego HTML. Szczegóły: [docs/REPORTS.md](docs/REPORTS.md).
+
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
 ma: generowanie JPK i deklaracje roczne
 pojawią się jako rzeczywiste moduły, a nie atrapy. Żadne fikcyjne dane nie są prezentowane

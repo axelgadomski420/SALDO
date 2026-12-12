@@ -1345,6 +1345,109 @@ assert.equal(r.data.providerConfigured, false);
 assert.deepEqual(r.data.connections, []);
 ok("status bankowości: dostawca nieskonfigurowany, brak połączeń");
 
+
+// 6z. Financial reports: summary over December accounting data, saved
+// report idempotency, CSV/HTML export, monthly cron.
+r = await alice.request(
+  `/api/reports/summary?organizationId=${orgId}&from=2026-12-01&to=2026-12-31`,
+);
+expectStatus(r, 200, "reports summary");
+const report = r.data.report;
+assert.equal(report.period.label, "2026-12");
+assert.equal(report.profitAndLoss.source, "ledger");
+assert.equal(report.profitAndLoss.totalRevenueMinor, 25000);
+assert.equal(report.profitAndLoss.totalCostsMinor, 150000);
+assert.equal(report.profitAndLoss.operatingResultMinor, -125000);
+assert.equal(report.profitAndLoss.kpir.incomeMinor, -125000);
+assert.equal(report.balanceSheet.cash.totalMinor, 30000);
+// Tax Engine estimate includes the later draft invoice VAT (23 zł):
+// output 73 zł − input 345 zł = 272 zł excess.
+assert.equal(
+  report.balanceSheet.assets.find((l) => l.key === "vat-receivable")
+    .amountMinor,
+  27200,
+);
+assert.equal(
+  report.balanceSheet.liabilities.find((l) => l.key === "payables")
+    .amountMinor,
+  184500,
+);
+assert.equal(report.balanceSheet.balanced, true);
+assert.equal(
+  report.balanceSheet.totalAssetsMinor,
+  report.balanceSheet.totalLiabilitiesAndEquityMinor,
+);
+assert.ok(report.disclaimer.includes("nie jest sprawozdaniem finansowym"));
+assert.equal(report.cashFlow.inflowMinor, 30000);
+assert.equal(report.cashFlow.outflowMinor, 150000);
+assert.equal(report.cashFlow.netMinor, -120000);
+assert.equal(report.monthlySeries.length, 12);
+ok("raport finansowy: wynik z ksiąg, bilans równoważy się z wyrównaniem, przepływy z transakcji");
+
+r = await alice.request("/api/reports/generate", {
+  method: "POST",
+  json: {
+    organizationId: orgId,
+    from: "2026-12-01",
+    to: "2026-12-31",
+    kind: "monthly",
+  },
+});
+expectStatus(r, 201, "generate monthly report");
+assert.equal(r.data.created, true);
+const savedReportId = r.data.report.id;
+r = await alice.request("/api/reports/generate", {
+  method: "POST",
+  json: {
+    organizationId: orgId,
+    from: "2026-12-01",
+    to: "2026-12-31",
+    kind: "monthly",
+  },
+});
+expectStatus(r, 200, "regenerate monthly report idempotent");
+assert.equal(r.data.created, false);
+assert.equal(r.data.report.id, savedReportId);
+ok("raport miesięczny zapisywany idempotentnie (kind+okres)");
+
+r = await alice.request(
+  `/api/reports/${savedReportId}/export?organizationId=${orgId}&format=csv`,
+);
+expectStatus(r, 200, "report csv export");
+assert.ok(r.text.includes("RACHUNEK WYNIKÓW"), "csv has P&L section");
+assert.ok(r.text.includes("250,00"), "csv has revenue in Polish format");
+r = await alice.request(
+  `/api/reports/${savedReportId}/export?organizationId=${orgId}&format=html`,
+);
+expectStatus(r, 200, "report html export");
+assert.ok(r.text.includes("nie sprawozdanie finansowe"), "html disclaimer");
+r = await alice.request(`/api/reports?organizationId=${orgId}`);
+expectStatus(r, 200, "saved reports list");
+assert.ok(r.data.reports.some((item) => item.id === savedReportId));
+ok("eksport raportu CSV/HTML i historia zapisanych raportów");
+
+if (cronSecret) {
+  r = await alice.request("/api/cron/reports", { method: "POST" });
+  expectStatus(r, 401, "reports cron without secret");
+  const cronReports = async () => {
+    const response = await fetch(`${BASE}/api/cron/reports`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${cronSecret}` },
+    });
+    assert.equal(response.status, 200, "reports cron with secret");
+    return response.json();
+  };
+  const firstCron = await cronReports();
+  assert.ok(firstCron.period.label, "cron reports previous month period");
+  const secondCron = await cronReports();
+  assert.equal(secondCron.created, 0, "second cron run creates nothing");
+  ok("cron raportów miesięcznych: sekret wymagany, generowanie idempotentne");
+} else {
+  r = await alice.request("/api/cron/reports", { method: "POST" });
+  expectStatus(r, 503, "reports cron without configured secret");
+  ok("cron raportów bez CRON_SECRET odpowiada uczciwe 503");
+}
+
 // 7. Tenant boundary: second user sees nothing of the first
 const bob = new Client();
 r = await bob.request("/api/auth/register", {
@@ -1388,6 +1491,9 @@ for (const [path, what] of [
   [`/api/ngo/deadlines?organizationId=${ngoOrgId}`, "ngo deadlines"],
   [`/api/ngo/projects/${ngoProjectId}?organizationId=${ngoOrgId}`, "ngo project by id"],
   [`/api/ngo/projects/${ngoProjectId}/report?organizationId=${ngoOrgId}`, "ngo report"],
+  [`/api/reports/summary?organizationId=${orgId}&from=2026-12-01&to=2026-12-31`, "reports summary"],
+  [`/api/reports?organizationId=${orgId}`, "saved reports"],
+  [`/api/reports/${savedReportId}/export?organizationId=${orgId}&format=csv`, "report export"],
 ]) {
   const probe = await bob.request(path);
   assert.equal(

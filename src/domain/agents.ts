@@ -24,7 +24,7 @@ export const AGENTS: readonly AgentDefinition[] = [
   {
     id: "cfo",
     name: "SALDO CFO",
-    responsibility: "Płynność, rosnące koszty i koncentracja kontrahentów",
+    responsibility: "Płynność, marża, koncentracja kosztów i rozjazd wyniku z gotówką (raporty finansowe)",
     tools: ["digital-twin", "bank-transactions", "receivables"],
   },
   {
@@ -105,6 +105,19 @@ export interface AgentExtras {
   readonly accounting?: AccountingAgentContext;
   /** NGO grant context; present only for kind=ngo organizations. */
   readonly ngo?: NgoAgentContext;
+  /** Financial-report context for the CFO; absent without report data. */
+  readonly reports?: CfoReportContext;
+}
+
+export interface CfoReportContext {
+  readonly periodLabel: string;
+  readonly marginPercent: number | null;
+  readonly previousMarginPercent: number | null;
+  readonly concentrationTop1Percent: number | null;
+  readonly concentrationTop3Percent: number | null;
+  readonly topCounterpartyName: string | null;
+  readonly operatingResultMinor: number | null;
+  readonly cashFlowNetMinor: number | null;
 }
 
 export interface NgoAgentContext {
@@ -277,6 +290,62 @@ export function cfoFindings(
           dedupeKey: `cfo:concentration:${buyer.toLowerCase()}`,
         });
       }
+    }
+  }
+
+  // Financial-report findings (previous closed month vs the one before).
+  const report = extras.reports;
+  if (report) {
+    if (
+      report.marginPercent !== null &&
+      report.previousMarginPercent !== null &&
+      report.previousMarginPercent - report.marginPercent > 5
+    ) {
+      findings.push({
+        agentId: "cfo",
+        type: "margin-drop",
+        severity: "warning",
+        title: "Marża operacyjna spada",
+        description: `Marża za ${report.periodLabel} wyniosła ${report.marginPercent}% wobec ${report.previousMarginPercent}% w poprzednim okresie — spadek o ponad 5 punktów procentowych (raport finansowy SALDO).`,
+        evidence: [{ kind: "forecast", id: "report", label: `Raport ${report.periodLabel}` }],
+        recommendation:
+          "Sprawdź strukturę kosztów i ceny w raporcie finansowym; ustal, czy spadek jest jednorazowy, czy trwały.",
+        dedupeKey: `cfo:margin-drop:${report.periodLabel}`,
+      });
+    }
+    if (
+      report.concentrationTop1Percent !== null &&
+      report.concentrationTop1Percent > 50
+    ) {
+      findings.push({
+        agentId: "cfo",
+        type: "cost-concentration",
+        severity: "warning",
+        title: "Koncentracja kosztów na jednym dostawcy",
+        description: `${report.topCounterpartyName ?? "Największy dostawca"} odpowiada za ${report.concentrationTop1Percent}% kosztów zakupowych za ${report.periodLabel}. Podwyżka lub przerwa u tego dostawcy uderzy w cały wynik.`,
+        evidence: [{ kind: "forecast", id: "report", label: `Raport ${report.periodLabel}` }],
+        recommendation:
+          "Rozważ alternatywnego dostawcę lub negocjację warunków; monitoruj udział w kolejnych raportach miesięcznych.",
+        dedupeKey: `cfo:cost-concentration:${report.periodLabel}`,
+      });
+    }
+    if (
+      report.operatingResultMinor !== null &&
+      report.operatingResultMinor > 0 &&
+      report.cashFlowNetMinor !== null &&
+      report.cashFlowNetMinor < 0
+    ) {
+      findings.push({
+        agentId: "cfo",
+        type: "profit-cash-divergence",
+        severity: "warning",
+        title: "Zysk bez gotówki: rozjazd wyniku i przepływu",
+        description: `Wynik operacyjny za ${report.periodLabel} to ${zl(report.operatingResultMinor)}, ale przepływ pieniężny netto wyniósł ${zl(report.cashFlowNetMinor)}. Firma zarabia na papierze, a gotówka odpływa — zwykle przez rosnące należności lub zapasy zobowiązań.`,
+        evidence: [{ kind: "forecast", id: "report", label: `Raport ${report.periodLabel}` }],
+        recommendation:
+          "Sprawdź wiekowanie należności i DSO w raporcie; przyspiesz ściąganie płatności przed kolejnym zamknięciem miesiąca.",
+        dedupeKey: `cfo:profit-cash-divergence:${report.periodLabel}`,
+      });
     }
   }
 

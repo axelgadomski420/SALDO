@@ -15,7 +15,9 @@ reversal, zamykanie okresu, agent ACCOUNTANT), NGO PRO (jawny komunikat
 dla JDG, organizacja NGO, projekt z budżetem i transzą, alokacja faktury
 zakupowej, blokady >100% źródła / po okresie / ponad limit linii,
 wolontariat, darowizna celowa z alokacją, Grant Firewall w twinie,
-raport CSV/HTML, agent NGO), uczciwe statusy integracji
+raport CSV/HTML, agent NGO), raporty finansowe (summary z ksiąg grudnia,
+bilans z wyrównaniem, zapis idempotentny, eksport CSV/HTML, cron raportów
+miesięcznych), uczciwe statusy integracji
 (KSeF/bankowość/AI nieskonfigurowane), granica tenanta oraz wylogowanie
 i ponowne logowanie.
 

@@ -402,6 +402,20 @@ export async function generateBriefing(
     grantDeadlines: await listDeadlines(pool, input.organizationId).catch(
       () => [],
     ),
+    monthlyReports: await pool
+      .query(
+        `select period_start::text as period_start from reports
+          where organization_id = $1 and kind = 'monthly'
+            and generated_at > now() - interval '36 hours'
+          order by generated_at desc limit 1`,
+        [input.organizationId],
+      )
+      .then((result) =>
+        (result.rows as { period_start: string }[]).map((row) => ({
+          periodLabel: row.period_start.slice(0, 7),
+        })),
+      )
+      .catch(() => []),
     obligations: (bundle.extras.tax?.obligations ?? []).map((o) => ({
       title: o.title,
       period: o.period,

@@ -67,6 +67,8 @@ export interface BriefingInput {
     readonly dueDate: string;
     readonly status: string;
   }[];
+  /** Monthly autonomous reports generated in the last day (notification). */
+  readonly monthlyReports?: readonly { readonly periodLabel: string }[];
   readonly reviewQueueCount: number;
   readonly needsReconciliationCount: number;
   /** Categories whose last-30d outflow grew vs the previous 30d. */
@@ -284,14 +286,17 @@ function futureSection(input: BriefingInput): BriefingItem[] {
 }
 
 function actionsSection(input: BriefingInput): BriefingItem[] {
-  if (input.activity.lines.length === 0) {
+  const items: BriefingItem[] = (input.monthlyReports ?? []).map((report) => ({
+    text: `Wygenerowano miesięczny raport finansowy za ${report.periodLabel} — rachunek wyników, bilans uproszczony, przepływy i struktura kosztów czekają w zakładce Raporty.`,
+  }));
+  if (input.activity.lines.length === 0 && items.length === 0) {
     return [
       {
         text: "W ostatnich 24 h SALDO nie wykonało zarejestrowanych działań (synchronizacje, ekstrakcje, przebiegi agentów).",
       },
     ];
   }
-  return input.activity.lines.map((text) => ({ text }));
+  return [...items, ...input.activity.lines.map((text) => ({ text }))];
 }
 
 function attentionSection(input: BriefingInput): BriefingItem[] {

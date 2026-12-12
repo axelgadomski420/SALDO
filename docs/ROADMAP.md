@@ -101,7 +101,15 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       grantodawców CSV/HTML, terminy sprawozdawcze w briefingu, agent
       NGO, ekran /ngo; szczegóły w docs/NGO.md
 - [ ] NGO: sprawozdania OPP/KRS, 1,5% podatku, zbiórki publiczne
-- [ ] Raporty zarządcze, push notifications i SMS
+- [x] Raporty finansowe (Autonomous Reporting): rachunek wyników
+      uproszczony z ksiąg (fallback dokumentowy jawnie oznaczony), bilans
+      uproszczony z pozycją wyrównującą, przepływy z transakcji, struktura
+      kosztów i próg rentowności, DSO/DPO, porównanie okresów, seria
+      12-miesięczna, raport miesięczny autonomiczny (cron, idempotentny,
+      powiadomienie w briefingu), eksport CSV/HTML, ekran /reports,
+      ustalenia CFO o marży/koncentracji/rozjeździe wyniku z gotówką;
+      szczegóły w docs/REPORTS.md
+- [ ] Push notifications i SMS
 - [ ] Wykrywanie anomalii (poza regułami Guardian)
 
 ## Etap III — SALDO COLLECTIVE

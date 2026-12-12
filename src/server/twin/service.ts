@@ -19,6 +19,7 @@ import {
   organizationContext,
 } from "@/server/tax/service";
 import { loadAccountingAgentContext } from "@/server/accounting/service";
+import { loadCfoReportContext } from "@/server/reports/service";
 import {
   loadGrantFirewall,
   loadNgoAgentContext,
@@ -275,9 +276,14 @@ export async function loadTwinBundle(
     () => undefined,
   );
 
+  const reportContext = await loadCfoReportContext(pool, organizationId).catch(
+    () => undefined,
+  );
+
   const extras: AgentExtras = {
     accounting: accountingContext,
     ngo: ngoContext,
+    reports: reportContext,
     transactions: txInputs,
     problematicInvoices: invoiceInputs
       .filter((i) => i.status === "rejected" || i.status === "needs_reconciliation")
