@@ -65,6 +65,27 @@ export interface TwinIntegrationsInput {
   readonly bankingLastSyncAt: string | null;
 }
 
+/** Tax Engine summary injected by the server (deterministic rules). */
+export interface TwinTaxSummary {
+  readonly period: string;
+  readonly vatOutputMinor: number;
+  readonly vatInputMinor: number;
+  /** VAT to pay after input VAT, rounded to full złoty; null if not a VAT payer. */
+  readonly vatPayableMinor: number | null;
+  readonly vatExcessMinor: number;
+  readonly vatDueDate: string;
+  readonly complete: boolean;
+  readonly warnings: readonly string[];
+  readonly nextObligation: {
+    readonly kind: string;
+    readonly period: string;
+    readonly title: string;
+    readonly dueDate: string;
+    readonly estimatedAmountMinor: number | null;
+    readonly status: string;
+  } | null;
+}
+
 export interface TwinInput {
   readonly organizationId: string;
   /** YYYY-MM-DD "today" for aging and windows (injected for testability). */
@@ -74,6 +95,8 @@ export interface TwinInput {
   readonly invoices: readonly TwinInvoiceInput[];
   readonly documents: readonly TwinDocumentInput[];
   readonly integrations: TwinIntegrationsInput;
+  /** Tax Engine summary; absent only in pure-domain tests. */
+  readonly tax?: TwinTaxSummary;
 }
 
 export interface ReceivableItem {
@@ -128,14 +151,22 @@ export interface DigitalTwin {
     readonly provenance: Provenance;
   };
   readonly tax: {
-    /** Current-period output VAT from issued invoices — a calculated
-     *  estimate for cash planning, NOT a tax declaration. Input VAT from
-     *  purchase documents is not extracted yet, so this overstates the
-     *  eventual payment; the note says so wherever it is shown. */
+    /** Current-period output VAT from issued invoices. */
     readonly vatOutputCurrentPeriodMinor: number;
+    /** Input VAT from extracted purchase invoices (FA XML). */
+    readonly vatInputCurrentPeriodMinor: number;
+    /** Estimated VAT to pay (output − input, full złoty); null when the
+     *  organization is not a VAT payer. Estimate, not a declaration. */
+    readonly vatPayableMinor: number | null;
+    /** Excess input VAT to refund or carry forward. */
+    readonly vatExcessMinor: number;
     readonly period: string;
-    /** Statutory VAT payment date for the period (25th of next month). */
+    /** VAT/JPK deadline for the period, shifted to a working day. */
     readonly vatDueDate: string;
+    /** False when purchase data or settings are incomplete. */
+    readonly complete: boolean;
+    readonly warnings: readonly string[];
+    readonly nextObligation: TwinTaxSummary["nextObligation"];
     readonly provenance: Provenance;
   };
   readonly costsByCategory90: readonly {
@@ -280,7 +311,7 @@ export function healthScore(input: {
   if (input.vatDueMinor <= 0) {
     components.push({
       id: "tax-buffer", label: "Bufor na VAT", weight: 20, score: 100,
-      explanation: "Brak VAT należnego z faktur bieżącego okresu.",
+      explanation: "Brak szacowanego VAT do zapłaty za bieżący okres.",
     });
   } else if (input.cashMinor === null) {
     components.push({
@@ -291,7 +322,7 @@ export function healthScore(input: {
     components.push({
       id: "tax-buffer", label: "Bufor na VAT", weight: 20,
       score: clampScore((input.cashMinor / input.vatDueMinor) * 100),
-      explanation: "Gotówka względem szacowanego VAT należnego bieżącego okresu.",
+      explanation: "Gotówka względem szacowanego VAT do zapłaty (Tax Engine) za bieżący okres.",
     });
   }
 
@@ -351,18 +382,26 @@ export function buildTwin(input: TwinInput): DigitalTwin {
     else aging.over90Minor += item.openMinor;
   }
 
-  const period = asOf.slice(0, 7);
-  const vatOutput = input.invoices
+  const period = input.tax?.period ?? asOf.slice(0, 7);
+  const [year, month] = asOf.slice(0, 7).split("-").map(Number);
+  // Fallback only when no Tax Engine summary was injected (pure-domain
+  // tests): output VAT of the current month, clearly marked incomplete.
+  const fallbackVatOutput = input.invoices
     .filter(
       (inv) =>
-        inv.issueDate.startsWith(period) &&
+        inv.issueDate.startsWith(asOf.slice(0, 7)) &&
         inv.status !== "draft" &&
         inv.status !== "rejected" &&
         inv.status !== "error",
     )
     .reduce((sum, inv) => sum + inv.vatMinor, 0);
-  const [year, month] = period.split("-").map(Number);
-  const vatDueDate = new Date(Date.UTC(year, month, 25)).toISOString().slice(0, 10);
+  const vatOutput = input.tax?.vatOutputMinor ?? fallbackVatOutput;
+  const vatPayable = input.tax
+    ? input.tax.vatPayableMinor
+    : fallbackVatOutput;
+  const vatDueDate =
+    input.tax?.vatDueDate ??
+    new Date(Date.UTC(year, month, 25)).toISOString().slice(0, 10);
 
   const costMap = new Map<string, number>();
   const from90 = addDays(asOf, -90);
@@ -408,7 +447,7 @@ export function buildTwin(input: TwinInput): DigitalTwin {
         openReceivablesMinor: openMinor,
         overdueReceivablesMinor: overdueMinor,
         inflowMonthsOfLast3,
-        vatDueMinor: vatOutput,
+        vatDueMinor: vatPayable ?? 0,
       })
     : { score: null, components: [] as HealthComponent[] };
 
@@ -458,13 +497,23 @@ export function buildTwin(input: TwinInput): DigitalTwin {
     },
     tax: {
       vatOutputCurrentPeriodMinor: vatOutput,
+      vatInputCurrentPeriodMinor: input.tax?.vatInputMinor ?? 0,
+      vatPayableMinor: vatPayable,
+      vatExcessMinor: input.tax?.vatExcessMinor ?? 0,
       period,
       vatDueDate,
+      complete: input.tax?.complete ?? false,
+      warnings: input.tax?.warnings ?? [
+        "Brak podsumowania Tax Engine — pokazano wyłącznie VAT należny z faktur.",
+      ],
+      nextObligation: input.tax?.nextObligation ?? null,
       provenance: {
         source: "calculated",
         asOf,
-        confidence: "low",
-        note: "Szacunek do planowania płynności: VAT należny z faktur bieżącego okresu, bez VAT naliczonego z zakupów (brak ekstrakcji). To nie jest deklaracja podatkowa.",
+        confidence: input.tax?.complete ? "medium" : "low",
+        note: input.tax
+          ? "SALDO Tax Engine: VAT należny minus naliczony z ekstrakcji faktur zakupowych FA XML, zaokrąglenie do pełnych złotych. Szacunek do weryfikacji księgowej, nie deklaracja."
+          : "Szacunek do planowania płynności: VAT należny z faktur bieżącego okresu, bez VAT naliczonego z zakupów. To nie jest deklaracja podatkowa.",
       },
     },
     costsByCategory90,

@@ -20,6 +20,7 @@ import {
 } from "@/server/documents/documents";
 import { getDocumentStorage } from "@/server/documents/storage";
 import { databaseNotConfigured, jsonError } from "@/server/http";
+import { extractPurchaseInvoiceForDocument } from "@/server/tax/extraction";
 
 async function findByHash(
   organizationId: string,
@@ -109,6 +110,9 @@ export async function POST(request: Request) {
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const decision = decideUpload(await findByHash(organizationId, sha256));
   if (decision.action === "duplicate") {
+    await extractPurchaseInvoiceForDocument(
+      pool, organizationId, decision.existing.id, bytes,
+    ).catch(() => undefined);
     return NextResponse.json({
       document: documentMetadata(decision.existing),
       duplicate: true,
@@ -163,6 +167,9 @@ export async function POST(request: Request) {
         },
       });
       await client.query("commit");
+      await extractPurchaseInvoiceForDocument(
+        pool, organizationId, document.id, bytes,
+      ).catch(() => undefined);
       return NextResponse.json(
         { document: documentMetadata(document), duplicate: false },
         { status: 201 },

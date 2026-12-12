@@ -9,7 +9,11 @@ interface TwinResponse {
     hasData: boolean;
     cash: { totalMinor: number | null };
     receivables: { openMinor: number; overdueMinor: number; overdueCount: number };
-    tax: { vatOutputCurrentPeriodMinor: number; vatDueDate: string };
+    tax: {
+      vatPayableMinor: number | null;
+      vatDueDate: string;
+      nextObligation: { title: string; dueDate: string } | null;
+    };
     health: { score: number | null };
   };
 }
@@ -128,6 +132,9 @@ export default function IntelligenceStatus() {
           : base && startingKnown
             ? `Prognoza 90 dni: najniższe saldo ${zl(base.minBalanceMinor)} (${base.minBalanceDate}). `
             : ""}
+        {twin.tax.nextObligation
+          ? `Najbliższy obowiązek podatkowy: ${twin.tax.nextObligation.title} (${twin.tax.nextObligation.dueDate}). `
+          : ""}
         {openFindings > 0
           ? `Agenci mają ${openFindings} otwartych ustaleń.`
           : "Brak otwartych ustaleń agentów."}
@@ -136,6 +143,8 @@ export default function IntelligenceStatus() {
         <Link href="/future">Prognoza płynności i Digital Twin</Link>
         {" · "}
         <Link href="/agents">Ustalenia agentów</Link>
+        {" · "}
+        <Link href="/taxes">Podatki i terminy</Link>
       </p>
     </div>
   );

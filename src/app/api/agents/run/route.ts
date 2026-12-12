@@ -26,7 +26,7 @@ export async function POST(request: Request) {
       !Array.isArray(body.agents) ||
       body.agents.some((a) => typeof a !== "string" || !known.has(a as AgentId))
     ) {
-      return jsonError(400, "Nieznany agent. Dostępni: cfo, future, guardian.");
+      return jsonError(400, `Nieznany agent. Dostępni: ${AGENTS.map((a) => a.id).join(", ")}.`);
     }
     agentIds = [...new Set(body.agents as AgentId[])];
     if (agentIds.length === 0) {

@@ -284,7 +284,7 @@ r = await alice.request("/api/agents/run", {
   json: { organizationId: orgId },
 });
 expectStatus(r, 200, "run agents");
-assert.equal(r.data.runs.length, 3);
+assert.equal(r.data.runs.length, 4);
 assert.ok(r.data.runs.every((run) => run.status === "completed"), JSON.stringify(r.data.runs));
 const firstNew = r.data.runs.reduce((sum, run) => sum + run.newFindingsCount, 0);
 assert.ok(firstNew > 0, "agents must find the unconnected integrations");
@@ -321,6 +321,132 @@ r = await alice.request("/api/twin/snapshot", {
 expectStatus(r, 201, "twin snapshot");
 assert.ok(r.data.snapshot.id);
 ok("snapshot Digital Twin zapisany");
+
+
+// 5c. Stage II Tax Engine: settings, calendar, VAT with purchase FA XML,
+//     PIT/ZUS calculations, marking an obligation done, TAX agent
+r = await alice.request("/api/tax/settings", {
+  method: "PUT",
+  json: {
+    organizationId: orgId,
+    settings: {
+      incomeTaxForm: "pit-scale",
+      vatPayer: true,
+      vatPeriod: "monthly",
+      incomeTaxPeriod: "monthly",
+      zusVariant: "full",
+      zusSicknessInsurance: true,
+      zusEmployer: false,
+      businessStartDate: "2025-01-01",
+    },
+  },
+});
+expectStatus(r, 200, "save tax settings");
+assert.equal(r.data.settings.configured, true);
+assert.ok(r.data.obligationsGenerated > 20, "calendar generated on settings save");
+ok(`ustawienia podatkowe zapisane, kalendarz ${r.data.obligationsGenerated} obowiązków`);
+
+r = await alice.request(`/api/tax/obligations?organizationId=${orgId}`);
+expectStatus(r, 200, "list tax obligations");
+const vatNov = r.data.obligations.find(
+  (o) => o.kind === "vat-jpk" && o.period === "2026-11",
+);
+assert.ok(vatNov, "VAT obligation for 2026-11 exists");
+assert.equal(vatNov.dueDate, "2026-12-28", "25 Dec shifted over holidays/weekend");
+assert.ok(
+  r.data.obligations.some((o) => o.kind === "zus"),
+  "ZUS obligations exist",
+);
+assert.ok(
+  r.data.obligations.some((o) => o.kind === "pit-annual"),
+  "annual PIT obligation exists",
+);
+ok("kalendarz obowiązków: VAT/JPK z przesunięciem terminu, ZUS, PIT roczny");
+
+const purchaseXml = `<?xml version="1.0" encoding="UTF-8"?>
+<Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+  <Podmiot1><DaneIdentyfikacyjne><NIP>5261040828</NIP><Nazwa>E2E Dostawca Sp. z o.o.</Nazwa></DaneIdentyfikacyjne></Podmiot1>
+  <Podmiot2><DaneIdentyfikacyjne><NIP>${nip}</NIP><Nazwa>E2E Firma Testowa</Nazwa></DaneIdentyfikacyjne></Podmiot2>
+  <Fa><KodWaluty>PLN</KodWaluty><P_1>2026-12-02</P_1><P_2>ZAK/2026/1</P_2><P_6>2026-12-01</P_6>
+  <P_13_1>1000.00</P_13_1><P_14_1>230.00</P_14_1><P_15>1230.00</P_15></Fa>
+</Faktura>`;
+r = await alice.request("/api/documents", {
+  method: "POST",
+  form: uploadForm(
+    new Blob([purchaseXml], { type: "application/xml" }),
+    "faktura-zakupowa.xml",
+  ),
+});
+expectStatus(r, 201, "upload purchase FA XML");
+const purchaseEvidenceId = r.data.document.evidenceId;
+ok(`faktura zakupowa FA XML przyjęta, Evidence ID ${purchaseEvidenceId}`);
+
+r = await alice.request(
+  `/api/tax/calculation?organizationId=${orgId}&kind=vat&period=2026-12`,
+);
+expectStatus(r, 200, "VAT calculation");
+// Sales VAT 50,00 (draft invoice) − purchase input VAT 230,00 → excess 180,00.
+assert.equal(r.data.calculation.amountMinor, 0, "VAT payable");
+assert.equal(r.data.calculation.excessMinor, 18000, "VAT excess");
+assert.ok(
+  r.data.calculation.evidence.some((e) => e.evidenceId === purchaseEvidenceId),
+  "purchase Evidence ID cited",
+);
+assert.ok(r.data.calculation.rules.length >= 2, "rules with sources cited");
+assert.equal(r.data.calculation.estimate, true);
+ok("obliczenie VAT: należny 50 zł − naliczony 230 zł = nadwyżka 180 zł z dowodami");
+
+r = await alice.request(
+  `/api/tax/calculation?organizationId=${orgId}&kind=pit&period=2026-12`,
+);
+expectStatus(r, 200, "PIT calculation");
+// Revenue 250 zł − documented costs 1 000 zł → no income, no advance.
+assert.equal(r.data.calculation.amountMinor, 0, "PIT advance");
+assert.ok(
+  r.data.calculation.rules.some((rule) => rule.id === "pl.pit.scale.2026"),
+  "PIT scale rule cited",
+);
+ok("obliczenie PIT: brak dochodu po kosztach zakupowych, zaliczka 0 zł");
+
+r = await alice.request(
+  `/api/tax/calculation?organizationId=${orgId}&kind=zus&period=2026-12`,
+);
+expectStatus(r, 200, "ZUS calculation");
+// Full social 1 926,76 + health minimum 432,54 = 2 359,30 zł.
+assert.equal(r.data.calculation.amountMinor, 235930, "ZUS total");
+ok("obliczenie ZUS: pełne składki 1 926,76 zł + zdrowotna 432,54 zł");
+
+r = await alice.request("/api/tax/obligations", {
+  method: "PATCH",
+  json: { organizationId: orgId, obligationId: vatNov.id, status: "done" },
+});
+expectStatus(r, 200, "mark obligation done");
+assert.equal(r.data.obligation.status, "done");
+r = await alice.request(`/api/tax/obligations?organizationId=${orgId}`);
+assert.equal(
+  r.data.obligations.find((o) => o.id === vatNov.id)?.status,
+  "done",
+  "done status persists",
+);
+ok("obowiązek oznaczony jako wykonany i zapisany");
+
+r = await alice.request("/api/agents/run", {
+  method: "POST",
+  json: { organizationId: orgId, agents: ["tax"] },
+});
+expectStatus(r, 200, "run TAX agent");
+assert.equal(r.data.runs[0].agentId, "tax");
+assert.equal(r.data.runs[0].status, "completed");
+r = await alice.request(`/api/agents/findings?organizationId=${orgId}&status=open`);
+assert.ok(
+  r.data.findings.some((f) => f.agentId === "tax"),
+  "TAX agent findings exist",
+);
+assert.ok(
+  r.data.agents.some((a) => a.id === "tax"),
+  "TAX agent in catalog",
+);
+ok("agent TAX: przebieg zakończony, ustalenia podatkowe zgłoszone");
 
 // 6. Honest integration statuses (nothing configured in this environment)
 r = await alice.request(`/api/integrations/ksef?organizationId=${orgId}`);
@@ -364,6 +490,9 @@ for (const [path, what] of [
   [`/api/twin?organizationId=${orgId}`, "digital twin"],
   [`/api/future/cashflow?organizationId=${orgId}`, "forecast"],
   [`/api/agents/findings?organizationId=${orgId}`, "agent findings"],
+  [`/api/tax/settings?organizationId=${orgId}`, "tax settings"],
+  [`/api/tax/obligations?organizationId=${orgId}`, "tax obligations"],
+  [`/api/tax/calculation?organizationId=${orgId}&kind=vat&period=2026-12`, "tax calculation"],
 ]) {
   const probe = await bob.request(path);
   assert.equal(

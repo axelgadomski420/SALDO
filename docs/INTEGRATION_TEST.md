@@ -3,9 +3,12 @@
 Scenariusz end-to-end przez prawdziwe HTTP API na żywej bazie PostgreSQL:
 rejestracja i sesja, organizacja JDG, upload dokumentu z Evidence ID
 i deduplikacją, faktura sprzedażowa z mieszanymi stawkami VAT, import
-wyciągu CSV, kategoryzacja i dopasowanie transakcji do faktury, uczciwe
-statusy integracji (KSeF/bankowość/AI nieskonfigurowane), granica tenanta
-oraz wylogowanie i ponowne logowanie.
+wyciągu CSV, kategoryzacja i dopasowanie transakcji do faktury, Digital
+Twin, prognoza i agenci, Tax Engine (ustawienia, kalendarz obowiązków
+z przesunięciem terminu, zakupowa faktura FA XML, obliczenia VAT/PIT/ZUS,
+oznaczenie obowiązku, agent TAX), uczciwe statusy integracji
+(KSeF/bankowość/AI nieskonfigurowane), granica tenanta oraz wylogowanie
+i ponowne logowanie.
 
 Skrypt: `tests/integration/e2e.mjs`. Tworzy świeże dane testowe z unikalnymi
 emailami i NIP-em przy każdym uruchomieniu, nie zawiera sekretów i nie woła

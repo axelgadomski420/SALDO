@@ -8,6 +8,7 @@ import {
 import { appendAudit } from "@/server/audit";
 import { isUniqueViolation } from "@/server/db";
 import { getDocumentStorage } from "@/server/documents/storage";
+import { extractPurchaseInvoiceForDocument } from "@/server/tax/extraction";
 import type { InvoiceMetadata, KsefEnvironment } from "./client.ts";
 
 export interface KsefConnectionRow {
@@ -81,7 +82,12 @@ export async function ingestKsefInvoice(
       where organization_id = $1 and ksef_number = $2`,
     [organizationId, metadata.ksefNumber],
   );
-  if (existing.rows.length > 0) return "duplicate";
+  if (existing.rows.length > 0) {
+    await extractPurchaseInvoiceForDocument(
+      pool, organizationId, (existing.rows[0] as { id: string }).id, input.xml,
+    ).catch(() => undefined);
+    return "duplicate";
+  }
 
   const validation = validateDocumentBytes(input.xml);
   if (!validation.ok || validation.detected.type !== "xml") {
@@ -102,6 +108,9 @@ export async function ingestKsefInvoice(
         where organization_id = $1 and sha256 = $2 and ksef_number is null`,
       [organizationId, sha256, metadata.ksefNumber],
     );
+    await extractPurchaseInvoiceForDocument(
+      pool, organizationId, (byHash.rows[0] as { id: string }).id, input.xml,
+    ).catch(() => undefined);
     return "duplicate";
   }
 
@@ -149,7 +158,11 @@ export async function ingestKsefInvoice(
           invoiceNumber: metadata.invoiceNumber,
         },
       });
+      const storedId = (rows[0] as { id: string }).id;
       await client.query("commit");
+      await extractPurchaseInvoiceForDocument(
+        pool, organizationId, storedId, input.xml,
+      ).catch(() => undefined);
       return "stored";
     } catch (error) {
       await client.query("rollback").catch(() => undefined);

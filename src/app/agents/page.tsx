@@ -137,6 +137,7 @@ export default function AgentsPage() {
         <nav className="nav-links" aria-label="Nawigacja">
           <Link href="/">Pulpit</Link>
           <Link href="/future">Future</Link>
+          <Link href="/taxes">Podatki</Link>
           <Link href="/banking">Bankowość</Link>
           <Link href="/invoices">Faktury</Link>
         </nav>
@@ -146,7 +147,7 @@ export default function AgentsPage() {
         <p className="eyebrow">SALDO COLLECTIVE · Etap II</p>
         <h1>Agenci, którzy pilnują firmy.</h1>
         <p className="lede">
-          CFO, FUTURE i GUARDIAN analizują Digital Twin regułami
+          CFO, FUTURE, TAX i GUARDIAN analizują Digital Twin i Tax Engine regułami
           deterministycznymi i zgłaszają ustalenia z dowodami. Nie wykonują
           operacji finansowych — decyzja zawsze należy do Ciebie.
         </p>

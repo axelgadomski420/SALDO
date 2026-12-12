@@ -47,17 +47,23 @@ danych (poufne finansowe nigdy do modeli darmowych ani dostawców bez
 zatwierdzonej polityki), budżety i księga użycia w mikro-USD. Router nie
 wykonuje obliczeń finansowych — odpowiedź modelu jest niezweryfikowaną
 propozycją. Szczegóły i źródła: [docs/AI_ROUTER.md](docs/AI_ROUTER.md).
-**Etap II — SALDO INTELLIGENCE (pierwszy przyrost).** Digital Twin agreguje
+**Etap II — SALDO INTELLIGENCE (w toku).** Digital Twin agreguje
 stan firmy z potwierdzonych danych (każda wartość z provenance), Company
 Health Score liczy przejrzysta formuła wagowa, SALDO FUTURE prognozuje
 płynność 90 dni w czterech scenariuszach z jawnymi założeniami, a agenci
-regułowi CFO/FUTURE/GUARDIAN zgłaszają ustalenia z dowodami — analizują
+regułowi CFO/FUTURE/TAX/GUARDIAN zgłaszają ustalenia z dowodami — analizują
 i ostrzegają, nie wykonują operacji finansowych. Szczegóły:
-[docs/DIGITAL_TWIN.md](docs/DIGITAL_TWIN.md).
+[docs/DIGITAL_TWIN.md](docs/DIGITAL_TWIN.md). Działa też Tax Engine:
+wersjonowane reguły podatkowe ze źródłami prawnymi (2025/2026), kalendarz
+obowiązków VAT/PIT/CIT/ZUS z przesunięciami terminów, deterministyczne
+obliczenia z rozbiciem i dowodami (VAT naliczony z ekstrakcji faktur
+zakupowych FA XML) oraz ekran /taxes. Obliczenia są szacunkami do
+weryfikacji księgowej, nie deklaracjami. Szczegóły i źródła researchu:
+[docs/TAX_ENGINE.md](docs/TAX_ENGINE.md).
 
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
-ma: OCR, pamięć doświadczeń agentów i pełny Tax Engine pojawią się jako
-rzeczywiste moduły, a nie atrapy. Żadne fikcyjne dane nie są prezentowane
+ma: OCR, pamięć doświadczeń agentów, generowanie JPK i deklaracje roczne
+pojawią się jako rzeczywiste moduły, a nie atrapy. Żadne fikcyjne dane nie są prezentowane
 jako rzeczywiste; prognozy są oznaczone jako projekcje z założeniami.
 
 ## Cennik PRO (netto / miesiąc)
@@ -104,6 +110,7 @@ npm run typecheck
 - [Bezpieczeństwo](docs/SECURITY.md)
 - [KSeF](docs/KSEF.md)
 - [Digital Twin, Future i agenci](docs/DIGITAL_TWIN.md)
+- [Tax Engine](docs/TAX_ENGINE.md)
 - [Bankowość](docs/BANKING.md)
 - [AI Router](docs/AI_ROUTER.md)
 - [Schemat bazy danych](db/schema.sql)

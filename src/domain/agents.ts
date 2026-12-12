@@ -11,7 +11,7 @@
 import type { CashflowForecast } from "./forecast.ts";
 import { diffDays, type DigitalTwin, type TwinTransactionInput } from "./twin.ts";
 
-export type AgentId = "cfo" | "future" | "guardian";
+export type AgentId = "cfo" | "future" | "guardian" | "tax";
 
 export interface AgentDefinition {
   readonly id: AgentId;
@@ -30,8 +30,14 @@ export const AGENTS: readonly AgentDefinition[] = [
   {
     id: "future",
     name: "SALDO FUTURE",
-    responsibility: "Ryzyko płynności z prognozy, przeterminowane należności, terminy podatkowe",
+    responsibility: "Ryzyko płynności z prognozy i przeterminowane należności",
     tools: ["digital-twin", "cashflow-forecast"],
+  },
+  {
+    id: "tax",
+    name: "SALDO TAX",
+    responsibility: "Terminy i kwoty podatkowe z Tax Engine: zbliżające się i przeterminowane obowiązki, braki danych, koniec preferencji ZUS",
+    tools: ["tax-engine", "tax-calendar", "digital-twin"],
   },
   {
     id: "guardian",
@@ -44,7 +50,13 @@ export const AGENTS: readonly AgentDefinition[] = [
 export type FindingSeverity = "info" | "warning" | "critical";
 
 export interface FindingEvidence {
-  readonly kind: "invoice" | "transaction" | "document" | "integration" | "forecast";
+  readonly kind:
+    | "invoice"
+    | "transaction"
+    | "document"
+    | "integration"
+    | "forecast"
+    | "tax-obligation";
   readonly id: string;
   readonly label: string;
 }
@@ -70,6 +82,25 @@ export interface AgentExtras {
   }[];
   readonly pendingDocumentsOld: readonly { id: string; receivedAt: string }[];
   readonly rejectedDocuments: readonly { id: string }[];
+  /** Tax Engine context; absent only in pure-domain tests. */
+  readonly tax?: TaxAgentContext;
+}
+
+export interface TaxAgentContext {
+  readonly settingsConfigured: boolean;
+  readonly obligations: readonly {
+    readonly id: string | null;
+    readonly kind: string;
+    readonly period: string;
+    readonly title: string;
+    readonly dueDate: string;
+    readonly status: string;
+    readonly estimatedAmountMinor: number | null;
+    readonly amountComplete: boolean;
+  }[];
+  readonly warnings: readonly string[];
+  readonly zusVariant: string;
+  readonly zusPreferenceEndDate: string | null;
 }
 
 function zl(minor: number): string {
@@ -167,7 +198,7 @@ export function cfoFindings(
   return findings;
 }
 
-/** SALDO FUTURE: forecast liquidity risk, overdue receivables, VAT date. */
+/** SALDO FUTURE: forecast liquidity risk and overdue receivables. */
 export function futureFindings(
   twin: DigitalTwin,
   forecast: CashflowForecast,
@@ -223,25 +254,6 @@ export function futureFindings(
         })),
       recommendation: "Wyślij przypomnienia o płatności, zaczynając od najstarszej faktury.",
       dedupeKey: "future:overdue-receivables",
-    });
-  }
-
-  const vat = twin.tax.vatOutputCurrentPeriodMinor;
-  const daysToVat = diffDays(twin.asOf, twin.tax.vatDueDate);
-  if (vat > 0 && daysToVat >= 0 && daysToVat <= 14) {
-    const cashShort =
-      twin.cash.totalMinor !== null && twin.cash.totalMinor < vat;
-    findings.push({
-      agentId: "future",
-      type: "vat-due-soon",
-      severity: cashShort ? "critical" : "info",
-      title: "Zbliża się termin VAT",
-      description: `Szacowany VAT należny za ${twin.tax.period} to ${zl(vat)} (bez VAT naliczonego z zakupów — szacunek, nie deklaracja). Termin płatności: ${twin.tax.vatDueDate} (za ${daysToVat} dni)${cashShort ? "; bieżąca gotówka jest niższa od szacunku" : ""}.`,
-      evidence: [],
-      recommendation: cashShort
-        ? "Zabezpiecz środki na VAT przed terminem — bieżące saldo może nie wystarczyć."
-        : "Uwzględnij płatność VAT w planie przepływów.",
-      dedupeKey: `future:vat-due:${twin.tax.period}`,
     });
   }
 
@@ -402,6 +414,123 @@ export function guardianFindings(
   return findings;
 }
 
+
+/**
+ * SALDO TAX: deterministic findings over the Tax Engine calendar.
+ * Amounts are estimates from versioned rules; the agent never files,
+ * pays or decides legal questions — it warns with evidence.
+ */
+export function taxFindings(
+  twin: DigitalTwin,
+  extras: AgentExtras,
+): FindingDraft[] {
+  const findings: FindingDraft[] = [];
+  const tax = extras.tax;
+  if (!tax) return findings;
+
+  if (!tax.settingsConfigured) {
+    findings.push({
+      agentId: "tax",
+      type: "tax-settings-missing",
+      severity: "warning",
+      title: "Ustawienia podatkowe niepotwierdzone",
+      description:
+        "Kalendarz obowiązków i obliczenia Tax Engine używają wartości domyślnych (forma opodatkowania, okres VAT, wariant ZUS). Potwierdź ustawienia, aby terminy i kwoty były wiarygodne.",
+      evidence: [],
+      recommendation: "Uzupełnij ustawienia na ekranie Podatki.",
+      dedupeKey: "tax:settings-missing",
+    });
+  }
+
+  for (const obligation of tax.obligations) {
+    if (obligation.status === "done") continue;
+    const days = diffDays(twin.asOf, obligation.dueDate);
+    const amount =
+      obligation.estimatedAmountMinor !== null
+        ? ` Szacowana kwota: ${zl(obligation.estimatedAmountMinor)}${obligation.amountComplete ? "" : " (dane niekompletne)"}.`
+        : " Kwota nie jest jeszcze znana.";
+    const evidence = [
+      {
+        kind: "tax-obligation" as const,
+        id: obligation.id ?? `${obligation.kind}:${obligation.period}`,
+        label: `${obligation.title} — termin ${obligation.dueDate}`,
+      },
+    ];
+    if (days < 0) {
+      findings.push({
+        agentId: "tax",
+        type: "obligation-overdue",
+        severity: "critical",
+        title: `Przeterminowany obowiązek: ${obligation.title}`,
+        description: `Termin ${obligation.dueDate} minął ${-days} dni temu.${amount} Jeśli obowiązek został wykonany poza SALDO, oznacz go jako wykonany.`,
+        evidence,
+        recommendation:
+          "Wykonaj obowiązek niezwłocznie albo oznacz go jako wykonany, jeśli już został zrealizowany.",
+        dedupeKey: `tax:overdue:${obligation.kind}:${obligation.period}`,
+      });
+    } else if (days <= 14) {
+      const cashShort =
+        obligation.estimatedAmountMinor !== null &&
+        twin.cash.totalMinor !== null &&
+        twin.cash.totalMinor < obligation.estimatedAmountMinor;
+      findings.push({
+        agentId: "tax",
+        type: "obligation-due-soon",
+        severity: cashShort ? "warning" : "info",
+        title: `Zbliża się termin: ${obligation.title}`,
+        description: `Termin ${obligation.dueDate} (za ${days} dni).${amount}${cashShort ? " Bieżąca gotówka jest niższa od szacowanej kwoty." : ""}`,
+        evidence,
+        recommendation: cashShort
+          ? "Zabezpiecz środki przed terminem — bieżące saldo może nie wystarczyć."
+          : "Uwzględnij obowiązek w planie przepływów i przygotuj dane do rozliczenia.",
+        dedupeKey: `tax:due-soon:${obligation.kind}:${obligation.period}`,
+      });
+    }
+  }
+
+  const dataWarnings = tax.warnings.filter(
+    (w) => !w.startsWith("Ustawienia podatkowe nie zostały potwierdzone"),
+  );
+  if (dataWarnings.length > 0) {
+    findings.push({
+      agentId: "tax",
+      type: "tax-data-incomplete",
+      severity: "warning",
+      title: "Braki danych do obliczeń podatkowych",
+      description: dataWarnings.slice(0, 3).join(" "),
+      evidence: [],
+      recommendation:
+        "Uzupełnij dokumenty i dane źródłowe, aby obliczenia Tax Engine były kompletne.",
+      dedupeKey: "tax:data-incomplete",
+    });
+  }
+
+  if (tax.zusPreferenceEndDate) {
+    const days = diffDays(twin.asOf, tax.zusPreferenceEndDate);
+    if (days >= -31 && days <= 60) {
+      findings.push({
+        agentId: "tax",
+        type: "zus-preference-ending",
+        severity: days < 0 ? "warning" : "info",
+        title:
+          tax.zusVariant === "startup-relief"
+            ? "Koniec ulgi na start ZUS"
+            : "Koniec składek preferencyjnych ZUS",
+        description:
+          days < 0
+            ? `Preferencja ZUS skończyła się ${tax.zusPreferenceEndDate}. Sprawdź, czy zgłoszenie do ubezpieczeń i wysokość składek są zaktualizowane.`
+            : `Preferencja ZUS kończy się ${tax.zusPreferenceEndDate} (za ${days} dni). Po jej końcu składki społeczne wzrosną — uwzględnij to w prognozie.`,
+        evidence: [],
+        recommendation:
+          "Zweryfikuj w ZUS zgłoszenie i termin zmiany kodu tytułu ubezpieczenia.",
+        dedupeKey: `tax:zus-preference-end:${tax.zusPreferenceEndDate}`,
+      });
+    }
+  }
+
+  return findings;
+}
+
 export function runAgentRules(
   agentId: AgentId,
   twin: DigitalTwin,
@@ -415,6 +544,8 @@ export function runAgentRules(
       return futureFindings(twin, forecast);
     case "guardian":
       return guardianFindings(twin, extras);
+    case "tax":
+      return taxFindings(twin, extras);
   }
 }
 

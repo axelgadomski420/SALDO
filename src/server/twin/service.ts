@@ -14,6 +14,10 @@ import {
   type TwinInput,
 } from "@/domain/twin";
 import type { AgentExtras } from "@/domain/agents";
+import {
+  loadTaxContext,
+  organizationContext,
+} from "@/server/tax/service";
 
 /**
  * Loads the organization's confirmed data and builds the Digital Twin,
@@ -120,6 +124,11 @@ export async function loadTwinBundle(
     paidMinor: Number(row.paid_minor),
   }));
 
+  const orgContext = await organizationContext(pool, organizationId);
+  const taxContext = orgContext
+    ? await loadTaxContext(pool, orgContext, asOf)
+    : null;
+
   const ksefRow = ksef.rows[0] as
     | { status: string; last_sync_at: string | Date | null }
     | undefined;
@@ -160,6 +169,39 @@ export async function loadTwinBundle(
       bankingActiveConnections: activeBanking.length,
       bankingLastSyncAt: bankingLastSync ?? null,
     },
+    tax: taxContext
+      ? {
+          period: taxContext.vat.period,
+          vatOutputMinor:
+            taxContext.vat.breakdown.find((l) =>
+              l.label.startsWith("VAT należny"),
+            )?.amountMinor ?? 0,
+          vatInputMinor:
+            taxContext.vat.breakdown.find((l) =>
+              l.label.startsWith("VAT naliczony"),
+            )?.amountMinor ?? 0,
+          vatPayableMinor: taxContext.vat.amountMinor,
+          vatExcessMinor: taxContext.vat.excessMinor ?? 0,
+          vatDueDate:
+            taxContext.obligations.find(
+              (o) =>
+                o.kind === "vat-jpk" && o.period === taxContext.vat.period,
+            )?.dueDate ?? asOf,
+          complete: taxContext.vat.completeness.complete,
+          warnings: taxContext.warnings,
+          nextObligation: taxContext.nextObligation
+            ? {
+                kind: taxContext.nextObligation.kind,
+                period: taxContext.nextObligation.period,
+                title: taxContext.nextObligation.title,
+                dueDate: taxContext.nextObligation.dueDate,
+                estimatedAmountMinor:
+                  taxContext.nextObligation.estimatedAmountMinor,
+                status: taxContext.nextObligation.status,
+              }
+            : null,
+        }
+      : undefined,
   };
 
   const twin = buildTwin(input);
@@ -201,9 +243,9 @@ export async function loadTwinBundle(
     receivables: forecastReceivables,
     recurringCharges: detectRecurringCharges(txInputs),
     vatDue:
-      twin.tax.vatOutputCurrentPeriodMinor > 0
+      twin.tax.vatPayableMinor !== null && twin.tax.vatPayableMinor > 0
         ? {
-            amountMinor: twin.tax.vatOutputCurrentPeriodMinor,
+            amountMinor: twin.tax.vatPayableMinor,
             dueDate: twin.tax.vatDueDate,
           }
         : null,
@@ -224,6 +266,24 @@ export async function loadTwinBundle(
     rejectedDocuments: input.documents
       .filter((d) => d.status === "rejected")
       .map((d) => ({ id: d.id })),
+    tax: taxContext
+      ? {
+          settingsConfigured: taxContext.settings.configured,
+          obligations: taxContext.obligations.map((o) => ({
+            id: o.id,
+            kind: o.kind,
+            period: o.period,
+            title: o.title,
+            dueDate: o.dueDate,
+            status: o.status,
+            estimatedAmountMinor: o.estimatedAmountMinor,
+            amountComplete: o.amountComplete,
+          })),
+          warnings: taxContext.warnings,
+          zusVariant: taxContext.zusVariant,
+          zusPreferenceEndDate: taxContext.zusPreferenceEndDate,
+        }
+      : undefined,
   };
 
   return { twin, forecast, extras };

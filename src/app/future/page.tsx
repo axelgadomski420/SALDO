@@ -66,8 +66,12 @@ interface Twin {
   };
   tax: {
     vatOutputCurrentPeriodMinor: number;
+    vatInputCurrentPeriodMinor: number;
+    vatPayableMinor: number | null;
+    vatExcessMinor: number;
     period: string;
     vatDueDate: string;
+    complete: boolean;
     provenance: { note: string };
   };
   costsByCategory90: { category: string; outflowMinor: number }[];
@@ -288,13 +292,18 @@ export default function FuturePage() {
               </li>
               <li>
                 <div>
-                  <strong>Szacowany VAT {twin.tax.period}</strong>
+                  <strong>Szacowany VAT do zapłaty {twin.tax.period}</strong>
                   <span>
-                    {twin.tax.provenance.note} Termin: {twin.tax.vatDueDate}.
+                    Należny {zl(twin.tax.vatOutputCurrentPeriodMinor)} minus
+                    naliczony {zl(twin.tax.vatInputCurrentPeriodMinor)} (Tax
+                    Engine{twin.tax.complete ? "" : ", dane niekompletne"}).
+                    Termin: {twin.tax.vatDueDate}.
                   </span>
                 </div>
                 <span className="badge">
-                  {zl(twin.tax.vatOutputCurrentPeriodMinor)}
+                  {twin.tax.vatPayableMinor === null
+                    ? "nie dotyczy"
+                    : zl(twin.tax.vatPayableMinor)}
                 </span>
               </li>
               <li>

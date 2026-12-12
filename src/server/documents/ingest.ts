@@ -8,6 +8,7 @@ import {
 import { appendAudit } from "@/server/audit";
 import { isUniqueViolation } from "@/server/db";
 import { getDocumentStorage } from "./storage.ts";
+import { extractPurchaseInvoiceForDocument } from "@/server/tax/extraction";
 
 export interface StoredDocument {
   readonly id: string;
@@ -47,6 +48,9 @@ export async function storeDocumentBytes(
   );
   if (existing.rows.length > 0) {
     const row = existing.rows[0] as { id: string; evidence_id: string };
+    await extractPurchaseInvoiceForDocument(
+      pool, input.organizationId, row.id, input.bytes,
+    ).catch(() => undefined);
     return { id: row.id, evidenceId: row.evidence_id, sha256, duplicate: true };
   }
 
@@ -97,6 +101,11 @@ export async function storeDocumentBytes(
         },
       });
       await client.query("commit");
+      // Deterministic FA XML extraction for the Tax Engine; a failure is
+      // recorded on the extraction row and never blocks document intake.
+      await extractPurchaseInvoiceForDocument(
+        pool, input.organizationId, id, input.bytes,
+      ).catch(() => undefined);
       return { id, evidenceId, sha256, duplicate: false };
     } catch (error) {
       await client.query("rollback").catch(() => undefined);

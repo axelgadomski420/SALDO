@@ -61,11 +61,14 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       szacowany VAT okresu, snapshoty, Company Health Score (formuła jawna)
 - [x] Future Engine: prognoza płynności 90 dni, 4 scenariusze z założeniami,
       wykrywanie obciążeń cyklicznych, historyczne opóźnienia kontrahentów
-- [x] Agenci regułowi CFO/FUTURE/GUARDIAN: ustalenia z dowodami,
+- [x] Agenci regułowi CFO/FUTURE/TAX/GUARDIAN: ustalenia z dowodami,
       deduplikacja, opcjonalne wyjaśnienia AI (verified:false);
       agenci nie wykonują operacji finansowych
 - [ ] Pamięć doświadczeń agentów (collective learning)
-- [ ] Tax Engine z wersjonowanymi regułami (pełny: PIT/CIT/ZUS, terminy)
+- [x] Tax Engine z wersjonowanymi regułami ze źródłami prawnymi
+      (2025/2026): kalendarz obowiązków z przesunięciami terminów,
+      obliczenia VAT (z ekstrakcją FA XML zakupów)/PIT/ryczałt/CIT/ZUS,
+      agent TAX, ekran /taxes; szczegóły i research w docs/TAX_ENGINE.md
 - [ ] Raporty i Autonomous Daily Briefing
 - [ ] Wykrywanie anomalii (poza regułami Guardian), OCR i ekstrakcja
 

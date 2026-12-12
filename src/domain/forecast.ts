@@ -221,7 +221,7 @@ export function forecastCashflow(input: {
         events.push({
           date,
           kind: "vat",
-          label: "Szacowany VAT należny (bez VAT naliczonego z zakupów)",
+          label: "Szacowany VAT do zapłaty (Tax Engine)",
           amountMinor: -input.vatDue.amountMinor,
         });
       }

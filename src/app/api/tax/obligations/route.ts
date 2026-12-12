@@ -1,0 +1,60 @@
+import { NextResponse } from "next/server";
+import { getPool } from "@/server/db";
+import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { guardOrganization } from "@/server/ksef/guard";
+import {
+  generateTaxObligations,
+  listTaxObligations,
+  organizationContext,
+  setObligationDone,
+} from "@/server/tax/service";
+
+/** Persisted obligation calendar with derived statuses. */
+export async function GET(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const organizationId = new URL(request.url).searchParams.get("organizationId");
+  const guard = await guardOrganization(pool, organizationId, "tax:read");
+  if (!guard.ok) return guard.response;
+  const obligations = await listTaxObligations(pool, organizationId as string);
+  return NextResponse.json({ obligations });
+}
+
+/** Generate/refresh the calendar 12 months ahead (idempotent). */
+export async function POST(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const body = await readJsonBody(request);
+  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  const guard = await guardOrganization(pool, body.organizationId, "tax:manage");
+  if (!guard.ok) return guard.response;
+  const context = await organizationContext(pool, body.organizationId as string);
+  if (!context) return jsonError(404, "Nie znaleziono organizacji.");
+  const obligations = await generateTaxObligations(pool, context, guard.user.id);
+  return NextResponse.json({ obligations });
+}
+
+/** Mark an obligation done (or reopen it), with audit. */
+export async function PATCH(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const body = await readJsonBody(request);
+  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  const guard = await guardOrganization(pool, body.organizationId, "tax:manage");
+  if (!guard.ok) return guard.response;
+  if (typeof body.obligationId !== "string" || !body.obligationId) {
+    return jsonError(400, "Podaj obligationId.");
+  }
+  if (body.status !== "done" && body.status !== "open") {
+    return jsonError(400, "Status musi być: done albo open.");
+  }
+  const obligation = await setObligationDone(
+    pool,
+    body.organizationId as string,
+    body.obligationId,
+    guard.user.id,
+    body.status === "done",
+  );
+  if (!obligation) return jsonError(404, "Nie znaleziono obowiązku.");
+  return NextResponse.json({ obligation });
+}

@@ -20,6 +20,7 @@ export default function HomePage() {
           <a href="/integrations/ksef">KSeF</a>
           <a href="/banking">Bankowość</a>
           <a href="/future">Future</a>
+          <a href="/taxes">Podatki</a>
           <a href="/agents">Agenci</a>
           <a href="/ai">AI Router</a>
           <a href="/login">Zaloguj się</a>

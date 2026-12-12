@@ -455,7 +455,7 @@ create index twin_snapshots_organization_taken_idx
 create table agent_runs (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
-  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian')),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax')),
   trigger text not null default 'manual' check (trigger in ('manual', 'schedule')),
   status text not null default 'running'
     check (status in ('running', 'completed', 'failed')),
@@ -474,7 +474,7 @@ create table agent_findings (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
   run_id uuid references agent_runs(id),
-  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian')),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax')),
   type text not null,
   severity text not null check (severity in ('info', 'warning', 'critical')),
   title text not null,
@@ -497,3 +497,94 @@ create unique index agent_findings_open_dedupe_unique
   where status in ('open', 'acknowledged');
 create index agent_findings_organization_status_idx
   on agent_findings (organization_id, status, created_at desc);
+
+
+-- Stage II Tax Engine: versioned deterministic rules (src/domain/tax).
+-- Settings are user-confirmed facts about the organization; obligations
+-- are generated idempotently from the calendar rules and may be marked
+-- done by the user (audited). Estimated amounts are integer grosze and
+-- always labelled estimates — never declarations.
+create table tax_settings (
+  organization_id uuid primary key references organizations(id),
+  income_tax_form text not null
+    check (income_tax_form in ('pit-scale', 'pit-flat', 'ryczalt', 'cit')),
+  ryczalt_rate_bps int
+    check (ryczalt_rate_bps is null or ryczalt_rate_bps in
+      (1700, 1500, 1400, 1250, 1200, 1000, 850, 550, 300, 200)),
+  vat_payer boolean not null default true,
+  vat_period text not null default 'monthly'
+    check (vat_period in ('monthly', 'quarterly')),
+  income_tax_period text not null default 'monthly'
+    check (income_tax_period in ('monthly', 'quarterly')),
+  cit_small_taxpayer boolean not null default false,
+  zus_variant text not null default 'full'
+    check (zus_variant in ('full', 'preferential', 'startup-relief',
+                           'not-applicable')),
+  zus_sickness_insurance boolean not null default true,
+  zus_employer boolean not null default false,
+  business_start_date date,
+  updated_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table tax_obligations (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  kind text not null
+    check (kind in ('vat-jpk', 'vat-jpk-evidence', 'pit-advance',
+                    'cit-advance', 'zus', 'pit-annual', 'cit-annual',
+                    'zus-health-annual')),
+  period text not null, -- YYYY-MM | YYYY-Qn | YYYY
+  period_start date not null,
+  period_end date not null,
+  statutory_due_date date not null,
+  due_date date not null, -- shifted to the next working day when needed
+  title text not null,
+  note text,
+  rule_id text not null,
+  status text not null default 'upcoming'
+    check (status in ('upcoming', 'due', 'overdue', 'done')),
+  estimated_amount_minor bigint
+    check (estimated_amount_minor is null or estimated_amount_minor >= 0),
+  amount_complete boolean not null default false,
+  completed_at timestamptz,
+  completed_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (organization_id, kind, period)
+);
+create index tax_obligations_organization_due_idx
+  on tax_obligations (organization_id, due_date);
+create index tax_obligations_organization_status_idx
+  on tax_obligations (organization_id, status, due_date);
+
+-- Deterministic extraction of purchase-invoice data from FA XML documents
+-- (KSeF downloads and manual uploads). One row per document; a failed
+-- extraction is stored as failed with the reason, never with guessed
+-- amounts. Amounts are integer grosze and may be negative (corrections).
+create table purchase_invoice_data (
+  document_id uuid primary key references documents(id),
+  organization_id uuid not null references organizations(id),
+  seller_name text,
+  seller_nip text,
+  buyer_name text,
+  buyer_nip text,
+  invoice_number text,
+  issue_date date,
+  sale_date date,
+  currency char(3),
+  net_minor bigint,
+  vat_minor bigint,
+  gross_minor bigint,
+  vat_breakdown jsonb not null default '{}'::jsonb,
+  extraction_status text not null
+    check (extraction_status in ('extracted', 'failed')),
+  extraction_error text,
+  parser_version text not null,
+  extracted_at timestamptz not null default now()
+);
+create index purchase_invoice_data_organization_issue_idx
+  on purchase_invoice_data (organization_id, issue_date);
+create index purchase_invoice_data_organization_status_idx
+  on purchase_invoice_data (organization_id, extraction_status);
