@@ -75,6 +75,9 @@ export default function InvoicesPage() {
     new Date().toISOString().slice(0, 10),
   );
   const [saleDate, setSaleDate] = useState("");
+  const [paymentDueDate, setPaymentDueDate] = useState(() =>
+    new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+  );
   const [exemptionBasis, setExemptionBasis] = useState("");
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
 
@@ -166,6 +169,7 @@ export default function InvoicesPage() {
           buyerAddressLine2,
           issueDate,
           saleDate,
+          paymentDueDate,
           exemptionBasis,
           lines: parsedLines,
         }),
@@ -374,6 +378,14 @@ export default function InvoicesPage() {
               type="date"
               value={saleDate}
               onChange={(e) => setSaleDate(e.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Termin płatności (do prognozy płynności)</span>
+            <input
+              type="date"
+              value={paymentDueDate}
+              onChange={(e) => setPaymentDueDate(e.target.value)}
             />
           </label>
 

@@ -1,0 +1,500 @@
+/**
+ * SALDO DIGITAL TWIN — deterministic aggregation of an organization's
+ * financial state from confirmed source data (bank, KSeF invoices,
+ * documents). Every value carries provenance: where it came from, as of
+ * when, and how much we trust it. Nothing here is invented: a missing
+ * source yields an explicit empty/unknown value, never a plausible number.
+ *
+ * Money is integer grosze. Dates are YYYY-MM-DD strings.
+ */
+
+export type ProvenanceSource = "bank" | "ksef" | "invoice" | "document" | "calculated";
+export type Confidence = "high" | "medium" | "low";
+
+export interface Provenance {
+  readonly source: ProvenanceSource;
+  /** ISO timestamp or date the underlying data is current as of. */
+  readonly asOf: string;
+  readonly confidence: Confidence;
+  readonly note: string;
+}
+
+export interface TwinAccountInput {
+  readonly id: string;
+  readonly name: string | null;
+  readonly currency: string;
+  readonly balanceMinor: number | null;
+  readonly balanceUpdatedAt: string | null;
+}
+
+export interface TwinTransactionInput {
+  readonly id: string;
+  readonly bookingDate: string;
+  readonly amountMinor: number;
+  readonly category: string;
+  readonly counterpartyName: string | null;
+  readonly title: string;
+  readonly matchStatus: string;
+}
+
+export interface TwinInvoiceInput {
+  readonly id: string;
+  readonly number: string;
+  readonly buyerName: string;
+  readonly buyerNip: string | null;
+  readonly issueDate: string;
+  readonly paymentDueDate: string | null;
+  readonly grossMinor: number;
+  readonly vatMinor: number;
+  readonly status: string;
+  /** Sum of user-confirmed bank matches against this invoice, grosze. */
+  readonly paidMinor: number;
+}
+
+export interface TwinDocumentInput {
+  readonly id: string;
+  readonly status: string;
+  readonly source: string;
+  readonly receivedAt: string;
+}
+
+export interface TwinIntegrationsInput {
+  readonly ksefConnected: boolean;
+  readonly ksefLastSyncAt: string | null;
+  readonly bankingActiveConnections: number;
+  readonly bankingLastSyncAt: string | null;
+}
+
+export interface TwinInput {
+  readonly organizationId: string;
+  /** YYYY-MM-DD "today" for aging and windows (injected for testability). */
+  readonly asOf: string;
+  readonly accounts: readonly TwinAccountInput[];
+  readonly transactions: readonly TwinTransactionInput[];
+  readonly invoices: readonly TwinInvoiceInput[];
+  readonly documents: readonly TwinDocumentInput[];
+  readonly integrations: TwinIntegrationsInput;
+}
+
+export interface ReceivableItem {
+  readonly invoiceId: string;
+  readonly number: string;
+  readonly buyerName: string;
+  readonly buyerNip: string | null;
+  readonly dueDate: string;
+  readonly openMinor: number;
+  readonly daysOverdue: number;
+}
+
+export interface HealthComponent {
+  readonly id: "liquidity" | "overdue-receivables" | "inflow-regularity" | "tax-buffer";
+  readonly label: string;
+  readonly weight: number;
+  /** 0–100, or null when there is no data to judge this component. */
+  readonly score: number | null;
+  readonly explanation: string;
+}
+
+export interface DigitalTwin {
+  readonly organizationId: string;
+  readonly asOf: string;
+  readonly hasData: boolean;
+  readonly cash: {
+    readonly totalMinor: number | null;
+    readonly accountsWithBalance: number;
+    readonly accountsTotal: number;
+    readonly provenance: Provenance;
+  };
+  readonly flows: {
+    readonly inflow30Minor: number;
+    readonly outflow30Minor: number;
+    readonly inflow90Minor: number;
+    readonly outflow90Minor: number;
+    readonly provenance: Provenance;
+  };
+  readonly receivables: {
+    readonly openMinor: number;
+    readonly overdueMinor: number;
+    readonly openCount: number;
+    readonly overdueCount: number;
+    readonly aging: {
+      readonly currentMinor: number;
+      readonly days1To30Minor: number;
+      readonly days31To60Minor: number;
+      readonly days61To90Minor: number;
+      readonly over90Minor: number;
+    };
+    readonly items: readonly ReceivableItem[];
+    readonly provenance: Provenance;
+  };
+  readonly tax: {
+    /** Current-period output VAT from issued invoices — a calculated
+     *  estimate for cash planning, NOT a tax declaration. Input VAT from
+     *  purchase documents is not extracted yet, so this overstates the
+     *  eventual payment; the note says so wherever it is shown. */
+    readonly vatOutputCurrentPeriodMinor: number;
+    readonly period: string;
+    /** Statutory VAT payment date for the period (25th of next month). */
+    readonly vatDueDate: string;
+    readonly provenance: Provenance;
+  };
+  readonly costsByCategory90: readonly {
+    readonly category: string;
+    readonly outflowMinor: number;
+  }[];
+  readonly documents: {
+    readonly pendingCount: number;
+    readonly totalCount: number;
+    readonly provenance: Provenance;
+  };
+  readonly integrations: TwinIntegrationsInput & { readonly provenance: Provenance };
+  readonly health: {
+    /** 0–100 weighted score, null when there is not enough data. */
+    readonly score: number | null;
+    readonly components: readonly HealthComponent[];
+    readonly provenance: Provenance;
+  };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function parseDateUtc(date: string): number {
+  return Date.parse(`${date}T00:00:00Z`);
+}
+
+export function addDays(date: string, days: number): string {
+  return new Date(parseDateUtc(date) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+export function diffDays(from: string, to: string): number {
+  return Math.round((parseDateUtc(to) - parseDateUtc(from)) / DAY_MS);
+}
+
+/** Default payment term when an invoice carries no explicit due date. */
+export const DEFAULT_PAYMENT_TERM_DAYS = 14;
+
+export function invoiceDueDate(invoice: {
+  issueDate: string;
+  paymentDueDate: string | null;
+}): string {
+  return invoice.paymentDueDate ?? addDays(invoice.issueDate, DEFAULT_PAYMENT_TERM_DAYS);
+}
+
+/** Open receivable = issued (sent/accepted) and not fully matched as paid. */
+export function openReceivables(
+  invoices: readonly TwinInvoiceInput[],
+  asOf: string,
+): ReceivableItem[] {
+  const items: ReceivableItem[] = [];
+  for (const invoice of invoices) {
+    if (invoice.status !== "sent" && invoice.status !== "accepted") continue;
+    const openMinor = invoice.grossMinor - invoice.paidMinor;
+    if (openMinor <= 0) continue;
+    const dueDate = invoiceDueDate(invoice);
+    items.push({
+      invoiceId: invoice.id,
+      number: invoice.number,
+      buyerName: invoice.buyerName,
+      buyerNip: invoice.buyerNip,
+      dueDate,
+      openMinor,
+      daysOverdue: Math.max(0, diffDays(dueDate, asOf)),
+    });
+  }
+  return items.sort((a, b) => b.daysOverdue - a.daysOverdue || b.openMinor - a.openMinor);
+}
+
+function clampScore(value: number): number {
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+/**
+ * Company Health Score — a transparent weighted formula over four explicit
+ * components (weights in code, breakdown always shown). It is deliberately
+ * NOT an AI judgement: the same data always yields the same score, and a
+ * component without data is excluded and the weights renormalized.
+ */
+export function healthScore(input: {
+  cashMinor: number | null;
+  outflow90Minor: number;
+  openReceivablesMinor: number;
+  overdueReceivablesMinor: number;
+  inflowMonthsOfLast3: number | null;
+  vatDueMinor: number;
+}): { score: number | null; components: HealthComponent[] } {
+  const components: HealthComponent[] = [];
+
+  // Liquidity (35): months of average outflow covered by cash; 3+ months = 100.
+  const monthlyOutflow = input.outflow90Minor / 3;
+  if (input.cashMinor === null) {
+    components.push({
+      id: "liquidity", label: "Płynność (bufor gotówki)", weight: 35, score: null,
+      explanation: "Brak salda rachunku — podłącz bank lub zaimportuj wyciąg z saldem.",
+    });
+  } else if (monthlyOutflow <= 0) {
+    components.push({
+      id: "liquidity", label: "Płynność (bufor gotówki)", weight: 35,
+      score: input.cashMinor > 0 ? 100 : 0,
+      explanation: "Brak obciążeń w ostatnich 90 dniach; ocena wyłącznie na podstawie salda.",
+    });
+  } else {
+    const months = input.cashMinor / monthlyOutflow;
+    components.push({
+      id: "liquidity", label: "Płynność (bufor gotówki)", weight: 35,
+      score: clampScore((months / 3) * 100),
+      explanation: `Gotówka pokrywa ok. ${months.toFixed(1)} mies. przeciętnych obciążeń (cel: 3 mies.).`,
+    });
+  }
+
+  // Overdue receivables (25): share of open receivables already overdue.
+  if (input.openReceivablesMinor <= 0) {
+    components.push({
+      id: "overdue-receivables", label: "Przeterminowane należności", weight: 25,
+      score: 100,
+      explanation: "Brak otwartych należności z wystawionych faktur.",
+    });
+  } else {
+    const share = input.overdueReceivablesMinor / input.openReceivablesMinor;
+    components.push({
+      id: "overdue-receivables", label: "Przeterminowane należności", weight: 25,
+      score: clampScore(100 - share * 100),
+      explanation: `${Math.round(share * 100)}% otwartych należności jest po terminie płatności.`,
+    });
+  }
+
+  // Inflow regularity (20): in how many of the last 3 months money came in.
+  if (input.inflowMonthsOfLast3 === null) {
+    components.push({
+      id: "inflow-regularity", label: "Regularność wpływów", weight: 20, score: null,
+      explanation: "Brak historii transakcji do oceny regularności wpływów.",
+    });
+  } else {
+    components.push({
+      id: "inflow-regularity", label: "Regularność wpływów", weight: 20,
+      score: clampScore((input.inflowMonthsOfLast3 / 3) * 100),
+      explanation: `Wpływy wystąpiły w ${input.inflowMonthsOfLast3} z ostatnich 3 miesięcy.`,
+    });
+  }
+
+  // Tax buffer (20): cash versus current-period output VAT estimate.
+  if (input.vatDueMinor <= 0) {
+    components.push({
+      id: "tax-buffer", label: "Bufor na VAT", weight: 20, score: 100,
+      explanation: "Brak VAT należnego z faktur bieżącego okresu.",
+    });
+  } else if (input.cashMinor === null) {
+    components.push({
+      id: "tax-buffer", label: "Bufor na VAT", weight: 20, score: null,
+      explanation: "Brak salda rachunku do porównania z szacowanym VAT.",
+    });
+  } else {
+    components.push({
+      id: "tax-buffer", label: "Bufor na VAT", weight: 20,
+      score: clampScore((input.cashMinor / input.vatDueMinor) * 100),
+      explanation: "Gotówka względem szacowanego VAT należnego bieżącego okresu.",
+    });
+  }
+
+  const scored = components.filter((c) => c.score !== null);
+  const totalWeight = scored.reduce((sum, c) => sum + c.weight, 0);
+  const score =
+    totalWeight === 0
+      ? null
+      : clampScore(
+          scored.reduce((sum, c) => sum + (c.score as number) * c.weight, 0) / totalWeight,
+        );
+  return { score, components };
+}
+
+export function buildTwin(input: TwinInput): DigitalTwin {
+  const { asOf } = input;
+
+  const plnAccounts = input.accounts.filter((a) => a.currency === "PLN");
+  const withBalance = plnAccounts.filter((a) => a.balanceMinor !== null);
+  const cashTotal =
+    withBalance.length === 0
+      ? null
+      : withBalance.reduce((sum, a) => sum + (a.balanceMinor as number), 0);
+  const newestBalanceAt = withBalance
+    .map((a) => a.balanceUpdatedAt)
+    .filter((v): v is string => v !== null)
+    .sort()
+    .at(-1);
+
+  const flowWindow = (days: number) => {
+    const from = addDays(asOf, -days);
+    let inflow = 0;
+    let outflow = 0;
+    for (const tx of input.transactions) {
+      if (tx.bookingDate <= from || tx.bookingDate > asOf) continue;
+      if (tx.amountMinor > 0) inflow += tx.amountMinor;
+      else outflow += -tx.amountMinor;
+    }
+    return { inflow, outflow };
+  };
+  const flow30 = flowWindow(30);
+  const flow90 = flowWindow(90);
+
+  const items = openReceivables(input.invoices, asOf);
+  const openMinor = items.reduce((sum, i) => sum + i.openMinor, 0);
+  const overdueItems = items.filter((i) => i.daysOverdue > 0);
+  const overdueMinor = overdueItems.reduce((sum, i) => sum + i.openMinor, 0);
+  const aging = {
+    currentMinor: 0, days1To30Minor: 0, days31To60Minor: 0,
+    days61To90Minor: 0, over90Minor: 0,
+  };
+  for (const item of items) {
+    if (item.daysOverdue === 0) aging.currentMinor += item.openMinor;
+    else if (item.daysOverdue <= 30) aging.days1To30Minor += item.openMinor;
+    else if (item.daysOverdue <= 60) aging.days31To60Minor += item.openMinor;
+    else if (item.daysOverdue <= 90) aging.days61To90Minor += item.openMinor;
+    else aging.over90Minor += item.openMinor;
+  }
+
+  const period = asOf.slice(0, 7);
+  const vatOutput = input.invoices
+    .filter(
+      (inv) =>
+        inv.issueDate.startsWith(period) &&
+        inv.status !== "draft" &&
+        inv.status !== "rejected" &&
+        inv.status !== "error",
+    )
+    .reduce((sum, inv) => sum + inv.vatMinor, 0);
+  const [year, month] = period.split("-").map(Number);
+  const vatDueDate = new Date(Date.UTC(year, month, 25)).toISOString().slice(0, 10);
+
+  const costMap = new Map<string, number>();
+  const from90 = addDays(asOf, -90);
+  for (const tx of input.transactions) {
+    if (tx.amountMinor >= 0 || tx.bookingDate <= from90 || tx.bookingDate > asOf) continue;
+    costMap.set(tx.category, (costMap.get(tx.category) ?? 0) + -tx.amountMinor);
+  }
+  const costsByCategory90 = [...costMap.entries()]
+    .map(([category, outflowMinor]) => ({ category, outflowMinor }))
+    .sort((a, b) => b.outflowMinor - a.outflowMinor);
+
+  const pendingDocuments = input.documents.filter(
+    (d) => d.status === "received" || d.status === "processing",
+  ).length;
+
+  // Inflow regularity: distinct year-months with an inflow among the last 3
+  // calendar months including the current one; null without any history.
+  let inflowMonthsOfLast3: number | null = null;
+  if (input.transactions.length > 0) {
+    const months = new Set<string>();
+    for (let i = 0; i < 3; i += 1) {
+      const d = new Date(Date.UTC(year, month - 1 - i, 1));
+      months.add(d.toISOString().slice(0, 7));
+    }
+    const withInflow = new Set(
+      input.transactions
+        .filter((tx) => tx.amountMinor > 0 && months.has(tx.bookingDate.slice(0, 7)))
+        .map((tx) => tx.bookingDate.slice(0, 7)),
+    );
+    inflowMonthsOfLast3 = withInflow.size;
+  }
+
+  const hasData =
+    input.accounts.length > 0 ||
+    input.transactions.length > 0 ||
+    input.invoices.length > 0 ||
+    input.documents.length > 0;
+
+  const health = hasData
+    ? healthScore({
+        cashMinor: cashTotal,
+        outflow90Minor: flow90.outflow,
+        openReceivablesMinor: openMinor,
+        overdueReceivablesMinor: overdueMinor,
+        inflowMonthsOfLast3,
+        vatDueMinor: vatOutput,
+      })
+    : { score: null, components: [] as HealthComponent[] };
+
+  return {
+    organizationId: input.organizationId,
+    asOf,
+    hasData,
+    cash: {
+      totalMinor: cashTotal,
+      accountsWithBalance: withBalance.length,
+      accountsTotal: plnAccounts.length,
+      provenance: {
+        source: "bank",
+        asOf: newestBalanceAt ?? asOf,
+        confidence: cashTotal === null ? "low" : "high",
+        note:
+          cashTotal === null
+            ? "Brak salda z banku lub wyciągu — SALDO nie zgaduje stanu konta."
+            : `Suma sald ${withBalance.length} rachunku/rachunków PLN.`,
+      },
+    },
+    flows: {
+      inflow30Minor: flow30.inflow,
+      outflow30Minor: flow30.outflow,
+      inflow90Minor: flow90.inflow,
+      outflow90Minor: flow90.outflow,
+      provenance: {
+        source: "bank",
+        asOf,
+        confidence: input.transactions.length > 0 ? "high" : "low",
+        note: "Sumy transakcji bankowych i zaimportowanych wyciągów w oknach 30/90 dni.",
+      },
+    },
+    receivables: {
+      openMinor,
+      overdueMinor,
+      openCount: items.length,
+      overdueCount: overdueItems.length,
+      aging,
+      items,
+      provenance: {
+        source: "invoice",
+        asOf,
+        confidence: "medium",
+        note: "Faktury wysłane/przyjęte w KSeF pomniejszone o potwierdzone dopasowania wpływów; termin z faktury lub domyślnie 14 dni od wystawienia.",
+      },
+    },
+    tax: {
+      vatOutputCurrentPeriodMinor: vatOutput,
+      period,
+      vatDueDate,
+      provenance: {
+        source: "calculated",
+        asOf,
+        confidence: "low",
+        note: "Szacunek do planowania płynności: VAT należny z faktur bieżącego okresu, bez VAT naliczonego z zakupów (brak ekstrakcji). To nie jest deklaracja podatkowa.",
+      },
+    },
+    costsByCategory90,
+    documents: {
+      pendingCount: pendingDocuments,
+      totalCount: input.documents.length,
+      provenance: {
+        source: "document",
+        asOf,
+        confidence: "high",
+        note: "Dokumenty przyjęte do pipeline'u oczekujące na przetworzenie.",
+      },
+    },
+    integrations: {
+      ...input.integrations,
+      provenance: {
+        source: "calculated",
+        asOf,
+        confidence: "high",
+        note: "Stan połączeń KSeF i bankowości zapisany w SALDO.",
+      },
+    },
+    health: {
+      ...health,
+      provenance: {
+        source: "calculated",
+        asOf,
+        confidence: health.score === null ? "low" : "medium",
+        note: "Przejrzysta formuła wagowa (płynność 35, przeterminowane należności 25, regularność wpływów 20, bufor VAT 20); składniki bez danych są wyłączane i wagi renormalizowane.",
+      },
+    },
+  };
+}

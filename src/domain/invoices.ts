@@ -71,6 +71,8 @@ export interface SalesInvoiceInput {
   readonly issueDate: string;
   /** P_6, YYYY-MM-DD; null when the sale date equals the issue date. */
   readonly saleDate: string | null;
+  /** Payment due date YYYY-MM-DD; null = twin assumes issue + 14 days. */
+  readonly paymentDueDate: string | null;
   /** Legal basis required by FA(3) Adnotacje/Zwolnienie when a line is "zw". */
   readonly exemptionBasis: string | null;
   readonly lines: readonly InvoiceLineInput[];
@@ -184,6 +186,7 @@ export function validateInvoiceInput(input: {
   buyerAddressLine2?: unknown;
   issueDate?: unknown;
   saleDate?: unknown;
+  paymentDueDate?: unknown;
   exemptionBasis?: unknown;
   lines?: unknown;
 }): InvoiceValidation {
@@ -222,6 +225,18 @@ export function validateInvoiceInput(input: {
       saleDate = input.saleDate === issueDate ? null : input.saleDate;
     } else {
       errors.saleDate = "Data sprzedaży jest nieprawidłowa (RRRR-MM-DD).";
+    }
+  }
+
+  let paymentDueDate: string | null = null;
+  if (typeof input.paymentDueDate === "string" && input.paymentDueDate) {
+    if (isRealDate(input.paymentDueDate)) {
+      paymentDueDate = input.paymentDueDate;
+      if (isRealDate(issueDate) && paymentDueDate < issueDate) {
+        errors.paymentDueDate = "Termin płatności nie może być wcześniejszy niż data wystawienia.";
+      }
+    } else {
+      errors.paymentDueDate = "Termin płatności jest nieprawidłowy (RRRR-MM-DD).";
     }
   }
 
@@ -286,6 +301,7 @@ export function validateInvoiceInput(input: {
     buyerAddressLine2,
     issueDate,
     saleDate,
+    paymentDueDate,
     exemptionBasis,
     lines,
   };

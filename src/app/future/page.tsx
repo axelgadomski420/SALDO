@@ -1,0 +1,390 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { formatMoney } from "@/domain/money";
+
+interface Organization {
+  id: string;
+  legalName: string;
+  role: string;
+}
+
+interface Scenario {
+  assumptions: {
+    id: string;
+    label: string;
+    description: string;
+  };
+  dailyBalanceMinor: number[];
+  endingMinor: number;
+  minBalanceMinor: number;
+  minBalanceDate: string;
+  firstNegativeDate: string | null;
+  events: { date: string; kind: string; label: string; amountMinor: number }[];
+}
+
+interface Forecast {
+  asOf: string;
+  days: number;
+  startingMinor: number;
+  startingKnown: boolean;
+  scenarios: Scenario[];
+  uncertaintyRangeMinor: number;
+  recurringCharges: {
+    counterparty: string;
+    category: string;
+    amountMinor: number;
+    occurrences: number;
+    nextDate: string;
+  }[];
+  note: string;
+}
+
+interface Twin {
+  hasData: boolean;
+  cash: { totalMinor: number | null; provenance: { note: string } };
+  flows: {
+    inflow30Minor: number;
+    outflow30Minor: number;
+    inflow90Minor: number;
+    outflow90Minor: number;
+  };
+  receivables: {
+    openMinor: number;
+    overdueMinor: number;
+    openCount: number;
+    overdueCount: number;
+    items: {
+      invoiceId: string;
+      number: string;
+      buyerName: string;
+      dueDate: string;
+      openMinor: number;
+      daysOverdue: number;
+    }[];
+  };
+  tax: {
+    vatOutputCurrentPeriodMinor: number;
+    period: string;
+    vatDueDate: string;
+    provenance: { note: string };
+  };
+  costsByCategory90: { category: string; outflowMinor: number }[];
+  documents: { pendingCount: number; totalCount: number };
+  health: {
+    score: number | null;
+    components: {
+      id: string;
+      label: string;
+      weight: number;
+      score: number | null;
+      explanation: string;
+    }[];
+  };
+}
+
+function zl(minor: number): string {
+  return formatMoney({ minor, currency: "PLN" });
+}
+
+async function fetchJson<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (!response.ok) throw new Error(data.error ?? "Żądanie nie powiodło się.");
+  return data;
+}
+
+const SCENARIO_COLORS: Record<string, string> = {
+  base: "#4fd8c8",
+  optimistic: "#7ee787",
+  pessimistic: "#f2cc60",
+  crisis: "#ff7b72",
+};
+
+function ForecastChart({ forecast }: { forecast: Forecast }) {
+  const width = 960;
+  const height = 300;
+  const pad = 12;
+  const all = forecast.scenarios.flatMap((s) => s.dailyBalanceMinor);
+  const min = Math.min(0, ...all);
+  const max = Math.max(0, ...all);
+  const range = max - min || 1;
+  const x = (i: number) => pad + (i / forecast.days) * (width - pad * 2);
+  const y = (v: number) => pad + ((max - v) / range) * (height - pad * 2);
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label="Wykres prognozy salda w czterech scenariuszach"
+      style={{ width: "100%", height: "auto", display: "block" }}
+    >
+      <line x1={pad} x2={width - pad} y1={y(0)} y2={y(0)}
+        stroke="var(--muted)" strokeDasharray="4 4" strokeWidth="1" />
+      {forecast.scenarios.map((scenario) => (
+        <polyline
+          key={scenario.assumptions.id}
+          fill="none"
+          stroke={SCENARIO_COLORS[scenario.assumptions.id] ?? "var(--accent)"}
+          strokeWidth={scenario.assumptions.id === "base" ? 2.5 : 1.5}
+          points={scenario.dailyBalanceMinor
+            .map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`)
+            .join(" ")}
+        />
+      ))}
+    </svg>
+  );
+}
+
+export default function FuturePage() {
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [twin, setTwin] = useState<Twin | null>(null);
+  const [forecast, setForecast] = useState<Forecast | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async (orgId: string) => {
+    if (!orgId) return;
+    const query = `organizationId=${encodeURIComponent(orgId)}`;
+    const [twinData, forecastData] = await Promise.all([
+      fetchJson<{ twin: Twin }>(`/api/twin?${query}`),
+      fetchJson<{ forecast: Forecast }>(`/api/future/cashflow?${query}&days=90`),
+    ]);
+    setTwin(twinData.twin);
+    setForecast(forecastData.forecast);
+  }, []);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const data = await fetchJson<{ organizations: Organization[] }>(
+          "/api/organizations",
+        );
+        const orgs = data.organizations ?? [];
+        setOrganizations(orgs);
+        const orgId = orgs[0]?.id ?? "";
+        setOrganizationId(orgId);
+        if (orgId) await load(orgId);
+      } catch (caught) {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Brak połączenia z serwerem SALDO.",
+        );
+      }
+    })();
+  }, [load]);
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <span className="wordmark">SALDO</span>
+        <nav className="nav-links" aria-label="Nawigacja">
+          <Link href="/">Pulpit</Link>
+          <Link href="/agents">Agenci</Link>
+          <Link href="/banking">Bankowość</Link>
+          <Link href="/invoices">Faktury</Link>
+        </nav>
+      </header>
+
+      <section className="hero">
+        <p className="eyebrow">SALDO FUTURE · Digital Twin</p>
+        <h1>Przyszłość firmy, policzona z jej danych.</h1>
+        <p className="lede">
+          Prognoza jest deterministyczna: należności w terminach, wykryte
+          obciążenia cykliczne i szacowany VAT. Każdy scenariusz pokazuje
+          swoje założenia — to projekcja, nie obietnica.
+        </p>
+      </section>
+
+      {error ? <p className="form-error">{error}</p> : null}
+
+      {organizations.length > 1 ? (
+        <label className="field" style={{ maxWidth: 420, marginBottom: 16 }}>
+          <span>Organizacja</span>
+          <select
+            value={organizationId}
+            onChange={(e) => {
+              setOrganizationId(e.target.value);
+              void load(e.target.value).catch((caught) =>
+                setError(caught instanceof Error ? caught.message : "Błąd."),
+              );
+            }}
+          >
+            {organizations.map((org) => (
+              <option key={org.id} value={org.id}>
+                {org.legalName}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+
+      {twin && !twin.hasData ? (
+        <section className="panel">
+          <h2>DIGITAL TWIN</h2>
+          <p className="status-empty">
+            Brak danych przedsiębiorstwa. Zaimportuj wyciąg bankowy, wystaw
+            fakturę lub podłącz KSeF — twin zbuduje się z prawdziwych danych,
+            nigdy z przykładowych.
+          </p>
+        </section>
+      ) : null}
+
+      {twin?.hasData ? (
+        <>
+          <section className="panel">
+            <h2>
+              COMPANY HEALTH SCORE
+              {twin.health.score !== null ? ` · ${twin.health.score}/100` : ""}
+            </h2>
+            <ul className="modules">
+              {twin.health.components.map((component) => (
+                <li key={component.id}>
+                  <div>
+                    <strong>
+                      {component.label} (waga {component.weight})
+                    </strong>
+                    <span>{component.explanation}</span>
+                  </div>
+                  <span className="badge">
+                    {component.score === null ? "brak danych" : `${component.score}/100`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="panel">
+            <h2>DIGITAL TWIN</h2>
+            <ul className="modules">
+              <li>
+                <div>
+                  <strong>Gotówka</strong>
+                  <span>{twin.cash.provenance.note}</span>
+                </div>
+                <span className="badge">
+                  {twin.cash.totalMinor === null ? "brak salda" : zl(twin.cash.totalMinor)}
+                </span>
+              </li>
+              <li>
+                <div>
+                  <strong>Przepływy 30 dni</strong>
+                  <span>Wpływy i obciążenia z transakcji</span>
+                </div>
+                <span className="badge">
+                  +{zl(twin.flows.inflow30Minor)} / −{zl(twin.flows.outflow30Minor)}
+                </span>
+              </li>
+              <li>
+                <div>
+                  <strong>Należności otwarte</strong>
+                  <span>
+                    {twin.receivables.openCount} faktur, w tym przeterminowane{" "}
+                    {zl(twin.receivables.overdueMinor)}
+                  </span>
+                </div>
+                <span className="badge">{zl(twin.receivables.openMinor)}</span>
+              </li>
+              <li>
+                <div>
+                  <strong>Szacowany VAT {twin.tax.period}</strong>
+                  <span>
+                    {twin.tax.provenance.note} Termin: {twin.tax.vatDueDate}.
+                  </span>
+                </div>
+                <span className="badge">
+                  {zl(twin.tax.vatOutputCurrentPeriodMinor)}
+                </span>
+              </li>
+              <li>
+                <div>
+                  <strong>Dokumenty oczekujące</strong>
+                  <span>Z {twin.documents.totalCount} w pipeline</span>
+                </div>
+                <span className="badge">{twin.documents.pendingCount}</span>
+              </li>
+            </ul>
+            {twin.receivables.items.length > 0 ? (
+              <>
+                <h2 style={{ marginTop: 24 }}>NALEŻNOŚCI</h2>
+                <ul className="modules">
+                  {twin.receivables.items.map((item) => (
+                    <li key={item.invoiceId}>
+                      <div>
+                        <strong>
+                          {item.number} · {item.buyerName}
+                        </strong>
+                        <span>
+                          Termin {item.dueDate}
+                          {item.daysOverdue > 0
+                            ? ` · ${item.daysOverdue} dni po terminie`
+                            : ""}
+                        </span>
+                      </div>
+                      <span className="badge">{zl(item.openMinor)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </section>
+        </>
+      ) : null}
+
+      {forecast ? (
+        <section className="panel">
+          <h2>PROGNOZA PŁYNNOŚCI · {forecast.days} DNI</h2>
+          <p className="status-empty">
+            Saldo startowe:{" "}
+            {forecast.startingKnown
+              ? zl(forecast.startingMinor)
+              : "nieznane (brak salda z banku) — wykres pokazuje przepływy od zera"}
+            . Zakres niepewności (optymistyczny–kryzysowy):{" "}
+            {zl(forecast.uncertaintyRangeMinor)}. {forecast.note}
+          </p>
+          <ForecastChart forecast={forecast} />
+          <ul className="modules" style={{ marginTop: 16 }}>
+            {forecast.scenarios.map((scenario) => (
+              <li key={scenario.assumptions.id}>
+                <div>
+                  <strong style={{ color: SCENARIO_COLORS[scenario.assumptions.id] }}>
+                    {scenario.assumptions.label}
+                  </strong>
+                  <span>
+                    {scenario.assumptions.description} Minimum{" "}
+                    {zl(scenario.minBalanceMinor)} ({scenario.minBalanceDate})
+                    {scenario.firstNegativeDate
+                      ? ` · poniżej zera od ${scenario.firstNegativeDate}`
+                      : ""}
+                    .
+                  </span>
+                </div>
+                <span className="badge">{zl(scenario.endingMinor)}</span>
+              </li>
+            ))}
+          </ul>
+          {forecast.recurringCharges.length > 0 ? (
+            <>
+              <h2 style={{ marginTop: 24 }}>WYKRYTE OBCIĄŻENIA CYKLICZNE</h2>
+              <ul className="modules">
+                {forecast.recurringCharges.map((charge) => (
+                  <li key={`${charge.counterparty}-${charge.category}`}>
+                    <div>
+                      <strong>{charge.counterparty}</strong>
+                      <span>
+                        {charge.occurrences} wystąpień w historii · następne{" "}
+                        {charge.nextDate}
+                      </span>
+                    </div>
+                    <span className="badge">−{zl(charge.amountMinor)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </section>
+      ) : null}
+    </main>
+  );
+}

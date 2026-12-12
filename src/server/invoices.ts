@@ -41,6 +41,7 @@ export interface SalesInvoiceRow {
   buyer_address_line2: string | null;
   issue_date: string;
   sale_date: string | null;
+  payment_due_date: string | null;
   currency: string;
   exemption_basis: string | null;
   net_minor: string | number;
@@ -74,7 +75,8 @@ export interface SalesInvoiceLineRow {
 const INVOICE_COLUMNS = `id, organization_id, number, seller_name, seller_nip,
   seller_address_line1, seller_address_line2, buyer_name, buyer_nip,
   buyer_address_line1, buyer_address_line2,
-  issue_date::text as issue_date, sale_date::text as sale_date, currency,
+  issue_date::text as issue_date, sale_date::text as sale_date,
+  payment_due_date::text as payment_due_date, currency,
   exemption_basis, net_minor, vat_minor, gross_minor, status, ksef_number,
   ksef_session_reference, ksef_invoice_reference, ksef_status_code,
   ksef_status_description, xml_document_id, upo_document_id, last_error,
@@ -94,6 +96,7 @@ export function invoiceView(
     buyerNip: row.buyer_nip,
     issueDate: row.issue_date,
     saleDate: row.sale_date,
+    paymentDueDate: row.payment_due_date,
     currency: row.currency,
     netMinor: Number(row.net_minor),
     vatMinor: Number(row.vat_minor),
@@ -190,9 +193,9 @@ export async function createInvoice(
            (organization_id, number, issue_year, sequence, seller_name,
             seller_nip, seller_address_line1, seller_address_line2, buyer_name,
             buyer_nip, buyer_address_line1, buyer_address_line2, issue_date,
-            sale_date, exemption_basis, net_minor, vat_minor, gross_minor,
-            created_by)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+            sale_date, payment_due_date, exemption_basis, net_minor, vat_minor,
+            gross_minor, created_by)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
          returning ${INVOICE_COLUMNS}`,
         [
           organizationId,
@@ -209,6 +212,7 @@ export async function createInvoice(
           invoice.buyerAddressLine2,
           invoice.issueDate,
           invoice.saleDate,
+          invoice.paymentDueDate,
           invoice.exemptionBasis,
           totals.netMinor,
           totals.vatMinor,
@@ -279,6 +283,7 @@ function rowToInput(
     buyerAddressLine2: row.buyer_address_line2,
     issueDate: row.issue_date,
     saleDate: row.sale_date,
+    paymentDueDate: row.payment_due_date,
     exemptionBasis: row.exemption_basis,
     lines: lines.map((line) => ({
       name: line.name,

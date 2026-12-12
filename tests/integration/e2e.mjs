@@ -192,6 +192,7 @@ r = await alice.request("/api/invoices", {
     buyerName: "E2E Nabywca Sp. z o.o.",
     buyerNip: "1234567883",
     issueDate: "2026-12-12",
+    paymentDueDate: "2026-12-26",
     lines: [
       { name: "Usługa testowa A", unit: "szt", quantityMilli: 2000, unitNetMinor: 10000, vatRate: "23" },
       { name: "Usługa testowa B", unit: "szt", quantityMilli: 1000, unitNetMinor: 5000, vatRate: "8" },
@@ -255,6 +256,72 @@ expectStatus(r, 200, "list confirmed matches");
 assert.ok(r.data.matches.some((m) => m.id === match.id));
 ok("dopasowanie potwierdzone przez użytkownika");
 
+// 5b. Stage II: Digital Twin, forecast, agents, snapshot
+r = await alice.request(`/api/twin?organizationId=${orgId}`);
+expectStatus(r, 200, "digital twin");
+assert.equal(r.data.twin.hasData, true);
+assert.equal(r.data.twin.flows.inflow30Minor, 30000, "twin inflow 30d");
+assert.equal(r.data.twin.flows.outflow30Minor, 150000, "twin outflow 30d");
+assert.ok(
+  r.data.twin.health.score === null ||
+    (r.data.twin.health.score >= 0 && r.data.twin.health.score <= 100),
+  "health score in range or null",
+);
+assert.ok(r.data.twin.cash.provenance?.source, "twin values carry provenance");
+ok("Digital Twin: przepływy, Health Score i provenance");
+
+r = await alice.request(`/api/future/cashflow?organizationId=${orgId}&days=90`);
+expectStatus(r, 200, "cashflow forecast");
+assert.equal(r.data.forecast.scenarios.length, 4, "four scenarios");
+assert.ok(
+  r.data.forecast.scenarios.every((s) => s.assumptions?.description),
+  "every scenario states its assumptions",
+);
+ok("prognoza płynności: 4 scenariusze z jawnymi założeniami");
+
+r = await alice.request("/api/agents/run", {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+expectStatus(r, 200, "run agents");
+assert.equal(r.data.runs.length, 3);
+assert.ok(r.data.runs.every((run) => run.status === "completed"), JSON.stringify(r.data.runs));
+const firstNew = r.data.runs.reduce((sum, run) => sum + run.newFindingsCount, 0);
+assert.ok(firstNew > 0, "agents must find the unconnected integrations");
+ok(`agenci: pierwszy przebieg, ${firstNew} nowych ustaleń`);
+
+r = await alice.request("/api/agents/run", {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+expectStatus(r, 200, "run agents again");
+assert.equal(
+  r.data.runs.reduce((sum, run) => sum + run.newFindingsCount, 0),
+  0,
+  "second run must not duplicate open findings",
+);
+ok("agenci: drugi przebieg bez duplikatów ustaleń");
+
+r = await alice.request(`/api/agents/findings?organizationId=${orgId}&status=open`);
+expectStatus(r, 200, "list findings");
+assert.ok(r.data.findings.length >= firstNew);
+assert.ok(r.data.findings.every((f) => f.title && f.recommendation));
+const findingId = r.data.findings[0].id;
+r = await alice.request("/api/agents/findings", {
+  method: "PATCH",
+  json: { organizationId: orgId, findingId, status: "acknowledged" },
+});
+expectStatus(r, 200, "acknowledge finding");
+ok("ustalenia agentów: lista i potwierdzenie");
+
+r = await alice.request("/api/twin/snapshot", {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+expectStatus(r, 201, "twin snapshot");
+assert.ok(r.data.snapshot.id);
+ok("snapshot Digital Twin zapisany");
+
 // 6. Honest integration statuses (nothing configured in this environment)
 r = await alice.request(`/api/integrations/ksef?organizationId=${orgId}`);
 expectStatus(r, 200, "ksef status");
@@ -294,6 +361,9 @@ for (const [path, what] of [
   [`/api/invoices/${invoice.id}?organizationId=${orgId}`, "invoice by id"],
   [`/api/banking/transactions?organizationId=${orgId}`, "transactions"],
   [`/api/integrations/ksef?organizationId=${orgId}`, "ksef status"],
+  [`/api/twin?organizationId=${orgId}`, "digital twin"],
+  [`/api/future/cashflow?organizationId=${orgId}`, "forecast"],
+  [`/api/agents/findings?organizationId=${orgId}`, "agent findings"],
 ]) {
   const probe = await bob.request(path);
   assert.equal(

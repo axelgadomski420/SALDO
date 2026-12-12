@@ -23,7 +23,9 @@ export type Permission =
   | "audit:read"
   | "autonomy:manage"
   | "ai:use"
-  | "ai:manage";
+  | "ai:manage"
+  | "twin:read"
+  | "agents:run";
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
@@ -39,6 +41,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "autonomy:manage",
     "ai:use",
     "ai:manage",
+    "twin:read",
+    "agents:run",
   ],
   admin: [
     "members:manage",
@@ -48,6 +52,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "audit:read",
     "ai:use",
     "ai:manage",
+    "twin:read",
+    "agents:run",
   ],
   accountant: [
     "documents:read",
@@ -57,11 +63,13 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "payments:prepare",
     "audit:read",
     "ai:use",
+    "twin:read",
+    "agents:run",
   ],
-  viewer: ["documents:read", "ledger:read"],
+  viewer: ["documents:read", "ledger:read", "twin:read"],
   // Agents never hold standing payment or autonomy rights. Execution requires
   // a short-lived, scoped mandate token issued after Guardian verification.
-  agent: ["documents:read", "ledger:read", "payments:prepare", "ai:use"],
+  agent: ["documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read"],
 };
 
 export function can(role: Role, permission: Permission): boolean {

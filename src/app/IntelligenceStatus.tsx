@@ -1,0 +1,142 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { formatMoney } from "@/domain/money";
+
+interface TwinResponse {
+  twin: {
+    hasData: boolean;
+    cash: { totalMinor: number | null };
+    receivables: { openMinor: number; overdueMinor: number; overdueCount: number };
+    tax: { vatOutputCurrentPeriodMinor: number; vatDueDate: string };
+    health: { score: number | null };
+  };
+}
+
+interface ForecastResponse {
+  forecast: {
+    startingKnown: boolean;
+    scenarios: {
+      assumptions: { id: string };
+      minBalanceMinor: number;
+      minBalanceDate: string;
+      firstNegativeDate: string | null;
+    }[];
+  };
+}
+
+function zl(minor: number): string {
+  return formatMoney({ minor, currency: "PLN" });
+}
+
+/**
+ * Live SALDO INTELLIGENCE STATUS from the Digital Twin. When the user is
+ * not logged in or the organization has no data yet, it shows the honest
+ * empty state instead of invented numbers.
+ */
+export default function IntelligenceStatus() {
+  const [state, setState] = useState<
+    | { kind: "loading" }
+    | { kind: "empty" }
+    | {
+        kind: "ready";
+        twin: TwinResponse["twin"];
+        base: ForecastResponse["forecast"]["scenarios"][number] | undefined;
+        startingKnown: boolean;
+        openFindings: number;
+      }
+  >({ kind: "loading" });
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const orgResponse = await fetch("/api/organizations");
+        if (!orgResponse.ok) {
+          setState({ kind: "empty" });
+          return;
+        }
+        const orgData = (await orgResponse.json()) as {
+          organizations: { id: string }[];
+        };
+        const organizationId = orgData.organizations?.[0]?.id;
+        if (!organizationId) {
+          setState({ kind: "empty" });
+          return;
+        }
+        const query = `organizationId=${encodeURIComponent(organizationId)}`;
+        const [twinResponse, forecastResponse, findingsResponse] =
+          await Promise.all([
+            fetch(`/api/twin?${query}`),
+            fetch(`/api/future/cashflow?${query}&days=90`),
+            fetch(`/api/agents/findings?${query}&status=open`),
+          ]);
+        if (!twinResponse.ok) {
+          setState({ kind: "empty" });
+          return;
+        }
+        const twin = ((await twinResponse.json()) as TwinResponse).twin;
+        if (!twin.hasData) {
+          setState({ kind: "empty" });
+          return;
+        }
+        const forecast = forecastResponse.ok
+          ? ((await forecastResponse.json()) as ForecastResponse).forecast
+          : null;
+        const findings = findingsResponse.ok
+          ? ((await findingsResponse.json()) as { findings: unknown[] }).findings
+          : [];
+        setState({
+          kind: "ready",
+          twin,
+          base: forecast?.scenarios.find((s) => s.assumptions.id === "base"),
+          startingKnown: forecast?.startingKnown ?? false,
+          openFindings: findings.length,
+        });
+      } catch {
+        setState({ kind: "empty" });
+      }
+    })();
+  }, []);
+
+  if (state.kind !== "ready") {
+    return (
+      <p className="status-empty">
+        {state.kind === "loading"
+          ? "Wczytuję obraz przedsiębiorstwa…"
+          : "Brak danych przedsiębiorstwa. Zaloguj się, załóż organizację i podłącz KSeF lub zaimportuj wyciąg bankowy — wtedy zobaczysz tu kondycję firmy, prognozę płynności i ustalenia agentów. Do tego czasu nie pokazujemy żadnych liczb — SALDO nie zgaduje finansów Twojej firmy."}
+      </p>
+    );
+  }
+
+  const { twin, base, startingKnown, openFindings } = state;
+  const risk = base?.firstNegativeDate && startingKnown;
+  return (
+    <div style={{ display: "grid", gap: 12 }}>
+      <p className="status-empty">
+        {twin.health.score !== null
+          ? `Kondycja firmy: ${twin.health.score}/100 (formuła jawna, rozbicie na ekranie Future). `
+          : "Za mało danych na ocenę kondycji. "}
+        {twin.cash.totalMinor !== null
+          ? `Gotówka na rachunkach: ${zl(twin.cash.totalMinor)}. `
+          : "Brak salda z banku. "}
+        {twin.receivables.overdueMinor > 0
+          ? `Przeterminowane należności: ${zl(twin.receivables.overdueMinor)} (${twin.receivables.overdueCount} faktur). `
+          : "Brak przeterminowanych należności. "}
+        {risk
+          ? `Prognoza bazowa: saldo poniżej zera od ${base.firstNegativeDate}. `
+          : base && startingKnown
+            ? `Prognoza 90 dni: najniższe saldo ${zl(base.minBalanceMinor)} (${base.minBalanceDate}). `
+            : ""}
+        {openFindings > 0
+          ? `Agenci mają ${openFindings} otwartych ustaleń.`
+          : "Brak otwartych ustaleń agentów."}
+      </p>
+      <p className="status-empty">
+        <Link href="/future">Prognoza płynności i Digital Twin</Link>
+        {" · "}
+        <Link href="/agents">Ustalenia agentów</Link>
+      </p>
+    </div>
+  );
+}

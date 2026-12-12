@@ -55,10 +55,19 @@ Salt Edge, dostawcy AI) nadal nie przeszły testu end-to-end z prawdziwymi
 poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
 „niepołączony/nieskonfigurowany”.
 
-## Etap II — SALDO INTELLIGENCE
+## Etap II — SALDO INTELLIGENCE (w toku)
 
-Agenci, Digital Twin, pamięć doświadczeń, Future Engine ze scenariuszami,
-wykrywanie anomalii, raporty, Tax Engine z wersjonowanymi regułami.
+- [x] Digital Twin: agregacja z provenance, należności z wiekowaniem,
+      szacowany VAT okresu, snapshoty, Company Health Score (formuła jawna)
+- [x] Future Engine: prognoza płynności 90 dni, 4 scenariusze z założeniami,
+      wykrywanie obciążeń cyklicznych, historyczne opóźnienia kontrahentów
+- [x] Agenci regułowi CFO/FUTURE/GUARDIAN: ustalenia z dowodami,
+      deduplikacja, opcjonalne wyjaśnienia AI (verified:false);
+      agenci nie wykonują operacji finansowych
+- [ ] Pamięć doświadczeń agentów (collective learning)
+- [ ] Tax Engine z wersjonowanymi regułami (pełny: PIT/CIT/ZUS, terminy)
+- [ ] Raporty i Autonomous Daily Briefing
+- [ ] Wykrywanie anomalii (poza regułami Guardian), OCR i ekstrakcja
 
 ## Etap III — SALDO COLLECTIVE
 

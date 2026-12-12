@@ -1,0 +1,254 @@
+import type { Pool } from "pg";
+import {
+  AGENTS,
+  filterNewFindings,
+  runAgentRules,
+  type AgentId,
+  type FindingDraft,
+} from "@/domain/agents";
+import { appendAudit } from "@/server/audit";
+import { complete } from "@/server/ai/service";
+import { loadTwinBundle } from "@/server/twin/service";
+
+/**
+ * Agent runner: executes the deterministic rule agents over the twin,
+ * persists runs and deduplicated findings, and optionally attaches an AI
+ * explanation (aggregates only, sensitivity "internal", verified:false)
+ * when a provider is configured. AI failure never fails the run.
+ */
+
+export interface AgentRunResult {
+  readonly runId: string;
+  readonly agentId: AgentId;
+  readonly status: "completed" | "failed";
+  readonly findingsCount: number;
+  readonly newFindingsCount: number;
+  readonly costMicroUsd: number;
+  readonly error: string | null;
+}
+
+async function maybeExplain(
+  pool: Pool,
+  organizationId: string,
+  actorUserId: string,
+  draft: FindingDraft,
+): Promise<{ explanation: string | null; costMicroUsd: number }> {
+  try {
+    const result = await complete(pool, {
+      organizationId,
+      actorUserId,
+      taskClass: "classification",
+      sensitivity: "internal",
+      messages: [
+        {
+          role: "system",
+          content:
+            "Jesteś analitykiem finansowym SALDO. Wyjaśnij w 2-3 zdaniach po polsku, dlaczego to ustalenie jest ważne i co zrobić. Nie wymyślaj liczb spoza treści ustalenia.",
+        },
+        {
+          role: "user",
+          content: `${draft.title}\n${draft.description}\nRekomendacja regułowa: ${draft.recommendation}`,
+        },
+      ],
+      maxCompletionTokens: 300,
+    });
+    return {
+      explanation: result.content,
+      costMicroUsd: result.costMicroUsd ?? 0,
+    };
+  } catch {
+    // No provider configured / budget exhausted / provider error: the
+    // rule-based finding stands on its own.
+    return { explanation: null, costMicroUsd: 0 };
+  }
+}
+
+export async function runAgents(
+  pool: Pool,
+  input: {
+    organizationId: string;
+    actorUserId: string;
+    agentIds: readonly AgentId[];
+    explainWithAi: boolean;
+  },
+): Promise<AgentRunResult[]> {
+  const bundle = await loadTwinBundle(pool, input.organizationId);
+  const results: AgentRunResult[] = [];
+
+  for (const agentId of input.agentIds) {
+    const { rows: runRows } = await pool.query(
+      `insert into agent_runs (organization_id, agent_id, trigger, created_by)
+       values ($1, $2, 'manual', $3) returning id`,
+      [input.organizationId, agentId, input.actorUserId],
+    );
+    const runId = (runRows[0] as { id: string }).id;
+    try {
+      const drafts = runAgentRules(
+        agentId,
+        bundle.twin,
+        bundle.forecast,
+        bundle.extras,
+      );
+      const { rows: existing } = await pool.query(
+        `select dedupe_key from agent_findings
+          where organization_id = $1 and status in ('open', 'acknowledged')`,
+        [input.organizationId],
+      );
+      const fresh = filterNewFindings(
+        drafts,
+        new Set(existing.map((r) => r.dedupe_key as string)),
+      );
+
+      let costMicroUsd = 0;
+      const client = await pool.connect();
+      try {
+        await client.query("begin");
+        for (const draft of fresh) {
+          let explanation: string | null = null;
+          if (input.explainWithAi) {
+            const explained = await maybeExplain(
+              pool,
+              input.organizationId,
+              input.actorUserId,
+              draft,
+            );
+            explanation = explained.explanation;
+            costMicroUsd += explained.costMicroUsd;
+          }
+          await client.query(
+            `insert into agent_findings
+               (organization_id, run_id, agent_id, type, severity, title,
+                description, evidence, recommendation, dedupe_key, ai_explanation)
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+             on conflict (organization_id, dedupe_key)
+               where status in ('open', 'acknowledged') do nothing`,
+            [
+              input.organizationId,
+              runId,
+              draft.agentId,
+              draft.type,
+              draft.severity,
+              draft.title,
+              draft.description,
+              JSON.stringify(draft.evidence),
+              draft.recommendation,
+              draft.dedupeKey,
+              explanation,
+            ],
+          );
+        }
+        await appendAudit(client, {
+          organizationId: input.organizationId,
+          actor: `agent:${agentId}`,
+          action: "agents.run",
+          subject: runId,
+          occurredAt: new Date().toISOString(),
+          details: {
+            findings: String(drafts.length),
+            newFindings: String(fresh.length),
+          },
+        });
+        await client.query("commit");
+      } catch (error) {
+        await client.query("rollback").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+
+      await pool.query(
+        `update agent_runs
+            set status = 'completed', findings_count = $2,
+                new_findings_count = $3, cost_micro_usd = $4,
+                finished_at = now()
+          where id = $1`,
+        [runId, drafts.length, fresh.length, costMicroUsd],
+      );
+      results.push({
+        runId,
+        agentId,
+        status: "completed",
+        findingsCount: drafts.length,
+        newFindingsCount: fresh.length,
+        costMicroUsd,
+        error: null,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Nieznany błąd agenta.";
+      await pool
+        .query(
+          `update agent_runs set status = 'failed', error = $2, finished_at = now()
+            where id = $1`,
+          [runId, message],
+        )
+        .catch(() => undefined);
+      results.push({
+        runId,
+        agentId,
+        status: "failed",
+        findingsCount: 0,
+        newFindingsCount: 0,
+        costMicroUsd: 0,
+        error: message,
+      });
+    }
+  }
+  return results;
+}
+
+export function agentCatalog() {
+  return AGENTS;
+}
+
+export async function listFindings(
+  pool: Pool,
+  organizationId: string,
+  status: string | null,
+) {
+  const { rows } = await pool.query(
+    `select id, run_id, agent_id, type, severity, title, description,
+            evidence, recommendation, status, ai_explanation, created_at
+       from agent_findings
+      where organization_id = $1
+        and ($2::text is null or status = $2)
+      order by case severity when 'critical' then 0 when 'warning' then 1 else 2 end,
+               created_at desc
+      limit 200`,
+    [organizationId, status],
+  );
+  return rows.map((row) => ({
+    id: row.id as string,
+    runId: (row.run_id as string | null) ?? null,
+    agentId: row.agent_id as string,
+    type: row.type as string,
+    severity: row.severity as string,
+    title: row.title as string,
+    description: row.description as string,
+    evidence: row.evidence as unknown,
+    recommendation: row.recommendation as string,
+    status: row.status as string,
+    aiExplanation: (row.ai_explanation as string | null) ?? null,
+    aiVerified: false as const,
+    createdAt: new Date(row.created_at as string | Date).toISOString(),
+  }));
+}
+
+export async function decideFinding(
+  pool: Pool,
+  input: {
+    organizationId: string;
+    findingId: string;
+    actorUserId: string;
+    status: "acknowledged" | "dismissed" | "open";
+  },
+): Promise<boolean> {
+  const { rows } = await pool.query(
+    `update agent_findings
+        set status = $3, decided_by = $4, decided_at = now(), updated_at = now()
+      where organization_id = $1 and id = $2
+      returning id`,
+    [input.organizationId, input.findingId, input.status, input.actorUserId],
+  );
+  return rows.length > 0;
+}

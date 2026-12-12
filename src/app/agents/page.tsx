@@ -1,0 +1,279 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+
+interface Organization {
+  id: string;
+  legalName: string;
+  role: string;
+}
+
+interface AgentInfo {
+  id: string;
+  name: string;
+  responsibility: string;
+  tools: string[];
+}
+
+interface Finding {
+  id: string;
+  agentId: string;
+  severity: string;
+  title: string;
+  description: string;
+  evidence: { kind: string; id: string; label: string }[];
+  recommendation: string;
+  status: string;
+  aiExplanation: string | null;
+  createdAt: string;
+}
+
+const SEVERITY_LABELS: Record<string, string> = {
+  info: "Informacja",
+  warning: "Ostrzeżenie",
+  critical: "Krytyczne",
+};
+
+async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, init);
+  const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (!response.ok) throw new Error(data.error ?? "Żądanie nie powiodło się.");
+  return data;
+}
+
+export default function AgentsPage() {
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [agents, setAgents] = useState<AgentInfo[]>([]);
+  const [findings, setFindings] = useState<Finding[]>([]);
+  const [statusFilter, setStatusFilter] = useState("open");
+  const [explainWithAi, setExplainWithAi] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async (orgId: string, status: string) => {
+    if (!orgId) return;
+    const data = await fetchJson<{ agents: AgentInfo[]; findings: Finding[] }>(
+      `/api/agents/findings?organizationId=${encodeURIComponent(orgId)}&status=${status}`,
+    );
+    setAgents(data.agents);
+    setFindings(data.findings);
+  }, []);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const data = await fetchJson<{ organizations: Organization[] }>(
+          "/api/organizations",
+        );
+        const orgs = data.organizations ?? [];
+        setOrganizations(orgs);
+        const orgId = orgs[0]?.id ?? "";
+        setOrganizationId(orgId);
+        if (orgId) await load(orgId, "open");
+      } catch (caught) {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Brak połączenia z serwerem SALDO.",
+        );
+      }
+    })();
+  }, [load]);
+
+  async function runAgents() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await fetchJson<{
+        runs: {
+          agentId: string;
+          status: string;
+          findingsCount: number;
+          newFindingsCount: number;
+          error: string | null;
+        }[];
+      }>("/api/agents/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, explainWithAi }),
+      });
+      const summary = data.runs
+        .map(
+          (run) =>
+            `${run.agentId}: ${run.status === "completed" ? `${run.newFindingsCount} nowych z ${run.findingsCount} ustaleń` : `błąd — ${run.error}`}`,
+        )
+        .join("; ");
+      setNotice(`Agenci zakończyli analizę. ${summary}`);
+      await load(organizationId, statusFilter);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Uruchomienie nie powiodło się.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function decide(findingId: string, status: string) {
+    setError(null);
+    try {
+      await fetchJson("/api/agents/findings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, findingId, status }),
+      });
+      await load(organizationId, statusFilter);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Operacja nie powiodła się.");
+    }
+  }
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <span className="wordmark">SALDO</span>
+        <nav className="nav-links" aria-label="Nawigacja">
+          <Link href="/">Pulpit</Link>
+          <Link href="/future">Future</Link>
+          <Link href="/banking">Bankowość</Link>
+          <Link href="/invoices">Faktury</Link>
+        </nav>
+      </header>
+
+      <section className="hero">
+        <p className="eyebrow">SALDO COLLECTIVE · Etap II</p>
+        <h1>Agenci, którzy pilnują firmy.</h1>
+        <p className="lede">
+          CFO, FUTURE i GUARDIAN analizują Digital Twin regułami
+          deterministycznymi i zgłaszają ustalenia z dowodami. Nie wykonują
+          operacji finansowych — decyzja zawsze należy do Ciebie.
+        </p>
+      </section>
+
+      {error ? <p className="form-error">{error}</p> : null}
+      {notice ? <p className="form-ok">{notice}</p> : null}
+
+      {organizations.length > 1 ? (
+        <label className="field" style={{ maxWidth: 420, marginBottom: 16 }}>
+          <span>Organizacja</span>
+          <select
+            value={organizationId}
+            onChange={(e) => {
+              setOrganizationId(e.target.value);
+              void load(e.target.value, statusFilter);
+            }}
+          >
+            {organizations.map((org) => (
+              <option key={org.id} value={org.id}>
+                {org.legalName}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+
+      <section className="panel">
+        <h2>AGENCI</h2>
+        <ul className="modules">
+          {agents.map((agent) => (
+            <li key={agent.id}>
+              <div>
+                <strong>{agent.name}</strong>
+                <span>
+                  {agent.responsibility} · narzędzia: {agent.tools.join(", ")}
+                </span>
+              </div>
+              <span className="badge badge-foundation">regułowy</span>
+            </li>
+          ))}
+        </ul>
+        <div style={{ display: "flex", gap: 16, alignItems: "center", marginTop: 20, flexWrap: "wrap" }}>
+          <button className="button" onClick={() => void runAgents()} disabled={busy || !organizationId}>
+            {busy ? "Agenci analizują…" : "Uruchom agentów"}
+          </button>
+          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
+            <input
+              type="checkbox"
+              checked={explainWithAi}
+              onChange={(e) => setExplainWithAi(e.target.checked)}
+            />
+            Wyjaśnienia AI (tylko agregaty, niezweryfikowane)
+          </label>
+          <label className="field" style={{ minWidth: 180 }}>
+            <span>Status ustaleń</span>
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                void load(organizationId, e.target.value);
+              }}
+            >
+              <option value="open">Otwarte</option>
+              <option value="acknowledged">Potwierdzone</option>
+              <option value="dismissed">Odrzucone</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section className="panel">
+        <h2>USTALENIA ({findings.length})</h2>
+        {findings.length === 0 ? (
+          <p className="status-empty">
+            Brak ustaleń o tym statusie. Uruchom agentów, aby przeanalizowali
+            bieżący Digital Twin.
+          </p>
+        ) : (
+          <ul className="modules">
+            {findings.map((finding) => (
+              <li key={finding.id} style={{ alignItems: "flex-start" }}>
+                <div style={{ display: "grid", gap: 6 }}>
+                  <strong>
+                    [{SEVERITY_LABELS[finding.severity] ?? finding.severity}]{" "}
+                    {finding.title}
+                  </strong>
+                  <span>{finding.description}</span>
+                  <span>Rekomendacja: {finding.recommendation}</span>
+                  {finding.evidence.length > 0 ? (
+                    <span>
+                      Dowody:{" "}
+                      {finding.evidence.map((e) => e.label).join(" · ")}
+                    </span>
+                  ) : null}
+                  {finding.aiExplanation ? (
+                    <span>
+                      Wyjaśnienie AI (niezweryfikowane): {finding.aiExplanation}
+                    </span>
+                  ) : null}
+                  <span>
+                    {finding.agentId} · {finding.createdAt.slice(0, 10)}
+                  </span>
+                </div>
+                {finding.status === "open" ? (
+                  <div style={{ display: "flex", gap: 8, flex: "none" }}>
+                    <button
+                      className="button"
+                      onClick={() => void decide(finding.id, "acknowledged")}
+                    >
+                      Potwierdź
+                    </button>
+                    <button
+                      className="button"
+                      onClick={() => void decide(finding.id, "dismissed")}
+                    >
+                      Odrzuć
+                    </button>
+                  </div>
+                ) : (
+                  <span className="badge">{finding.status}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </main>
+  );
+}

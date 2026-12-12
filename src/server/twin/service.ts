@@ -1,0 +1,246 @@
+import type { Pool } from "pg";
+import {
+  detectRecurringCharges,
+  forecastCashflow,
+  historicalDelayDays,
+  type CashflowForecast,
+  type ForecastReceivable,
+} from "@/domain/forecast";
+import {
+  buildTwin,
+  invoiceDueDate,
+  openReceivables,
+  type DigitalTwin,
+  type TwinInput,
+} from "@/domain/twin";
+import type { AgentExtras } from "@/domain/agents";
+
+/**
+ * Loads the organization's confirmed data and builds the Digital Twin,
+ * cash-flow forecast and agent extras from it. All aggregation logic lives
+ * in the pure domain modules; this layer only queries.
+ */
+
+export interface TwinBundle {
+  readonly twin: DigitalTwin;
+  readonly forecast: CashflowForecast;
+  readonly extras: AgentExtras;
+}
+
+function today(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export async function loadTwinBundle(
+  pool: Pool,
+  organizationId: string,
+  options: { asOf?: string; forecastDays?: number } = {},
+): Promise<TwinBundle> {
+  const asOf = options.asOf ?? today();
+
+  const [accounts, transactions, invoices, documents, ksef, banking, payments] =
+    await Promise.all([
+      pool.query(
+        `select id, name, currency, balance_minor, balance_updated_at
+           from bank_accounts where organization_id = $1`,
+        [organizationId],
+      ),
+      pool.query(
+        `select id, booking_date::text as booking_date, amount_minor, category,
+                counterparty_name, title, match_status
+           from bank_transactions
+          where organization_id = $1 and booking_date > $2::date - interval '200 days'
+          order by booking_date`,
+        [organizationId, asOf],
+      ),
+      pool.query(
+        `select i.id, i.number, i.buyer_name, i.buyer_nip,
+                i.issue_date::text as issue_date,
+                i.payment_due_date::text as payment_due_date,
+                i.gross_minor, i.vat_minor, i.status,
+                coalesce(sum(t.amount_minor) filter (
+                  where m.status = 'confirmed' and t.amount_minor > 0), 0) as paid_minor
+           from sales_invoices i
+           left join transaction_matches m on m.sales_invoice_id = i.id
+           left join bank_transactions t on t.id = m.transaction_id
+          where i.organization_id = $1
+          group by i.id`,
+        [organizationId],
+      ),
+      pool.query(
+        `select id, status, source, received_at from documents
+          where organization_id = $1 order by received_at desc limit 500`,
+        [organizationId],
+      ),
+      pool.query(
+        `select status, last_sync_at from ksef_connections
+          where organization_id = $1`,
+        [organizationId],
+      ),
+      pool.query(
+        `select status, last_sync_at from bank_connections
+          where organization_id = $1`,
+        [organizationId],
+      ),
+      // Confirmed payments per buyer, for historical delay estimation.
+      pool.query(
+        `select i.buyer_nip, i.buyer_name,
+                i.issue_date::text as issue_date,
+                i.payment_due_date::text as payment_due_date,
+                t.booking_date::text as paid_date
+           from transaction_matches m
+           join sales_invoices i on i.id = m.sales_invoice_id
+           join bank_transactions t on t.id = m.transaction_id
+          where m.organization_id = $1 and m.status = 'confirmed'
+            and t.amount_minor > 0`,
+        [organizationId],
+      ),
+    ]);
+
+  const txInputs = transactions.rows.map((row) => ({
+    id: row.id as string,
+    bookingDate: row.booking_date as string,
+    amountMinor: Number(row.amount_minor),
+    category: row.category as string,
+    counterpartyName: (row.counterparty_name as string | null) ?? null,
+    title: (row.title as string) ?? "",
+    matchStatus: row.match_status as string,
+  }));
+
+  const invoiceInputs = invoices.rows.map((row) => ({
+    id: row.id as string,
+    number: row.number as string,
+    buyerName: row.buyer_name as string,
+    buyerNip: (row.buyer_nip as string | null) ?? null,
+    issueDate: row.issue_date as string,
+    paymentDueDate: (row.payment_due_date as string | null) ?? null,
+    grossMinor: Number(row.gross_minor),
+    vatMinor: Number(row.vat_minor),
+    status: row.status as string,
+    paidMinor: Number(row.paid_minor),
+  }));
+
+  const ksefRow = ksef.rows[0] as
+    | { status: string; last_sync_at: string | Date | null }
+    | undefined;
+  const activeBanking = banking.rows.filter((r) => r.status === "active");
+  const bankingLastSync = activeBanking
+    .map((r) => r.last_sync_at as string | Date | null)
+    .filter((v): v is string | Date => v !== null)
+    .map((v) => new Date(v).toISOString())
+    .sort()
+    .at(-1);
+
+  const input: TwinInput = {
+    organizationId,
+    asOf,
+    accounts: accounts.rows.map((row) => ({
+      id: row.id as string,
+      name: (row.name as string | null) ?? null,
+      currency: row.currency as string,
+      balanceMinor:
+        row.balance_minor === null ? null : Number(row.balance_minor),
+      balanceUpdatedAt: row.balance_updated_at
+        ? new Date(row.balance_updated_at as string | Date).toISOString()
+        : null,
+    })),
+    transactions: txInputs,
+    invoices: invoiceInputs,
+    documents: documents.rows.map((row) => ({
+      id: row.id as string,
+      status: row.status as string,
+      source: row.source as string,
+      receivedAt: new Date(row.received_at as string | Date).toISOString(),
+    })),
+    integrations: {
+      ksefConnected: ksefRow?.status === "connected",
+      ksefLastSyncAt: ksefRow?.last_sync_at
+        ? new Date(ksefRow.last_sync_at).toISOString()
+        : null,
+      bankingActiveConnections: activeBanking.length,
+      bankingLastSyncAt: bankingLastSync ?? null,
+    },
+  };
+
+  const twin = buildTwin(input);
+
+  // Historical payment delay per buyer (NIP when present, else name).
+  const delayByBuyer = new Map<string, { dueDate: string; paidDate: string }[]>();
+  for (const row of payments.rows) {
+    const key =
+      (row.buyer_nip as string | null) ?? (row.buyer_name as string).toLowerCase();
+    const list = delayByBuyer.get(key) ?? [];
+    list.push({
+      dueDate: invoiceDueDate({
+        issueDate: row.issue_date as string,
+        paymentDueDate: (row.payment_due_date as string | null) ?? null,
+      }),
+      paidDate: row.paid_date as string,
+    });
+    delayByBuyer.set(key, list);
+  }
+
+  const forecastReceivables: ForecastReceivable[] = openReceivables(
+    invoiceInputs,
+    asOf,
+  ).map((item) => ({
+    invoiceId: item.invoiceId,
+    number: item.number,
+    buyerName: item.buyerName,
+    dueDate: item.dueDate,
+    openMinor: item.openMinor,
+    historicalDelayDays: historicalDelayDays(
+      delayByBuyer.get(item.buyerNip ?? item.buyerName.toLowerCase()) ?? [],
+    ),
+  }));
+
+  const forecast = forecastCashflow({
+    asOf,
+    days: options.forecastDays ?? 90,
+    startingMinor: twin.cash.totalMinor,
+    receivables: forecastReceivables,
+    recurringCharges: detectRecurringCharges(txInputs),
+    vatDue:
+      twin.tax.vatOutputCurrentPeriodMinor > 0
+        ? {
+            amountMinor: twin.tax.vatOutputCurrentPeriodMinor,
+            dueDate: twin.tax.vatDueDate,
+          }
+        : null,
+  });
+
+  const extras: AgentExtras = {
+    transactions: txInputs,
+    problematicInvoices: invoiceInputs
+      .filter((i) => i.status === "rejected" || i.status === "needs_reconciliation")
+      .map((i) => ({ id: i.id, number: i.number, status: i.status })),
+    pendingDocumentsOld: input.documents
+      .filter(
+        (d) =>
+          (d.status === "received" || d.status === "processing") &&
+          Date.parse(d.receivedAt) < Date.parse(asOf) - 7 * 24 * 60 * 60 * 1000,
+      )
+      .map((d) => ({ id: d.id, receivedAt: d.receivedAt })),
+    rejectedDocuments: input.documents
+      .filter((d) => d.status === "rejected")
+      .map((d) => ({ id: d.id })),
+  };
+
+  return { twin, forecast, extras };
+}
+
+export async function saveTwinSnapshot(
+  pool: Pool,
+  organizationId: string,
+  actorUserId: string,
+  twin: DigitalTwin,
+): Promise<{ id: string; takenAt: string }> {
+  const { rows } = await pool.query(
+    `insert into twin_snapshots (organization_id, health_score, payload, created_by)
+     values ($1, $2, $3, $4)
+     returning id, taken_at`,
+    [organizationId, twin.health.score, JSON.stringify(twin), actorUserId],
+  );
+  const row = rows[0] as { id: string; taken_at: string | Date };
+  return { id: row.id, takenAt: new Date(row.taken_at).toISOString() };
+}

@@ -142,6 +142,9 @@ create table sales_invoices (
   buyer_address_line2 text,
   issue_date date not null,
   sale_date date,
+  -- Payment due date driving receivables aging and the cash-flow forecast.
+  -- Null on older rows: the twin falls back to issue_date + 14 days.
+  payment_due_date date,
   currency char(3) not null default 'PLN' check (currency = 'PLN'),
   exemption_basis text,
   net_minor bigint not null check (net_minor > 0),
@@ -430,3 +433,67 @@ create table ai_response_cache (
   created_at timestamptz not null default now(),
   primary key (organization_id, cache_hash)
 );
+
+-- Stage II: Digital Twin snapshots. The payload is the full deterministic
+-- twin (with provenance per value) at taken_at; health_score is the
+-- transparent weighted formula result, null when data was insufficient.
+create table twin_snapshots (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  taken_at timestamptz not null default now(),
+  health_score int check (health_score is null or health_score between 0 and 100),
+  payload jsonb not null,
+  created_by uuid references users(id)
+);
+create index twin_snapshots_organization_taken_idx
+  on twin_snapshots (organization_id, taken_at desc);
+
+-- Stage II agents: rule-based analysts over the twin. A run records what
+-- was executed and what it found; findings are deduplicated while open by
+-- (organization_id, dedupe_key). Agents never execute financial
+-- operations in this stage — findings are warnings and recommendations.
+create table agent_runs (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian')),
+  trigger text not null default 'manual' check (trigger in ('manual', 'schedule')),
+  status text not null default 'running'
+    check (status in ('running', 'completed', 'failed')),
+  findings_count int not null default 0,
+  new_findings_count int not null default 0,
+  cost_micro_usd bigint not null default 0,
+  error text,
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  created_by uuid references users(id)
+);
+create index agent_runs_organization_started_idx
+  on agent_runs (organization_id, started_at desc);
+
+create table agent_findings (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  run_id uuid references agent_runs(id),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian')),
+  type text not null,
+  severity text not null check (severity in ('info', 'warning', 'critical')),
+  title text not null,
+  description text not null,
+  evidence jsonb not null default '[]'::jsonb,
+  recommendation text not null,
+  dedupe_key text not null,
+  status text not null default 'open'
+    check (status in ('open', 'acknowledged', 'dismissed')),
+  -- Optional AI explanation via the AI Router (verified:false); the
+  -- rule-based finding above is the source of truth.
+  ai_explanation text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  decided_by uuid references users(id),
+  decided_at timestamptz
+);
+create unique index agent_findings_open_dedupe_unique
+  on agent_findings (organization_id, dedupe_key)
+  where status in ('open', 'acknowledged');
+create index agent_findings_organization_status_idx
+  on agent_findings (organization_id, status, created_at desc);

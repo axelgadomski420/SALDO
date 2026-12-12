@@ -1,10 +1,12 @@
 import { formatMoney } from "@/domain/money";
 import { PLANS } from "@/domain/pricing";
 import { MODULES } from "@/modules/registry";
+import IntelligenceStatus from "./IntelligenceStatus";
 
 /**
- * Foundation dashboard. Until real data sources are connected it shows an
- * honest empty state — never invented balances or forecasts.
+ * Dashboard. The intelligence status is live Digital Twin data when the
+ * user is logged in and the organization has data; otherwise an honest
+ * empty state — never invented balances or forecasts.
  */
 export default function HomePage() {
   return (
@@ -12,11 +14,13 @@ export default function HomePage() {
       <header className="topbar">
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label="Konto">
-          <span className="stage">Etap I · Foundation</span>
+          <span className="stage">Etap II · Intelligence</span>
           <a href="/invoices">Faktury</a>
           <a href="/documents">Dokumenty</a>
           <a href="/integrations/ksef">KSeF</a>
           <a href="/banking">Bankowość</a>
+          <a href="/future">Future</a>
+          <a href="/agents">Agenci</a>
           <a href="/ai">AI Router</a>
           <a href="/login">Zaloguj się</a>
           <a href="/register">Załóż konto</a>
@@ -35,13 +39,7 @@ export default function HomePage() {
 
       <section className="panel" aria-labelledby="status-heading">
         <h2 id="status-heading">SALDO INTELLIGENCE STATUS</h2>
-        <p className="status-empty">
-          Brak połączonych źródeł danych. Po podłączeniu KSeF i rachunków
-          bankowych zobaczysz tu kondycję firmy, prognozę płynności,
-          najbliższe zobowiązania i działania przygotowane przez SALDO.
-          Do tego czasu nie pokazujemy żadnych liczb — SALDO nie zgaduje
-          finansów Twojej firmy.
-        </p>
+        <IntelligenceStatus />
       </section>
 
       <section aria-labelledby="plans-heading">
