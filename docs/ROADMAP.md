@@ -1,0 +1,33 @@
+# Mapa etapów
+
+## Etap I — SALDO FOUNDATION (bieżący)
+
+- [x] Rdzeń domenowy: pieniądze, cennik PRO, role/uprawnienia
+- [x] Walidacja podwójnego zapisu z wymogiem dowodów i otwartych okresów
+- [x] Audyt append-only z łańcuchem hashy
+- [x] Schemat bazy danych (organizacje, członkostwa, dokumenty, księgi, audyt)
+- [x] Pulpit ze stanem pustym (bez fikcyjnych danych) i endpoint health
+- [ ] Uwierzytelnianie + MFA, tworzenie organizacji
+- [ ] Dokumenty: przyjęcie, bezpieczne przechowywanie, Evidence ID
+- [ ] Adapter KSeF 2.0 (oficjalne API MF) z ekranem podłączenia
+- [ ] Adapter bankowy w trybie odczytu (Open Banking)
+- [ ] AI Router z katalogiem modeli i limitami kosztów
+
+## Etap II — SALDO INTELLIGENCE
+
+Agenci, Digital Twin, pamięć doświadczeń, Future Engine ze scenariuszami,
+wykrywanie anomalii, raporty, Tax Engine z wersjonowanymi regułami.
+
+## Etap III — SALDO COLLECTIVE
+
+Współdzielenie doświadczeń agentów, wzajemna krytyka decyzji, uczenie na
+zweryfikowanych wynikach, Strategy Engine, API Composer, symulacje what-if.
+
+## Etap IV — SALDO AUTONOMOUS
+
+Mandaty i tokeny wykonawcze, kontrolowane płatności, automatyczne
+uzgadnianie, interwencje zapobiegawcze, monitoring skutków.
+
+## Etap V — SALDO GLOBAL
+
+Kolejne państwa UE, waluty, lokalne systemy podatkowe, więksi klienci.

@@ -1,0 +1,69 @@
+# SALDO — Autonomous Financial Intelligence
+
+> Zanim problem się pojawi, SALDO już zna rozwiązanie.
+
+SALDO to autonomiczna platforma finansowo-księgowa nowej generacji dla polskich
+jednoosobowych działalności gospodarczych, spółek oraz fundacji i stowarzyszeń,
+z architekturą przygotowaną do rozszerzenia na Unię Europejską.
+
+SALDO nie jest kolejną aplikacją do wystawiania faktur ani chatbotem księgowym.
+Docelowo obserwuje zdarzenia finansowe przedsiębiorstwa, rozumie jego stan
+(Digital Twin), przewiduje ryzyka (SALDO FUTURE), opracowuje strategie,
+wykonuje dozwolone działania w ramach mandatu i weryfikuje ich rzeczywiste
+rezultaty — przy pełnej rozliczalności każdej operacji.
+
+## Status
+
+**Etap I — SALDO FOUNDATION (w budowie).**
+
+Ten etap obejmuje fundament: model organizacji i ról, deterministyczny rdzeń
+pieniężny i księgowy, rejestr audytu, schemat bazy danych, pulpit ze stanami
+pustymi oraz dokumentację architektury.
+
+Świadomie **nie** udajemy, że działają integracje, których jeszcze nie ma:
+KSeF, bankowość, OCR i agenci AI pojawią się jako rzeczywiste adaptery
+z ekranami podłączenia, a nie atrapy. Żadne fikcyjne dane nie są prezentowane
+jako rzeczywiste.
+
+## Cennik PRO (netto / miesiąc)
+
+| Pakiet | Cena |
+| --- | --- |
+| SALDO JDG PRO | 159 zł |
+| SALDO SPÓŁKA PRO | 699 zł |
+| SALDO NGO PRO | 499 zł |
+
+Wszystkie pakiety korzystają z tego samego rdzenia inteligencji. Różnice
+wynikają z rodzaju organizacji, zakresu obsługi, limitów operacyjnych
+i odpowiedzialności prawnej. Ceny bazowe zmienia wyłącznie właściciel produktu.
+
+## Zasady inżynierskie
+
+- **Modularny monolit najpierw** — usługi wydzielamy dopiero, gdy uzasadnia to
+  skala lub bezpieczeństwo.
+- **Deterministyczne obliczenia finansowe** — LLM nigdy nie zastępuje silnika
+  księgowego ani podatkowego; reguły są wersjonowane i testowane.
+- **Dowody przed wykonaniem (PCAFE)** — każda operacja ma pakiet dowodowy,
+  symulację, weryfikację Guardian i ograniczony token wykonawczy.
+- **Audyt bez luk** — operacje są dopisywane do niezmiennego rejestru
+  z łańcuchem hashy.
+- **Pieniądze w jednostkach minimalnych** — kwoty przechowujemy jako liczby
+  całkowite groszy/centów, nigdy jako liczby zmiennoprzecinkowe.
+- **Bezpieczeństwo w architekturze** — izolacja danych klientów, RBAC/ABAC,
+  MFA, szyfrowanie, ochrona przed prompt injection i wyciekiem danych.
+
+## Uruchomienie lokalne
+
+```bash
+npm install
+npm run dev     # pulpit deweloperski
+npm test        # testy rdzenia domenowego (Node, bez zależności)
+npm run typecheck
+```
+
+## Dokumentacja
+
+- [Architektura](docs/ARCHITECTURE.md)
+- [Mapa etapów](docs/ROADMAP.md)
+- [Bezpieczeństwo](docs/SECURITY.md)
+- [Schemat bazy danych](db/schema.sql)

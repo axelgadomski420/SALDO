@@ -1,0 +1,33 @@
+/**
+ * Module registry. Status is explicit: a module is "foundation" only when
+ * real code exists here, otherwise "planned". The UI must never present a
+ * planned module as working.
+ */
+export type ModuleStatus = "foundation" | "planned";
+
+export interface SaldoModule {
+  readonly id: string;
+  readonly name: string;
+  readonly responsibility: string;
+  readonly status: ModuleStatus;
+  readonly stage: 1 | 2 | 3 | 4 | 5;
+}
+
+export const MODULES: readonly SaldoModule[] = [
+  { id: "brain", name: "SALDO BRAIN", responsibility: "Koordynacja inteligencji i priorytetów", status: "planned", stage: 2 },
+  { id: "collective", name: "SALDO COLLECTIVE", responsibility: "Współpraca wyspecjalizowanych agentów", status: "planned", stage: 3 },
+  { id: "digital-twin", name: "SALDO DIGITAL TWIN", responsibility: "Cyfrowy model przedsiębiorstwa", status: "planned", stage: 2 },
+  { id: "future", name: "SALDO FUTURE", responsibility: "Prognozy, scenariusze i wczesne ostrzeganie", status: "planned", stage: 2 },
+  { id: "strategy", name: "SALDO STRATEGY ENGINE", responsibility: "Generowanie i symulacja strategii", status: "planned", stage: 3 },
+  { id: "accounting", name: "SALDO ACCOUNTING", responsibility: "Deterministyczny silnik księgowy", status: "foundation", stage: 1 },
+  { id: "tax", name: "SALDO TAX ENGINE", responsibility: "Wersjonowane reguły podatkowe", status: "planned", stage: 2 },
+  { id: "cfo", name: "SALDO CFO", responsibility: "Płynność, rentowność i budżety", status: "planned", stage: 2 },
+  { id: "documents", name: "SALDO DOCUMENT INTELLIGENCE", responsibility: "Dokumenty, OCR i Evidence ID", status: "planned", stage: 1 },
+  { id: "banking", name: "SALDO BANKING", responsibility: "Rachunki i transakcje przez Open Banking", status: "planned", stage: 1 },
+  { id: "api-fabric", name: "SALDO API FABRIC", responsibility: "Katalog możliwości API i kompozycja planów", status: "planned", stage: 3 },
+  { id: "executor", name: "SALDO EXECUTOR", responsibility: "Wykonywanie operacji w ramach mandatu (PCAFE)", status: "planned", stage: 4 },
+  { id: "guardian", name: "SALDO GUARDIAN", responsibility: "Niezależna weryfikacja danych i planów", status: "planned", stage: 2 },
+  { id: "memory", name: "SALDO MEMORY", responsibility: "Pamięć zweryfikowanych doświadczeń", status: "planned", stage: 2 },
+  { id: "evolution", name: "SALDO EVOLUTION", responsibility: "Kontrolowane doskonalenie systemu", status: "planned", stage: 3 },
+  { id: "audit", name: "SALDO AUDIT", responsibility: "Niezmienny ślad operacji z łańcuchem hashy", status: "foundation", stage: 1 },
+];
