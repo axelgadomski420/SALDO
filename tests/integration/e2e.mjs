@@ -1818,6 +1818,65 @@ r = await alice.request(`/api/operator/tasks/${cancelTaskId}/cancel`, {
 expectStatus(r, 409, "second cancel conflict");
 ok("OPERATOR: KSeF bez połączenia zablokowane uczciwie, anulowanie kolejki działa");
 
+// Storage integrity verification (P0-3/P0-4): sample of the org's
+// documents checked byte-for-byte against DB checksums — works on both
+// the local adapter and the S3 adapter (fake protocol server in CI runs
+// that set STORAGE_BACKEND=s3).
+r = await alice.request("/api/operator/tasks", {
+  method: "POST",
+  json: {
+    organizationId: orgId,
+    kind: "verify-storage",
+    payload: { sampleSize: 50 },
+    idempotencyKey: `e2e-verify-storage-${runId}`,
+  },
+});
+expectStatus(r, 201, "enqueue verify-storage task");
+const verifyTaskId = r.data.task.id;
+r = await alice.request("/api/operator/process", {
+  method: "POST",
+  json: { organizationId: orgId, limit: 20 },
+});
+expectStatus(r, 200, "process verify-storage task");
+r = await alice.request(`/api/operator/tasks?organizationId=${orgId}`);
+const verifyTask = r.data.tasks.find((t) => t.id === verifyTaskId);
+assert.ok(verifyTask, "verify-storage task listed");
+assert.equal(verifyTask.status, "done", JSON.stringify(verifyTask));
+assert.ok(verifyTask.result.checked >= 1, "documents sampled");
+assert.equal(verifyTask.result.failures.length, 0, "no integrity failures");
+assert.equal(verifyTask.result.ok, verifyTask.result.checked);
+ok("OPERATOR: verify-storage potwierdza integralność dokumentów (checksumy baza vs magazyn)");
+
+// Database backup through OPERATOR (P0-3) — only when the app process
+// has pg_dump and a backup target (SALDO_E2E_BACKUP=1 in the test env,
+// see docs/INTEGRATION_TEST.md). Without it the step is skipped loudly.
+if (process.env.SALDO_E2E_BACKUP === "1") {
+  r = await alice.request("/api/operator/tasks", {
+    method: "POST",
+    json: {
+      organizationId: orgId,
+      kind: "backup-database",
+      idempotencyKey: `e2e-backup-${runId}`,
+    },
+  });
+  expectStatus(r, 201, "enqueue backup-database task");
+  const backupTaskId = r.data.task.id;
+  r = await alice.request("/api/operator/process", {
+    method: "POST",
+    json: { organizationId: orgId, limit: 20 },
+  });
+  expectStatus(r, 200, "process backup-database task");
+  r = await alice.request(`/api/operator/tasks?organizationId=${orgId}`);
+  const backupTask = r.data.tasks.find((t) => t.id === backupTaskId);
+  assert.equal(backupTask.status, "done", JSON.stringify(backupTask));
+  assert.match(backupTask.result.manifestKey, /\.manifest\.json$/);
+  assert.ok(backupTask.result.storedSizeBytes > 0);
+  assert.ok(backupTask.result.migrationVersion >= 3);
+  ok("OPERATOR: backup-database zapisuje kopię z manifestem i retencją");
+} else {
+  console.log("skip - backup-database (ustaw SALDO_E2E_BACKUP=1 i pg_dump w aplikacji)");
+}
+
 r = await alice.request(`/api/learning/scorecards?organizationId=${orgId}`);
 expectStatus(r, 200, "learning scorecards");
 assert.equal(r.data.scorecards.length, 13);
@@ -2079,6 +2138,89 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   } finally {
     await db.end();
   }
+}
+
+// Backup → restore roundtrip through the operator scripts (P0-3):
+// needs SALDO_E2E_DATABASE_URL (live test DB), SALDO_E2E_RESTORE_URL
+// (empty target DB), pg_dump/pg_restore on PATH (or PG_DUMP_PATH /
+// PG_RESTORE_PATH) and a backup target in env (BACKUP_* / S3_*).
+if (process.env.SALDO_E2E_DATABASE_URL && process.env.SALDO_E2E_RESTORE_URL) {
+  const { spawnSync } = await import("node:child_process");
+  const scriptEnv = {
+    ...process.env,
+    DATABASE_URL: process.env.SALDO_E2E_DATABASE_URL,
+  };
+  const backupRun = spawnSync("node", ["scripts/backup.mjs"], {
+    env: scriptEnv,
+    encoding: "utf8",
+  });
+  assert.equal(
+    backupRun.status,
+    0,
+    `backup script: ${backupRun.stdout} ${backupRun.stderr}`,
+  );
+  const manifestKey = /Manifest: (\S+)/.exec(backupRun.stdout)?.[1];
+  assert.ok(manifestKey, `manifest key in backup output: ${backupRun.stdout}`);
+  ok("backup: skrypt tworzy kopię z manifestem i checksumami");
+
+  const targetName = new URL(process.env.SALDO_E2E_RESTORE_URL).pathname.slice(1);
+  const refused = spawnSync(
+    "node",
+    [
+      "scripts/restore.mjs",
+      "--manifest",
+      manifestKey,
+      "--target-url",
+      process.env.SALDO_E2E_RESTORE_URL,
+    ],
+    { env: scriptEnv, encoding: "utf8" },
+  );
+  assert.notEqual(refused.status, 0, "restore without confirmation must fail");
+  assert.match(refused.stderr, /--confirm-database/);
+  ok("restore: odmowa bez potwierdzenia nazwy bazy docelowej");
+
+  const restoreRun = spawnSync(
+    "node",
+    [
+      "scripts/restore.mjs",
+      "--manifest",
+      manifestKey,
+      "--target-url",
+      process.env.SALDO_E2E_RESTORE_URL,
+      "--confirm-database",
+      targetName,
+      "--force-overwrite",
+    ],
+    { env: scriptEnv, encoding: "utf8" },
+  );
+  assert.equal(
+    restoreRun.status,
+    0,
+    `restore script: ${restoreRun.stdout} ${restoreRun.stderr}`,
+  );
+  assert.match(restoreRun.stdout, /Checksumy zweryfikowane/);
+  const pg = (await import("pg")).default;
+  const restored = new pg.Client({
+    connectionString: process.env.SALDO_E2E_RESTORE_URL,
+  });
+  await restored.connect();
+  try {
+    const { rows } = await restored.query(
+      `select (select max(version)::int from schema_migrations) as migration,
+              (select count(*)::int from organizations) as organizations,
+              (select count(*)::int from documents) as documents`,
+    );
+    assert.ok(rows[0].migration >= 3, "restored schema migration version");
+    assert.ok(rows[0].organizations >= 1, "restored organizations present");
+    assert.ok(rows[0].documents >= 1, "restored documents present");
+  } finally {
+    await restored.end();
+  }
+  ok("restore: kopia odtworzona do nowej bazy, migracje i dane zgodne");
+} else {
+  console.log(
+    "skip - backup/restore roundtrip (ustaw SALDO_E2E_DATABASE_URL i SALDO_E2E_RESTORE_URL)",
+  );
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

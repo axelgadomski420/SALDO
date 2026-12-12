@@ -28,6 +28,11 @@ import {
 } from "@/server/learning/service";
 import { generateAndSaveReport } from "@/server/reports/service";
 import { refreshFxRates } from "@/server/scout-legal/service";
+import {
+  BackupError,
+  runDatabaseBackup,
+  verifyStorageSample,
+} from "@/server/backup/service";
 import { runCeoCollective } from "@/server/strategy/service";
 import { DEFAULT_SCENARIO_PARAMS } from "@/domain/strategy";
 
@@ -647,6 +652,47 @@ async function executeTask(
         },
         verifyNote:
           "Zweryfikowano: cykl CEO zakończony, pakiety decyzyjne czekają na człowieka; agenci niczego nie wykonali finansowo.",
+      };
+      break;
+    }
+    case "backup-database": {
+      try {
+        const backup = await runDatabaseBackup({
+          pool,
+          trigger: "operator",
+        });
+        outcome = {
+          result: { ...backup },
+          verifyNote: `Zweryfikowano: backup zapisany w ${backup.target} (${backup.dumpKey}, ${backup.storedSizeBytes} B${backup.encrypted ? ", zaszyfrowany AES-256-GCM" : ""}), manifest z checksumami, retencja zachowała ${backup.kept} kopii (usunięto ${backup.pruned}).`,
+        };
+      } catch (error) {
+        if (error instanceof BackupError && error.blocked) {
+          throw new BlockedTaskError(error.message);
+        }
+        throw error;
+      }
+      break;
+    }
+    case "verify-storage": {
+      const verification = await verifyStorageSample(pool, {
+        organizationId,
+        sampleSize:
+          typeof task.payload.sampleSize === "number"
+            ? task.payload.sampleSize
+            : undefined,
+      });
+      outcome = {
+        result: {
+          checked: verification.checked,
+          ok: verification.ok,
+          failures: verification.failures.map((f) => ({ ...f })),
+        },
+        verifyNote:
+          verification.failures.length === 0
+            ? `Zweryfikowano: ${verification.ok}/${verification.checked} dokumentów z próbki zgodnych z checksumami w bazie.`
+            : `WYKRYTO NIEZGODNOŚCI: ${verification.failures.length} z ${verification.checked} dokumentów nie zgadza się z bazą (${verification.failures
+                .map((f) => f.evidenceId)
+                .join(", ")}). Dokumentów nie modyfikowano — sprawdź magazyn i kopie zapasowe.`,
       };
       break;
     }

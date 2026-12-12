@@ -21,6 +21,8 @@ export const OPERATOR_TASK_KINDS = [
   "internal-reminders",
   "learning-review",
   "ceo-cycle",
+  "backup-database",
+  "verify-storage",
 ] as const;
 
 export type OperatorTaskKind = (typeof OPERATOR_TASK_KINDS)[number];
@@ -36,6 +38,10 @@ export const OPERATOR_TASK_LABELS: Record<OperatorTaskKind, string> = {
   "internal-reminders": "Przypomnienia wewnętrzne (bez wysyłki na zewnątrz)",
   "learning-review": "Przegląd LEARNING: karty skuteczności i propozycje strojenia",
   "ceo-cycle": "Cykl CEO: priorytety i pakiety decyzyjne dla człowieka",
+  "backup-database":
+    "Kopia zapasowa bazy danych do magazynu backupów (manifest + retencja)",
+  "verify-storage":
+    "Weryfikacja integralności dokumentów w magazynie (próbka checksumów)",
 };
 
 /** Kinds that must never run without a Stage IV mandate. */

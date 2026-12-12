@@ -24,6 +24,8 @@ i bez skutku finansowego ani prawnego. Lista rodzajów zadań jest zamknięta
 | `internal-reminders` | Przypomnienia wewnętrzne z liczników bazy | Nic nie wysłano na zewnątrz |
 | `learning-review` | Karty skuteczności + propozycje strojenia | Żaden parametr nie zmienił się bez człowieka |
 | `ceo-cycle` | Cykl CEO (priorytety, pakiety decyzyjne) | Pakiety czekają na decyzję człowieka |
+| `backup-database` | Kopia zapasowa bazy (pg_dump + manifest + retencja) | Obiekt i manifest w magazynie backupów, rozmiar zgodny |
+| `verify-storage` | Próbka integralności dokumentów (checksumy baza vs magazyn) | Raport checked/ok/failures; dokumentów nie modyfikuje |
 
 **Poza zakresem, odrzucane po nazwie (422):** płatności, wysyłka faktur
 (w tym do KSeF), księgowanie bez człowieka, e-maile do kontrahentów,

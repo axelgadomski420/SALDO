@@ -22,9 +22,13 @@ pustymi oraz dokumentację architektury. Działa już uwierzytelnianie
 (rejestracja, logowanie z opcjonalnym TOTP MFA, sesje) i tworzenie
 organizacji JDG/spółka/NGO z walidacją NIP oraz przyjęcie dokumentów
 (PDF/JPEG/PNG/WebP/XML) z Evidence ID i deduplikacją po SHA-256 — wymaga
-PostgreSQL pod `DATABASE_URL`; bez bazy API uczciwie zwraca 503. Pliki
-trafiają do katalogu `DOCUMENT_STORAGE_DIR` (domyślnie `.data/documents`);
-produkcyjnie zastąpi go magazyn S3-compatible za tym samym interfejsem.
+PostgreSQL pod `DATABASE_URL`; bez bazy API uczciwie zwraca 503. Pliki trafiają do magazynu za interfejsem `DocumentStorage`: lokalnego
+(`DOCUMENT_STORAGE_DIR`, domyślnie `.data/documents`, dev/staging) albo
+S3-compatible (`STORAGE_BACKEND=s3` + `S3_*`, produkcja; checksum
+weryfikowany przy odczycie, brak konfiguracji = jawny błąd, bez cichego
+fallbacku). Kopie zapasowe bazy (pg_dump + manifest + retencja,
+opcjonalne szyfrowanie) i odtwarzanie z bramkami bezpieczeństwa opisuje
+[docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md).
 
 Działa też adapter KSeF 2.0: połączenie tokenem (weryfikowane prawdziwym
 uwierzytelnieniem w KSeF, token szyfrowany AES-256-GCM), synchronizacja

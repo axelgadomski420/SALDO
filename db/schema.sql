@@ -1111,7 +1111,8 @@ create table operator_tasks (
   kind text not null check (kind in (
     'refresh-findings', 'generate-posting-proposals', 'generate-briefing',
     'monthly-report', 'evaluate-forecasts', 'refresh-fx', 'ksef-sync',
-    'internal-reminders', 'learning-review', 'ceo-cycle')),
+    'internal-reminders', 'learning-review', 'ceo-cycle',
+    'backup-database', 'verify-storage')),
   payload jsonb not null default '{}'::jsonb,
   status text not null default 'queued'
     check (status in ('queued', 'running', 'done', 'failed', 'blocked', 'cancelled')),
@@ -1143,7 +1144,8 @@ create table operator_schedules (
   kind text not null check (kind in (
     'refresh-findings', 'generate-posting-proposals', 'generate-briefing',
     'monthly-report', 'evaluate-forecasts', 'refresh-fx', 'ksef-sync',
-    'internal-reminders', 'learning-review', 'ceo-cycle')),
+    'internal-reminders', 'learning-review', 'ceo-cycle',
+    'backup-database', 'verify-storage')),
   cadence text not null check (cadence in ('daily', 'weekly', 'monthly')),
   hour int not null default 7 check (hour between 0 and 23),
   enabled boolean not null default true,
@@ -1200,3 +1202,24 @@ create table learning_parameters (
 create unique index learning_parameters_active_unique
   on learning_parameters (organization_id, parameter_key)
   where active;
+
+-- P0-3: database backup runs (global registry; briefing freshness alert).
+create table backup_runs (
+  id uuid primary key,
+  status text not null default 'running'
+    check (status in ('running', 'done', 'failed')),
+  trigger text not null,
+  target_kind text not null check (target_kind in ('s3', 'local')),
+  dump_key text,
+  manifest_key text,
+  size_bytes bigint check (size_bytes is null or size_bytes >= 0),
+  sha256 char(64),
+  migration_version int,
+  encrypted boolean not null default false,
+  error text,
+  started_at timestamptz not null default now(),
+  finished_at timestamptz
+);
+create index backup_runs_started_idx on backup_runs (started_at desc);
+create index backup_runs_status_finished_idx
+  on backup_runs (status, finished_at desc);

@@ -94,6 +94,11 @@ export interface BriefingInput {
   }[];
   /** Weekly LEARNING report lines (Mondays); empty otherwise. */
   readonly learningWeekly?: readonly string[];
+  /** Database backup freshness alert (P0-3); null when backup is fresh. */
+  readonly backupAlert?: {
+    readonly severity: "warning" | "critical";
+    readonly text: string;
+  } | null;
   readonly reviewQueueCount: number;
   readonly needsReconciliationCount: number;
   /** Categories whose last-30d outflow grew vs the previous 30d. */
@@ -380,6 +385,12 @@ function attentionSection(input: BriefingInput): BriefingItem[] {
     items.push({
       text: `[OPERATOR] Zadanie wewnętrzne „${alert.kind}” ${alert.status === "failed" ? "nie powiodło się po wszystkich próbach (dead-letter)" : "jest zablokowane"}${alert.error ? `: ${alert.error}` : ""} Sprawdź kolejkę na ekranie OPERATOR.`,
       severity: alert.status === "failed" ? "warning" : "info",
+    });
+  }
+  if (input.backupAlert) {
+    items.push({
+      text: input.backupAlert.text,
+      severity: input.backupAlert.severity,
     });
   }
   for (const deadline of (input.legalDeadlines ?? []).slice(0, 3)) {

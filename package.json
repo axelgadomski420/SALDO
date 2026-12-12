@@ -30,7 +30,10 @@
     "test:integration": "node tests/integration/e2e.mjs",
     "db:migrate": "node scripts/migrate.mjs apply",
     "db:migrate:status": "node scripts/migrate.mjs status",
-    "db:migrate:verify": "node scripts/migrate.mjs verify"
+    "db:migrate:verify": "node scripts/migrate.mjs verify",
+    "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs",
+    "storage:migrate-to-s3": "node scripts/migrate-documents-to-s3.mjs"
   },
   "version": "0.1.0",
   "type": "module"

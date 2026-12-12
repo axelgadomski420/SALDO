@@ -24,7 +24,7 @@ strategy_outcome), SCOUT i LEGAL (sygnały rosnącego/uśpionego
 kontrahenta z faktur, rejestr źródeł, kalendarz compliance JDG kontra
 spółka, rejestr zmian prawnych i ostrzeżenie agenta LEGAL; odświeżenie
 kursów NBP tylko gdy sieć dostępna — inaczej jawny błąd 502 i pominięcie
-kroku), P0 hardening (health z wersją migracji, nagłówki bezpieczeństwa,
+kroku), P0 S3 i backupy (verify-storage, backup-database, roundtrip backup→restore z odmową bez potwierdzenia), P0 hardening (health z wersją migracji, nagłówki bezpieczeństwa,
 413/415, rate limit logowania 429, opcjonalnie szyfrowanie TOTP
 w bazie przy SALDO_E2E_DATABASE_URL), OPERATOR i LEARNING (kolejkowanie briefingu i propozycji,
 idempotencja, odrzucenie płatności jako operacji mandatowej, harmonogram,
@@ -83,7 +83,10 @@ i `npm run test:integration`.
 | `DOCUMENT_STORAGE_DIR` | katalog magazynu dokumentów (tymczasowy) |
 | `CRON_SECRET` | opcjonalny; gdy ustawiony w aplikacji i teście, scenariusz sprawdza cron briefingu (bez niego oczekiwane 503) |
 | `AUTH_SECRET_KEY` | 32 bajty base64 w aplikacji; wymagany do kroku MFA |
-| `SALDO_E2E_DATABASE_URL` | opcjonalny; gdy ustawiony, e2e sprawdza szyfrowanie sekretu TOTP w bazie (lazy re-encrypt) |
+| `SALDO_E2E_DATABASE_URL` | opcjonalny; gdy ustawiony, e2e sprawdza szyfrowanie sekretu TOTP w bazie (lazy re-encrypt) oraz — z `SALDO_E2E_RESTORE_URL` — roundtrip backup→restore skryptami |
+| `SALDO_E2E_RESTORE_URL` | opcjonalny; pusta baza docelowa odtworzenia (wymaga `pg_dump`/`pg_restore` i celu backupu w env) |
+| `SALDO_E2E_BACKUP` | `1` włącza krok zadania OPERATORA `backup-database` (aplikacja musi mieć `pg_dump` i cel backupu) |
+| `STORAGE_BACKEND=s3` + `S3_*` | opcjonalnie cały scenariusz na magazynie S3; lokalnie wystarczy fake protokołu z `tests/helpers/fake-s3.mjs` (weryfikuje podpisy SigV4), produkcyjnie prawdziwy bucket |
 
 Klucze dostawców (KSeF token, Salt Edge, AI) celowo **nie** są ustawiane —
 test sprawdza uczciwe stany „niepołączony/nieskonfigurowany”. Testy

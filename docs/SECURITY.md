@@ -77,3 +77,16 @@ Rotacja kluczy i KMS to pozycja P1 planu produkcji.
   a alerty 5xx podpinać pod logi/`onRequestError` (docelowo Sentry).
 - Klient nigdy nie widzi stack trace'a: błędy API to komunikaty PL,
   a globalna strona błędu nie pokazuje wnętrzności serwera.
+
+## Magazyn dokumentów i kopie zapasowe (P0-3, P0-4)
+
+Dokumenty produkcyjnie leżą w magazynie S3-compatible
+(`STORAGE_BACKEND=s3`): klucze tenant-scoped i content-addressed,
+checksum SHA-256 weryfikowany przy każdym odczycie, presigned URL
+maks. 15 minut, brak konfiguracji S3 to jawny błąd zamiast cichego
+fallbacku na dysk. Bucket produkcyjny wymaga wersjonowania, SSE
+i blokady publicznego dostępu. Kopie bazy (pg_dump custom, manifest
+z checksumami, opcjonalne szyfrowanie klienta AES-256-GCM kluczem
+spoza bucketu, retencja 7/4/6, alert briefingu przy braku świeżej
+kopii) oraz bramki odtwarzania opisuje
+[docs/BACKUP_RESTORE.md](BACKUP_RESTORE.md).
