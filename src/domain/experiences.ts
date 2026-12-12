@@ -84,6 +84,11 @@ const COMPETENCE: Record<
     { kind: "tax_outcome" },
     { kind: "finding_outcome", sourceAgents: ["tax"] },
   ],
+  ngo: [
+    { kind: "finding_outcome", sourceAgents: ["ngo"] },
+    { kind: "extraction_correction" },
+    { kind: "match_outcome" },
+  ],
   accountant: [
     { kind: "posting_outcome" },
     { kind: "extraction_correction" },

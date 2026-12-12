@@ -60,6 +60,13 @@ export interface BriefingInput {
   readonly activity: BriefingActivityInput;
   readonly findings: readonly BriefingFindingInput[];
   readonly obligations: readonly BriefingObligationInput[];
+  /** Grant reporting deadlines (NGO) — contractual, shown beside tax terms. */
+  readonly grantDeadlines?: readonly {
+    readonly projectName: string;
+    readonly title: string;
+    readonly dueDate: string;
+    readonly status: string;
+  }[];
   readonly reviewQueueCount: number;
   readonly needsReconciliationCount: number;
   /** Categories whose last-30d outflow grew vs the previous 30d. */
@@ -239,6 +246,22 @@ function futureSection(input: BriefingInput): BriefingItem[] {
       severity: diffDays(date, obligation.dueDate) <= 3 ? "warning" : undefined,
     });
   }
+  for (const deadline of (input.grantDeadlines ?? [])
+    .filter((d) => d.status !== "done")
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))) {
+    const days = diffDays(date, deadline.dueDate);
+    if (days < 0) {
+      items.push({
+        text: `Przeterminowane sprawozdanie grantowe: ${deadline.title} (projekt ${deadline.projectName}), termin ${formatDatePl(deadline.dueDate)}.`,
+        severity: "critical",
+      });
+    } else if (days <= 14) {
+      items.push({
+        text: `Termin sprawozdania grantowego: ${deadline.title} (projekt ${deadline.projectName}) do ${formatDatePl(deadline.dueDate)}.`,
+        severity: days <= 3 ? "warning" : undefined,
+      });
+    }
+  }
   const overdueObligations = input.obligations.filter(
     (o) => o.status !== "done" && diffDays(date, o.dueDate) < 0,
   );
@@ -298,6 +321,24 @@ function attentionSection(input: BriefingInput): BriefingItem[] {
       severity: "critical",
     });
   }
+  const firewall = input.twin.grantFirewall;
+  if (firewall && firewall.restrictedMinor > 0) {
+    items.push({
+      text: `Grant Firewall: ${zl(firewall.restrictedMinor)} gotówki jest zastrzeżone na projekty grantowe i darowizny celowe; gotówka swobodna to ${firewall.freeMinor !== null ? zl(firewall.freeMinor) : "nieznana (brak salda)"}. Środki projektowe nie finansują bieżących wydatków organizacji.`,
+      severity:
+        firewall.freeMinor !== null && firewall.freeMinor < 0
+          ? "critical"
+          : undefined,
+    });
+  }
+  for (const project of firewall?.projects ?? []) {
+    if (project.preFinancingMinor > 0) {
+      items.push({
+        text: `Projekt „${project.name}” jest prefinansowany ze środków własnych: koszty finansowane z dotacji przekraczają otrzymane transze o ${zl(project.preFinancingMinor)}.`,
+        severity: "warning",
+      });
+    }
+  }
   const { integrations } = input.twin;
   if (!integrations.ksefConnected) {
     items.push({ text: "KSeF nie jest połączony — faktury zakupowe nie pobierają się automatycznie." });
@@ -351,9 +392,10 @@ function opportunitiesSection(input: BriefingInput): BriefingItem[] {
       text: `Nadwyżka VAT naliczonego ${zl(twin.tax.vatExcessMinor)} (szacunek Tax Engine) — do zwrotu albo przeniesienia na następny okres, decyzja po weryfikacji księgowej.`,
     });
   }
-  if (twin.cash.totalMinor !== null && twin.flows.outflow90Minor > 0) {
+  if (twin.cash.freeMinor !== null && twin.flows.outflow90Minor > 0) {
     const targetBuffer = Math.round((twin.flows.outflow90Minor / 3) * 3);
-    const surplus = twin.cash.totalMinor - targetBuffer;
+    // GRANT FIREWALL: surplus is judged on free cash only.
+    const surplus = twin.cash.freeMinor - targetBuffer;
     if (surplus > 0) {
       items.push({
         text: `Gotówka przekracza bufor 3 miesięcy obciążeń o ${zl(surplus)} — rozważ lokatę, wcześniejszą spłatę zobowiązań albo inwestycję; SALDO nie dysponuje środkami samodzielnie.`,

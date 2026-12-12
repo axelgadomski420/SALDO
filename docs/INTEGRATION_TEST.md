@@ -11,7 +11,11 @@ korekta, potwierdzenie, VAT naliczony w Tax Engine, skan bez dostawcy
 OCR), Autonomous Daily Briefing (ustawienia, cron z sekretem, idempotencja, historia),
 pamięć doświadczeń agentów, księgowość i dekretacja (plan kont, propozycje
 i zatwierdzanie, reguła kontrahenta, rejestry VAT/KPiR, trial balance,
-reversal, zamykanie okresu, agent ACCOUNTANT), uczciwe statusy integracji
+reversal, zamykanie okresu, agent ACCOUNTANT), NGO PRO (jawny komunikat
+dla JDG, organizacja NGO, projekt z budżetem i transzą, alokacja faktury
+zakupowej, blokady >100% źródła / po okresie / ponad limit linii,
+wolontariat, darowizna celowa z alokacją, Grant Firewall w twinie,
+raport CSV/HTML, agent NGO), uczciwe statusy integracji
 (KSeF/bankowość/AI nieskonfigurowane), granica tenanta oraz wylogowanie
 i ponowne logowanie.
 

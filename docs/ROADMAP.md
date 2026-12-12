@@ -67,7 +67,7 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       szacowany VAT okresu, snapshoty, Company Health Score (formuła jawna)
 - [x] Future Engine: prognoza płynności 90 dni, 4 scenariusze z założeniami,
       wykrywanie obciążeń cyklicznych, historyczne opóźnienia kontrahentów
-- [x] Agenci regułowi CFO/FUTURE/TAX/GUARDIAN/ACCOUNTANT: ustalenia z dowodami,
+- [x] Agenci regułowi CFO/FUTURE/TAX/GUARDIAN/ACCOUNTANT/NGO: ustalenia z dowodami,
       deduplikacja, opcjonalne wyjaśnienia AI (verified:false);
       agenci nie wykonują operacji finansowych
 - [x] Pamięć doświadczeń agentów (collective learning, fundament):
@@ -92,6 +92,15 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       kosztu, księga z korektami odwracającymi, zamykanie okresów, rejestry
       VAT/KPiR z eksportem CSV, rozrachunki z wiekowaniem, zestawienie
       obrotów i sald, agent ACCOUNTANT; szczegóły w docs/ACCOUNTING.md
+- [x] NGO PRO i projekty grantowe: projekty z budżetem i transzami,
+      alokacje kosztów z deterministyczną kwalifikowalnością (okres,
+      kategoria, potwierdzone źródło, limity źródła i linii), wkład
+      własny (środki własne/darowizny/wolontariat), Grant Firewall
+      w twinie/prognozie/briefingu (gotówka swobodna vs zastrzeżona),
+      rejestr darowizn z jawną alokacją do projektów, raporty dla
+      grantodawców CSV/HTML, terminy sprawozdawcze w briefingu, agent
+      NGO, ekran /ngo; szczegóły w docs/NGO.md
+- [ ] NGO: sprawozdania OPP/KRS, 1,5% podatku, zbiórki publiczne
 - [ ] Raporty zarządcze, push notifications i SMS
 - [ ] Wykrywanie anomalii (poza regułami Guardian)
 

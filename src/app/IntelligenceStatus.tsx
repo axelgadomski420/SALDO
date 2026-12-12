@@ -7,7 +7,15 @@ import { formatMoney } from "@/domain/money";
 interface TwinResponse {
   twin: {
     hasData: boolean;
-    cash: { totalMinor: number | null };
+    cash: {
+      totalMinor: number | null;
+      restrictedMinor?: number;
+      freeMinor?: number | null;
+    };
+    grantFirewall?: {
+      restrictedMinor: number;
+      projects: unknown[];
+    };
     receivables: { openMinor: number; overdueMinor: number; overdueCount: number };
     tax: {
       vatPayableMinor: number | null;
@@ -132,6 +140,9 @@ export default function IntelligenceStatus() {
         {twin.cash.totalMinor !== null
           ? `Gotówka na rachunkach: ${zl(twin.cash.totalMinor)}. `
           : "Brak salda z banku. "}
+        {twin.grantFirewall && twin.grantFirewall.projects.length > 0
+          ? `Grant Firewall: zastrzeżone projektowo ${zl(twin.grantFirewall.restrictedMinor)}, swobodne ${twin.cash.freeMinor !== null && twin.cash.freeMinor !== undefined ? zl(twin.cash.freeMinor) : "nieznane bez salda"}. `
+          : ""}
         {twin.receivables.overdueMinor > 0
           ? `Przeterminowane należności: ${zl(twin.receivables.overdueMinor)} (${twin.receivables.overdueCount} faktur). `
           : "Brak przeterminowanych należności. "}
@@ -159,6 +170,8 @@ export default function IntelligenceStatus() {
         <Link href="/agents">Ustalenia agentów</Link>
         {" · "}
         <Link href="/taxes">Podatki i terminy</Link>
+        {" · "}
+        <Link href="/ngo">NGO PRO i Grant Firewall</Link>
       </p>
     </div>
   );

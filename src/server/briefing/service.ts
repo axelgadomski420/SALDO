@@ -15,6 +15,7 @@ import { appendAudit } from "@/server/audit";
 import { recordForecastPrediction } from "@/server/agents/experiences";
 import { complete } from "@/server/ai/service";
 import { loadTwinBundle } from "@/server/twin/service";
+import { listDeadlines } from "@/server/ngo/service";
 import { sendBriefingEmail, smtpConfigured } from "./email";
 
 /**
@@ -398,6 +399,9 @@ export async function generateBriefing(
       recommendation: row.recommendation,
       status: row.status,
     })),
+    grantDeadlines: await listDeadlines(pool, input.organizationId).catch(
+      () => [],
+    ),
     obligations: (bundle.extras.tax?.obligations ?? []).map((o) => ({
       title: o.title,
       period: o.period,

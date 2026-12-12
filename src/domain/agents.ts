@@ -11,7 +11,7 @@
 import type { CashflowForecast } from "./forecast.ts";
 import { diffDays, type DigitalTwin, type TwinTransactionInput } from "./twin.ts";
 
-export type AgentId = "cfo" | "future" | "guardian" | "tax" | "accountant";
+export type AgentId = "cfo" | "future" | "guardian" | "tax" | "accountant" | "ngo";
 
 export interface AgentDefinition {
   readonly id: AgentId;
@@ -46,6 +46,12 @@ export const AGENTS: readonly AgentDefinition[] = [
     tools: ["posting-proposals", "journal", "vat-registers", "receivables"],
   },
   {
+    id: "ngo",
+    name: "SALDO NGO",
+    responsibility: "Projekty grantowe: budżety linii, wkład własny, terminy sprawozdań, Grant Firewall i darowizny celowe",
+    tools: ["grant-projects", "budget-lines", "donations", "grant-firewall"],
+  },
+  {
     id: "guardian",
     name: "SALDO GUARDIAN",
     responsibility: "Niezależna kontrola: niedopasowane transakcje, problematyczne faktury, świeżość integracji",
@@ -64,7 +70,10 @@ export interface FindingEvidence {
     | "forecast"
     | "tax-obligation"
     | "posting-proposal"
-    | "accounting-period";
+    | "accounting-period"
+    | "grant-project"
+    | "donation"
+    | "grant-deadline";
   readonly id: string;
   readonly label: string;
 }
@@ -94,6 +103,50 @@ export interface AgentExtras {
   readonly tax?: TaxAgentContext;
   /** Accounting context; absent only in pure-domain tests. */
   readonly accounting?: AccountingAgentContext;
+  /** NGO grant context; present only for kind=ngo organizations. */
+  readonly ngo?: NgoAgentContext;
+}
+
+export interface NgoAgentContext {
+  readonly projects: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly status: string;
+    readonly periodStart: string;
+    readonly periodEnd: string;
+    readonly grantAmountMinor: number;
+    readonly grantAllocatedMinor: number;
+    readonly ownAllocatedMinor: number;
+    readonly requiredOwnMinor: number;
+    readonly projectBalanceMinor: number;
+    readonly lines: readonly {
+      readonly name: string;
+      readonly category: string;
+      readonly limitMinor: number;
+      readonly usedMinor: number;
+      readonly usagePercent: number;
+    }[];
+  }[];
+  readonly deadlines: readonly {
+    readonly id: string;
+    readonly projectId: string;
+    readonly projectName: string;
+    readonly title: string;
+    readonly dueDate: string;
+    readonly status: string;
+  }[];
+  readonly rejectedAllocations: readonly {
+    readonly id: string;
+    readonly projectName: string;
+    readonly description: string;
+    readonly reasons: readonly string[];
+  }[];
+  readonly unusedRestrictedDonations: readonly {
+    readonly id: string;
+    readonly purpose: string | null;
+    readonly unusedMinor: number;
+    readonly donationDate: string;
+  }[];
 }
 
 export interface AccountingAgentContext {
@@ -681,6 +734,170 @@ export function accountantFindings(
   return findings;
 }
 
+/**
+ * SALDO NGO: grant budget discipline, own-contribution pace, reporting
+ * deadlines, ineligible costs and the Grant Firewall. Warns only — the
+ * agent never reallocates costs or spends restricted funds.
+ */
+export function ngoFindings(
+  twin: DigitalTwin,
+  extras: AgentExtras,
+): FindingDraft[] {
+  const findings: FindingDraft[] = [];
+  const ngo = extras.ngo;
+  if (!ngo) return findings;
+
+  for (const project of ngo.projects) {
+    if (project.status === "closed") continue;
+    for (const line of project.lines) {
+      if (line.usagePercent > 90) {
+        findings.push({
+          agentId: "ngo",
+          type: "budget-line-nearly-exhausted",
+          severity: line.usagePercent >= 100 ? "critical" : "warning",
+          title: `Linia budżetowa prawie wyczerpana: ${line.name}`,
+          description: `Projekt „${project.name}”, linia „${line.name}” (${line.category}) wykorzystana w ${line.usagePercent}% (${zl(line.usedMinor)} z ${zl(line.limitMinor)}). Kolejne koszty tej kategorii przekroczą limit i zostaną zablokowane.`,
+          evidence: [
+            { kind: "grant-project", id: project.id, label: project.name },
+          ],
+          recommendation:
+            "Rozważ aneks budżetowy z grantodawcą albo przesunięcie kosztów między liniami zgodnie z umową.",
+          dedupeKey: `ngo:budget-line:${project.id}:${line.name}`,
+        });
+      }
+    }
+
+    const daysToEnd = diffDays(twin.asOf, project.periodEnd);
+    const unusedGrant = project.grantAmountMinor - project.grantAllocatedMinor;
+    if (
+      (project.status === "active" || project.status === "settling") &&
+      daysToEnd >= 0 &&
+      daysToEnd <= 30 &&
+      unusedGrant > 0
+    ) {
+      findings.push({
+        agentId: "ngo",
+        type: "project-ending-unused-grant",
+        severity: daysToEnd <= 7 ? "critical" : "warning",
+        title: `Projekt kończy się za ${daysToEnd} dni z niewykorzystaną dotacją`,
+        description: `Projekt „${project.name}” kończy się ${project.periodEnd}; niewykorzystana część dotacji to ${zl(unusedGrant)} z ${zl(project.grantAmountMinor)}. Koszty po okresie realizacji będą niekwalifikowalne.`,
+        evidence: [
+          { kind: "grant-project", id: project.id, label: project.name },
+        ],
+        recommendation:
+          "Zaplanuj kwalifikowalne wydatki przed końcem okresu albo uzgodnij z grantodawcą zwrot/aneks.",
+        dedupeKey: `ngo:project-ending:${project.id}`,
+      });
+    }
+
+    // Own-contribution pace: compare provided share with elapsed period.
+    if (project.requiredOwnMinor > 0 && project.status === "active") {
+      const totalDays = Math.max(
+        1,
+        diffDays(project.periodStart, project.periodEnd),
+      );
+      const elapsed = Math.min(
+        totalDays,
+        Math.max(0, diffDays(project.periodStart, twin.asOf)),
+      );
+      const expectedByNow = Math.floor(
+        (project.requiredOwnMinor * elapsed) / totalDays,
+      );
+      if (project.ownAllocatedMinor < expectedByNow * 0.8) {
+        findings.push({
+          agentId: "ngo",
+          type: "own-contribution-behind",
+          severity: "warning",
+          title: "Wkład własny poniżej wymaganego tempa",
+          description: `Projekt „${project.name}”: wniesiono ${zl(project.ownAllocatedMinor)} z wymaganego wkładu ${zl(project.requiredOwnMinor)}; przy ${Math.round((elapsed / totalDays) * 100)}% okresu realizacji proporcjonalnie oczekiwano ok. ${zl(expectedByNow)}.`,
+          evidence: [
+            { kind: "grant-project", id: project.id, label: project.name },
+          ],
+          recommendation:
+            "Zwiększ tempo wnoszenia wkładu (środki własne, darowizny celowe, wyceniony wolontariat), aby nie zagrozić rozliczeniu.",
+          dedupeKey: `ngo:own-contribution:${project.id}`,
+        });
+      }
+    }
+
+    if (project.projectBalanceMinor < 0) {
+      findings.push({
+        agentId: "ngo",
+        type: "project-prefinancing",
+        severity: "warning",
+        title: "Projekt prefinansowany ze środków własnych",
+        description: `Projekt „${project.name}”: koszty finansowane z dotacji przekraczają otrzymane transze o ${zl(-project.projectBalanceMinor)}. Organizacja finansuje projekt z gotówki swobodnej do czasu kolejnej transzy.`,
+        evidence: [
+          { kind: "grant-project", id: project.id, label: project.name },
+        ],
+        recommendation:
+          "Sprawdź harmonogram transz i złóż wniosek o płatność, jeśli umowa na to pozwala.",
+        dedupeKey: `ngo:prefinancing:${project.id}`,
+      });
+    }
+  }
+
+  for (const deadline of ngo.deadlines) {
+    if (deadline.status === "done") continue;
+    const days = diffDays(twin.asOf, deadline.dueDate);
+    if (days < 0 || days <= 14) {
+      findings.push({
+        agentId: "ngo",
+        type: "grant-report-deadline",
+        severity: days < 0 ? "critical" : "warning",
+        title:
+          days < 0
+            ? `Przeterminowane sprawozdanie: ${deadline.title}`
+            : `Termin sprawozdania grantowego: ${deadline.title}`,
+        description: `Projekt „${deadline.projectName}”: ${deadline.title} — termin ${deadline.dueDate}${days < 0 ? ` minął ${-days} dni temu` : ` za ${days} dni`}. Raport rozliczeniowy wygenerujesz na ekranie NGO PRO.`,
+        evidence: [
+          { kind: "grant-deadline", id: deadline.id, label: deadline.title },
+        ],
+        recommendation:
+          "Przygotuj rozliczenie projektu i oznacz termin jako wykonany po wysłaniu do grantodawcy.",
+        dedupeKey: `ngo:deadline:${deadline.id}`,
+      });
+    }
+  }
+
+  for (const rejected of ngo.rejectedAllocations) {
+    findings.push({
+      agentId: "ngo",
+      type: "ineligible-cost",
+      severity: "warning",
+      title: "Koszt niekwalifikowalny w projekcie grantowym",
+      description: `Projekt „${rejected.projectName}”: alokacja „${rejected.description}” została odrzucona. Powody: ${rejected.reasons.join(" ")}`,
+      evidence: [
+        { kind: "grant-project", id: rejected.id, label: rejected.projectName },
+      ],
+      recommendation:
+        "Popraw źródło/kategorię kosztu albo sfinansuj go poza projektem; nie wymuszaj alokacji niezgodnej z umową.",
+      dedupeKey: `ngo:ineligible:${rejected.id}`,
+    });
+  }
+
+  for (const donation of ngo.unusedRestrictedDonations) {
+    if (donation.unusedMinor <= 0) continue;
+    const ageDays = diffDays(donation.donationDate, twin.asOf);
+    if (ageDays < 30) continue;
+    findings.push({
+      agentId: "ngo",
+      type: "restricted-donation-unused",
+      severity: "info",
+      title: "Darowizna celowa niewykorzystana",
+      description: `Darowizna celowa${donation.purpose ? ` „${donation.purpose}”` : ""} z ${donation.donationDate} ma niewykorzystane ${zl(donation.unusedMinor)}. Środki są zastrzeżone (Grant Firewall) i nie finansują bieżących wydatków.`,
+      evidence: [
+        { kind: "donation", id: donation.id, label: donation.purpose ?? "Darowizna celowa" },
+      ],
+      recommendation:
+        "Alokuj darowiznę do projektu jako wkład własny albo zaplanuj jej wykorzystanie zgodnie z przeznaczeniem.",
+      dedupeKey: `ngo:donation-unused:${donation.id}`,
+    });
+  }
+
+  return findings;
+}
+
 export function runAgentRules(
   agentId: AgentId,
   twin: DigitalTwin,
@@ -698,6 +915,8 @@ export function runAgentRules(
       return taxFindings(twin, extras);
     case "accountant":
       return accountantFindings(twin, extras);
+    case "ngo":
+      return ngoFindings(twin, extras);
   }
 }
 

@@ -19,6 +19,10 @@ import {
   organizationContext,
 } from "@/server/tax/service";
 import { loadAccountingAgentContext } from "@/server/accounting/service";
+import {
+  loadGrantFirewall,
+  loadNgoAgentContext,
+} from "@/server/ngo/service";
 
 /**
  * Loads the organization's confirmed data and builds the Digital Twin,
@@ -126,6 +130,11 @@ export async function loadTwinBundle(
   }));
 
   const orgContext = await organizationContext(pool, organizationId);
+  // GRANT FIREWALL (NGO only; undefined for other kinds): restricted
+  // grant/donation cash is separated from free cash in the twin.
+  const grantFirewall = await loadGrantFirewall(pool, organizationId).catch(
+    () => undefined,
+  );
   const taxContext = orgContext
     ? await loadTaxContext(pool, orgContext, asOf)
     : null;
@@ -170,6 +179,7 @@ export async function loadTwinBundle(
       bankingActiveConnections: activeBanking.length,
       bankingLastSyncAt: bankingLastSync ?? null,
     },
+    grantFirewall,
     tax: taxContext
       ? {
           period: taxContext.vat.period,
@@ -240,7 +250,10 @@ export async function loadTwinBundle(
   const forecast = forecastCashflow({
     asOf,
     days: options.forecastDays ?? 90,
-    startingMinor: twin.cash.totalMinor,
+    // Forecast starts from FREE cash only; restricted grant funds are
+    // reported as excluded, never spent by the projection.
+    startingMinor: twin.cash.freeMinor,
+    restrictedExcludedMinor: twin.cash.restrictedMinor,
     receivables: forecastReceivables,
     recurringCharges: detectRecurringCharges(txInputs),
     vatDue:
@@ -258,8 +271,13 @@ export async function loadTwinBundle(
     asOf,
   ).catch(() => undefined);
 
+  const ngoContext = await loadNgoAgentContext(pool, organizationId).catch(
+    () => undefined,
+  );
+
   const extras: AgentExtras = {
     accounting: accountingContext,
+    ngo: ngoContext,
     transactions: txInputs,
     problematicInvoices: invoiceInputs
       .filter((i) => i.status === "rejected" || i.status === "needs_reconciliation")

@@ -51,7 +51,7 @@ propozycją. Szczegóły i źródła: [docs/AI_ROUTER.md](docs/AI_ROUTER.md).
 stan firmy z potwierdzonych danych (każda wartość z provenance), Company
 Health Score liczy przejrzysta formuła wagowa, SALDO FUTURE prognozuje
 płynność 90 dni w czterech scenariuszach z jawnymi założeniami, a agenci
-regułowi CFO/FUTURE/TAX/GUARDIAN/ACCOUNTANT zgłaszają ustalenia z dowodami — analizują
+regułowi CFO/FUTURE/TAX/GUARDIAN/ACCOUNTANT/NGO zgłaszają ustalenia z dowodami — analizują
 i ostrzegają, nie wykonują operacji finansowych. Szczegóły:
 [docs/DIGITAL_TWIN.md](docs/DIGITAL_TWIN.md). Działa też Tax Engine:
 wersjonowane reguły podatkowe ze źródłami prawnymi (2025/2026), kalendarz
@@ -78,6 +78,14 @@ użytkownika, korekty ekstrakcji, kalibracja prognoz i wyniki podatkowe
 zapisują się jako zweryfikowane doświadczenia, które w jawnych granicach
 wpływają na priorytet kolejnych rekomendacji — nigdy na reguły podatkowe,
 uprawnienia ani kod. Szczegóły: [docs/COLLECTIVE_LEARNING.md](docs/COLLECTIVE_LEARNING.md).
+
+Działa też NGO PRO (499 zł netto/mies.) dla fundacji i stowarzyszeń:
+projekty grantowe z budżetem, transzami i alokacjami kosztów o
+deterministycznej kwalifikowalności, wkład własny (środki własne,
+darowizny, wolontariat), Grant Firewall oddzielający gotówkę zastrzeżoną
+projektowo od swobodnej w Digital Twin, prognozie i briefingu, rejestr
+darowizn, raporty dla grantodawców (CSV/HTML), terminy sprawozdawcze
+i agent NGO. Szczegóły: [docs/NGO.md](docs/NGO.md).
 
 Działa też księgowość z dekretacją: plan kont (pełny dla ksiąg
 rachunkowych, uproszczony dla JDG), propozycje dekretacji generowane

@@ -157,6 +157,8 @@ export interface CashflowForecast {
   readonly days: number;
   readonly startingMinor: number;
   readonly startingKnown: boolean;
+  /** Grant-restricted cash excluded from the starting balance (NGO). */
+  readonly restrictedExcludedMinor: number;
   readonly scenarios: readonly ScenarioResult[];
   /** Optimistic minus crisis ending balance: the honest uncertainty band. */
   readonly uncertaintyRangeMinor: number;
@@ -171,6 +173,12 @@ export function forecastCashflow(input: {
   receivables: readonly ForecastReceivable[];
   recurringCharges: readonly RecurringCharge[];
   vatDue: { readonly amountMinor: number; readonly dueDate: string } | null;
+  /**
+   * GRANT FIREWALL: startingMinor must already be FREE cash; this amount
+   * is reported so the forecast never silently spends restricted grant
+   * money.
+   */
+  readonly restrictedExcludedMinor?: number;
 }): CashflowForecast {
   const days = Math.max(1, Math.min(365, Math.floor(input.days)));
   const startingMinor = input.startingMinor ?? 0;
@@ -267,6 +275,7 @@ export function forecastCashflow(input: {
     days,
     startingMinor,
     startingKnown: input.startingMinor !== null,
+    restrictedExcludedMinor: input.restrictedExcludedMinor ?? 0,
     scenarios,
     uncertaintyRangeMinor:
       (optimistic?.endingMinor ?? 0) - (crisis?.endingMinor ?? 0),
@@ -274,7 +283,7 @@ export function forecastCashflow(input: {
     note:
       input.startingMinor === null
         ? "Brak salda startowego z banku — prognoza liczona od zera i pokazuje wyłącznie przepływy, nie stan konta."
-        : "Prognoza deterministyczna z należności, wykrytych obciążeń cyklicznych i szacowanego VAT. Założenia każdego scenariusza są jawne; różnica optymistyczny–kryzysowy to zakres niepewności.",
+        : `Prognoza deterministyczna z należności, wykrytych obciążeń cyklicznych i szacowanego VAT${(input.restrictedExcludedMinor ?? 0) > 0 ? "; saldo startowe to gotówka swobodna po wyłączeniu środków zastrzeżonych projektowo (Grant Firewall)" : ""}. Założenia każdego scenariusza są jawne; różnica optymistyczny–kryzysowy to zakres niepewności.`,
   };
 }
 

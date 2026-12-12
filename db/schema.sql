@@ -455,7 +455,7 @@ create index twin_snapshots_organization_taken_idx
 create table agent_runs (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
-  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant')),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo')),
   trigger text not null default 'manual' check (trigger in ('manual', 'schedule')),
   status text not null default 'running'
     check (status in ('running', 'completed', 'failed')),
@@ -474,7 +474,7 @@ create table agent_findings (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
   run_id uuid references agent_runs(id),
-  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant')),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo')),
   type text not null,
   severity text not null check (severity in ('info', 'warning', 'critical')),
   title text not null,
@@ -666,7 +666,7 @@ create index briefings_organization_date_idx
 create table agent_experiences (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
-  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant')),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo')),
   kind text not null
     check (kind in ('finding_outcome', 'forecast_outcome', 'match_outcome',
                     'extraction_correction', 'tax_outcome',
@@ -805,3 +805,174 @@ create table posting_rules (
   foreign key (organization_id, cost_account_code)
     references accounts (organization_id, code)
 );
+
+-- SALDO NGO PRO: grant projects, budget lines, tranches, cost
+-- allocations, donations and reporting deadlines. Restricted grant money
+-- is separated from free cash by the GRANT FIREWALL in the domain layer:
+-- project balance = tranches received - grant-funded eligible costs.
+-- Allocations are deterministic-rule checked; ineligible attempts are
+-- stored as rejected with reasons so the NGO agent can surface them.
+create table grant_projects (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  name text not null,
+  grantor text not null,
+  contract_number text,
+  period_start date not null,
+  period_end date not null,
+  grant_amount_minor bigint not null check (grant_amount_minor > 0),
+  own_contribution_required_minor bigint not null default 0
+    check (own_contribution_required_minor >= 0),
+  -- Basis points of total project value (grant + own contribution).
+  own_contribution_required_bps int
+    check (own_contribution_required_bps is null
+           or own_contribution_required_bps between 0 and 10000),
+  -- Indirect-cost cap as basis points of direct eligible costs.
+  indirect_cost_limit_bps int
+    check (indirect_cost_limit_bps is null
+           or indirect_cost_limit_bps between 0 and 10000),
+  status text not null default 'draft'
+    check (status in ('draft', 'active', 'settling', 'closed')),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (period_end >= period_start)
+);
+create index grant_projects_organization_idx
+  on grant_projects (organization_id, status, period_end);
+
+create table grant_budget_lines (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references grant_projects(id) on delete cascade,
+  organization_id uuid not null references organizations(id),
+  category text not null,
+  name text not null,
+  limit_minor bigint not null check (limit_minor > 0),
+  is_indirect boolean not null default false,
+  ordinal int not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (project_id, name)
+);
+create index grant_budget_lines_project_idx
+  on grant_budget_lines (project_id, ordinal);
+
+create table grant_tranches (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references grant_projects(id) on delete cascade,
+  organization_id uuid not null references organizations(id),
+  label text not null,
+  planned_date date not null,
+  planned_amount_minor bigint not null check (planned_amount_minor > 0),
+  received_date date,
+  received_amount_minor bigint
+    check (received_amount_minor is null or received_amount_minor > 0),
+  transaction_id uuid references bank_transactions(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check ((received_date is null) = (received_amount_minor is null))
+);
+create index grant_tranches_project_idx
+  on grant_tranches (project_id, planned_date);
+
+-- Cost allocation to a project budget line. Exactly one source: a
+-- confirmed purchase document, a posted journal entry, a bank outflow,
+-- or a manual non-cash volunteer valuation. Rejected attempts are kept
+-- with reasons; sums and limits count eligible rows only.
+create table project_cost_allocations (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  project_id uuid not null references grant_projects(id),
+  budget_line_id uuid not null references grant_budget_lines(id),
+  source_type text not null
+    check (source_type in ('document', 'journal-entry', 'bank-transaction',
+                           'manual')),
+  document_id uuid references documents(id),
+  journal_entry_id uuid references journal_entries(id),
+  transaction_id uuid references bank_transactions(id),
+  allocated_minor bigint not null check (allocated_minor > 0),
+  funding_source text not null
+    check (funding_source in ('grant', 'own', 'donation', 'volunteer')),
+  cost_date date not null,
+  description text not null default '',
+  declared_category text,
+  eligibility_status text not null
+    check (eligibility_status in ('eligible', 'rejected')),
+  eligibility_reasons jsonb not null default '[]'::jsonb,
+  eligibility_warnings jsonb not null default '[]'::jsonb,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  check (
+    (source_type = 'document' and document_id is not null
+       and journal_entry_id is null and transaction_id is null)
+    or (source_type = 'journal-entry' and journal_entry_id is not null
+       and document_id is null and transaction_id is null)
+    or (source_type = 'bank-transaction' and transaction_id is not null
+       and document_id is null and journal_entry_id is null)
+    or (source_type = 'manual' and document_id is null
+       and journal_entry_id is null and transaction_id is null)
+  )
+);
+create index project_cost_allocations_project_idx
+  on project_cost_allocations (project_id, eligibility_status, cost_date);
+create index project_cost_allocations_organization_idx
+  on project_cost_allocations (organization_id, created_at desc);
+create index project_cost_allocations_document_idx
+  on project_cost_allocations (document_id)
+  where document_id is not null;
+
+create table donations (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  donor_name text,
+  anonymous boolean not null default false,
+  amount_minor bigint not null check (amount_minor > 0),
+  donation_date date not null,
+  purpose text,
+  restricted boolean not null default false,
+  transaction_id uuid references bank_transactions(id),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (anonymous or donor_name is not null),
+  check (not restricted or purpose is not null)
+);
+create index donations_organization_date_idx
+  on donations (organization_id, donation_date desc);
+
+-- A restricted donation feeds a project's own contribution only through
+-- this explicit allocation; unused restricted donations stay behind the
+-- Grant Firewall.
+create table donation_allocations (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  donation_id uuid not null references donations(id),
+  project_id uuid not null references grant_projects(id),
+  amount_minor bigint not null check (amount_minor > 0),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  unique (donation_id, project_id)
+);
+create index donation_allocations_project_idx
+  on donation_allocations (project_id);
+
+-- Grant reporting deadlines are contractual, not tax obligations, so
+-- they live in their own table and are integrated into the Daily
+-- Briefing and the NGO agent instead of tax_obligations.
+create table grant_deadlines (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  project_id uuid not null references grant_projects(id) on delete cascade,
+  title text not null,
+  kind text not null default 'report'
+    check (kind in ('report', 'final-report', 'other')),
+  due_date date not null,
+  status text not null default 'upcoming'
+    check (status in ('upcoming', 'done')),
+  completed_at timestamptz,
+  completed_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index grant_deadlines_organization_due_idx
+  on grant_deadlines (organization_id, status, due_date);

@@ -284,7 +284,7 @@ r = await alice.request("/api/agents/run", {
   json: { organizationId: orgId },
 });
 expectStatus(r, 200, "run agents");
-assert.equal(r.data.runs.length, 5);
+assert.equal(r.data.runs.length, 6); // + agent NGO
 assert.ok(r.data.runs.every((run) => run.status === "completed"), JSON.stringify(r.data.runs));
 const firstNew = r.data.runs.reduce((sum, run) => sum + run.newFindingsCount, 0);
 assert.ok(firstNew > 0, "agents must find the unconnected integrations");
@@ -669,7 +669,7 @@ ok("doświadczenia zapisane z ustaleń, dopasowania, korekty, podatku i prognozy
 
 r = await alice.request(`/api/agents/metrics?organizationId=${orgId}`);
 expectStatus(r, 200, "agent metrics");
-assert.equal(r.data.metrics.perAgent.length, 5);
+assert.equal(r.data.metrics.perAgent.length, 6); // + agent NGO
 const guardianMetrics = r.data.metrics.perAgent.find((a) => a.agentId === "guardian");
 assert.ok(
   guardianMetrics.experiencesVerified >= 2,
@@ -1031,6 +1031,299 @@ expectStatus(r, 200, "reversal after period close");
 assert.ok(r.data.period > "2026-12", `reversal period ${r.data.period} after closed 2026-12`);
 ok("korekta po zamknięciu okresu trafia wpisem odwracającym do otwartego okresu");
 
+
+// 5g. NGO PRO: grant project, budget, tranche, cost allocation with
+//     eligibility, Grant Firewall in twin, donation, report, NGO agent
+r = await alice.request(`/api/ngo/projects?organizationId=${orgId}`);
+expectStatus(r, 422, "ngo module on JDG organization");
+assert.match(r.data.error, /NGO PRO/, "explicit message, no fake module");
+ok("moduł NGO PRO dla organizacji JDG: jawny komunikat zamiast atrapy");
+
+const ngoNip = randomNip();
+r = await alice.request("/api/organizations", {
+  method: "POST",
+  json: {
+    kind: "ngo",
+    legalName: `E2E Fundacja Testowa ${runId}`,
+    nip: ngoNip,
+    taxRegime: "full-accounting",
+  },
+});
+expectStatus(r, 201, "create NGO organization");
+const ngoOrgId = r.data.organization.id;
+ok("organizacja NGO utworzona");
+
+const dayMs = 24 * 60 * 60 * 1000;
+const isoDay = (offset) =>
+  new Date(Date.now() + offset * dayMs).toISOString().slice(0, 10);
+const ngoQ = `organizationId=${ngoOrgId}`;
+
+r = await alice.request(`/api/ngo/projects?${ngoQ}`, {
+  method: "POST",
+  json: {
+    name: "Program wsparcia E2E",
+    grantor: "E2E Grantodawca",
+    contractNumber: `UM/E2E/${runId}`,
+    periodStart: isoDay(-180),
+    periodEnd: isoDay(20),
+    grantAmountMinor: 10_000_000,
+    ownContributionRequiredMinor: 1_000_000,
+    ownContributionRequiredBps: null,
+    indirectCostLimitBps: 1500,
+    status: "active",
+  },
+});
+expectStatus(r, 201, "create grant project");
+const ngoProjectId = r.data.project.project.id;
+ok("projekt grantowy utworzony (dotacja 100 000 zł, wkład własny 10 000 zł)");
+
+r = await alice.request(
+  `/api/ngo/projects/${ngoProjectId}/budget-lines?${ngoQ}`,
+  {
+    method: "POST",
+    json: {
+      category: "personel",
+      name: "Wynagrodzenia",
+      limitMinor: 6_000_000,
+      isIndirect: false,
+    },
+  },
+);
+expectStatus(r, 201, "create budget line");
+const ngoLineId = r.data.budgetLine.id;
+r = await alice.request(
+  `/api/ngo/projects/${ngoProjectId}/budget-lines?${ngoQ}`,
+  {
+    method: "POST",
+    json: {
+      category: "sprzęt",
+      name: "Sprzęt",
+      limitMinor: 100_000,
+      isIndirect: false,
+    },
+  },
+);
+expectStatus(r, 201, "create small budget line");
+const ngoSmallLineId = r.data.budgetLine.id;
+ok("linie budżetowe dodane (personel 60 000 zł, sprzęt 1 000 zł)");
+
+r = await alice.request(`/api/ngo/projects/${ngoProjectId}/tranches?${ngoQ}`, {
+  method: "POST",
+  json: {
+    label: "Transza I",
+    plannedDate: isoDay(-170),
+    plannedAmountMinor: 5_000_000,
+    receivedDate: isoDay(-168),
+    receivedAmountMinor: 5_000_000,
+  },
+});
+expectStatus(r, 201, "create received tranche");
+ok("transza otrzymana 50 000 zł — środki zastrzeżone w Grant Firewall");
+
+// Purchase invoice XML under the NGO organization (confirmed source).
+const ngoPurchaseXml = `<?xml version="1.0" encoding="UTF-8"?>
+<Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+  <Podmiot1><DaneIdentyfikacyjne><NIP>5261040828</NIP><Nazwa>E2E Dostawca Sp. z o.o.</Nazwa></DaneIdentyfikacyjne></Podmiot1>
+  <Podmiot2><DaneIdentyfikacyjne><NIP>${ngoNip}</NIP><Nazwa>E2E Fundacja Testowa</Nazwa></DaneIdentyfikacyjne></Podmiot2>
+  <Fa><KodWaluty>PLN</KodWaluty><P_1>${isoDay(-10)}</P_1><P_2>NGO/ZAK/${runId}</P_2><P_6>${isoDay(-11)}</P_6>
+  <P_13_1>1000.00</P_13_1><P_14_1>230.00</P_14_1><P_15>1230.00</P_15></Fa>
+</Faktura>`;
+const ngoForm = new FormData();
+ngoForm.set("organizationId", ngoOrgId);
+ngoForm.set(
+  "file",
+  new Blob([ngoPurchaseXml], { type: "application/xml" }),
+  "faktura-ngo.xml",
+);
+r = await alice.request("/api/documents", { method: "POST", form: ngoForm });
+expectStatus(r, 201, "upload NGO purchase XML");
+const ngoDocumentId = r.data.document.id;
+const ngoEvidenceId = r.data.document.evidenceId;
+ok(`faktura zakupowa NGO przyjęta, Evidence ID ${ngoEvidenceId}`);
+
+r = await alice.request(
+  `/api/ngo/projects/${ngoProjectId}/allocations?${ngoQ}`,
+  {
+    method: "POST",
+    json: {
+      budgetLineId: ngoLineId,
+      sourceType: "document",
+      documentId: ngoDocumentId,
+      allocatedMinor: 123_000,
+      fundingSource: "grant",
+    },
+  },
+);
+expectStatus(r, 201, "allocate purchase invoice to project");
+assert.equal(r.data.allocation.eligibilityStatus, "eligible");
+assert.equal(r.data.allocation.evidenceId, ngoEvidenceId);
+ok("faktura zakupowa zakwalifikowana do projektu (1 230 zł z dotacji)");
+
+// Same document again: sum would exceed 100% of the source amount.
+r = await alice.request(
+  `/api/ngo/projects/${ngoProjectId}/allocations?${ngoQ}`,
+  {
+    method: "POST",
+    json: {
+      budgetLineId: ngoLineId,
+      sourceType: "document",
+      documentId: ngoDocumentId,
+      allocatedMinor: 1,
+      fundingSource: "grant",
+    },
+  },
+);
+expectStatus(r, 422, "allocation over 100% of source");
+assert.match(r.data.error, /100%/);
+ok("alokacja powyżej 100% kwoty dokumentu zablokowana (422)");
+
+// Volunteer own contribution (non-cash, manual valuation).
+r = await alice.request(
+  `/api/ngo/projects/${ngoProjectId}/allocations?${ngoQ}`,
+  {
+    method: "POST",
+    json: {
+      budgetLineId: ngoLineId,
+      sourceType: "manual",
+      allocatedMinor: 200_000,
+      fundingSource: "volunteer",
+      description: "Wolontariat E2E: 40 h × 50 zł",
+      costDate: isoDay(-5),
+    },
+  },
+);
+expectStatus(r, 201, "volunteer allocation");
+ok("wkład własny niepieniężny (wolontariat 2 000 zł) zakwalifikowany");
+
+// Cost after the project period is blocked and recorded as rejected.
+r = await alice.request(
+  `/api/ngo/projects/${ngoProjectId}/allocations?${ngoQ}`,
+  {
+    method: "POST",
+    json: {
+      budgetLineId: ngoLineId,
+      sourceType: "manual",
+      allocatedMinor: 10_000,
+      fundingSource: "volunteer",
+      description: "Wolontariat po okresie E2E",
+      costDate: isoDay(60),
+    },
+  },
+);
+expectStatus(r, 422, "allocation after project period");
+assert.match(r.data.error, /po okresie/);
+ok("koszt po okresie realizacji zablokowany z powodem (422)");
+
+// Budget line limit blocks allocation (small line 1 000 zł, cost 1 230 zł
+// would also exceed the already-allocated source, so use volunteer).
+r = await alice.request(
+  `/api/ngo/projects/${ngoProjectId}/allocations?${ngoQ}`,
+  {
+    method: "POST",
+    json: {
+      budgetLineId: ngoSmallLineId,
+      sourceType: "manual",
+      allocatedMinor: 150_000,
+      fundingSource: "volunteer",
+      description: "Wolontariat ponad limit linii E2E",
+      costDate: isoDay(-3),
+    },
+  },
+);
+expectStatus(r, 422, "allocation over budget line limit");
+assert.match(r.data.error, /limit linii/);
+ok("przekroczenie limitu linii budżetowej blokuje alokację (422)");
+
+r = await alice.request(`/api/ngo/donations?${ngoQ}`, {
+  method: "POST",
+  json: {
+    donorName: null,
+    anonymous: true,
+    amountMinor: 500_000,
+    donationDate: isoDay(-40),
+    purpose: "Program wsparcia E2E",
+    restricted: true,
+  },
+});
+expectStatus(r, 201, "create restricted donation");
+const ngoDonationId = r.data.donation.id;
+assert.equal(r.data.donation.donorName, null, "anonymous donor stores no name");
+ok("darowizna celowa anonimowa 5 000 zł zarejestrowana");
+
+r = await alice.request(`/api/ngo/donations/${ngoDonationId}/allocate?${ngoQ}`, {
+  method: "POST",
+  json: { projectId: ngoProjectId, amountMinor: 300_000 },
+});
+expectStatus(r, 200, "allocate donation to project");
+assert.equal(r.data.donation.allocatedMinor, 300_000);
+assert.equal(r.data.donation.unusedMinor, 200_000);
+ok("darowizna jawnie alokowana do projektu (3 000 zł), reszta niewykorzystana");
+
+r = await alice.request(`/api/ngo/deadlines?${ngoQ}`, {
+  method: "POST",
+  json: {
+    projectId: ngoProjectId,
+    title: "Sprawozdanie końcowe E2E",
+    kind: "final-report",
+    dueDate: isoDay(7),
+  },
+});
+expectStatus(r, 201, "create reporting deadline");
+ok("termin sprawozdawczy dodany (za 7 dni)");
+
+r = await alice.request(`/api/ngo/summary?${ngoQ}`);
+expectStatus(r, 200, "ngo summary");
+assert.equal(
+  r.data.firewall.restrictedGrantMinor,
+  5_000_000 - 123_000,
+  "restricted grant cash = tranche − grant-funded costs",
+);
+assert.equal(
+  r.data.firewall.restrictedDonationsMinor,
+  200_000,
+  "unused restricted donation stays restricted",
+);
+assert.equal(r.data.firewall.restrictedMinor, 5_000_000 - 123_000 + 200_000);
+ok("Grant Firewall: zastrzeżone = transza − koszty z dotacji + niewykorzystana darowizna celowa");
+
+r = await alice.request(`/api/twin?organizationId=${ngoOrgId}`);
+expectStatus(r, 200, "ngo twin");
+assert.equal(r.data.twin.cash.restrictedMinor, 5_077_000);
+assert.equal(r.data.twin.grantFirewall.projects.length, 1);
+ok("Digital Twin NGO pokazuje gotówkę zastrzeżoną projektowo");
+
+r = await alice.request(
+  `/api/ngo/projects/${ngoProjectId}/report?${ngoQ}&format=csv`,
+);
+expectStatus(r, 200, "grant report csv");
+assert.ok(r.text.includes(ngoEvidenceId), "CSV cites Evidence ID");
+assert.ok(r.text.includes("1230,00"), "CSV amount with decimal comma");
+ok("raport dla grantodawcy CSV: koszt z Evidence ID i kwotą");
+
+r = await alice.request(
+  `/api/ngo/projects/${ngoProjectId}/report?${ngoQ}&format=html`,
+);
+expectStatus(r, 200, "grant report html");
+assert.ok(r.text.includes("Program wsparcia E2E"));
+ok("raport dla grantodawcy: widok drukowalny HTML");
+
+r = await alice.request("/api/agents/run", {
+  method: "POST",
+  json: { organizationId: ngoOrgId, agents: ["ngo"] },
+});
+expectStatus(r, 200, "run NGO agent");
+assert.equal(r.data.runs[0].agentId, "ngo");
+assert.equal(r.data.runs[0].status, "completed");
+r = await alice.request(
+  `/api/agents/findings?organizationId=${ngoOrgId}&status=open`,
+);
+expectStatus(r, 200, "ngo findings");
+const ngoTypes = new Set(
+  r.data.findings.filter((f) => f.agentId === "ngo").map((f) => f.type),
+);
+assert.ok(ngoTypes.size >= 3, `NGO findings: ${[...ngoTypes].join(", ")}`);
+ok(`agent NGO: ustalenia (${[...ngoTypes].join(", ")})`);
+
 // 6. Honest integration statuses (nothing configured in this environment)
 r = await alice.request(`/api/integrations/ksef?organizationId=${orgId}`);
 expectStatus(r, 200, "ksef status");
@@ -1089,6 +1382,12 @@ for (const [path, what] of [
   [`/api/accounting/registers?organizationId=${orgId}&period=2026-12`, "registers"],
   [`/api/accounting/periods?organizationId=${orgId}`, "accounting periods"],
   [`/api/accounting/rules?organizationId=${orgId}`, "posting rules"],
+  [`/api/ngo/projects?organizationId=${ngoOrgId}`, "ngo projects"],
+  [`/api/ngo/summary?organizationId=${ngoOrgId}`, "ngo summary"],
+  [`/api/ngo/donations?organizationId=${ngoOrgId}`, "ngo donations"],
+  [`/api/ngo/deadlines?organizationId=${ngoOrgId}`, "ngo deadlines"],
+  [`/api/ngo/projects/${ngoProjectId}?organizationId=${ngoOrgId}`, "ngo project by id"],
+  [`/api/ngo/projects/${ngoProjectId}/report?organizationId=${ngoOrgId}`, "ngo report"],
 ]) {
   const probe = await bob.request(path);
   assert.equal(

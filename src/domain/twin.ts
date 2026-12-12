@@ -8,7 +8,13 @@
  * Money is integer grosze. Dates are YYYY-MM-DD strings.
  */
 
-export type ProvenanceSource = "bank" | "ksef" | "invoice" | "document" | "calculated";
+export type ProvenanceSource =
+  | "bank"
+  | "ksef"
+  | "invoice"
+  | "document"
+  | "calculated"
+  | "grant";
 export type Confidence = "high" | "medium" | "low";
 
 export interface Provenance {
@@ -97,6 +103,24 @@ export interface TwinInput {
   readonly integrations: TwinIntegrationsInput;
   /** Tax Engine summary; absent only in pure-domain tests. */
   readonly tax?: TwinTaxSummary;
+  /**
+   * GRANT FIREWALL summary for NGO organizations, computed by the NGO
+   * domain from projects/tranches/allocations/donations. Absent for
+   * non-NGO organizations and pure-domain tests.
+   */
+  readonly grantFirewall?: {
+    readonly restrictedMinor: number;
+    readonly restrictedGrantMinor: number;
+    readonly restrictedDonationsMinor: number;
+    readonly projects: readonly {
+      readonly projectId: string;
+      readonly name: string;
+      readonly status: string;
+      readonly projectBalanceMinor: number;
+      readonly restrictedCashMinor: number;
+      readonly preFinancingMinor: number;
+    }[];
+  };
 }
 
 export interface ReceivableItem {
@@ -124,6 +148,10 @@ export interface DigitalTwin {
   readonly hasData: boolean;
   readonly cash: {
     readonly totalMinor: number | null;
+    /** Cash earmarked for grant projects / restricted donations (NGO). */
+    readonly restrictedMinor: number;
+    /** total − restricted; the only cash liquidity judgements may use. */
+    readonly freeMinor: number | null;
     readonly accountsWithBalance: number;
     readonly accountsTotal: number;
     readonly provenance: Provenance;
@@ -179,6 +207,21 @@ export interface DigitalTwin {
     readonly provenance: Provenance;
   };
   readonly integrations: TwinIntegrationsInput & { readonly provenance: Provenance };
+  readonly grantFirewall: {
+    readonly restrictedMinor: number;
+    readonly restrictedGrantMinor: number;
+    readonly restrictedDonationsMinor: number;
+    readonly freeMinor: number | null;
+    readonly projects: readonly {
+      readonly projectId: string;
+      readonly name: string;
+      readonly status: string;
+      readonly projectBalanceMinor: number;
+      readonly restrictedCashMinor: number;
+      readonly preFinancingMinor: number;
+    }[];
+    readonly provenance: Provenance;
+  };
   readonly health: {
     /** 0–100 weighted score, null when there is not enough data. */
     readonly score: number | null;
@@ -438,11 +481,16 @@ export function buildTwin(input: TwinInput): DigitalTwin {
     input.accounts.length > 0 ||
     input.transactions.length > 0 ||
     input.invoices.length > 0 ||
-    input.documents.length > 0;
+    input.documents.length > 0 ||
+    (input.grantFirewall?.projects.length ?? 0) > 0;
 
+  const restrictedMinor = input.grantFirewall?.restrictedMinor ?? 0;
+  const freeMinor = cashTotal === null ? null : cashTotal - restrictedMinor;
   const health = hasData
     ? healthScore({
-        cashMinor: cashTotal,
+        // GRANT FIREWALL: liquidity and tax-buffer components judge FREE
+        // cash only — restricted grant money is not the company's buffer.
+        cashMinor: freeMinor,
         outflow90Minor: flow90.outflow,
         openReceivablesMinor: openMinor,
         overdueReceivablesMinor: overdueMinor,
@@ -457,6 +505,8 @@ export function buildTwin(input: TwinInput): DigitalTwin {
     hasData,
     cash: {
       totalMinor: cashTotal,
+      restrictedMinor,
+      freeMinor,
       accountsWithBalance: withBalance.length,
       accountsTotal: plnAccounts.length,
       provenance: {
@@ -466,7 +516,7 @@ export function buildTwin(input: TwinInput): DigitalTwin {
         note:
           cashTotal === null
             ? "Brak salda z banku lub wyciągu — SALDO nie zgaduje stanu konta."
-            : `Suma sald ${withBalance.length} rachunku/rachunków PLN.`,
+            : `Suma sald ${withBalance.length} rachunku/rachunków PLN.${restrictedMinor > 0 ? ` W tym zastrzeżone projektowo/darowizny celowe: ${restrictedMinor} gr (Grant Firewall); gotówka swobodna to saldo pomniejszone o środki zastrzeżone.` : ""}`,
       },
     },
     flows: {
@@ -534,6 +584,20 @@ export function buildTwin(input: TwinInput): DigitalTwin {
         asOf,
         confidence: "high",
         note: "Stan połączeń KSeF i bankowości zapisany w SALDO.",
+      },
+    },
+    grantFirewall: {
+      restrictedMinor,
+      restrictedGrantMinor: input.grantFirewall?.restrictedGrantMinor ?? 0,
+      restrictedDonationsMinor:
+        input.grantFirewall?.restrictedDonationsMinor ?? 0,
+      freeMinor,
+      projects: input.grantFirewall?.projects ?? [],
+      provenance: {
+        source: "grant",
+        asOf,
+        confidence: "high",
+        note: "Grant Firewall: środki dotacji (transze otrzymane minus koszty kwalifikowalne finansowane z dotacji, per projekt) i niewykorzystane darowizny celowe nie są gotówką swobodną. Płynność i prognoza liczone są od gotówki swobodnej.",
       },
     },
     health: {
