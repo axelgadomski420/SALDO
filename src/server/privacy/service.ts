@@ -1002,6 +1002,7 @@ const HELD_TABLE_DELETES: readonly string[] = [
   "sales_invoices",
   "document_extractions",
   "purchase_invoice_data",
+  "onboarding_imports",
   "documents",
   "tax_obligations",
   "tax_settings",
@@ -1107,6 +1108,7 @@ async function purgeOrganization(
       "learning_parameters",
       "operator_schedules",
       "legal_profiles",
+      "onboarding_state",
     ]) {
       deleted[table] = await deleteCount(
         client,
@@ -1181,6 +1183,7 @@ async function purgeOrganization(
         ["grant_deadlines", "completed_by"],
         ["tax_settings", "updated_by"],
         ["tax_obligations", "completed_by"],
+        ["onboarding_imports", "created_by"],
       ] as const) {
         await client.query(
           `update ${table} set ${column} = null where organization_id = $1`,
@@ -1350,6 +1353,8 @@ const USER_REFERENCE_COLUMNS: readonly (readonly [string, string])[] = [
   ["organization_auth_settings", "updated_by"],
   ["memberships", "invited_by"],
   ["legal_holds", "created_by"],
+  ["onboarding_imports", "created_by"],
+  ["onboarding_state", "checklist_hidden_by"],
 ];
 
 async function purgeUser(

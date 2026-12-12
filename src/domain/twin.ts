@@ -31,6 +31,8 @@ export interface TwinAccountInput {
   readonly currency: string;
   readonly balanceMinor: number | null;
   readonly balanceUpdatedAt: string | null;
+  /** User-declared opening balance (onboarding) — never bank-verified. */
+  readonly declared?: boolean;
 }
 
 export interface TwinTransactionInput {
@@ -261,7 +263,7 @@ export function openReceivables(
 ): ReceivableItem[] {
   const items: ReceivableItem[] = [];
   for (const invoice of invoices) {
-    if (invoice.status !== "sent" && invoice.status !== "accepted") continue;
+    if (invoice.status !== "sent" && invoice.status !== "accepted" && invoice.status !== "imported") continue;
     const openMinor = invoice.grossMinor - invoice.paidMinor;
     if (openMinor <= 0) continue;
     const dueDate = invoiceDueDate(invoice);
@@ -512,11 +514,16 @@ export function buildTwin(input: TwinInput): DigitalTwin {
       provenance: {
         source: "bank",
         asOf: newestBalanceAt ?? asOf,
-        confidence: cashTotal === null ? "low" : "high",
+        confidence:
+          cashTotal === null
+            ? "low"
+            : withBalance.some((a) => a.declared)
+              ? "medium"
+              : "high",
         note:
           cashTotal === null
             ? "Brak salda z banku lub wyciągu — SALDO nie zgaduje stanu konta."
-            : `Suma sald ${withBalance.length} rachunku/rachunków PLN.${restrictedMinor > 0 ? ` W tym zastrzeżone projektowo/darowizny celowe: ${restrictedMinor} gr (Grant Firewall); gotówka swobodna to saldo pomniejszone o środki zastrzeżone.` : ""}`,
+            : `Suma sald ${withBalance.length} rachunku/rachunków PLN.${withBalance.some((a) => a.declared) ? " Uwaga: saldo początkowe zadeklarowane przez użytkownika w onboardingu — niezweryfikowane w banku." : ""}${restrictedMinor > 0 ? ` W tym zastrzeżone projektowo/darowizny celowe: ${restrictedMinor} gr (Grant Firewall); gotówka swobodna to saldo pomniejszone o środki zastrzeżone.` : ""}`,
       },
     },
     flows: {

@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import { appendAuditEvent } from "@/domain/audit";
 import { validateOrganizationInput } from "@/domain/organizations";
 import { currentUser } from "@/server/currentUser";
+import { appBaseUrl } from "@/server/auth/email";
 import { getPool, isUniqueViolation } from "@/server/db";
+import { sendWelcomeEmail } from "@/server/onboarding/service";
 import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -86,6 +88,10 @@ export async function POST(request: Request) {
       "insert into organization_auth_settings (organization_id) values ($1)",
       [organization.id],
     );
+    await client.query(
+      "insert into onboarding_state (organization_id) values ($1)",
+      [organization.id],
+    );
 
     const audit = appendAuditEvent(
       [],
@@ -118,6 +124,15 @@ export async function POST(request: Request) {
     );
 
     await client.query("commit");
+    // Welcome email with honest delivery status recorded on the
+    // onboarding state; a missing SMTP never blocks organization
+    // creation and is never reported as sent.
+    const welcomeEmail = await sendWelcomeEmail(
+      pool,
+      user,
+      organization.id,
+      appBaseUrl(request),
+    ).catch(() => ({ status: "failed" }));
     return NextResponse.json(
       {
         organization: {
@@ -129,6 +144,8 @@ export async function POST(request: Request) {
           role: "owner",
           createdAt: organization.created_at,
         },
+        welcomeEmail,
+        onboardingUrl: "/onboarding",
       },
       { status: 201 },
     );

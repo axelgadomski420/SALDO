@@ -150,7 +150,7 @@ const ORG_AREAS: readonly {
 }[] = [
   {
     file: "data/organization.json",
-    sql: `select id, kind, tax_regime, legal_name, nip, base_currency, locale,
+    sql: `select id, kind, tax_regime, legal_name, nip, address_line1, address_line2, base_currency, locale,
                  created_at, deletion_requested_at, deletion_scheduled_for
             from organizations where id = $1`,
   },
@@ -173,7 +173,7 @@ const ORG_AREAS: readonly {
                  seller_address_line1, seller_address_line2, buyer_name,
                  buyer_nip, buyer_address_line1, buyer_address_line2,
                  issue_date, sale_date, payment_due_date, currency,
-                 exemption_basis, net_minor, vat_minor, gross_minor, status,
+                 exemption_basis, net_minor, vat_minor, gross_minor, status, source, import_document_id,
                  ksef_number, ksef_status_code, ksef_status_description,
                  xml_document_id, upo_document_id, created_by, created_at, updated_at
             from sales_invoices where organization_id = $1 order by created_at`,
@@ -443,6 +443,22 @@ const ORG_AREAS: readonly {
     sql: `select id, user_id, document_kind, document_version, granted, source,
                  created_at
             from consent_records where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/onboarding.json",
+    sql: `select current_step, skipped, checklist_hidden_at,
+                 welcome_email_status, welcome_email_at,
+                 opening_balance_minor, opening_balance_date,
+                 activation_completed_at, created_at, updated_at
+            from onboarding_state where organization_id = $1`,
+  },
+  {
+    file: "data/onboarding-imports.json",
+    sql: `select id, kind, mode, document_id, original_filename, rows_total,
+                 rows_imported, rows_skipped_duplicate, rows_error, mapping,
+                 errors, created_by, created_at
+            from onboarding_imports where organization_id = $1
+           order by created_at`,
   },
   {
     file: "data/legal-holds.json",

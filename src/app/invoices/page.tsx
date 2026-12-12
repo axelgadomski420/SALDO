@@ -47,6 +47,7 @@ const STATUS_LABELS: Record<string, string> = {
   rejected: "Odrzucona przez KSeF",
   error: "Błąd wysyłki",
   needs_reconciliation: "Wymaga uzgodnienia",
+  imported: "Historyczna (import CSV, poza KSeF)",
 };
 
 const emptyLine = (): LineDraft => ({

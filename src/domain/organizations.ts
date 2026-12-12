@@ -43,7 +43,10 @@ export type Permission =
   | "billing:read"
   | "billing:manage"
   | "privacy:read"
-  | "privacy:manage";
+  | "privacy:manage"
+  | "onboarding:read"
+  | "onboarding:manage"
+  | "import:write";
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
@@ -79,6 +82,9 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "billing:manage",
     "privacy:read",
     "privacy:manage",
+    "onboarding:read",
+    "onboarding:manage",
+    "import:write",
   ],
   admin: [
     "members:manage",
@@ -107,6 +113,9 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "billing:read",
     "billing:manage",
     "privacy:read",
+    "onboarding:read",
+    "onboarding:manage",
+    "import:write",
   ],
   accountant: [
     "documents:read",
@@ -132,8 +141,10 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "learning:read",
     "learning:manage",
     "billing:read",
+    "onboarding:read",
+    "import:write",
   ],
-  viewer: ["documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read"],
+  viewer: ["documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "onboarding:read"],
   // Agents never hold standing payment or autonomy rights. Execution requires
   // a short-lived, scoped mandate token issued after Guardian verification.
   agent: ["documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read", "tax:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read"],

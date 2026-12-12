@@ -2955,4 +2955,242 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
 }
 
 
+
+// P0-13 onboarding: fresh organization -> wizard -> CSV import -> checklist
+// grows from real state -> activation with first briefing.
+{
+  const onboard = new Client();
+  const onboardEmail = `e2e-onboard-${runId}@example.invalid`;
+  r = await onboard.request("/api/auth/register", {
+    method: "POST",
+    json: { email: onboardEmail, password: PASSWORD, displayName: "E2E Onboarding", acceptTerms: true, acceptPrivacy: true },
+  });
+  expectStatus(r, 201, "onboarding register");
+  r = await onboard.request("/api/organizations", {
+    method: "POST",
+    json: { kind: "jdg", legalName: "E2E Onboarding JDG", nip: randomNip(), taxRegime: "kpir" },
+  });
+  expectStatus(r, 201, "onboarding organization");
+  const obOrgId = r.data.organization.id;
+  assert.equal(r.data.onboardingUrl, "/onboarding");
+  assert.ok(
+    ["sent", "captured-test", "not_configured", "failed"].includes(r.data.welcomeEmail.status),
+    `welcome email status is honest: ${JSON.stringify(r.data.welcomeEmail)}`,
+  );
+  await activateBillingIfFake(onboard, obOrgId);
+  ok("onboarding: organizacja utworzona, status e-maila powitalnego jawny");
+
+  const obState = async () => {
+    const res = await onboard.request(`/api/onboarding/state?organizationId=${obOrgId}`);
+    expectStatus(res, 200, "onboarding state");
+    return res.data.onboarding;
+  };
+  const itemStatus = (state, id) =>
+    state.checklist.items.find((i) => i.id === id)?.status;
+
+  let ob = await obState();
+  assert.equal(ob.wizard.currentStep, "profile");
+  assert.equal(itemStatus(ob, "profile"), "todo", "no address yet");
+  assert.equal(itemStatus(ob, "first-document"), "todo");
+  assert.equal(ob.metrics.minutesToFirstDocument, null);
+  assert.ok(ob.integrations.smtp.note.length > 10, "SMTP status explained");
+  assert.ok(ob.integrations.ksef.instructions.includes("Token"), "KSeF token instructions");
+  const initialPercent = ob.checklist.percentComplete;
+  ok("onboarding: checklista startowa wykryta z pustego stanu, bez ręcznego odhaczania");
+
+  r = await onboard.request("/api/onboarding/step", {
+    method: "POST",
+    json: { organizationId: obOrgId, action: "skip", target: "profile" },
+  });
+  expectStatus(r, 400, "profile cannot be skipped");
+
+  r = await onboard.request("/api/onboarding/step", {
+    method: "POST",
+    json: {
+      organizationId: obOrgId,
+      action: "save-profile",
+      legalName: "E2E Onboarding JDG",
+      addressLine1: "ul. Testowa 1",
+      addressLine2: "00-001 Warszawa",
+      taxRegime: "kpir",
+      fiscalYearEndMonth: 12,
+      taxSettings: {
+        incomeTaxForm: "pit-scale", vatPayer: true, vatPeriod: "monthly",
+        incomeTaxPeriod: "monthly", zusVariant: "full",
+        zusSicknessInsurance: true, zusEmployer: false,
+        citSmallTaxpayer: false, businessStartDate: null,
+      },
+    },
+  });
+  expectStatus(r, 200, "save onboarding profile");
+  ob = r.data.onboarding;
+  assert.equal(ob.wizard.currentStep, "security", "wizard advances and persists");
+  assert.equal(itemStatus(ob, "profile"), "done");
+  assert.equal(itemStatus(ob, "tax-settings"), "done");
+  assert.ok(ob.checklist.percentComplete > initialPercent, "checklist grows");
+  ok("onboarding: profil i ustawienia podatkowe zapisane, postęp wznawialny");
+
+  const percentBeforeSkip = ob.checklist.percentComplete;
+  r = await onboard.request("/api/onboarding/step", {
+    method: "POST",
+    json: { organizationId: obOrgId, action: "skip", target: "integrations" },
+  });
+  expectStatus(r, 200, "skip integrations step");
+  assert.ok(r.data.onboarding.wizard.skipped.includes("integrations"));
+  assert.equal(r.data.onboarding.checklist.percentComplete, percentBeforeSkip,
+    "skipping never inflates progress");
+  r = await onboard.request("/api/onboarding/step", {
+    method: "POST",
+    json: { organizationId: obOrgId, action: "unskip", target: "integrations" },
+  });
+  expectStatus(r, 200, "unskip integrations step");
+  ok("onboarding: pomijanie kroku jawne i odwracalne, procent bez inflacji");
+
+  const purchaseCsv = [
+    "numer;data wystawienia;kontrahent;nip;netto;vat;brutto",
+    `ZAK/${runId}/1;2026-11-05;Dostawca E2E;5261040828;1 000,00;230,00;1 230,00`,
+    `ZAK/${runId}/2;06.11.2026;Drugi Dostawca;;500,00;40,00;540,00`,
+    `ZAK/${runId}/1;2026-11-05;Dostawca E2E;5261040828;1 000,00;230,00;1 230,00`,
+    `ZAK/${runId}/3;2026-11-07;Zły NIP;1234567890;100,00;23,00;123,00`,
+    "",
+  ].join("\n");
+  const importForm = (kind, mode, preview) => {
+    const form = new FormData();
+    form.set("organizationId", obOrgId);
+    form.set("file", new Blob([purchaseCsv], { type: "text/csv" }), "faktury-zakupowe.csv");
+    form.set("kind", kind);
+    form.set("mode", mode);
+    if (preview) form.set("preview", "1");
+    return form;
+  };
+  r = await onboard.request("/api/import/invoices", {
+    method: "POST", form: importForm("purchase", "partial", true),
+  });
+  expectStatus(r, 200, "import preview");
+  assert.equal(r.data.preview.rowsValid, 2, JSON.stringify(r.data.preview));
+  assert.equal(r.data.preview.rowsError, 1);
+  assert.equal(r.data.preview.duplicatesInFile.length, 1);
+  assert.equal(r.data.preview.errors[0].line, 5, "per-row error with line number");
+  ok("import CSV: podgląd z walidacją NIP/kwot, duplikatem i błędem per wiersz");
+
+  r = await onboard.request("/api/import/invoices", {
+    method: "POST", form: importForm("purchase", "all-or-nothing", false),
+  });
+  expectStatus(r, 422, "all-or-nothing aborts on errors");
+  assert.match(r.data.evidenceId, /^EV-/, "aborted import file still has Evidence ID");
+  ok("import CSV: tryb wszystko-albo-nic wstrzymuje import, plik ma Evidence ID");
+
+  r = await onboard.request("/api/import/invoices", {
+    method: "POST", form: importForm("purchase", "partial", false),
+  });
+  expectStatus(r, 201, "partial import");
+  assert.equal(r.data.report.rowsImported, 2);
+  assert.equal(r.data.report.rowsSkippedDuplicate, 1);
+  assert.equal(r.data.report.rowsError, 1);
+  assert.match(r.data.report.evidenceId, /^EV-/);
+  ob = await obState();
+  assert.equal(itemStatus(ob, "first-document"), "done");
+  assert.equal(itemStatus(ob, "first-invoice"), "done");
+  assert.ok(ob.metrics.minutesToFirstDocument !== null, "metric recorded");
+  assert.equal(ob.imports[0].rowsImported, 2, "import report persisted");
+  ok("import CSV: częściowy import zakupów, checklista rośnie z prawdziwych danych");
+
+  r = await onboard.request("/api/import/invoices", {
+    method: "POST", form: importForm("purchase", "partial", true),
+  });
+  expectStatus(r, 200, "re-import preview");
+  assert.equal(r.data.preview.duplicatesExisting.length, 2,
+    "existing duplicates detected against the database");
+  ok("import CSV: deduplikacja wobec bazy przy ponownym imporcie");
+
+  const salesCsv = [
+    "numer;data wystawienia;kontrahent;nip;netto;vat;brutto",
+    `HIST/${runId}/1;2026-11-10;Klient Historyczny;5261040828;2 000,00;460,00;2 460,00`,
+    "",
+  ].join("\n");
+  const salesForm = new FormData();
+  salesForm.set("organizationId", obOrgId);
+  salesForm.set("file", new Blob([salesCsv], { type: "text/csv" }), "faktury-sprzedazowe.csv");
+  salesForm.set("kind", "sales");
+  salesForm.set("mode", "all-or-nothing");
+  r = await onboard.request("/api/import/invoices", { method: "POST", form: salesForm });
+  expectStatus(r, 201, "sales import");
+  assert.equal(r.data.report.rowsImported, 1);
+  r = await onboard.request(`/api/invoices?organizationId=${obOrgId}`);
+  expectStatus(r, 200, "list imported invoices");
+  const imported = r.data.invoices.find((i) => i.number === `HIST/${runId}/1`);
+  assert.ok(imported, "imported sales invoice listed");
+  assert.equal(imported.status, "imported", "honest imported status, not KSeF-accepted");
+  r = await onboard.request(`/api/invoices/${imported.id}/send`, {
+    method: "POST", json: { organizationId: obOrgId },
+  });
+  expectStatus(r, 409, "imported invoice cannot be sent to KSeF");
+  ok("import CSV: faktura sprzedażowa historyczna, wysyłka do KSeF zablokowana");
+
+  r = await onboard.request("/api/onboarding/step", {
+    method: "POST",
+    json: { organizationId: obOrgId, action: "opening-balance", amount: "12 500,00", date: "2026-11-01" },
+  });
+  expectStatus(r, 200, "declared opening balance");
+  assert.equal(r.data.onboarding.openingBalance.minor, 1250000);
+  assert.equal(r.data.onboarding.openingBalance.declared, true);
+  r = await onboard.request(`/api/twin?organizationId=${obOrgId}`);
+  expectStatus(r, 200, "twin with declared balance");
+  assert.equal(r.data.twin.cash.totalMinor, 1250000);
+  assert.equal(r.data.twin.cash.provenance.confidence, "medium");
+  assert.match(r.data.twin.cash.provenance.note, /deklarowane/i);
+  r = await onboard.request("/api/onboarding/step", {
+    method: "POST",
+    json: { organizationId: obOrgId, action: "opening-balance", clear: true },
+  });
+  expectStatus(r, 200, "clear declared opening balance");
+  assert.equal(r.data.onboarding.openingBalance, null);
+  r = await onboard.request("/api/onboarding/step", {
+    method: "POST",
+    json: { organizationId: obOrgId, action: "opening-balance", amountMinor: 1250000, date: "2026-11-01" },
+  });
+  expectStatus(r, 200, "re-declare opening balance");
+  ok("onboarding: saldo początkowe jawnie deklarowane w twinie, usuwalne");
+
+  r = await onboard.request("/api/onboarding/step", {
+    method: "POST",
+    json: {
+      organizationId: obOrgId,
+      action: "activate",
+      briefing: { enabled: true, localTime: "07:00", timezone: "Europe/Warsaw", channels: ["in_app"] },
+      generateBriefing: true,
+    },
+  });
+  expectStatus(r, 200, "activate onboarding");
+  ob = r.data.onboarding;
+  assert.ok(ob.wizard.activationCompletedAt, "activation recorded");
+  assert.equal(itemStatus(ob, "agents-run"), "done");
+  assert.equal(itemStatus(ob, "briefing"), "done");
+  assert.ok(ob.metrics.minutesToFirstBriefing !== null, "time to first briefing");
+  assert.ok(r.data.result.briefing?.headline, "first briefing generated");
+  ok("onboarding: aktywacja — plan kont, pierwszy przebieg agentów, pierwszy briefing");
+
+  const stranger = new Client();
+  r = await stranger.request("/api/auth/register", {
+    method: "POST",
+    json: { email: `e2e-stranger-${runId}@example.invalid`, password: PASSWORD, displayName: "E2E Obcy", acceptTerms: true, acceptPrivacy: true },
+  });
+  expectStatus(r, 201, "stranger register");
+  r = await stranger.request(`/api/onboarding/state?organizationId=${obOrgId}`);
+  expectStatus(r, 404, "onboarding tenant boundary state");
+  r = await stranger.request("/api/onboarding/step", {
+    method: "POST", json: { organizationId: obOrgId, action: "goto", step: "data" },
+  });
+  expectStatus(r, 404, "onboarding tenant boundary step");
+  const strangerForm = new FormData();
+  strangerForm.set("organizationId", obOrgId);
+  strangerForm.set("file", new Blob([salesCsv], { type: "text/csv" }), "x.csv");
+  strangerForm.set("kind", "sales");
+  strangerForm.set("mode", "partial");
+  strangerForm.set("preview", "1");
+  r = await stranger.request("/api/import/invoices", { method: "POST", form: strangerForm });
+  expectStatus(r, 404, "onboarding tenant boundary import");
+  ok("onboarding: granica tenanta 404 dla stanu, kroku i importu");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

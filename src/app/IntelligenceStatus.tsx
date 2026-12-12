@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatMoney } from "@/domain/money";
+import EmptyState from "./EmptyState";
 
 interface TwinResponse {
   twin: {
@@ -119,13 +120,19 @@ export default function IntelligenceStatus() {
     })();
   }, []);
 
+  if (state.kind === "loading") {
+    return <p className="status-empty">Wczytuję obraz przedsiębiorstwa…</p>;
+  }
   if (state.kind !== "ready") {
     return (
-      <p className="status-empty">
-        {state.kind === "loading"
-          ? "Wczytuję obraz przedsiębiorstwa…"
-          : "Brak danych przedsiębiorstwa. Zaloguj się, załóż organizację i podłącz KSeF lub zaimportuj wyciąg bankowy — wtedy zobaczysz tu kondycję firmy, prognozę płynności i ustalenia agentów. Do tego czasu nie pokazujemy żadnych liczb — SALDO nie zgaduje finansów Twojej firmy."}
-      </p>
+      <EmptyState
+        title="Brak danych przedsiębiorstwa"
+        description="Zaloguj się, załóż organizację i przejdź kreator onboardingu: profil firmy, KSeF lub import wyciągu, dane startowe i pierwszy przebieg agentów. Wtedy zobaczysz tu kondycję firmy, prognozę płynności i ustalenia agentów. Do tego czasu nie pokazujemy żadnych liczb — SALDO nie zgaduje finansów Twojej firmy."
+        actionHref="/onboarding"
+        actionLabel="Rozpocznij onboarding"
+        secondaryHref="/register"
+        secondaryLabel="Załóż konto"
+      />
     );
   }
 

@@ -75,7 +75,7 @@ function zl(minor: number): string {
   })} zł`;
 }
 
-const COUNTED_STATUSES = new Set(["sent", "accepted", "draft"]);
+const COUNTED_STATUSES = new Set(["sent", "accepted", "draft", "imported"]);
 
 function buyerKey(invoice: ScoutInvoiceInput): string {
   return invoice.buyerNip ?? invoice.buyerName.trim().toLowerCase();

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { formatMoney } from "@/domain/money";
 import type { FinancialReport } from "@/domain/reports";
+import EmptyState from "../EmptyState";
 
 interface Organization {
   id: string;
@@ -656,11 +657,14 @@ export default function ReportsPage() {
       <section className="card">
         <h2>Historia zapisanych raportów</h2>
         {saved.length === 0 ? (
-          <p>
-            Brak zapisanych raportów. Raport miesięczny pojawi się automatycznie
-            po zamknięciu miesiąca (harmonogram cron), a raport za wybrany
-            okres zapiszesz przyciskiem powyżej.
-          </p>
+          <EmptyState
+            title="Brak zapisanych raportów"
+            description="Raport miesięczny pojawi się automatycznie po zamknięciu miesiąca (harmonogram cron), a raport za wybrany okres zapiszesz przyciskiem powyżej. Raport liczy się z ksiąg i dokumentów — jeśli są puste, najpierw dodaj dane startowe."
+            actionHref="/onboarding?step=data"
+            actionLabel="Dodaj dane startowe"
+            secondaryHref="/accounting"
+            secondaryLabel="Przejdź do księgowości"
+          />
         ) : (
           <table>
             <thead>

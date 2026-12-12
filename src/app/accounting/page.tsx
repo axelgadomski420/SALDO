@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { formatMoney, money } from "@/domain/money";
+import EmptyState from "../EmptyState";
 
 interface Organization {
   id: string;
@@ -320,10 +321,14 @@ export default function AccountingPage() {
           Generuj propozycje z faktur i transakcji
         </button>
         {proposals.length === 0 ? (
-          <p className="status-empty">
-            Brak propozycji oczekujących. Wygeneruj je z potwierdzonych faktur
-            sprzedażowych i zakupowych oraz dopasowanych transakcji bankowych.
-          </p>
+          <EmptyState
+            title="Brak propozycji dekretacji"
+            description="Propozycje powstaną z faktur sprzedażowych i zakupowych (także zaimportowanych historycznie) oraz dopasowanych transakcji bankowych. Jeśli księgi są puste, zacznij od danych startowych w onboardingu, a potem wygeneruj propozycje przyciskiem powyżej."
+            actionHref="/onboarding?step=data"
+            actionLabel="Dodaj dane startowe"
+            secondaryHref="/documents"
+            secondaryLabel="Dodaj dokument"
+          />
         ) : (
           <ul className="modules">
             {proposals.map((proposal) => (
@@ -423,7 +428,12 @@ export default function AccountingPage() {
       <section className="panel">
         <h2>Księga wpisów</h2>
         {entries.length === 0 ? (
-          <p className="status-empty">Brak zaksięgowanych wpisów.</p>
+          <EmptyState
+            title="Księga jest jeszcze pusta"
+            description="Pierwszy wpis pojawi się po zatwierdzeniu propozycji dekretacji powyżej. SALDO nigdy nie księguje bez zatwierdzenia człowieka — propozycja to nie księgowanie."
+            actionHref="/onboarding?step=activation"
+            actionLabel="Aktywuj plan kont i agentów"
+          />
         ) : (
           <ul className="modules">
             {entries.map((entry) => (

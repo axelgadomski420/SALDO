@@ -32,8 +32,12 @@ przetwarzanie cronem/przez API ze śladem PCAFE-lite, zablokowana
 synchronizacja KSeF bez połączenia, anulowanie, karty skuteczności
 13 agentów, propozycja strojenia z backtestem, zatwierdzenie parametru
 i rollback), uczciwe statusy integracji
-(KSeF/bankowość/AI nieskonfigurowane), granica tenanta oraz wylogowanie
-i ponowne logowanie.
+(KSeF/bankowość/AI nieskonfigurowane), granica tenanta, wylogowanie
+i ponowne logowanie oraz P0-13 onboarding (świeża organizacja, kreator
+z zapisywanym postępem i pomijaniem, import historycznych faktur CSV:
+podgląd, wszystko-albo-nic z Evidence ID, import częściowy, deduplikacja
+wobec bazy, faktura `imported` z zablokowaną wysyłką do KSeF, saldo
+deklarowane w twinie, aktywacja z pierwszym briefingiem, granica tenanta).
 
 Skrypt: `tests/integration/e2e.mjs`. Tworzy świeże dane testowe z unikalnymi
 emailami i NIP-em przy każdym uruchomieniu i nie zawiera sekretów.

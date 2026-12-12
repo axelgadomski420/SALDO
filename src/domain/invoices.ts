@@ -25,7 +25,8 @@ export type SalesInvoiceStatus =
   | "accepted"
   | "rejected"
   | "error"
-  | "needs_reconciliation";
+  | "needs_reconciliation"
+  | "imported";
 
 export interface InvoiceLineInput {
   readonly name: string;
@@ -335,6 +336,12 @@ export function sendDecision(status: SalesInvoiceStatus):
         action: "blocked",
         reason:
           "KSeF odrzucił tę fakturę. Popraw dane i wystaw nową fakturę — odrzuconej nie wysyłamy ponownie.",
+      };
+    case "imported":
+      return {
+        action: "blocked",
+        reason:
+          "Faktura historyczna zaimportowana spoza SALDO — nie wysyłamy jej do KSeF, bo została już wystawiona w poprzednim systemie.",
       };
   }
 }

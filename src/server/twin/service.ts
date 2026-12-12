@@ -55,7 +55,7 @@ export async function loadTwinBundle(
   const [accounts, transactions, invoices, documents, ksef, banking, payments] =
     await Promise.all([
       pool.query(
-        `select id, name, currency, balance_minor, balance_updated_at
+        `select id, name, currency, balance_minor, balance_updated_at, nature
            from bank_accounts where organization_id = $1`,
         [organizationId],
       ),
@@ -167,6 +167,7 @@ export async function loadTwinBundle(
       balanceUpdatedAt: row.balance_updated_at
         ? new Date(row.balance_updated_at as string | Date).toISOString()
         : null,
+      declared: row.nature === "declared-opening-balance",
     })),
     transactions: txInputs,
     invoices: invoiceInputs,

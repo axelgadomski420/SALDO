@@ -325,7 +325,7 @@ export async function generateProposals(
        from sales_invoices i
        left join documents d on d.id = i.xml_document_id
       where i.organization_id = $1
-        and ($2::uuid is null and i.status in ('sent', 'accepted')
+        and ($2::uuid is null and i.status in ('sent', 'accepted', 'imported')
              or i.id = $2)
       order by i.issue_date`,
     [organizationId, input.salesInvoiceId ?? null],
@@ -1281,7 +1281,7 @@ export async function loadRegisters(
            left join documents d on d.id = i.xml_document_id
           where i.organization_id = $1
             and i.status in ('draft', 'sending', 'sent', 'accepted',
-                             'needs_reconciliation')
+                             'needs_reconciliation', 'imported')
             and coalesce(i.sale_date, i.issue_date) >= $2::date
             and coalesce(i.sale_date, i.issue_date) < $3::date
           order by date`,
@@ -1294,7 +1294,7 @@ export async function loadRegisters(
            join sales_invoices i on i.id = l.invoice_id
           where i.organization_id = $1
             and i.status in ('draft', 'sending', 'sent', 'accepted',
-                             'needs_reconciliation')
+                             'needs_reconciliation', 'imported')
             and coalesce(i.sale_date, i.issue_date) >= $2::date
             and coalesce(i.sale_date, i.issue_date) < $3::date
           group by l.vat_rate`,
@@ -1491,7 +1491,7 @@ export async function loadRegisters(
          left join transaction_matches m on m.sales_invoice_id = i.id
          left join bank_transactions t on t.id = m.transaction_id
         where i.organization_id = $1
-          and i.status in ('sent', 'accepted', 'needs_reconciliation', 'draft')
+          and i.status in ('sent', 'accepted', 'needs_reconciliation', 'draft', 'imported')
         group by i.id
        having i.gross_minor - coalesce(sum(t.amount_minor) filter (
                 where m.status = 'confirmed' and t.amount_minor > 0), 0) > 0

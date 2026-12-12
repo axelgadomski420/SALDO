@@ -49,7 +49,17 @@ Działa też adapter KSeF 2.0: połączenie tokenem (weryfikowane prawdziwym
 uwierzytelnieniem w KSeF, token szyfrowany AES-256-GCM), synchronizacja
 faktur zakupowych do dokumentów z Evidence ID oraz wystawianie faktur
 sprzedażowych FA(3) i wysyłka ich w sesji interaktywnej z pobieraniem UPO
-(bez ponownej wysyłki przy niejednoznacznym wyniku). Szczegóły i źródła:
+(bez ponownej wysyłki przy niejednoznacznym wyniku). Działa też onboarding klienta: kreator `/onboarding` (profil firmy,
+bezpieczeństwo, integracje z uczciwymi statusami, dane startowe, aktywacja
+z planem kont, pierwszym przebiegiem agentów i briefingiem), checklista
+aktywacji na pulpicie wykrywana z prawdziwego stanu systemu oraz import
+historycznych faktur zakupowych/sprzedażowych CSV z mapowaniem kolumn,
+podglądem, raportem błędów per wiersz, deduplikacją i Evidence ID
+(faktury sprzedażowe ze statusem `imported`, nigdy jako przyjęte przez KSeF).
+Saldo początkowe można zadeklarować jawnie jako niezweryfikowane w banku.
+Szczegóły: [docs/ONBOARDING.md](docs/ONBOARDING.md).
+
+Szczegóły i źródła:
 [docs/KSEF.md](docs/KSEF.md).
 
 Działa też bankowość w trybie odczytu: adapter Salt Edge (Open Banking

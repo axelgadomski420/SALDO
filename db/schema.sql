@@ -20,6 +20,8 @@ create table organizations (
   tax_regime tax_regime not null,
   legal_name text not null,
   nip text,
+  address_line1 text,
+  address_line2 text,
   base_currency char(3) not null default 'PLN',
   locale text not null default 'pl-PL',
   created_at timestamptz not null default now()
@@ -136,10 +138,10 @@ create table sales_invoices (
   organization_id uuid not null references organizations(id),
   number text not null, -- own numbering, e.g. FV/2026/1
   issue_year int not null,
-  sequence int not null,
+  sequence int, -- SALDO numbering only; null for imported historical invoices
   seller_name text not null,
-  seller_nip text not null,
-  seller_address_line1 text not null,
+  seller_nip text,
+  seller_address_line1 text,
   seller_address_line2 text,
   buyer_name text not null,
   buyer_nip text, -- null: consumer without NIP (FA(3) BrakID)
@@ -157,7 +159,9 @@ create table sales_invoices (
   gross_minor bigint not null check (gross_minor > 0),
   status text not null default 'draft'
     check (status in ('draft', 'sending', 'sent', 'accepted', 'rejected',
-                      'error', 'needs_reconciliation')),
+                      'error', 'needs_reconciliation', 'imported')),
+  source text not null default 'saldo' check (source in ('saldo', 'csv-import')),
+  import_document_id uuid references documents(id),
   ksef_number text,
   ksef_session_reference text,
   ksef_invoice_reference text,
@@ -1585,3 +1589,45 @@ create unique index legal_holds_active_unique
 create index legal_holds_organization_idx
   on legal_holds (organization_id, status, retain_until);
 
+
+
+-- P0-13 onboarding: wizard progress (navigation state only; the
+-- activation checklist is derived from real tables) and historical
+-- CSV import reports citing the import file document (Evidence ID).
+create table onboarding_state (
+  organization_id uuid primary key references organizations(id),
+  current_step text not null default 'profile'
+    check (current_step in ('profile', 'security', 'integrations', 'data', 'activation')),
+  skipped jsonb not null default '[]'::jsonb,
+  checklist_hidden_at timestamptz,
+  checklist_hidden_by uuid references users(id),
+  welcome_email_status text
+    check (welcome_email_status is null or welcome_email_status in
+      ('sent', 'captured-test', 'not_configured', 'failed')),
+  welcome_email_at timestamptz,
+  opening_balance_minor bigint,
+  opening_balance_date date,
+  opening_balance_account_id uuid references bank_accounts(id),
+  activation_completed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table onboarding_imports (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  kind text not null check (kind in ('sales', 'purchase')),
+  mode text not null check (mode in ('all-or-nothing', 'partial')),
+  document_id uuid references documents(id),
+  original_filename text,
+  rows_total int not null default 0,
+  rows_imported int not null default 0,
+  rows_skipped_duplicate int not null default 0,
+  rows_error int not null default 0,
+  mapping jsonb not null default '{}'::jsonb,
+  errors jsonb not null default '[]'::jsonb,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now()
+);
+create index onboarding_imports_organization_idx
+  on onboarding_imports (organization_id, created_at desc);

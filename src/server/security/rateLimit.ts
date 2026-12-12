@@ -206,4 +206,5 @@ export const MAX_MULTIPART_BODY_BYTES = 26 * 1024 * 1024;
 export const MULTIPART_PATHS = new Set([
   "/api/documents",
   "/api/banking/import",
+  "/api/import/invoices",
 ]);

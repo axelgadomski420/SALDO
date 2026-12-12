@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import EmptyState from "../EmptyState";
 
 interface Organization {
   id: string;
@@ -227,10 +228,14 @@ export default function AgentsPage() {
       <section className="panel">
         <h2>USTALENIA ({findings.length})</h2>
         {findings.length === 0 ? (
-          <p className="status-empty">
-            Brak ustaleń o tym statusie. Uruchom agentów, aby przeanalizowali
-            bieżący Digital Twin.
-          </p>
+          <EmptyState
+            title="Brak ustaleń o tym statusie"
+            description="Uruchom agentów przyciskiem powyżej, aby przeanalizowali bieżący Digital Twin. Jeśli organizacja nie ma jeszcze danych, agenci uczciwie zgłoszą braki zamiast wniosków — zacznij od onboardingu."
+            actionHref="/onboarding?step=activation"
+            actionLabel="Pierwszy przebieg agentów w onboardingu"
+            secondaryHref="/onboarding?step=data"
+            secondaryLabel="Dodaj dane startowe"
+          />
         ) : (
           <ul className="modules">
             {findings.map((finding) => (

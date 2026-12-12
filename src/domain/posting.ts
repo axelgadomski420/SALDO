@@ -151,7 +151,7 @@ export function salesInvoiceProposal(input: {
   xmlDocumentId: string | null;
   xmlEvidenceId: string | null;
 }): ProposalDraft {
-  const confirmed = input.status === "sent" || input.status === "accepted";
+  const confirmed = input.status === "sent" || input.status === "accepted" || input.status === "imported";
   return {
     sourceType: "sales-invoice",
     sourceId: input.invoiceId,
@@ -168,7 +168,9 @@ export function salesInvoiceProposal(input: {
       `Sprzedaż: Wn Rozrachunki z odbiorcami (brutto) / Ma Przychody ze sprzedaży (netto)` +
       (input.vatMinor !== 0 ? " / Ma VAT należny" : " (bez VAT)") +
       (confirmed
-        ? ". Faktura potwierdzona w KSeF."
+        ? input.status === "imported"
+          ? ". Faktura historyczna z importu (wystawiona poza SALDO)."
+          : ". Faktura potwierdzona w KSeF."
         : ". UWAGA: faktura nie ma jeszcze potwierdzenia KSeF — dekretacja na decyzję użytkownika."),
     evidence: [
       {

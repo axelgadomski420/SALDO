@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import EmptyState from "../EmptyState";
 
 interface Organization {
   id: string;
@@ -215,6 +216,19 @@ export default function DocumentsPage() {
             {busy ? "Przyjmowanie…" : "Dodaj dokument"}
           </button>
         </form>
+      )}
+
+      {organizations.length > 0 && documents.length === 0 && !error && (
+        <div style={{ marginTop: 28 }}>
+          <EmptyState
+            title="Nie ma jeszcze żadnego dokumentu"
+            description="Dodaj pierwszą fakturę zakupową (PDF/XML) formularzem powyżej, połącz KSeF, aby pobierać faktury automatycznie, albo zaimportuj historyczne faktury z pliku CSV w kreatorze onboardingu. Każdy dokument otrzyma Evidence ID."
+            actionHref="/onboarding?step=data"
+            actionLabel="Import historycznych faktur CSV"
+            secondaryHref="/integrations/ksef"
+            secondaryLabel="Połącz KSeF"
+          />
+        </div>
       )}
 
       {documents.length > 0 && (

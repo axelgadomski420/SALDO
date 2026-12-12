@@ -346,7 +346,7 @@ export async function loadTaxData(
               net_minor, vat_minor, status
          from sales_invoices
         where organization_id = $1
-          and status in ('draft', 'sending', 'sent', 'accepted', 'needs_reconciliation')
+          and status in ('draft', 'sending', 'sent', 'accepted', 'needs_reconciliation', 'imported')
         order by date`,
       [organizationId],
     ),

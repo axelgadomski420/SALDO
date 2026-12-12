@@ -1,6 +1,7 @@
 import { formatMoney } from "@/domain/money";
 import { PLANS } from "@/domain/pricing";
 import { MODULES } from "@/modules/registry";
+import ActivationChecklist from "./ActivationChecklist";
 import IntelligenceStatus from "./IntelligenceStatus";
 
 /**
@@ -30,6 +31,7 @@ export default function HomePage() {
           <a href="/operator">OPERATOR</a>
           <a href="/learning">LEARNING</a>
           <a href="/briefing">Briefing</a>
+          <a href="/onboarding">Onboarding</a>
           <a href="/ai">AI Router</a>
           <a href="/billing">Rozliczenia</a>
           <a href="/settings/security">Bezpieczeństwo</a>
@@ -54,6 +56,8 @@ export default function HomePage() {
         <h2 id="status-heading">SALDO INTELLIGENCE STATUS</h2>
         <IntelligenceStatus />
       </section>
+
+      <ActivationChecklist />
 
       <section aria-labelledby="plans-heading">
         <h2 id="plans-heading" className="section-title">

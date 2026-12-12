@@ -452,7 +452,7 @@ function plForPeriod(input: ReportInput, period: ReportPeriod): PlTotals {
     (i) =>
       i.date >= period.from &&
       i.date <= period.to &&
-      ["sent", "accepted", "needs_reconciliation", "draft"].includes(i.status),
+      ["sent", "accepted", "needs_reconciliation", "draft", "imported"].includes(i.status),
   );
   const purchases = input.purchaseInvoices.filter(
     (p) => p.date >= period.from && p.date <= period.to && p.netMinor !== null,
@@ -529,7 +529,7 @@ function openReceivableItems(input: ReportInput, asOf: string) {
     .filter(
       (i) =>
         i.date <= asOf &&
-        ["sent", "accepted", "needs_reconciliation"].includes(i.status),
+        ["sent", "accepted", "needs_reconciliation", "imported"].includes(i.status),
     )
     .map((i) => ({
       counterpartyName: i.buyerName,

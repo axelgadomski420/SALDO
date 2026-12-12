@@ -862,7 +862,7 @@ async function matchCandidates(
     `select id, number, buyer_name, gross_minor, issue_date
        from sales_invoices
       where organization_id = $1
-        and status in ('draft', 'sent', 'accepted')
+        and status in ('draft', 'sent', 'accepted', 'imported')
       order by created_at desc limit 500`,
     [organizationId],
   );
@@ -887,9 +887,40 @@ async function matchCandidates(
     });
   }
 
-  // Purchase invoices fetched from KSeF: gross amount, number and seller
-  // are read from the stored FA XML — documents without them simply
-  // produce no proposal.
+  // Confirmed purchase invoices (KSeF extraction, human-confirmed OCR,
+  // historical CSV import) from purchase_invoice_data.
+  const seenPurchaseDocuments = new Set<string>();
+  const { rows: purchases } = await pool.query(
+    `select p.document_id, p.invoice_number, p.seller_name,
+            p.issue_date::text as issue_date, p.gross_minor, d.evidence_id
+       from purchase_invoice_data p
+       join documents d on d.id = p.document_id
+      where p.organization_id = $1 and p.extraction_status = 'extracted'
+        and p.gross_minor is not null and p.gross_minor > 0
+        and (p.currency is null or p.currency = 'PLN')
+      order by p.issue_date desc nulls last limit 500`,
+    [organizationId],
+  );
+  for (const row of purchases as Record<string, unknown>[]) {
+    const documentId = row.document_id as string;
+    seenPurchaseDocuments.add(documentId);
+    candidates.push({
+      candidate: {
+        kind: "purchase_document",
+        grossMinor: Number(row.gross_minor),
+        number: (row.invoice_number as string | null) ?? null,
+        counterpartyName: (row.seller_name as string | null) ?? null,
+        date: (row.issue_date as string | null) ?? null,
+      },
+      salesInvoiceId: null,
+      documentId,
+      label: `Faktura zakupowa ${(row.invoice_number as string | null) ?? (row.evidence_id as string)}`,
+    });
+  }
+
+  // Purchase invoices fetched from KSeF without extracted data yet: gross
+  // amount, number and seller are read from the stored FA XML — documents
+  // without them simply produce no proposal.
   const { rows: documents } = await pool.query(
     `select id, evidence_id, storage_key from documents
       where organization_id = $1 and source = 'ksef'
@@ -903,6 +934,7 @@ async function matchCandidates(
     evidence_id: string;
     storage_key: string;
   }[]) {
+    if (seenPurchaseDocuments.has(row.id)) continue;
     try {
       const xml = (await storage.get(row.storage_key)).toString("utf8");
       const summary = extractFaInvoiceSummary(xml);

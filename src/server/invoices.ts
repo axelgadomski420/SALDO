@@ -32,8 +32,8 @@ export interface SalesInvoiceRow {
   organization_id: string;
   number: string;
   seller_name: string;
-  seller_nip: string;
-  seller_address_line1: string;
+  seller_nip: string | null;
+  seller_address_line1: string | null;
   seller_address_line2: string | null;
   buyer_name: string;
   buyer_nip: string | null;
@@ -54,6 +54,8 @@ export interface SalesInvoiceRow {
   ksef_status_code: number | null;
   ksef_status_description: string | null;
   xml_document_id: string | null;
+  source: string;
+  import_document_id: string | null;
   upo_document_id: string | null;
   last_error: string | null;
   created_at: string;
@@ -77,7 +79,8 @@ const INVOICE_COLUMNS = `id, organization_id, number, seller_name, seller_nip,
   buyer_address_line1, buyer_address_line2,
   issue_date::text as issue_date, sale_date::text as sale_date,
   payment_due_date::text as payment_due_date, currency,
-  exemption_basis, net_minor, vat_minor, gross_minor, status, ksef_number,
+  exemption_basis, net_minor, vat_minor, gross_minor, status, source,
+  import_document_id, ksef_number,
   ksef_session_reference, ksef_invoice_reference, ksef_status_code,
   ksef_status_description, xml_document_id, upo_document_id, last_error,
   created_at, updated_at`;
@@ -102,6 +105,8 @@ export function invoiceView(
     vatMinor: Number(row.vat_minor),
     grossMinor: Number(row.gross_minor),
     status: row.status,
+    source: row.source,
+    importDocumentId: row.import_document_id,
     ksefNumber: row.ksef_number,
     ksefSessionReference: row.ksef_session_reference,
     ksefInvoiceReference: row.ksef_invoice_reference,
@@ -274,8 +279,8 @@ function rowToInput(
   return {
     number: row.number,
     sellerName: row.seller_name,
-    sellerNip: row.seller_nip,
-    sellerAddressLine1: row.seller_address_line1,
+    sellerNip: row.seller_nip ?? "",
+    sellerAddressLine1: row.seller_address_line1 ?? "",
     sellerAddressLine2: row.seller_address_line2,
     buyerName: row.buyer_name,
     buyerNip: row.buyer_nip,

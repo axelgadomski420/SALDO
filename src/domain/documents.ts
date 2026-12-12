@@ -76,6 +76,11 @@ function detectStatementType(bytes: Uint8Array): DetectedDocumentType | null {
   const hasDate = /(data|date)/.test(folded);
   const hasAmount = /(kwota|amount|obciazenie|uznanie|debit|credit)/.test(folded);
   if (hasDate && hasAmount && /[;,\t]/.test(firstLine)) return TYPES.csv;
+  // Historical invoice import CSV (onboarding): invoice number plus a
+  // counterparty/NIP column. Still structure-based, never arbitrary text.
+  const hasInvoiceNumber = /(numer|faktur|invoice)/.test(folded);
+  const hasCounterparty = /(nip|kontrahent|nabywca|sprzedawca|odbiorca|dostawca)/.test(folded);
+  if (hasInvoiceNumber && hasCounterparty && /[;,\t]/.test(firstLine)) return TYPES.csv;
   return null;
 }
 
@@ -128,7 +133,7 @@ export function validateDocumentBytes(bytes: Uint8Array): DocumentValidation {
       ok: false,
       status: 415,
       error:
-        "Nieobsługiwany typ pliku. SALDO przyjmuje dokumenty PDF, JPEG, PNG, WebP, XML (faktury ustrukturyzowane) oraz wyciągi bankowe MT940 i CSV.",
+        "Nieobsługiwany typ pliku. SALDO przyjmuje dokumenty PDF, JPEG, PNG, WebP, XML (faktury ustrukturyzowane), wyciągi bankowe MT940/CSV oraz pliki importu faktur CSV.",
     };
   }
   return { ok: true, detected, sizeBytes: bytes.length };

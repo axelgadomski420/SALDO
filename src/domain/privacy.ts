@@ -418,6 +418,7 @@ export const ACCOUNTING_TAX_TABLES: readonly string[] = [
   "donations",
   "donation_allocations",
   "grant_deadlines",
+  "onboarding_imports",
 ];
 
 export function anonymizedUserEmail(userId: string): string {
