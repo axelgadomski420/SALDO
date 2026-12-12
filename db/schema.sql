@@ -243,3 +243,118 @@ create table audit_events (
   occurred_at timestamptz not null,
   primary key (organization_id, sequence)
 );
+
+-- Banking read-only (SALDO BANKING). Access is granted by the account
+-- holder at their bank through the provider consent flow; SALDO never
+-- stores bank login credentials. Provider secrets (e.g. a Salt Edge
+-- connection secret) are stored only as AES-256-GCM ciphertext with the
+-- key outside the database. Status 'active' is set only after the
+-- provider confirms an active connection.
+create table bank_connections (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  provider text not null, -- 'saltedge' | 'statement-import'
+  provider_customer_id text,
+  external_connection_id text,
+  provider_name text,
+  status text not null default 'pending'
+    check (status in ('pending', 'active', 'expired', 'error')),
+  consent_expires_at timestamptz,
+  last_sync_at timestamptz,
+  last_error text,
+  encrypted_provider_secret text,
+  -- SHA-256 of the one-time state value binding the consent redirect
+  -- back to this organization; cleared once the callback completes.
+  consent_state_hash char(64),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (provider, external_connection_id)
+);
+create index bank_connections_organization_idx
+  on bank_connections (organization_id, created_at desc);
+
+-- Bank accounts. The full IBAN is never stored: only a masked display
+-- form and a SHA-256 hash used for deduplication across syncs/imports.
+create table bank_accounts (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  connection_id uuid references bank_connections(id),
+  external_account_id text,
+  iban_masked text,
+  iban_hash char(64),
+  name text,
+  nature text,
+  currency char(3) not null default 'PLN',
+  balance_minor bigint,
+  available_balance_minor bigint,
+  balance_updated_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (connection_id, external_account_id)
+);
+create unique index bank_accounts_organization_iban_unique
+  on bank_accounts (organization_id, iban_hash) where iban_hash is not null;
+create index bank_accounts_organization_idx
+  on bank_accounts (organization_id, created_at);
+
+-- Bank transactions, signed integer minor units (debits negative).
+-- Idempotency: provider transactions by (account_id, external_id),
+-- statement imports by dedupe_hash of the canonical transaction form.
+create table bank_transactions (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  account_id uuid not null references bank_accounts(id),
+  external_id text,
+  dedupe_hash char(64) not null,
+  booking_date date not null,
+  value_date date,
+  amount_minor bigint not null check (amount_minor <> 0),
+  currency char(3) not null default 'PLN',
+  counterparty_name text,
+  counterparty_account_masked text,
+  title text not null default '',
+  category text not null default 'other'
+    check (category in ('zus', 'tax_office', 'payroll', 'bank_fees',
+                        'own_transfer', 'other')),
+  match_status text not null default 'unmatched'
+    check (match_status in ('unmatched', 'proposed', 'confirmed', 'rejected')),
+  source text not null, -- 'saltedge' | 'statement-import'
+  source_document_id uuid references documents(id),
+  created_at timestamptz not null default now(),
+  unique (account_id, external_id)
+);
+create unique index bank_transactions_account_dedupe_unique
+  on bank_transactions (account_id, dedupe_hash);
+create index bank_transactions_organization_date_idx
+  on bank_transactions (organization_id, booking_date desc);
+create index bank_transactions_account_date_idx
+  on bank_transactions (account_id, booking_date desc);
+create index bank_transactions_organization_category_idx
+  on bank_transactions (organization_id, category);
+
+-- Deterministic match proposals between bank transactions and invoices.
+-- A proposal never books anything: a user confirms or rejects it.
+create table transaction_matches (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  transaction_id uuid not null references bank_transactions(id),
+  sales_invoice_id uuid references sales_invoices(id),
+  document_id uuid references documents(id),
+  score int not null check (score between 0 and 100),
+  reasons jsonb not null default '[]'::jsonb,
+  status text not null default 'proposed'
+    check (status in ('proposed', 'confirmed', 'rejected')),
+  decided_by uuid references users(id),
+  decided_at timestamptz,
+  created_at timestamptz not null default now(),
+  check ((sales_invoice_id is null) <> (document_id is null))
+);
+create unique index transaction_matches_sales_unique
+  on transaction_matches (transaction_id, sales_invoice_id)
+  where sales_invoice_id is not null;
+create unique index transaction_matches_document_unique
+  on transaction_matches (transaction_id, document_id)
+  where document_id is not null;
+create index transaction_matches_organization_status_idx
+  on transaction_matches (organization_id, status, score desc);

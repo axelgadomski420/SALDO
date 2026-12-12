@@ -16,29 +16,31 @@ export interface StoredDocument {
   readonly duplicate: boolean;
 }
 
+export interface StoreDocumentInput {
+  organizationId: string;
+  actorUserId: string;
+  kind: string;
+  source: string;
+  filename: string;
+  bytes: Uint8Array;
+  auditAction: string;
+  auditDetails?: Record<string, string>;
+}
+
 /**
- * Accept XML bytes generated or received by SALDO itself (sales-invoice
- * FA(3) XML, KSeF UPO) through the same pipeline as uploads: validation,
+ * Accept bytes generated/received by SALDO itself (FA(3) XML, KSeF UPO,
+ * bank statements) through the same pipeline as uploads: validation,
  * SHA-256 dedupe per organization, Evidence ID, storage, audit.
  */
-export async function storeXmlDocument(
+export async function storeDocumentBytes(
   pool: Pool,
-  input: {
-    organizationId: string;
-    actorUserId: string;
-    kind: string;
-    source: string;
-    filename: string;
-    xml: Uint8Array;
-    auditAction: string;
-    auditDetails?: Record<string, string>;
-  },
+  input: StoreDocumentInput,
 ): Promise<StoredDocument> {
-  const validation = validateDocumentBytes(input.xml);
-  if (!validation.ok || validation.detected.type !== "xml") {
-    throw new Error("Dokument XML jest nieprawidłowy i nie został zapisany.");
+  const validation = validateDocumentBytes(input.bytes);
+  if (!validation.ok) {
+    throw new Error(validation.error);
   }
-  const sha256 = createHash("sha256").update(input.xml).digest("hex");
+  const sha256 = createHash("sha256").update(input.bytes).digest("hex");
   const existing = await pool.query(
     "select id, evidence_id from documents where organization_id = $1 and sha256 = $2",
     [input.organizationId, sha256],
@@ -49,8 +51,12 @@ export async function storeXmlDocument(
   }
 
   const storage = getDocumentStorage();
-  const storageKey = storageKeyFor(input.organizationId, sha256, "xml");
-  const createdFile = await storage.put(storageKey, input.xml);
+  const storageKey = storageKeyFor(
+    input.organizationId,
+    sha256,
+    validation.detected.extension,
+  );
+  const createdFile = await storage.put(storageKey, input.bytes);
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const evidenceId = generateEvidenceId(new Date().getFullYear(), randomBytes(10));
     const client = await pool.connect();
@@ -60,7 +66,7 @@ export async function storeXmlDocument(
         `insert into documents
            (organization_id, evidence_id, kind, original_filename, mime_type,
             size_bytes, status, storage_key, sha256, source, uploaded_by)
-         values ($1, $2, $3, $4, 'application/xml', $5, 'received',
+         values ($1, $2, $3, $4, $10, $5, 'received',
                  $6, $7, $8, $9)
          returning id`,
         [
@@ -73,6 +79,7 @@ export async function storeXmlDocument(
           sha256,
           input.source,
           input.actorUserId,
+          validation.detected.mimeType,
         ],
       );
       const id = (rows[0] as { id: string }).id;
@@ -111,5 +118,18 @@ export async function storeXmlDocument(
     }
   }
   if (createdFile) await storage.delete(storageKey).catch(() => undefined);
-  throw new Error("Nie udało się nadać Evidence ID dokumentowi XML.");
+  throw new Error("Nie udało się nadać Evidence ID dokumentowi.");
+}
+
+/** XML variant kept for KSeF callers; rejects non-XML content. */
+export async function storeXmlDocument(
+  pool: Pool,
+  input: Omit<StoreDocumentInput, "bytes"> & { xml: Uint8Array },
+): Promise<StoredDocument> {
+  const validation = validateDocumentBytes(input.xml);
+  if (!validation.ok || validation.detected.type !== "xml") {
+    throw new Error("Dokument XML jest nieprawidłowy i nie został zapisany.");
+  }
+  const { xml, ...rest } = input;
+  return storeDocumentBytes(pool, { ...rest, bytes: xml });
 }

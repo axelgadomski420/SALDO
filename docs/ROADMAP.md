@@ -29,7 +29,15 @@
       szczegóły w docs/KSEF.md
 - [ ] KSeF: sesje wsadowe, korekty (KOR/ZAL/ROZ), waluty obce, załączniki,
       tryb offline, harmonogram synchronizacji
-- [ ] Adapter bankowy w trybie odczytu (Open Banking)
+- [x] Adapter bankowy w trybie odczytu: Salt Edge AIS v6 za interfejsem
+      BankingProvider (zgoda przez redirect, rachunki/salda/transakcje),
+      import wyciągów MT940/CSV przez pipeline dokumentów, kategoryzacja
+      regułami, dopasowania transakcji do faktur z potwierdzeniem
+      użytkownika, ekran bankowości; wybór dostawcy i źródła w
+      docs/BANKING.md
+- [ ] Bankowość: webhooki dostawcy z weryfikacją podpisu, harmonogram
+      synchronizacji, drugi dostawca (Kontomatik), AI-kategoryzacja;
+      płatności dopiero w Etapie IV
 - [ ] AI Router z katalogiem modeli i limitami kosztów
 
 ## Etap II — SALDO INTELLIGENCE

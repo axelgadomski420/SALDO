@@ -31,11 +31,19 @@ uwierzytelnieniem w KSeF, token szyfrowany AES-256-GCM), synchronizacja
 faktur zakupowych do dokumentów z Evidence ID oraz wystawianie faktur
 sprzedażowych FA(3) i wysyłka ich w sesji interaktywnej z pobieraniem UPO
 (bez ponownej wysyłki przy niejednoznacznym wyniku). Szczegóły i źródła:
-[docs/KSEF.md](docs/KSEF.md). Świadomie **nie** udajemy,
-że działają integracje, których jeszcze nie ma: bankowość, OCR i agenci AI
-pojawią się jako rzeczywiste adaptery z ekranami
-podłączenia, a nie atrapy. Żadne fikcyjne dane nie są prezentowane jako
-rzeczywiste.
+[docs/KSEF.md](docs/KSEF.md).
+
+Działa też bankowość w trybie odczytu: adapter Salt Edge (Open Banking
+AIS, zgoda w banku przez redirect — bez przechowywania danych logowania),
+import wyciągów MT940/CSV z Evidence ID i idempotentnym zapisem
+transakcji, kategoryzacja regułami oraz propozycje dopasowań transakcji
+do faktur potwierdzane przez użytkownika (nic nie księguje się samo).
+Bez skonfigurowanego dostawcy import wyciągów działa, a połączenie z
+bankiem uczciwie zgłasza brak konfiguracji. Szczegóły i źródła:
+[docs/BANKING.md](docs/BANKING.md). Świadomie **nie** udajemy, że działają
+integracje, których jeszcze nie ma: OCR i agenci AI pojawią się jako
+rzeczywiste adaptery z ekranami podłączenia, a nie atrapy. Żadne fikcyjne
+dane nie są prezentowane jako rzeczywiste.
 
 ## Cennik PRO (netto / miesiąc)
 

@@ -8,7 +8,14 @@
 
 export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024; // 25 MB
 
-export type DocumentFileType = "pdf" | "jpeg" | "png" | "webp" | "xml";
+export type DocumentFileType =
+  | "pdf"
+  | "jpeg"
+  | "png"
+  | "webp"
+  | "xml"
+  | "mt940"
+  | "csv";
 
 export interface DetectedDocumentType {
   readonly type: DocumentFileType;
@@ -22,6 +29,8 @@ const TYPES: Record<DocumentFileType, DetectedDocumentType> = {
   png: { type: "png", mimeType: "image/png", extension: "png" },
   webp: { type: "webp", mimeType: "image/webp", extension: "webp" },
   xml: { type: "xml", mimeType: "application/xml", extension: "xml" },
+  mt940: { type: "mt940", mimeType: "text/plain", extension: "sta" },
+  csv: { type: "csv", mimeType: "text/csv", extension: "csv" },
 };
 
 function startsWith(bytes: Uint8Array, signature: readonly number[]): boolean {
@@ -49,6 +58,27 @@ function looksLikeXml(bytes: Uint8Array): boolean {
   );
 }
 
+/**
+ * Bank statements are plain text, so they are recognised by structure,
+ * not magic bytes: MT940 tags, or a CSV header naming a date and amount
+ * column. Arbitrary text files stay rejected.
+ */
+function detectStatementType(bytes: Uint8Array): DetectedDocumentType | null {
+  const head = ascii(bytes, 0, Math.min(bytes.length, 8192));
+  if (head.includes("\0")) return null;
+  if (/:((20|25|60[FM]|61)):/.test(head)) return TYPES.mt940;
+  const firstLine = head.replace(/^\uFEFF/, "").split(/\r?\n/)[0] ?? "";
+  const folded = firstLine
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/ł/g, "l");
+  const hasDate = /(data|date)/.test(folded);
+  const hasAmount = /(kwota|amount|obciazenie|uznanie|debit|credit)/.test(folded);
+  if (hasDate && hasAmount && /[;,\t]/.test(firstLine)) return TYPES.csv;
+  return null;
+}
+
 /** Detect the real file type from magic bytes; null when unsupported. */
 export function detectDocumentType(
   bytes: Uint8Array,
@@ -68,6 +98,8 @@ export function detectDocumentType(
     return TYPES.webp;
   }
   if (looksLikeXml(bytes)) return TYPES.xml;
+  const statement = detectStatementType(bytes);
+  if (statement) return statement;
   return null;
 }
 
@@ -96,7 +128,7 @@ export function validateDocumentBytes(bytes: Uint8Array): DocumentValidation {
       ok: false,
       status: 415,
       error:
-        "Nieobsługiwany typ pliku. SALDO przyjmuje dokumenty PDF, JPEG, PNG, WebP i XML (faktury ustrukturyzowane).",
+        "Nieobsługiwany typ pliku. SALDO przyjmuje dokumenty PDF, JPEG, PNG, WebP, XML (faktury ustrukturyzowane) oraz wyciągi bankowe MT940 i CSV.",
     };
   }
   return { ok: true, detected, sizeBytes: bytes.length };

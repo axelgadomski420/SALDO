@@ -23,7 +23,7 @@ export const MODULES: readonly SaldoModule[] = [
   { id: "tax", name: "SALDO TAX ENGINE", responsibility: "Wersjonowane reguły podatkowe", status: "planned", stage: 2 },
   { id: "cfo", name: "SALDO CFO", responsibility: "Płynność, rentowność i budżety", status: "planned", stage: 2 },
   { id: "documents", name: "SALDO DOCUMENT INTELLIGENCE", responsibility: "Przyjęcie dokumentów, deduplikacja i Evidence ID; OCR w kolejnym kroku", status: "foundation", stage: 1 },
-  { id: "banking", name: "SALDO BANKING", responsibility: "Rachunki i transakcje przez Open Banking", status: "planned", stage: 1 },
+  { id: "banking", name: "SALDO BANKING", responsibility: "Rachunki i transakcje read-only: Open Banking i import wyciągów MT940/CSV", status: "foundation", stage: 1 },
   { id: "api-fabric", name: "SALDO API FABRIC", responsibility: "Katalog możliwości API i kompozycja planów", status: "planned", stage: 3 },
   { id: "executor", name: "SALDO EXECUTOR", responsibility: "Wykonywanie operacji w ramach mandatu (PCAFE)", status: "planned", stage: 4 },
   { id: "guardian", name: "SALDO GUARDIAN", responsibility: "Niezależna weryfikacja danych i planów", status: "planned", stage: 2 },

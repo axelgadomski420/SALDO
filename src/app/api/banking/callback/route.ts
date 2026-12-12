@@ -1,0 +1,39 @@
+import { NextResponse } from "next/server";
+import { getPool } from "@/server/db";
+import { databaseNotConfigured, readJsonBody } from "@/server/http";
+import { guardOrganization } from "@/server/ksef/guard";
+import { bankingErrorResponse } from "@/server/banking/http";
+import { completeConsent, connectionView } from "@/server/banking/service";
+
+/**
+ * Consent callback: the banking page calls this after the provider
+ * redirect back to SALDO, with the one-time state from the return URL.
+ * The connection activates only on provider confirmation.
+ */
+export async function POST(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const body = await readJsonBody(request);
+  if (!body || typeof body.state !== "string") {
+    return NextResponse.json(
+      { error: "Brak parametru zgody (state)." },
+      { status: 400 },
+    );
+  }
+  const guard = await guardOrganization(
+    pool,
+    body.organizationId,
+    "organization:manage",
+  );
+  if (!guard.ok) return guard.response;
+  try {
+    const { connection, sync } = await completeConsent(pool, {
+      organizationId: body.organizationId as string,
+      actorUserId: guard.user.id,
+      state: body.state,
+    });
+    return NextResponse.json({ connection: connectionView(connection), sync });
+  } catch (error) {
+    return bankingErrorResponse(error);
+  }
+}

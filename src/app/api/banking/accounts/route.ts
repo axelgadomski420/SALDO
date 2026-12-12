@@ -1,0 +1,15 @@
+import { NextResponse } from "next/server";
+import { getPool } from "@/server/db";
+import { databaseNotConfigured } from "@/server/http";
+import { guardOrganization } from "@/server/ksef/guard";
+import { accountView, listAccounts } from "@/server/banking/service";
+
+export async function GET(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const organizationId = new URL(request.url).searchParams.get("organizationId");
+  const guard = await guardOrganization(pool, organizationId, "documents:read");
+  if (!guard.ok) return guard.response;
+  const accounts = await listAccounts(pool, organizationId as string);
+  return NextResponse.json({ accounts: accounts.map(accountView) });
+}

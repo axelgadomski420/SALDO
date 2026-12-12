@@ -10,7 +10,7 @@ export type GuardResult =
   | { ok: false; response: NextResponse };
 
 /**
- * Session + tenant boundary + permission for KSeF endpoints. A non-member
+ * Session + tenant boundary + permission for integration endpoints. A non-member
  * gets the same 404 as for a nonexistent organization.
  */
 export async function guardOrganization(
@@ -40,7 +40,7 @@ export async function guardOrganization(
       ok: false,
       response: jsonError(
         403,
-        "Twoja rola nie pozwala zarządzać integracją KSeF tej organizacji.",
+        "Twoja rola nie pozwala na tę operację w tej organizacji.",
       ),
     };
   }
