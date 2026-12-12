@@ -27,6 +27,8 @@ export default function HomePage() {
           <a href="/agents">Agenci</a>
           <a href="/strategy">Strategia</a>
           <a href="/scout-legal">SCOUT i LEGAL</a>
+          <a href="/operator">OPERATOR</a>
+          <a href="/learning">LEARNING</a>
           <a href="/briefing">Briefing</a>
           <a href="/ai">AI Router</a>
           <a href="/login">Zaloguj się</a>

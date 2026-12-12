@@ -105,7 +105,24 @@ export async function runAgents(
         input.organizationId,
         agentId,
       );
-      const drafts = applyExperiencePriorities(ruleDrafts, experiences);
+      // Human-approved LEARNING tuning parameters (bounded, versioned).
+      const tuningRows = await pool
+        .query(
+          `select parameter_key, value from learning_parameters
+            where organization_id = $1 and active`,
+          [input.organizationId],
+        )
+        .then((r) => r.rows as { parameter_key: string; value: number }[])
+        .catch(() => []);
+      const tuningParameters: Record<string, number> = {};
+      for (const row of tuningRows) {
+        tuningParameters[row.parameter_key] = Number(row.value);
+      }
+      const drafts = applyExperiencePriorities(
+        ruleDrafts,
+        experiences,
+        tuningParameters,
+      );
       const { rows: existing } = await pool.query(
         `select dedupe_key from agent_findings
           where organization_id = $1 and status in ('open', 'acknowledged')`,

@@ -906,6 +906,8 @@ export type TopicId =
   | "integrations"
   | "opportunities"
   | "compliance"
+  | "operations"
+  | "learning"
   | "other";
 
 const TOPIC_BY_TYPE: Record<string, TopicId> = {
@@ -955,6 +957,10 @@ const TOPIC_BY_TYPE: Record<string, TopicId> = {
   "legal-change-upcoming": "compliance",
   "document-risk-no-payment-term": "compliance",
   "document-risk-no-indexation-clause": "compliance",
+  "operator-task-failed": "operations",
+  "operator-task-blocked": "operations",
+  "learning-drift": "learning",
+  "learning-proposals-open": "learning",
 };
 
 export function findingTopic(finding: CollectiveFinding): TopicId {
@@ -973,6 +979,8 @@ const TOPIC_LABELS: Record<TopicId, string> = {
   integrations: "Integracje",
   opportunities: "Okazje (SCOUT)",
   compliance: "Compliance (LEGAL)",
+  operations: "Operacje (OPERATOR)",
+  learning: "Uczenie kolektywu (LEARNING)",
   other: "Pozostałe",
 };
 
@@ -1211,6 +1219,8 @@ const TOPIC_SCENARIOS: Record<TopicId, readonly ScenarioKind[]> = {
   integrations: [],
   opportunities: ["price-increase", "dso-reduction"],
   compliance: [],
+  operations: [],
+  learning: [],
   other: ["price-increase", "cost-reduction", "dso-reduction"],
 };
 

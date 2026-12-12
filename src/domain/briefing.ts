@@ -86,6 +86,14 @@ export interface BriefingInput {
     readonly dueDate: string;
     readonly status: string;
   }[];
+  /** Failed/blocked OPERATOR tasks from the last day (internal queue). */
+  readonly operatorAlerts?: readonly {
+    readonly kind: string;
+    readonly status: string;
+    readonly error: string | null;
+  }[];
+  /** Weekly LEARNING report lines (Mondays); empty otherwise. */
+  readonly learningWeekly?: readonly string[];
   readonly reviewQueueCount: number;
   readonly needsReconciliationCount: number;
   /** Categories whose last-30d outflow grew vs the previous 30d. */
@@ -304,9 +312,15 @@ function futureSection(input: BriefingInput): BriefingItem[] {
 }
 
 function actionsSection(input: BriefingInput): BriefingItem[] {
-  const items: BriefingItem[] = (input.monthlyReports ?? []).map((report) => ({
-    text: `Wygenerowano miesięczny raport finansowy za ${report.periodLabel} — rachunek wyników, bilans uproszczony, przepływy i struktura kosztów czekają w zakładce Raporty.`,
-  }));
+  const learningItems: BriefingItem[] = (input.learningWeekly ?? []).map(
+    (line) => ({ text: `[LEARNING] ${line}` }),
+  );
+  const items: BriefingItem[] = [
+    ...learningItems,
+    ...(input.monthlyReports ?? []).map((report) => ({
+      text: `Wygenerowano miesięczny raport finansowy za ${report.periodLabel} — rachunek wyników, bilans uproszczony, przepływy i struktura kosztów czekają w zakładce Raporty.`,
+    })),
+  ];
   if (input.activity.lines.length === 0 && items.length === 0) {
     return [
       {
@@ -361,6 +375,12 @@ function attentionSection(input: BriefingInput): BriefingItem[] {
         severity: "warning",
       });
     }
+  }
+  for (const alert of (input.operatorAlerts ?? []).slice(0, 3)) {
+    items.push({
+      text: `[OPERATOR] Zadanie wewnętrzne „${alert.kind}” ${alert.status === "failed" ? "nie powiodło się po wszystkich próbach (dead-letter)" : "jest zablokowane"}${alert.error ? `: ${alert.error}` : ""} Sprawdź kolejkę na ekranie OPERATOR.`,
+      severity: alert.status === "failed" ? "warning" : "info",
+    });
   }
   for (const deadline of (input.legalDeadlines ?? []).slice(0, 3)) {
     items.push({

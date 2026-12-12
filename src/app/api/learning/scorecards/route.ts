@@ -1,0 +1,30 @@
+import { NextResponse } from "next/server";
+import { getPool } from "@/server/db";
+import { databaseNotConfigured } from "@/server/http";
+import { guardOrganization } from "@/server/ksef/guard";
+import {
+  listLearningParameters,
+  loadScorecards,
+  loadWeeklyLearningLines,
+} from "@/server/learning/service";
+
+/** LEARNING scorecards: effectiveness, false alarms, calibration, drift. */
+export async function GET(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const organizationId = new URL(request.url).searchParams.get("organizationId");
+  const guard = await guardOrganization(pool, organizationId, "learning:read");
+  if (!guard.ok) return guard.response;
+  const [scorecards, parameters, weeklyReport] = await Promise.all([
+    loadScorecards(pool, organizationId as string),
+    listLearningParameters(pool, organizationId as string),
+    loadWeeklyLearningLines(pool, organizationId as string),
+  ]);
+  return NextResponse.json({
+    scorecards,
+    parameters,
+    weeklyReport,
+    boundary:
+      "LEARNING proponuje zmiany parametrów priorytetów w granicach ±15 pkt po backteście shadow; aktywuje je wyłącznie decyzja człowieka. Reguły podatkowe, uprawnienia i kod nigdy nie zmieniają się automatycznie.",
+  });
+}

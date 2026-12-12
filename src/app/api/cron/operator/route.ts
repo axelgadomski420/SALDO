@@ -1,0 +1,32 @@
+import { NextResponse } from "next/server";
+import { verifyCronSecret } from "@/domain/briefing";
+import { getPool } from "@/server/db";
+import { databaseNotConfigured, jsonError } from "@/server/http";
+import { processOperatorTasks } from "@/server/operator/service";
+
+/**
+ * OPERATOR queue worker entry point. Poke it every few minutes from an
+ * external scheduler:
+ *   curl -X POST -H "Authorization: Bearer $CRON_SECRET" …/api/cron/operator
+ * Materializes due schedules and processes due tasks for all
+ * organizations; atomic claim + idempotency make extra pokes harmless.
+ * Without CRON_SECRET the endpoint answers an honest 503.
+ */
+export async function POST(request: Request) {
+  const auth = request.headers.get("authorization") ?? "";
+  const provided = auth.startsWith("Bearer ") ? auth.slice(7) : null;
+  const verdict = verifyCronSecret(provided, process.env.CRON_SECRET);
+  if (verdict === "not-configured") {
+    return jsonError(
+      503,
+      "Kolejka OPERATORA nie jest skonfigurowana (brak CRON_SECRET).",
+    );
+  }
+  if (verdict === "mismatch") {
+    return jsonError(401, "Nieprawidłowy sekret harmonogramu.");
+  }
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const result = await processOperatorTasks(pool, { limit: 50 });
+  return NextResponse.json(result);
+}

@@ -14,6 +14,7 @@ import {
 import { appendAudit } from "@/server/audit";
 import { recordForecastPrediction } from "@/server/agents/experiences";
 import { complete } from "@/server/ai/service";
+import { loadWeeklyLearningLines } from "@/server/learning/service";
 import { loadCeoPrioritiesForBriefing } from "@/server/strategy/service";
 import { loadTwinBundle } from "@/server/twin/service";
 import { listDeadlines } from "@/server/ngo/service";
@@ -445,6 +446,35 @@ export async function generateBriefing(
       pool,
       input.organizationId,
     ).catch(() => []),
+    operatorAlerts: await pool
+      .query(
+        `select kind, status, error from operator_tasks
+          where organization_id = $1 and status in ('failed', 'blocked')
+            and created_at > now() - interval '36 hours'
+          order by created_at desc limit 5`,
+        [input.organizationId],
+      )
+      .then((result) =>
+        (
+          result.rows as {
+            kind: string;
+            status: string;
+            error: string | null;
+          }[]
+        ).map((row) => ({
+          kind: row.kind,
+          status: row.status,
+          error: row.error,
+        })),
+      )
+      .catch(() => []),
+    // Weekly LEARNING report rides the Monday briefing.
+    learningWeekly:
+      new Date(`${date}T12:00:00Z`).getUTCDay() === 1
+        ? await loadWeeklyLearningLines(pool, input.organizationId, now).catch(
+            () => [],
+          )
+        : [],
     reviewQueueCount: Number(
       (reviewQueue.rows[0] as { count: number }).count,
     ),

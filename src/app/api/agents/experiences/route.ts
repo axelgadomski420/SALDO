@@ -13,6 +13,8 @@ const KINDS = [
   "tax_outcome",
   "posting_outcome",
   "strategy_outcome",
+  "operator_outcome",
+  "learning_outcome",
 ];
 const OUTCOMES = ["pending", "confirmed", "refuted", "partial"];
 

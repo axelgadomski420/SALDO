@@ -456,7 +456,7 @@ create table agent_runs (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
   agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo',
-                        'ceo', 'strategist', 'red-team', 'scout', 'legal')),
+                        'ceo', 'strategist', 'red-team', 'scout', 'legal', 'operator', 'learning')),
   trigger text not null default 'manual' check (trigger in ('manual', 'schedule')),
   status text not null default 'running'
     check (status in ('running', 'completed', 'failed')),
@@ -476,7 +476,7 @@ create table agent_findings (
   organization_id uuid not null references organizations(id),
   run_id uuid references agent_runs(id),
   agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo',
-                        'ceo', 'strategist', 'red-team', 'scout', 'legal')),
+                        'ceo', 'strategist', 'red-team', 'scout', 'legal', 'operator', 'learning')),
   type text not null,
   severity text not null check (severity in ('info', 'warning', 'critical')),
   title text not null,
@@ -669,11 +669,12 @@ create table agent_experiences (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
   agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo',
-                        'ceo', 'strategist', 'red-team', 'scout', 'legal')),
+                        'ceo', 'strategist', 'red-team', 'scout', 'legal', 'operator', 'learning')),
   kind text not null
     check (kind in ('finding_outcome', 'forecast_outcome', 'match_outcome',
                     'extraction_correction', 'tax_outcome',
-                    'posting_outcome', 'strategy_outcome')),
+                    'posting_outcome', 'strategy_outcome',
+                    'operator_outcome', 'learning_outcome')),
   subject_key text not null,
   problem text not null,
   assumptions jsonb not null default '{}'::jsonb,
@@ -1092,3 +1093,105 @@ create unique index legal_changes_org_dedupe_unique
   where organization_id is not null;
 create index legal_changes_effective_idx
   on legal_changes (effective_date);
+
+-- Etap III OPERATOR: safe internal task queue. Kinds are an allow-list
+-- of reversible operations without financial/legal effect; mandate-only
+-- work (payments, invoice sending, booking, external e-mail) cannot be
+-- queued at all. Claim is atomic (for update skip locked), retries use
+-- exponential backoff, exhausted tasks land in dead-letter (failed)
+-- with the reason. steps records the PCAFE-lite trail.
+create table operator_tasks (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  kind text not null check (kind in (
+    'refresh-findings', 'generate-posting-proposals', 'generate-briefing',
+    'monthly-report', 'evaluate-forecasts', 'refresh-fx', 'ksef-sync',
+    'internal-reminders', 'learning-review', 'ceo-cycle')),
+  payload jsonb not null default '{}'::jsonb,
+  status text not null default 'queued'
+    check (status in ('queued', 'running', 'done', 'failed', 'blocked', 'cancelled')),
+  scheduled_for timestamptz not null default now(),
+  attempts int not null default 0 check (attempts >= 0),
+  max_attempts int not null default 3 check (max_attempts between 1 and 10),
+  idempotency_key text not null,
+  result jsonb,
+  error text,
+  steps jsonb not null default '[]'::jsonb,
+  created_by_kind text not null default 'human'
+    check (created_by_kind in ('agent', 'human', 'schedule')),
+  created_by uuid references users(id),
+  claimed_at timestamptz,
+  finished_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (organization_id, idempotency_key)
+);
+create index operator_tasks_due_idx
+  on operator_tasks (status, scheduled_for)
+  where status = 'queued';
+create index operator_tasks_organization_created_idx
+  on operator_tasks (organization_id, created_at desc);
+
+create table operator_schedules (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  kind text not null check (kind in (
+    'refresh-findings', 'generate-posting-proposals', 'generate-briefing',
+    'monthly-report', 'evaluate-forecasts', 'refresh-fx', 'ksef-sync',
+    'internal-reminders', 'learning-review', 'ceo-cycle')),
+  cadence text not null check (cadence in ('daily', 'weekly', 'monthly')),
+  hour int not null default 7 check (hour between 0 and 23),
+  enabled boolean not null default true,
+  next_run_at timestamptz not null,
+  last_run_at timestamptz,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (organization_id, kind, cadence)
+);
+create index operator_schedules_due_idx
+  on operator_schedules (next_run_at) where enabled;
+
+-- Etap III LEARNING: tuning proposals are shadow-backtested suggestions;
+-- only a human decision activates a parameter. Parameters are bounded
+-- priority adjustments (-15..15), versioned, one active version per key,
+-- rollback writes a new version with the previous value. Learning never
+-- touches tax rules, permissions or code.
+create table tuning_proposals (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  parameter_key text not null,
+  agent_id text not null,
+  finding_type text not null,
+  current_value int not null check (current_value between -15 and 15),
+  proposed_value int not null check (proposed_value between -15 and 15),
+  rationale text not null,
+  backtest jsonb not null default '{}'::jsonb,
+  status text not null default 'proposed'
+    check (status in ('proposed', 'approved', 'rejected')),
+  decided_by uuid references users(id),
+  decided_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index tuning_proposals_open_unique
+  on tuning_proposals (organization_id, parameter_key)
+  where status = 'proposed';
+create index tuning_proposals_organization_status_idx
+  on tuning_proposals (organization_id, status, created_at desc);
+
+create table learning_parameters (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  parameter_key text not null,
+  value int not null check (value between -15 and 15),
+  version int not null check (version >= 1),
+  active boolean not null default true,
+  source_proposal_id uuid references tuning_proposals(id),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  unique (organization_id, parameter_key, version)
+);
+create unique index learning_parameters_active_unique
+  on learning_parameters (organization_id, parameter_key)
+  where active;

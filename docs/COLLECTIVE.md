@@ -1,9 +1,12 @@
-# SALDO COLLECTIVE — CEO, STRATEGIST, RED TEAM (Etap III, fundament)
+# SALDO COLLECTIVE — CEO, STRATEGIST, RED TEAM, OPERATOR, LEARNING (Etap III)
 
 Etap III zaczyna się od koordynacji: agenci analityczni (CFO, FUTURE, TAX,
-GUARDIAN, ACCOUNTANT, NGO, SCOUT, LEGAL) zgłaszają ustalenia, a role kolektywu zamieniają
-je w decyzje przygotowane dla człowieka. **Nikt w kolektywie nie wykonuje
-operacji finansowych** — wykonanie wymaga mandatu z Etapu IV. Opcjonalny
+GUARDIAN, ACCOUNTANT, NGO, SCOUT, LEGAL) zgłaszają ustalenia, role kolektywu zamieniają
+je w decyzje przygotowane dla człowieka, OPERATOR wykonuje bezpieczne
+zadania wewnętrzne, a LEARNING mierzy skuteczność kolektywu. **Nikt
+w kolektywie nie wykonuje operacji finansowych** — wykonanie wymaga
+mandatu z Etapu IV. Kolektyw liczy 13 agentów; BANKING i API ARCHITECT
+pozostają przyszłymi rolami. Opcjonalny
 komentarz LLM może dotyczyć wyłącznie agregatów i jest oznaczony
 `verified:false`; obliczenia są deterministyczne.
 
@@ -17,6 +20,8 @@ komentarz LLM może dotyczyć wyłącznie agregatów i jest oznaczony
 | SALDO CEO | Koordynator: deduplikacja ustaleń agentów, wykrywanie konfliktów, Top 3 priorytety, pakiety decyzyjne z rekomendacją |
 | SALDO SCOUT | Okazje i sygnały z danych wewnętrznych, kursy NBP z oficjalnego źródła, rejestr źródeł zewnętrznych (szczegóły: docs/SCOUT_LEGAL.md) |
 | SALDO LEGAL | Kalendarz compliance z podstawą prawną i rejestr zmian prawnych ze źródłami; informacyjnie, nie porada prawna (szczegóły: docs/SCOUT_LEGAL.md) |
+| SALDO OPERATOR | Kolejka bezpiecznych zadań wewnętrznych z harmonogramami, retry/dead-letter i śladem PCAFE-lite; operacje mandatowe odrzuca (szczegóły: docs/OPERATOR_LEARNING.md) |
+| SALDO LEARNING | Karty skuteczności, dryf, propozycje strojenia priorytetów w trybie shadow z backtestem; parametry aktywuje człowiek, wersjonowane i odwracalne (szczegóły: docs/OPERATOR_LEARNING.md) |
 
 ## Scenariusze STRATEGIST (`src/domain/strategy.ts`)
 
@@ -121,12 +126,12 @@ odpowiadają uczciwe 503.
 
 ## Granice i pominięcia
 
-- SCOUT, LEGAL, API ARCHITECT, OPERATOR i LEARNING jako osobni agenci —
-  poza tym przyrostem (OPERATOR wymaga mandatów Etapu IV).
+- BANKING i API ARCHITECT jako osobni agenci — przyszłe role (BANKING
+  wymaga mandatów Etapu IV).
 - Negocjacje między agentami prowadzone przez LLM — krytyka i koordynacja
   są regułowe i deterministyczne; LLM może co najwyżej komentować
   agregaty (`verified:false`).
-- Embeddingi/Qdrant i tryb shadow dla nowych strategii — nadal
-  zaplanowane, nie udawane.
+- Embeddingi/Qdrant — nadal zaplanowane, nie udawane. Tryb shadow działa
+  dla propozycji strojenia LEARNING (backtest na historii).
 - Scenariusze są symulacjami z założeniami, nie prognozami gwarantowanymi
   ani rekomendacjami inwestycyjnymi.

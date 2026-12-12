@@ -30,7 +30,9 @@ export type AgentId =
   | "strategist"
   | "red-team"
   | "scout"
-  | "legal";
+  | "legal"
+  | "operator"
+  | "learning";
 
 export interface AgentDefinition {
   readonly id: AgentId;
@@ -101,6 +103,18 @@ export const AGENTS: readonly AgentDefinition[] = [
     tools: ["legal-calendar", "legal-changes", "documents"],
   },
   {
+    id: "operator",
+    name: "SALDO OPERATOR",
+    responsibility: "Bezpieczne operacje wewnętrzne z kolejki: odświeżanie ustaleń, propozycje dekretacji, briefing, raporty, kursy NBP, synchronizacja KSeF read-only — bez skutku finansowego i prawnego; operacje mandatowe odrzuca",
+    tools: ["operator-queue", "operator-schedules", "pcafe-lite"],
+  },
+  {
+    id: "learning",
+    name: "SALDO LEARNING",
+    responsibility: "Meta-analiza kolektywu: karty skuteczności, wykrywanie dryfu i propozycje strojenia priorytetów w trybie shadow z backtestem — zmiany tylko za decyzją człowieka, w jawnych granicach i odwracalne",
+    tools: ["experience-memory", "scorecards", "shadow-backtest"],
+  },
+  {
     id: "ceo",
     name: "SALDO CEO",
     responsibility: "Koordynator kolektywu: deduplikacja ustaleń, konflikty między agentami, Top 3 priorytety i pakiety decyzyjne dla człowieka",
@@ -125,7 +139,9 @@ export interface FindingEvidence {
     | "grant-deadline"
     | "legal-obligation"
     | "legal-change"
-    | "external-source";
+    | "external-source"
+    | "operator-task"
+    | "learning-proposal";
   readonly id: string;
   readonly label: string;
 }
@@ -1068,9 +1084,13 @@ export function runAgentRules(
     case "ceo":
     case "strategist":
     case "red-team":
-      // Collective roles work in the CEO cycle (src/domain/strategy.ts):
-      // STRATEGIST simulates, RED TEAM criticizes, CEO coordinates and
-      // prepares decision packages. They emit no standalone findings.
+    case "operator":
+    case "learning":
+      // Collective roles work in the CEO cycle (src/domain/strategy.ts)
+      // and the operator/learning services: STRATEGIST simulates, RED
+      // TEAM criticizes, CEO coordinates, OPERATOR runs the safe task
+      // queue, LEARNING analyses scorecards. They emit no standalone
+      // twin findings; CEO surfaces their state in priorities.
       return [];
   }
 }

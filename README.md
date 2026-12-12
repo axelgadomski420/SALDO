@@ -120,7 +120,7 @@ w briefingu) i przygotowuje pakiety decyzyjne na ekranie /strategy.
 Decyzja człowieka zasila pamięć doświadczeń; agenci nadal niczego nie
 wykonują finansowo. Szczegóły: [docs/COLLECTIVE.md](docs/COLLECTIVE.md).
 
-Działają też agenci SCOUT i LEGAL (kolektyw liczy 11 agentów): SCOUT
+Działają też agenci SCOUT i LEGAL: SCOUT
 wykrywa okazje z danych firmy (rosnący i uśpieni kontrahenci, koszty
 rosnące szybciej niż przychody, sezonowość, nadwyżka ponad bufor) ze
 szacunkową wartością i dowodami oraz wycenia faktury walutowe kursem
@@ -132,6 +132,19 @@ kalendarz compliance per rodzaj organizacji z podstawą prawną
 zmian prawnych wyłącznie ze zweryfikowanymi źródłami — informacyjnie,
 nie jako porada prawna. Ekran /scout-legal, szczegóły w
 [docs/SCOUT_LEGAL.md](docs/SCOUT_LEGAL.md).
+
+Kolektyw domykają OPERATOR i LEARNING (13 agentów): OPERATOR wykonuje
+z kolejki wyłącznie bezpieczne operacje wewnętrzne (odświeżanie ustaleń,
+propozycje dekretacji, briefing, raport miesięczny, ocena prognoz, kursy
+NBP, synchronizacja KSeF read-only, przypomnienia wewnętrzne, przegląd
+LEARNING, cykl CEO) z harmonogramami, retry i dead-letter oraz śladem
+PCAFE-lite — płatności, wysyłkę faktur, księgowanie bez człowieka
+i e-maile do kontrahentów odrzuca jako operacje mandatowe Etapu IV.
+LEARNING prowadzi karty skuteczności agentów, wykrywa dryf i proponuje
+strojenie priorytetów po backteście shadow; parametry (±15 pkt) aktywuje
+wyłącznie decyzja człowieka, są wersjonowane i odwracalne rollbackiem.
+Ekrany /operator i /learning, szczegóły w
+[docs/OPERATOR_LEARNING.md](docs/OPERATOR_LEARNING.md).
 
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
 ma: generowanie JPK i deklaracje roczne

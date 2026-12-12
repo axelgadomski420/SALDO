@@ -20,6 +20,7 @@ import {
 } from "@/server/agents/experiences";
 import { appendAudit } from "@/server/audit";
 import { buildReportForOrganization } from "@/server/reports/service";
+import { loadLearningCeoSignals } from "@/server/learning/service";
 import { organizationContext } from "@/server/tax/service";
 import { loadTwinBundle } from "@/server/twin/service";
 
@@ -239,6 +240,93 @@ async function loadOpenFindings(
   }));
 }
 
+
+/**
+ * OPERATOR + LEARNING state as collective findings for the CEO cycle:
+ * failed/blocked internal tasks and agent drift / open tuning proposals
+ * compete for Top-3 priorities like every other agent's findings.
+ */
+async function loadOperatorLearningFindings(
+  pool: Pool,
+  organizationId: string,
+): Promise<CollectiveFinding[]> {
+  const findings: CollectiveFinding[] = [];
+  try {
+    const { rows } = await pool.query(
+      `select id, kind, status, error from operator_tasks
+        where organization_id = $1 and status in ('failed', 'blocked')
+          and created_at > now() - interval '7 days'
+        order by created_at desc limit 10`,
+      [organizationId],
+    );
+    for (const row of rows as {
+      id: string;
+      kind: string;
+      status: string;
+      error: string | null;
+    }[]) {
+      findings.push({
+        id: row.id,
+        agentId: "operator",
+        type:
+          row.status === "failed"
+            ? "operator-task-failed"
+            : "operator-task-blocked",
+        severity: row.status === "failed" ? "warning" : "info",
+        title:
+          row.status === "failed"
+            ? `Zadanie OPERATORA „${row.kind}” trafiło do dead-letter`
+            : `Zadanie OPERATORA „${row.kind}” zablokowane`,
+        description: row.error ?? "Brak szczegółów błędu w zadaniu.",
+        recommendation:
+          "Sprawdź kolejkę OPERATORA: popraw konfigurację albo zakolejkuj zadanie ponownie; operacje mandatowe nadal wymagają Etapu IV.",
+        priority: row.status === "failed" ? 60 : 30,
+        status: "open",
+        dedupeKey: `operator:${row.status}:${row.id}`,
+      });
+    }
+  } catch {
+    // Operator tables unavailable: CEO cycle continues without them.
+  }
+  try {
+    const signals = await loadLearningCeoSignals(pool, organizationId);
+    for (const agentId of signals.driftAgents) {
+      findings.push({
+        id: `learning-drift:${agentId}`,
+        agentId: "learning",
+        type: "learning-drift",
+        severity: "warning",
+        title: `Dryf skuteczności agenta ${agentId.toUpperCase()}`,
+        description:
+          "LEARNING wykrył spadek trafności ustaleń tego agenta o co najmniej 20 pp (ostatnie 30 dni vs poprzednie 60) przy wystarczającej próbie.",
+        recommendation:
+          "Przejrzyj kartę skuteczności na ekranie LEARNING i rozważ propozycję strojenia priorytetów.",
+        priority: 60,
+        status: "open",
+        dedupeKey: `learning:drift:${agentId}`,
+      });
+    }
+    if (signals.openProposals > 0) {
+      findings.push({
+        id: "learning-proposals-open",
+        agentId: "learning",
+        type: "learning-proposals-open",
+        severity: "info",
+        title: `${signals.openProposals} propozycji strojenia LEARNING czeka na decyzję`,
+        description: `Propozycje przeszły backtest shadow${signals.riskyProposals > 0 ? `; ${signals.riskyProposals} oznaczono jako ryzykowne` : ""}. Żaden parametr nie zmieni się bez decyzji człowieka.`,
+        recommendation:
+          "Zatwierdź albo odrzuć propozycje na ekranie LEARNING; zatwierdzone są odwracalne rollbackiem.",
+        priority: 30,
+        status: "open",
+        dedupeKey: "learning:proposals-open",
+      });
+    }
+  } catch {
+    // Learning tables unavailable: CEO cycle continues without them.
+  }
+  return findings;
+}
+
 export interface DecisionPackageRecord {
   readonly id: string;
   readonly topic: string;
@@ -330,10 +418,12 @@ export async function runCeoCollective(
   const runId = (runRows[0] as { id: string }).id;
 
   try {
-    const [context, findings] = await Promise.all([
+    const [context, openFindings, operatorLearning] = await Promise.all([
       loadStrategyContext(pool, input.organizationId),
       loadOpenFindings(pool, input.organizationId),
+      loadOperatorLearningFindings(pool, input.organizationId),
     ]);
+    const findings = [...openFindings, ...operatorLearning];
     const { scenarios, unavailable } = simulateScenarios(context, input.params);
     const guardian = guardianVerifyPackage(scenarios, context, input.params);
     const { priorities, conflicts, packages } = buildDecisionPackages({

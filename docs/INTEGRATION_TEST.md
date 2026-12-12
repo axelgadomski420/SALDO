@@ -24,7 +24,12 @@ strategy_outcome), SCOUT i LEGAL (sygnały rosnącego/uśpionego
 kontrahenta z faktur, rejestr źródeł, kalendarz compliance JDG kontra
 spółka, rejestr zmian prawnych i ostrzeżenie agenta LEGAL; odświeżenie
 kursów NBP tylko gdy sieć dostępna — inaczej jawny błąd 502 i pominięcie
-kroku), uczciwe statusy integracji
+kroku), OPERATOR i LEARNING (kolejkowanie briefingu i propozycji,
+idempotencja, odrzucenie płatności jako operacji mandatowej, harmonogram,
+przetwarzanie cronem/przez API ze śladem PCAFE-lite, zablokowana
+synchronizacja KSeF bez połączenia, anulowanie, karty skuteczności
+13 agentów, propozycja strojenia z backtestem, zatwierdzenie parametru
+i rollback), uczciwe statusy integracji
 (KSeF/bankowość/AI nieskonfigurowane), granica tenanta oraz wylogowanie
 i ponowne logowanie.
 

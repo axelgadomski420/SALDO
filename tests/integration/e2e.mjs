@@ -284,7 +284,7 @@ r = await alice.request("/api/agents/run", {
   json: { organizationId: orgId },
 });
 expectStatus(r, 200, "run agents");
-assert.equal(r.data.runs.length, 11); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL
+assert.equal(r.data.runs.length, 13); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING
 assert.ok(r.data.runs.every((run) => run.status === "completed"), JSON.stringify(r.data.runs));
 const firstNew = r.data.runs.reduce((sum, run) => sum + run.newFindingsCount, 0);
 assert.ok(firstNew > 0, "agents must find the unconnected integrations");
@@ -669,7 +669,7 @@ ok("doświadczenia zapisane z ustaleń, dopasowania, korekty, podatku i prognozy
 
 r = await alice.request(`/api/agents/metrics?organizationId=${orgId}`);
 expectStatus(r, 200, "agent metrics");
-assert.equal(r.data.metrics.perAgent.length, 11); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL
+assert.equal(r.data.metrics.perAgent.length, 13); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING
 const guardianMetrics = r.data.metrics.perAgent.find((a) => a.agentId === "guardian");
 assert.ok(
   guardianMetrics.experiencesVerified >= 2,
@@ -1674,6 +1674,213 @@ assert.ok(
 ok("agenci SCOUT i LEGAL: przebieg zakończony, LEGAL ostrzega o zmianie prawnej");
 
 
+// 6b. OPERATOR + LEARNING: safe queue, mandate rejection, schedules,
+//     PCAFE-lite processing, blocked KSeF, scorecards, shadow proposals.
+r = await alice.request("/api/operator/tasks", {
+  method: "POST",
+  json: {
+    organizationId: orgId,
+    kind: "generate-briefing",
+    payload: { force: true },
+    idempotencyKey: `e2e-briefing-${runId}`,
+  },
+});
+expectStatus(r, 201, "enqueue briefing task");
+const briefingTaskId = r.data.task.id;
+r = await alice.request("/api/operator/tasks", {
+  method: "POST",
+  json: {
+    organizationId: orgId,
+    kind: "generate-briefing",
+    payload: { force: true },
+    idempotencyKey: `e2e-briefing-${runId}`,
+  },
+});
+expectStatus(r, 200, "duplicate enqueue idempotent");
+assert.equal(r.data.created, false);
+assert.equal(r.data.task.id, briefingTaskId);
+r = await alice.request("/api/operator/tasks", {
+  method: "POST",
+  json: {
+    organizationId: orgId,
+    kind: "generate-posting-proposals",
+    idempotencyKey: `e2e-proposals-${runId}`,
+  },
+});
+expectStatus(r, 201, "enqueue proposals task");
+const proposalsTaskId = r.data.task.id;
+ok("OPERATOR: zadania bezpieczne zakolejkowane, duplikat idempotentny");
+
+r = await alice.request("/api/operator/tasks", {
+  method: "POST",
+  json: { organizationId: orgId, kind: "payment" },
+});
+expectStatus(r, 422, "mandate-only task rejected");
+assert.match(r.data.error, /mandatu Etapu IV/);
+ok("OPERATOR: płatność odrzucona jako operacja mandatowa Etapu IV");
+
+r = await alice.request("/api/operator/schedules", {
+  method: "PUT",
+  json: {
+    organizationId: orgId,
+    kind: "refresh-findings",
+    cadence: "daily",
+    hour: 7,
+    enabled: true,
+  },
+});
+expectStatus(r, 200, "save operator schedule");
+assert.ok(r.data.schedule.nextRunAt, "schedule has next run");
+r = await alice.request(`/api/operator/schedules?organizationId=${orgId}`);
+expectStatus(r, 200, "list operator schedules");
+assert.ok(r.data.schedules.some((s) => s.kind === "refresh-findings"));
+ok("OPERATOR: harmonogram cykliczny zapisany z terminem następnego uruchomienia");
+
+if (cronSecret) {
+  r = await alice.request("/api/cron/operator", { method: "POST" });
+  expectStatus(r, 401, "operator cron without secret");
+  const cronResponse = await fetch(`${BASE}/api/cron/operator`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${cronSecret}` },
+  });
+  assert.equal(cronResponse.status, 200, "operator cron with secret");
+  const cronData = await cronResponse.json();
+  assert.ok(cronData.done >= 2, `operator cron done: ${JSON.stringify(cronData)}`);
+} else {
+  r = await alice.request("/api/cron/operator", { method: "POST" });
+  expectStatus(r, 503, "operator cron without configured secret");
+  r = await alice.request("/api/operator/process", {
+    method: "POST",
+    json: { organizationId: orgId, limit: 20 },
+  });
+  expectStatus(r, 200, "operator process now");
+  assert.ok(r.data.done >= 2, `operator process done: ${JSON.stringify(r.data)}`);
+}
+r = await alice.request(`/api/operator/tasks?organizationId=${orgId}`);
+expectStatus(r, 200, "list operator tasks after processing");
+for (const taskId of [briefingTaskId, proposalsTaskId]) {
+  const task = r.data.tasks.find((t) => t.id === taskId);
+  assert.ok(task, `task ${taskId} listed`);
+  assert.equal(task.status, "done", `task done: ${JSON.stringify(task)}`);
+  assert.ok(
+    task.steps.some((step) => step.phase === "verify" && step.ok),
+    "PCAFE-lite verify step recorded",
+  );
+  assert.ok(
+    task.steps.some((step) => step.phase === "evidence"),
+    "PCAFE-lite evidence step recorded",
+  );
+}
+ok("OPERATOR: cron/przetwarzanie wykonuje briefing i propozycje ze śladem PCAFE-lite");
+
+r = await alice.request("/api/operator/tasks", {
+  method: "POST",
+  json: {
+    organizationId: orgId,
+    kind: "ksef-sync",
+    idempotencyKey: `e2e-ksef-${runId}`,
+  },
+});
+expectStatus(r, 201, "enqueue ksef sync task");
+const ksefTaskId = r.data.task.id;
+r = await alice.request("/api/operator/process", {
+  method: "POST",
+  json: { organizationId: orgId, limit: 20 },
+});
+expectStatus(r, 200, "process blocked ksef task");
+r = await alice.request(`/api/operator/tasks?organizationId=${orgId}&status=blocked`);
+expectStatus(r, 200, "list blocked tasks");
+assert.ok(
+  r.data.tasks.some((t) => t.id === ksefTaskId && /KSeF nie jest połączony/.test(t.error ?? "")),
+  "ksef sync blocked honestly without connection",
+);
+r = await alice.request("/api/operator/tasks", {
+  method: "POST",
+  json: {
+    organizationId: orgId,
+    kind: "internal-reminders",
+    scheduledFor: new Date(Date.now() + 3600_000).toISOString(),
+    idempotencyKey: `e2e-cancel-${runId}`,
+  },
+});
+expectStatus(r, 201, "enqueue future reminders task");
+const cancelTaskId = r.data.task.id;
+r = await alice.request(`/api/operator/tasks/${cancelTaskId}/cancel`, {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+expectStatus(r, 200, "cancel queued task");
+assert.equal(r.data.task.status, "cancelled");
+r = await alice.request(`/api/operator/tasks/${cancelTaskId}/cancel`, {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+expectStatus(r, 409, "second cancel conflict");
+ok("OPERATOR: KSeF bez połączenia zablokowane uczciwie, anulowanie kolejki działa");
+
+r = await alice.request(`/api/learning/scorecards?organizationId=${orgId}`);
+expectStatus(r, 200, "learning scorecards");
+assert.equal(r.data.scorecards.length, 13);
+assert.ok(Array.isArray(r.data.weeklyReport) && r.data.weeklyReport.length >= 1);
+ok("LEARNING: karty skuteczności 13 agentów i raport tygodniowy");
+
+// Create enough decided findings for one agent so LEARNING proposes tuning.
+r = await alice.request(`/api/agents/findings?organizationId=${orgId}&status=open`);
+expectStatus(r, 200, "open findings for learning");
+const dismissibleByAgent = new Map();
+for (const f of r.data.findings.filter((f) => f.severity !== "critical")) {
+  const list = dismissibleByAgent.get(f.agentId) ?? [];
+  list.push(f);
+  dismissibleByAgent.set(f.agentId, list);
+}
+const learningAgent = [...dismissibleByAgent.entries()].sort(
+  (a, b) => b[1].length - a[1].length,
+)[0];
+assert.ok(learningAgent && learningAgent[1].length >= 4, "enough dismissible findings");
+for (const f of learningAgent[1].slice(0, 4)) {
+  r = await alice.request("/api/agents/findings", {
+    method: "PATCH",
+    json: { organizationId: orgId, findingId: f.id, status: "dismissed" },
+  });
+  expectStatus(r, 200, "dismiss finding for learning");
+}
+r = await alice.request("/api/learning/proposals", {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+expectStatus(r, 200, "learning review");
+assert.ok(
+  r.data.proposals.length >= 1,
+  `tuning proposals: ${JSON.stringify(r.data.proposals)}`,
+);
+const proposal = r.data.proposals.find((p) => p.status === "proposed");
+assert.ok(proposal, "open tuning proposal exists");
+assert.ok(proposal.backtest && proposal.backtest.note, "shadow backtest attached");
+assert.ok(Math.abs(proposal.proposedValue) <= 15, "proposal within bounds");
+ok("LEARNING: propozycja strojenia z backtestem shadow w granicach ±15 pkt");
+
+r = await alice.request(`/api/learning/proposals/${proposal.id}/decide`, {
+  method: "POST",
+  json: { organizationId: orgId, decision: "approved" },
+});
+expectStatus(r, 200, "approve tuning proposal");
+assert.equal(r.data.parameter.value, proposal.proposedValue);
+assert.equal(r.data.parameter.active, true);
+r = await alice.request(`/api/learning/proposals/${proposal.id}/decide`, {
+  method: "POST",
+  json: { organizationId: orgId, decision: "approved" },
+});
+expectStatus(r, 409, "second proposal decision conflict");
+r = await alice.request("/api/learning/parameters/rollback", {
+  method: "POST",
+  json: { organizationId: orgId, parameterKey: proposal.parameterKey },
+});
+expectStatus(r, 200, "rollback tuning parameter");
+assert.equal(r.data.parameter.value, proposal.currentValue);
+assert.ok(r.data.parameter.version >= 2, "rollback writes a new version");
+ok("LEARNING: zatwierdzenie aktywuje parametr, rollback cofa wersjonowanie");
+
+
 // 7. Tenant boundary: second user sees nothing of the first
 const bob = new Client();
 r = await bob.request("/api/auth/register", {
@@ -1726,6 +1933,10 @@ for (const [path, what] of [
   [`/api/legal/obligations?organizationId=${orgId}`, "legal obligations"],
   [`/api/legal/changes?organizationId=${orgId}`, "legal changes"],
   [`/api/legal/profile?organizationId=${orgId}`, "legal profile"],
+  [`/api/operator/tasks?organizationId=${orgId}`, "operator tasks"],
+  [`/api/operator/schedules?organizationId=${orgId}`, "operator schedules"],
+  [`/api/learning/scorecards?organizationId=${orgId}`, "learning scorecards"],
+  [`/api/learning/proposals?organizationId=${orgId}`, "learning proposals"],
 ]) {
   const probe = await bob.request(path);
   assert.equal(

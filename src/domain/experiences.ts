@@ -23,7 +23,9 @@ export type ExperienceKind =
   | "extraction_correction"
   | "tax_outcome"
   | "posting_outcome"
-  | "strategy_outcome";
+  | "strategy_outcome"
+  | "operator_outcome"
+  | "learning_outcome";
 
 export type ExperienceOutcome = "pending" | "confirmed" | "refuted" | "partial";
 export type VerificationStatus = "unverified" | "verified";
@@ -122,6 +124,19 @@ const COMPETENCE: Record<
   legal: [
     { kind: "finding_outcome", sourceAgents: ["legal", "tax"] },
     { kind: "tax_outcome" },
+  ],
+  // OPERATOR learns which internal tasks succeed/fail; LEARNING reads
+  // every verified outcome — it is the collective's meta-analyst.
+  operator: [
+    { kind: "operator_outcome" },
+    { kind: "finding_outcome", sourceAgents: ["operator"] },
+  ],
+  learning: [
+    { kind: "learning_outcome" },
+    { kind: "operator_outcome" },
+    { kind: "finding_outcome" },
+    { kind: "forecast_outcome" },
+    { kind: "strategy_outcome" },
   ],
 };
 
@@ -377,6 +392,69 @@ export function strategyOutcomeExperience(input: {
   };
 }
 
+
+export function operatorOutcomeExperience(input: {
+  taskId: string;
+  taskKind: string;
+  status: "done" | "failed" | "blocked";
+  attempts: number;
+  error: string | null;
+}): ExperienceDraft {
+  const done = input.status === "done";
+  return {
+    agentId: "operator",
+    kind: "operator_outcome",
+    subjectKey: `operator-task:${input.taskId}`,
+    problem: `Bezpieczne zadanie wewnętrzne OPERATORA: ${input.taskKind}.`,
+    assumptions: { taskKind: input.taskKind, attempts: input.attempts },
+    action: "Wykonano zadanie z kolejki OPERATORA w protokole PCAFE-lite (plan, kontrola, działanie, weryfikacja, dowód).",
+    predicted: { completes: true },
+    actual: { status: input.status, error: input.error },
+    outcome: done ? "confirmed" : input.status === "blocked" ? "partial" : "refuted",
+    effectiveness: done ? 1 : input.status === "blocked" ? 0.5 : 0,
+    costMicroUsd: 0,
+    sourceRefs: [{ kind: "operator-task", id: input.taskId, label: input.taskKind }],
+    reliability: 1,
+    verificationStatus: "verified",
+    version: EXPERIENCE_VERSION,
+  };
+}
+
+export function learningOutcomeExperience(input: {
+  proposalId: string;
+  parameterKey: string;
+  currentValue: number;
+  proposedValue: number;
+  decision: "approved" | "rejected" | "rolled-back";
+  backtestVerdict: string;
+}): ExperienceDraft {
+  const approved = input.decision === "approved";
+  return {
+    agentId: "learning",
+    kind: "learning_outcome",
+    subjectKey: `tuning-proposal:${input.proposalId}`,
+    problem: `Propozycja strojenia priorytetu ${input.parameterKey}: ${input.currentValue} → ${input.proposedValue} pkt (backtest shadow: ${input.backtestVerdict}).`,
+    assumptions: {
+      parameterKey: input.parameterKey,
+      currentValue: input.currentValue,
+      proposedValue: input.proposedValue,
+      backtestVerdict: input.backtestVerdict,
+    },
+    action: "LEARNING zaproponował zmianę parametru priorytetu z uzasadnieniem danymi i backtestem; człowiek zdecydował.",
+    predicted: { improvesPriorities: true },
+    actual: { decision: input.decision },
+    outcome: approved ? "confirmed" : "refuted",
+    effectiveness: approved ? 1 : 0,
+    costMicroUsd: 0,
+    sourceRefs: [
+      { kind: "learning-proposal", id: input.proposalId, label: input.parameterKey },
+    ],
+    reliability: 0.95,
+    verificationStatus: "verified",
+    version: EXPERIENCE_VERSION,
+  };
+}
+
 export function forecastPredictionExperience(input: {
   /** Local date the prediction was made, YYYY-MM-DD. */
   asOf: string;
@@ -468,6 +546,7 @@ export interface PrioritizedFinding extends FindingDraft {
 export function applyExperiencePriorities(
   drafts: readonly FindingDraft[],
   experiences: readonly ExperienceRecord[],
+  tuningParameters: Readonly<Record<string, number>> = {},
 ): PrioritizedFinding[] {
   return drafts.map((draft) => {
     const base = SEVERITY_BASE_PRIORITY[draft.severity];
@@ -478,23 +557,60 @@ export function applyExperiencePriorities(
         exp.agentId === draft.agentId &&
         exp.assumptions.findingType === draft.type,
     );
+    // Human-approved LEARNING tuning (bounded, versioned, reversible)
+    // applies on top of the experience adjustment, still annotated and
+    // still never demoting critical findings.
+    const tuning =
+      tuningParameters[`finding_priority:${draft.agentId}:${draft.type}`] ??
+      tuningParameters[`finding_priority:${draft.agentId}:*`] ??
+      0;
+    const tuningClamped = Math.max(
+      -MAX_PRIORITY_ADJUSTMENT,
+      Math.min(MAX_PRIORITY_ADJUSTMENT, Math.round(tuning)),
+    );
+    const tuningNote =
+      tuningClamped === 0
+        ? null
+        : `Parametr LEARNING zatwierdzony przez człowieka: ${tuningClamped > 0 ? "+" : ""}${tuningClamped} pkt.`;
     if (relevant.length === 0) {
-      return { ...draft, priority: base, priorityNote: null, experienceRefs: [] };
+      const applied =
+        draft.severity === "critical" && tuningClamped < 0 ? 0 : tuningClamped;
+      return {
+        ...draft,
+        priority: base + applied,
+        priorityNote: applied === 0 ? null : tuningNote,
+        experienceRefs: [],
+      };
     }
     const confirmed = relevant.filter((e) => e.outcome === "confirmed").length;
     const refuted = relevant.filter((e) => e.outcome === "refuted").length;
     const decided = confirmed + refuted;
     if (decided === 0) {
-      return { ...draft, priority: base, priorityNote: null, experienceRefs: [] };
+      const applied =
+        draft.severity === "critical" && tuningClamped < 0 ? 0 : tuningClamped;
+      return {
+        ...draft,
+        priority: base + applied,
+        priorityNote: applied === 0 ? null : tuningNote,
+        experienceRefs: [],
+      };
     }
     const confirmedRate = confirmed / decided;
     // -15 when always dismissed, +15 when always acknowledged.
     let adjustment = Math.round((confirmedRate - 0.5) * 2 * MAX_PRIORITY_ADJUSTMENT);
+    adjustment = Math.max(
+      -MAX_PRIORITY_ADJUSTMENT,
+      Math.min(MAX_PRIORITY_ADJUSTMENT, adjustment + tuningClamped),
+    );
     if (draft.severity === "critical" && adjustment < 0) adjustment = 0;
-    const note =
-      adjustment === 0
-        ? null
-        : `Priorytet ${adjustment > 0 ? "podniesiony" : "obniżony"} o ${Math.abs(adjustment)} pkt na podstawie ${decided} zweryfikowanych doświadczeń tego typu (${confirmed} potwierdzonych, ${refuted} odrzuconych).`;
+    const noteParts: string[] = [];
+    if (adjustment !== 0) {
+      noteParts.push(
+        `Priorytet ${adjustment > 0 ? "podniesiony" : "obniżony"} o ${Math.abs(adjustment)} pkt na podstawie ${decided} zweryfikowanych doświadczeń tego typu (${confirmed} potwierdzonych, ${refuted} odrzuconych).`,
+      );
+    }
+    if (tuningNote && adjustment !== 0) noteParts.push(tuningNote);
+    const note = noteParts.length > 0 ? noteParts.join(" ") : null;
     return {
       ...draft,
       priority: base + adjustment,

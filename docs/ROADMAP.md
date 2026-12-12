@@ -132,9 +132,17 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       CRBR, KRS, OPP, KSeF, RODO), rejestr zmian prawnych ze źródłami,
       flagi ryzyka umów z danych w systemie, konflikty CEO SCOUT/FUTURE
       i LEGAL/wzrost, ekran /scout-legal; szczegóły w docs/SCOUT_LEGAL.md
-- [ ] API ARCHITECT, OPERATOR, LEARNING jako osobni agenci
-- [ ] Negocjacje między agentami LLM, embeddingi/Qdrant, tryb shadow,
-      API Composer
+- [x] OPERATOR i LEARNING (kolektyw 13 agentów): kolejka bezpiecznych
+      zadań wewnętrznych z harmonogramami, claimem atomowym, retry
+      z backoffem i dead-letter, ślad PCAFE-lite, odrzucanie operacji
+      mandatowych; karty skuteczności, wykrywanie dryfu, propozycje
+      strojenia priorytetów w trybie shadow z backtestem, decyzja
+      człowieka, wersjonowane parametry ±15 pkt z rollbackiem, raport
+      tygodniowy w briefingu, ekrany /operator i /learning; szczegóły
+      w docs/OPERATOR_LEARNING.md
+- [ ] API ARCHITECT i BANKING jako osobni agenci (BANKING wymaga
+      mandatów Etapu IV)
+- [ ] Negocjacje między agentami LLM, embeddingi/Qdrant, API Composer
 
 ## Etap IV — SALDO AUTONOMOUS
 

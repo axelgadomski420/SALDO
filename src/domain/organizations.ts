@@ -35,7 +35,11 @@ export type Permission =
   | "reports:read"
   | "reports:manage"
   | "legal:read"
-  | "legal:manage";
+  | "legal:manage"
+  | "operator:read"
+  | "operator:manage"
+  | "learning:read"
+  | "learning:manage";
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
@@ -63,6 +67,10 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "reports:manage",
     "legal:read",
     "legal:manage",
+    "operator:read",
+    "operator:manage",
+    "learning:read",
+    "learning:manage",
   ],
   admin: [
     "members:manage",
@@ -84,6 +92,10 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "reports:manage",
     "legal:read",
     "legal:manage",
+    "operator:read",
+    "operator:manage",
+    "learning:read",
+    "learning:manage",
   ],
   accountant: [
     "documents:read",
@@ -104,11 +116,15 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "reports:manage",
     "legal:read",
     "legal:manage",
+    "operator:read",
+    "operator:manage",
+    "learning:read",
+    "learning:manage",
   ],
-  viewer: ["documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read"],
+  viewer: ["documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read"],
   // Agents never hold standing payment or autonomy rights. Execution requires
   // a short-lived, scoped mandate token issued after Guardian verification.
-  agent: ["documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read", "tax:read", "ngo:read", "reports:read", "legal:read"],
+  agent: ["documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read", "tax:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read"],
 };
 
 export function can(role: Role, permission: Permission): boolean {
