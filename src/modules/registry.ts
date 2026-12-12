@@ -15,7 +15,7 @@ export interface SaldoModule {
 
 export const MODULES: readonly SaldoModule[] = [
   { id: "brain", name: "SALDO BRAIN", responsibility: "Koordynacja inteligencji i priorytetów", status: "planned", stage: 2 },
-  { id: "collective", name: "SALDO COLLECTIVE", responsibility: "Współpraca wyspecjalizowanych agentów", status: "planned", stage: 3 },
+  { id: "collective", name: "SALDO COLLECTIVE", responsibility: "Współpraca agentów i uczenie na zweryfikowanych doświadczeniach (fundament)", status: "foundation", stage: 3 },
   { id: "digital-twin", name: "SALDO DIGITAL TWIN", responsibility: "Cyfrowy model przedsiębiorstwa z provenance i Health Score", status: "foundation", stage: 2 },
   { id: "future", name: "SALDO FUTURE", responsibility: "Prognoza płynności 90 dni w czterech scenariuszach z jawnymi założeniami", status: "foundation", stage: 2 },
   { id: "strategy", name: "SALDO STRATEGY ENGINE", responsibility: "Generowanie i symulacja strategii", status: "planned", stage: 3 },
@@ -27,7 +27,7 @@ export const MODULES: readonly SaldoModule[] = [
   { id: "api-fabric", name: "SALDO API FABRIC", responsibility: "Katalog możliwości API i kompozycja planów", status: "planned", stage: 3 },
   { id: "executor", name: "SALDO EXECUTOR", responsibility: "Wykonywanie operacji w ramach mandatu (PCAFE)", status: "planned", stage: 4 },
   { id: "guardian", name: "SALDO GUARDIAN", responsibility: "Agent regułowy: niedopasowane transakcje, problematyczne faktury, świeżość integracji", status: "foundation", stage: 2 },
-  { id: "memory", name: "SALDO MEMORY", responsibility: "Pamięć zweryfikowanych doświadczeń", status: "planned", stage: 2 },
+  { id: "memory", name: "SALDO MEMORY", responsibility: "Pamięć zweryfikowanych doświadczeń agentów", status: "foundation", stage: 2 },
   { id: "evolution", name: "SALDO EVOLUTION", responsibility: "Kontrolowane doskonalenie systemu", status: "planned", stage: 3 },
   { id: "ai-router", name: "SALDO AI ROUTER", responsibility: "Multi-LLM: katalog modeli, polityka danych, budżety i księga użycia", status: "foundation", stage: 1 },
   { id: "audit", name: "SALDO AUDIT", responsibility: "Niezmienny ślad operacji z łańcuchem hashy", status: "foundation", stage: 1 },

@@ -655,3 +655,70 @@ create table briefings (
 );
 create index briefings_organization_date_idx
   on briefings (organization_id, briefing_date desc);
+
+-- SALDO COLLECTIVE LEARNING (Stage II/III foundation). Agents exchange
+-- verified experiences recorded from real outcomes (user decisions,
+-- extraction corrections, forecast calibration, tax amounts actually
+-- paid) — never model opinions. Learning may only adjust finding
+-- priority within explicit bounds; it never changes tax rules,
+-- permissions or code. Idempotency: one experience per
+-- (organization, kind, subject_key); re-recording updates the outcome.
+create table agent_experiences (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax')),
+  kind text not null
+    check (kind in ('finding_outcome', 'forecast_outcome', 'match_outcome',
+                    'extraction_correction', 'tax_outcome')),
+  subject_key text not null,
+  problem text not null,
+  assumptions jsonb not null default '{}'::jsonb,
+  action text not null,
+  predicted jsonb not null default '{}'::jsonb,
+  actual jsonb,
+  outcome text not null default 'pending'
+    check (outcome in ('pending', 'confirmed', 'refuted', 'partial')),
+  effectiveness double precision
+    check (effectiveness is null or (effectiveness >= 0 and effectiveness <= 1)),
+  cost_micro_usd bigint not null default 0 check (cost_micro_usd >= 0),
+  source_refs jsonb not null default '[]'::jsonb,
+  reliability double precision not null
+    check (reliability >= 0 and reliability <= 1),
+  verification_status text not null default 'unverified'
+    check (verification_status in ('unverified', 'verified')),
+  version int not null default 1,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  verified_at timestamptz,
+  unique (organization_id, kind, subject_key)
+);
+create index agent_experiences_organization_agent_idx
+  on agent_experiences (organization_id, agent_id, created_at desc);
+create index agent_experiences_organization_kind_idx
+  on agent_experiences (organization_id, kind, outcome);
+
+-- Memory layers as views over the same records, not separate silos:
+-- long-term = verified experiences, errors = refuted, effective
+-- strategies = confirmed with high effectiveness. Short-term memory is
+-- the open findings / recent runs that already exist.
+create view agent_memory_long_term as
+  select * from agent_experiences where verification_status = 'verified';
+create view agent_memory_errors as
+  select * from agent_experiences
+   where verification_status = 'verified' and outcome = 'refuted';
+create view agent_memory_effective_strategies as
+  select * from agent_experiences
+   where verification_status = 'verified' and outcome = 'confirmed'
+     and effectiveness >= 0.8;
+
+-- Findings carry the bounded, annotated priority influence of learning.
+alter table agent_findings
+  add column priority int not null default 30,
+  add column priority_note text,
+  add column experience_refs jsonb not null default '[]'::jsonb;
+
+-- Amount actually paid, declared by the user when closing an obligation;
+-- compared with the Tax Engine estimate as a tax_outcome experience.
+alter table tax_obligations
+  add column actual_amount_minor bigint
+    check (actual_amount_minor is null or actual_amount_minor >= 0);

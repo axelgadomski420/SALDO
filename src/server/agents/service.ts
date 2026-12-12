@@ -4,8 +4,16 @@ import {
   filterNewFindings,
   runAgentRules,
   type AgentId,
-  type FindingDraft,
 } from "@/domain/agents";
+import {
+  applyExperiencePriorities,
+  findingOutcomeExperience,
+  type PrioritizedFinding,
+} from "@/domain/experiences";
+import {
+  recordExperience,
+  relevantForAgent,
+} from "@/server/agents/experiences";
 import { appendAudit } from "@/server/audit";
 import { complete } from "@/server/ai/service";
 import { loadTwinBundle } from "@/server/twin/service";
@@ -31,7 +39,7 @@ async function maybeExplain(
   pool: Pool,
   organizationId: string,
   actorUserId: string,
-  draft: FindingDraft,
+  draft: PrioritizedFinding,
 ): Promise<{ explanation: string | null; costMicroUsd: number }> {
   try {
     const result = await complete(pool, {
@@ -83,12 +91,21 @@ export async function runAgents(
     );
     const runId = (runRows[0] as { id: string }).id;
     try {
-      const drafts = runAgentRules(
+      const ruleDrafts = runAgentRules(
         agentId,
         bundle.twin,
         bundle.forecast,
         bundle.extras,
       );
+      // Collective learning: verified experiences of this agent's
+      // competence may adjust priority within explicit bounds, always
+      // annotated on the finding. Critical findings are never demoted.
+      const experiences = await relevantForAgent(
+        pool,
+        input.organizationId,
+        agentId,
+      );
+      const drafts = applyExperiencePriorities(ruleDrafts, experiences);
       const { rows: existing } = await pool.query(
         `select dedupe_key from agent_findings
           where organization_id = $1 and status in ('open', 'acknowledged')`,
@@ -118,8 +135,9 @@ export async function runAgents(
           await client.query(
             `insert into agent_findings
                (organization_id, run_id, agent_id, type, severity, title,
-                description, evidence, recommendation, dedupe_key, ai_explanation)
-             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+                description, evidence, recommendation, dedupe_key, ai_explanation,
+                priority, priority_note, experience_refs)
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
              on conflict (organization_id, dedupe_key)
                where status in ('open', 'acknowledged') do nothing`,
             [
@@ -134,6 +152,9 @@ export async function runAgents(
               draft.recommendation,
               draft.dedupeKey,
               explanation,
+              draft.priority,
+              draft.priorityNote,
+              JSON.stringify(draft.experienceRefs),
             ],
           );
         }
@@ -208,11 +229,13 @@ export async function listFindings(
 ) {
   const { rows } = await pool.query(
     `select id, run_id, agent_id, type, severity, title, description,
-            evidence, recommendation, status, ai_explanation, created_at
+            evidence, recommendation, status, ai_explanation, priority,
+            priority_note, experience_refs, created_at
        from agent_findings
       where organization_id = $1
         and ($2::text is null or status = $2)
-      order by case severity when 'critical' then 0 when 'warning' then 1 else 2 end,
+      order by priority desc,
+               case severity when 'critical' then 0 when 'warning' then 1 else 2 end,
                created_at desc
       limit 200`,
     [organizationId, status],
@@ -229,6 +252,9 @@ export async function listFindings(
     recommendation: row.recommendation as string,
     status: row.status as string,
     aiExplanation: (row.ai_explanation as string | null) ?? null,
+    priority: Number(row.priority ?? 30),
+    priorityNote: (row.priority_note as string | null) ?? null,
+    experienceRefs: (row.experience_refs as string[] | null) ?? [],
     aiVerified: false as const,
     createdAt: new Date(row.created_at as string | Date).toISOString(),
   }));
@@ -243,12 +269,72 @@ export async function decideFinding(
     status: "acknowledged" | "dismissed" | "open";
   },
 ): Promise<boolean> {
-  const { rows } = await pool.query(
-    `update agent_findings
-        set status = $3, decided_by = $4, decided_at = now(), updated_at = now()
-      where organization_id = $1 and id = $2
-      returning id`,
-    [input.organizationId, input.findingId, input.status, input.actorUserId],
-  );
-  return rows.length > 0;
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const { rows } = await client.query(
+      `update agent_findings
+          set status = $3, decided_by = $4, decided_at = now(), updated_at = now()
+        where organization_id = $1 and id = $2
+        returning id, agent_id, type, severity, title, dedupe_key`,
+      [input.organizationId, input.findingId, input.status, input.actorUserId],
+    );
+    const row = rows[0] as
+      | {
+          id: string;
+          agent_id: AgentId;
+          type: string;
+          severity: "info" | "warning" | "critical";
+          title: string;
+          dedupe_key: string;
+        }
+      | undefined;
+    if (!row) {
+      await client.query("rollback");
+      return false;
+    }
+    // Collective learning: the user's decision is a verified outcome.
+    // Reopening removes the verdict, so the experience returns to
+    // pending/unverified instead of teaching from a withdrawn decision.
+    if (input.status === "open") {
+      await client.query(
+        `update agent_experiences
+            set outcome = 'pending', effectiveness = null, actual = null,
+                verification_status = 'unverified', verified_at = null,
+                updated_at = now()
+          where organization_id = $1 and kind = 'finding_outcome'
+            and subject_key = $2`,
+        [input.organizationId, `finding:${input.findingId}`],
+      );
+    } else {
+      await recordExperience(
+        client,
+        input.organizationId,
+        findingOutcomeExperience({
+          findingId: row.id,
+          agentId: row.agent_id,
+          type: row.type,
+          severity: row.severity,
+          title: row.title,
+          dedupeKey: row.dedupe_key,
+          decision: input.status,
+        }),
+      );
+    }
+    await appendAudit(client, {
+      organizationId: input.organizationId,
+      actor: input.actorUserId,
+      action: `agents.finding.${input.status}`,
+      subject: input.findingId,
+      occurredAt: new Date().toISOString(),
+      details: { agentId: row.agent_id, type: row.type },
+    });
+    await client.query("commit");
+    return true;
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }

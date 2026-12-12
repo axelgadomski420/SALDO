@@ -15,6 +15,8 @@ import {
   type ParsedTransaction,
 } from "@/domain/banking";
 import { appendAudit } from "@/server/audit";
+import { matchOutcomeExperience } from "@/domain/experiences";
+import { recordExperience } from "@/server/agents/experiences";
 import { storeDocumentBytes } from "@/server/documents/ingest";
 import { getDocumentStorage } from "@/server/documents/storage";
 import {
@@ -1079,7 +1081,7 @@ export async function decideMatch(
       `update transaction_matches
           set status = $3, decided_by = $4, decided_at = now()
         where id = $1 and organization_id = $2 and status = 'proposed'
-        returning transaction_id`,
+        returning transaction_id, score, reasons`,
       [input.matchId, input.organizationId, input.decision, input.actorUserId],
     );
     if (rows.length === 0) {
@@ -1089,8 +1091,12 @@ export async function decideMatch(
         "Nie znaleziono propozycji dopasowania.",
       );
     }
-    const transactionId = (rows[0] as { transaction_id: string })
-      .transaction_id;
+    const decided = rows[0] as {
+      transaction_id: string;
+      score: number;
+      reasons: string[];
+    };
+    const transactionId = decided.transaction_id;
     if (input.decision === "confirmed") {
       await client.query(
         `update bank_transactions set match_status = 'confirmed' where id = $1`,
@@ -1115,6 +1121,18 @@ export async function decideMatch(
         [transactionId, count > 0 ? "proposed" : "rejected"],
       );
     }
+    // Collective learning: the decision verifies the scoring proposal.
+    await recordExperience(
+      client,
+      input.organizationId,
+      matchOutcomeExperience({
+        matchId: input.matchId,
+        score: Number(decided.score),
+        reasons: decided.reasons ?? [],
+        decision: input.decision,
+        transactionId,
+      }),
+    );
     await appendAudit(client, {
       organizationId: input.organizationId,
       actor: input.actorUserId,

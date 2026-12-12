@@ -48,12 +48,27 @@ export async function PATCH(request: Request) {
   if (body.status !== "done" && body.status !== "open") {
     return jsonError(400, "Status musi być: done albo open.");
   }
+  let actualAmountMinor: number | null = null;
+  if (body.actualAmountMinor !== undefined && body.actualAmountMinor !== null) {
+    if (
+      typeof body.actualAmountMinor !== "number" ||
+      !Number.isSafeInteger(body.actualAmountMinor) ||
+      body.actualAmountMinor < 0
+    ) {
+      return jsonError(
+        400,
+        "actualAmountMinor musi być nieujemną liczbą całkowitą groszy.",
+      );
+    }
+    actualAmountMinor = body.actualAmountMinor;
+  }
   const obligation = await setObligationDone(
     pool,
     body.organizationId as string,
     body.obligationId,
     guard.user.id,
     body.status === "done",
+    actualAmountMinor,
   );
   if (!obligation) return jsonError(404, "Nie znaleziono obowiązku.");
   return NextResponse.json({ obligation });

@@ -37,6 +37,7 @@ interface Obligation {
   ruleId: string;
   status: string;
   estimatedAmountMinor: number | null;
+  actualAmountMinor: number | null;
   amountComplete: boolean;
 }
 
@@ -100,6 +101,7 @@ export default function TaxesPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [actualAmounts, setActualAmounts] = useState<Record<string, string>>({});
 
   const organization = organizations.find((o) => o.id === organizationId);
   const isJdg = organization?.kind === "jdg";
@@ -206,6 +208,17 @@ export default function TaxesPage() {
 
   const toggleDone = (obligation: Obligation) =>
     run(async () => {
+      const rawActual = (actualAmounts[obligation.id] ?? "").replace(/[\s\u00a0]/g, "").replace(",", ".");
+      const actualAmountMinor =
+        obligation.status !== "done" && rawActual !== ""
+          ? Math.round(Number(rawActual) * 100)
+          : null;
+      if (
+        actualAmountMinor !== null &&
+        (!Number.isSafeInteger(actualAmountMinor) || actualAmountMinor < 0)
+      ) {
+        throw new Error("Kwota faktycznie zapłacona musi być liczbą nieujemną.");
+      }
       await fetchJson("/api/tax/obligations", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -213,6 +226,7 @@ export default function TaxesPage() {
           organizationId,
           obligationId: obligation.id,
           status: obligation.status === "done" ? "open" : "done",
+          actualAmountMinor,
         }),
       });
       const data = await fetchJson<{ obligations: Obligation[] }>(
@@ -439,7 +453,29 @@ export default function TaxesPage() {
                           : ""}
                       </span>
                       {obligation.note ? <span>{obligation.note}</span> : null}
+                      {obligation.actualAmountMinor !== null ? (
+                        <span>
+                          Faktycznie zapłacono: {zl(obligation.actualAmountMinor)}{" "}
+                          (doświadczenie agenta TAX)
+                        </span>
+                      ) : null}
                       <span>Reguła: {obligation.ruleId}</span>
+                      {obligation.status !== "done" ? (
+                        <label className="field" style={{ maxWidth: 260 }}>
+                          <span>Kwota faktycznie zapłacona (zł, opcjonalnie)</span>
+                          <input
+                            inputMode="decimal"
+                            placeholder="np. 1 234,56"
+                            value={actualAmounts[obligation.id] ?? ""}
+                            onChange={(event) =>
+                              setActualAmounts((current) => ({
+                                ...current,
+                                [obligation.id]: event.target.value,
+                              }))
+                            }
+                          />
+                        </label>
+                      ) : null}
                     </div>
                     <button
                       className="button"

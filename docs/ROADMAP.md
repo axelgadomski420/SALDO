@@ -70,7 +70,14 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
 - [x] Agenci regułowi CFO/FUTURE/TAX/GUARDIAN: ustalenia z dowodami,
       deduplikacja, opcjonalne wyjaśnienia AI (verified:false);
       agenci nie wykonują operacji finansowych
-- [ ] Pamięć doświadczeń agentów (collective learning)
+- [x] Pamięć doświadczeń agentów (collective learning, fundament):
+      zweryfikowane doświadczenia z decyzji użytkownika, korekt
+      ekstrakcji, kalibracji prognoz i wyników podatkowych; wpływ tylko
+      na priorytet ustaleń w jawnych granicach (±15 pkt, critical nigdy
+      nieobniżane), mierniki skuteczności, ekran /agents/memory;
+      szczegóły w docs/COLLECTIVE_LEARNING.md
+- [ ] Collective: embeddingi/Qdrant, tryb shadow, wzajemna krytyka
+      decyzji, Strategy Engine i API Composer (Etap III)
 - [x] Tax Engine z wersjonowanymi regułami ze źródłami prawnymi
       (2025/2026): kalendarz obowiązków z przesunięciami terminów,
       obliczenia VAT (z ekstrakcją FA XML zakupów)/PIT/ryczałt/CIT/ZUS,

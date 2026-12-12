@@ -26,6 +26,9 @@ interface Finding {
   recommendation: string;
   status: string;
   aiExplanation: string | null;
+  priority: number;
+  priorityNote: string | null;
+  experienceRefs: string[];
   createdAt: string;
 }
 
@@ -140,6 +143,7 @@ export default function AgentsPage() {
           <Link href="/taxes">Podatki</Link>
           <Link href="/banking">Bankowość</Link>
           <Link href="/invoices">Faktury</Link>
+          <Link href="/agents/memory">Pamięć agentów</Link>
         </nav>
       </header>
 
@@ -241,6 +245,12 @@ export default function AgentsPage() {
                     <span>
                       Dowody:{" "}
                       {finding.evidence.map((e) => e.label).join(" · ")}
+                    </span>
+                  ) : null}
+                  {finding.priorityNote ? (
+                    <span>
+                      {finding.priorityNote} (priorytet {finding.priority},
+                      doświadczeń: {finding.experienceRefs.length})
                     </span>
                   ) : null}
                   {finding.aiExplanation ? (

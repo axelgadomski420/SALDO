@@ -12,6 +12,7 @@ import {
   type TwinSummary,
 } from "@/domain/briefing";
 import { appendAudit } from "@/server/audit";
+import { recordForecastPrediction } from "@/server/agents/experiences";
 import { complete } from "@/server/ai/service";
 import { loadTwinBundle } from "@/server/twin/service";
 import { sendBriefingEmail, smtpConfigured } from "./email";
@@ -452,6 +453,9 @@ export async function generateBriefing(
       ],
     );
     record = toRecord(rows[0] as BriefingRow);
+    // Collective learning: store the 30-day forecast prediction so its
+    // calibration can be scored against the actual balance later.
+    await recordForecastPrediction(client, input.organizationId, bundle.forecast);
     await appendAudit(client, {
       organizationId: input.organizationId,
       actor: input.actorUserId ?? "cron",

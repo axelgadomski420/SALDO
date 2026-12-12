@@ -19,6 +19,8 @@ import {
 } from "@/domain/extraction";
 import { complete, AiServiceError } from "@/server/ai/service";
 import { appendAudit } from "@/server/audit";
+import { extractionCorrectionExperience } from "@/domain/experiences";
+import { recordExperience } from "@/server/agents/experiences";
 import { getDocumentStorage } from "./storage.ts";
 import { extractPdfText } from "./pdfText.ts";
 import { mistralOcrText, OcrProviderError } from "./ocr.ts";
@@ -612,6 +614,26 @@ export async function patchExtractionFields(
         duplicateOf ? "needs_review" : extractionStatusFor(result),
       ],
     );
+    // Collective learning: each human correction is a verified
+    // extraction error (field + method + before/after, no document
+    // content). Re-correcting the same field updates the experience.
+    for (const patch of patches) {
+      const before = current.fields[patch.key]?.value ?? null;
+      const after = fields[patch.key]?.value ?? null;
+      if (JSON.stringify(before) === JSON.stringify(after)) continue;
+      await recordExperience(
+        client,
+        organizationId,
+        extractionCorrectionExperience({
+          documentId,
+          evidenceId: current.evidenceId,
+          field: patch.key,
+          method: current.method,
+          before,
+          after,
+        }),
+      );
+    }
     await appendAudit(client, {
       organizationId,
       actor: actorUserId,

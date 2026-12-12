@@ -73,8 +73,14 @@ generowany deterministycznie z twina, prognozy, Tax Engine i agentów,
 idempotentny per dzień i strefę czasową, z dostawą w aplikacji i opcjonalnie
 emailem przez SMTP. Szczegóły: [docs/DAILY_BRIEFING.md](docs/DAILY_BRIEFING.md).
 
+Działa też pamięć doświadczeń agentów (Collective Learning): decyzje
+użytkownika, korekty ekstrakcji, kalibracja prognoz i wyniki podatkowe
+zapisują się jako zweryfikowane doświadczenia, które w jawnych granicach
+wpływają na priorytet kolejnych rekomendacji — nigdy na reguły podatkowe,
+uprawnienia ani kod. Szczegóły: [docs/COLLECTIVE_LEARNING.md](docs/COLLECTIVE_LEARNING.md).
+
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
-ma: pamięć doświadczeń agentów, generowanie JPK i deklaracje roczne
+ma: generowanie JPK i deklaracje roczne
 pojawią się jako rzeczywiste moduły, a nie atrapy. Żadne fikcyjne dane nie są prezentowane
 jako rzeczywiste; prognozy są oznaczone jako projekcje z założeniami.
 

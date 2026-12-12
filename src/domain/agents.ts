@@ -554,12 +554,12 @@ export function runAgentRules(
  * open (or acknowledged) finding is not inserted again. Dismissed findings
  * may reappear on a later run if the condition persists.
  */
-export function filterNewFindings(
-  drafts: readonly FindingDraft[],
+export function filterNewFindings<T extends FindingDraft>(
+  drafts: readonly T[],
   existingOpenKeys: ReadonlySet<string>,
-): FindingDraft[] {
+): T[] {
   const seen = new Set<string>();
-  const fresh: FindingDraft[] = [];
+  const fresh: T[] = [];
   for (const draft of drafts) {
     if (existingOpenKeys.has(draft.dedupeKey) || seen.has(draft.dedupeKey)) continue;
     seen.add(draft.dedupeKey);

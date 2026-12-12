@@ -418,7 +418,7 @@ ok("obliczenie ZUS: pełne składki 1 926,76 zł + zdrowotna 432,54 zł");
 
 r = await alice.request("/api/tax/obligations", {
   method: "PATCH",
-  json: { organizationId: orgId, obligationId: vatNov.id, status: "done" },
+  json: { organizationId: orgId, obligationId: vatNov.id, status: "done", actualAmountMinor: 0 },
 });
 expectStatus(r, 200, "mark obligation done");
 assert.equal(r.data.obligation.status, "done");
@@ -641,6 +641,111 @@ expectStatus(r, 200, "briefing history");
 assert.ok(r.data.briefings.length >= 1);
 ok("historia briefingów dostępna");
 
+
+// 5e. Collective Learning: experiences from every event, metrics,
+//     priority influence on the next run, forecast calibration
+r = await alice.request(`/api/agents/experiences?organizationId=${orgId}`);
+expectStatus(r, 200, "list experiences");
+const experienceKinds = new Set(r.data.experiences.map((e) => e.kind));
+for (const kind of [
+  "finding_outcome",
+  "match_outcome",
+  "extraction_correction",
+  "tax_outcome",
+  "forecast_outcome",
+]) {
+  assert.ok(
+    experienceKinds.has(kind),
+    `experience kind ${kind} recorded: ${[...experienceKinds].join(",")}`,
+  );
+}
+assert.ok(
+  r.data.experiences
+    .filter((e) => e.kind !== "forecast_outcome")
+    .every((e) => e.verificationStatus === "verified"),
+  "outcome experiences are verified",
+);
+ok("doświadczenia zapisane z ustaleń, dopasowania, korekty, podatku i prognozy");
+
+r = await alice.request(`/api/agents/metrics?organizationId=${orgId}`);
+expectStatus(r, 200, "agent metrics");
+assert.equal(r.data.metrics.perAgent.length, 4);
+const guardianMetrics = r.data.metrics.perAgent.find((a) => a.agentId === "guardian");
+assert.ok(
+  guardianMetrics.experiencesVerified >= 2,
+  "guardian verified experiences (match + extraction)",
+);
+assert.equal(r.data.metrics.collectiveLearningGain.smallSample, true);
+ok("mierniki agentów: skuteczność, kalibracja, zysk uczenia z flagą małej próby");
+
+// Dismiss an open finding, rerun its agent: the fresh finding of the same
+// type must reference the experience and carry the priority annotation.
+r = await alice.request(`/api/agents/findings?organizationId=${orgId}&status=open`);
+expectStatus(r, 200, "open findings before dismissal");
+const dismissible = r.data.findings.find((f) => f.severity !== "critical");
+assert.ok(dismissible, "a non-critical open finding exists to dismiss");
+r = await alice.request("/api/agents/findings", {
+  method: "PATCH",
+  json: { organizationId: orgId, findingId: dismissible.id, status: "dismissed" },
+});
+expectStatus(r, 200, "dismiss finding");
+r = await alice.request("/api/agents/run", {
+  method: "POST",
+  json: { organizationId: orgId, agents: [dismissible.agentId] },
+});
+expectStatus(r, 200, "rerun agent after dismissal");
+r = await alice.request(`/api/agents/findings?organizationId=${orgId}&status=open`);
+const relearned = r.data.findings.find(
+  (f) => f.agentId === dismissible.agentId && f.type === dismissible.type,
+);
+assert.ok(relearned, "finding of dismissed type reappears");
+assert.ok(
+  relearned.experienceRefs.length >= 1,
+  `relearned finding references experiences: ${JSON.stringify(relearned)}`,
+);
+assert.ok(relearned.priorityNote, "priority influence is annotated");
+ok("drugi przebieg agenta odwołuje się do doświadczeń i jawnie zmienia priorytet");
+
+// Forecast calibration: evaluate with a simulated future date; actuals
+// come only from recorded transactions.
+r = await alice.request("/api/agents/experiences/evaluate-forecasts", {
+  method: "POST",
+  json: { organizationId: orgId, asOf: "2027-03-01" },
+});
+expectStatus(r, 200, "evaluate forecasts");
+assert.ok(r.data.evaluated >= 1, `forecast evaluated: ${JSON.stringify(r.data)}`);
+r = await alice.request(
+  `/api/agents/experiences?organizationId=${orgId}&kind=forecast_outcome`,
+);
+assert.ok(
+  r.data.experiences.some(
+    (e) => e.verificationStatus === "verified" && e.outcome !== "pending",
+  ),
+  "forecast experience verified after evaluation",
+);
+r = await alice.request(`/api/agents/metrics?organizationId=${orgId}`);
+assert.ok(
+  r.data.metrics.forecastCalibration.evaluated >= 1,
+  "calibration metrics count the evaluated forecast",
+);
+ok("kalibracja prognozy: predykcja oceniona względem rzeczywistego salda");
+
+// Regenerating the briefing must not downgrade the verified forecast
+// experience back to pending.
+r = await alice.request("/api/briefing/generate", {
+  method: "POST",
+  json: { organizationId: orgId, force: true },
+});
+expectStatus(r, 201, "briefing regeneration after forecast evaluation");
+r = await alice.request(
+  `/api/agents/experiences?organizationId=${orgId}&kind=forecast_outcome`,
+);
+assert.ok(
+  r.data.experiences.some((e) => e.verificationStatus === "verified"),
+  "verified forecast experience survives briefing regeneration",
+);
+ok("zweryfikowane doświadczenie prognozy odporne na regenerację briefingu");
+
 // 6. Honest integration statuses (nothing configured in this environment)
 r = await alice.request(`/api/integrations/ksef?organizationId=${orgId}`);
 expectStatus(r, 200, "ksef status");
@@ -691,6 +796,8 @@ for (const [path, what] of [
   [`/api/briefing/today?organizationId=${orgId}`, "today briefing"],
   [`/api/briefing?organizationId=${orgId}`, "briefing history"],
   [`/api/briefing/settings?organizationId=${orgId}`, "briefing settings"],
+  [`/api/agents/experiences?organizationId=${orgId}`, "agent experiences"],
+  [`/api/agents/metrics?organizationId=${orgId}`, "agent metrics"],
 ]) {
   const probe = await bob.request(path);
   assert.equal(

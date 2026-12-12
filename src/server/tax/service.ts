@@ -33,6 +33,8 @@ import {
   type ZusVariant,
 } from "@/domain/tax/rules";
 import { appendAudit } from "@/server/audit";
+import { taxOutcomeExperience } from "@/domain/experiences";
+import { recordExperience } from "@/server/agents/experiences";
 import { ensurePurchaseExtractions } from "./extraction.ts";
 
 /**
@@ -709,6 +711,7 @@ export interface TaxObligationView {
   readonly ruleId: string;
   readonly status: ObligationStatus;
   readonly estimatedAmountMinor: number | null;
+  readonly actualAmountMinor: number | null;
   readonly amountComplete: boolean;
   readonly completedAt: string | null;
 }
@@ -878,6 +881,7 @@ interface ObligationRow {
   rule_id: string;
   status: ObligationStatus;
   estimated_amount_minor: string | number | null;
+  actual_amount_minor: string | number | null;
   amount_complete: boolean;
   completed_at: string | Date | null;
 }
@@ -901,7 +905,7 @@ export async function listTaxObligations(
   const { rows } = await pool.query(
     `select id, kind, period, period_start::text, period_end::text,
             statutory_due_date::text, due_date::text, title, note, rule_id,
-            status, estimated_amount_minor, amount_complete, completed_at
+            status, estimated_amount_minor, actual_amount_minor, amount_complete, completed_at
        from tax_obligations
       where organization_id = $1
       order by due_date, kind, period
@@ -924,6 +928,8 @@ export async function listTaxObligations(
       row.estimated_amount_minor === null
         ? null
         : Number(row.estimated_amount_minor),
+    actualAmountMinor:
+      row.actual_amount_minor === null ? null : Number(row.actual_amount_minor),
     amountComplete: row.amount_complete,
     completedAt: row.completed_at
       ? new Date(row.completed_at).toISOString()
@@ -937,6 +943,7 @@ export async function setObligationDone(
   obligationId: string,
   actorUserId: string,
   done: boolean,
+  actualAmountMinor: number | null = null,
 ): Promise<TaxObligationView | null> {
   const client = await pool.connect();
   try {
@@ -946,18 +953,54 @@ export async function setObligationDone(
           set status = $3,
               completed_at = case when $3 = 'done' then now() else null end,
               completed_by = case when $3 = 'done' then $4::uuid else null end,
+              actual_amount_minor = case when $3 = 'done' then $5::bigint else null end,
               updated_at = now()
         where organization_id = $1 and id = $2
         returning id, kind, period, period_start::text, period_end::text,
                   statutory_due_date::text, due_date::text, title, note,
-                  rule_id, status, estimated_amount_minor, amount_complete,
-                  completed_at`,
-      [organizationId, obligationId, done ? "done" : "upcoming", actorUserId],
+                  rule_id, status, estimated_amount_minor, actual_amount_minor,
+                  amount_complete, completed_at`,
+      [
+        organizationId,
+        obligationId,
+        done ? "done" : "upcoming",
+        actorUserId,
+        actualAmountMinor,
+      ],
     );
     const row = rows[0] as ObligationRow | undefined;
     if (!row) {
       await client.query("rollback");
       return null;
+    }
+    // Collective learning: estimate vs amount actually paid (when the
+    // user declares it) verifies the Tax Engine calculation.
+    if (done) {
+      await recordExperience(
+        client,
+        organizationId,
+        taxOutcomeExperience({
+          obligationId: row.id,
+          kind: row.kind,
+          period: row.period,
+          title: row.title,
+          estimatedAmountMinor:
+            row.estimated_amount_minor === null
+              ? null
+              : Number(row.estimated_amount_minor),
+          actualAmountMinor,
+        }),
+      );
+    } else {
+      await client.query(
+        `update agent_experiences
+            set outcome = 'pending', effectiveness = null, actual = null,
+                verification_status = 'unverified', verified_at = null,
+                updated_at = now()
+          where organization_id = $1 and kind = 'tax_outcome'
+            and subject_key = $2`,
+        [organizationId, `tax-obligation:${obligationId}`],
+      );
     }
     await appendAudit(client, {
       organizationId,
@@ -986,6 +1029,10 @@ export async function setObligationDone(
         row.estimated_amount_minor === null
           ? null
           : Number(row.estimated_amount_minor),
+      actualAmountMinor:
+        row.actual_amount_minor === null
+          ? null
+          : Number(row.actual_amount_minor),
       amountComplete: row.amount_complete,
       completedAt: row.completed_at
         ? new Date(row.completed_at).toISOString()
@@ -1059,6 +1106,7 @@ export async function loadTaxContext(
       estimatedAmountMinor: done
         ? (stored?.estimatedAmountMinor ?? estimate.amountMinor)
         : estimate.amountMinor,
+      actualAmountMinor: stored?.actualAmountMinor ?? null,
       amountComplete: estimate.complete,
       completedAt: stored?.completedAt ?? null,
     };
