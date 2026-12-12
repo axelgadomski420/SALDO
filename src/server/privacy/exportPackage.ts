@@ -1,0 +1,632 @@
+import { createHash } from "node:crypto";
+import type { Pool } from "pg";
+import {
+  createZip,
+  scrubForExport,
+  toCsv,
+  type ZipEntry,
+} from "../../domain/privacy.ts";
+import { getDocumentStorage } from "../documents/storage.ts";
+
+/**
+ * GDPR export package builder (P0-9). JSON per area + CSV registers +
+ * document files with an Evidence ID manifest + README with checksums.
+ * Queries select explicit columns and every value passes scrubForExport:
+ * no password/token hashes, encrypted credentials, provider secrets,
+ * hosted-invoice URLs or full IBANs (never stored) can leave in a ZIP.
+ */
+
+export interface ExportPackage {
+  readonly zip: Buffer;
+  readonly sha256: string;
+  readonly manifest: Record<string, unknown>;
+}
+
+function sha256(data: Uint8Array): string {
+  return createHash("sha256").update(data).digest("hex");
+}
+
+async function rows(
+  pool: Pool,
+  sql: string,
+  params: unknown[],
+): Promise<Record<string, unknown>[]> {
+  const result = await pool.query(sql, params);
+  return result.rows as Record<string, unknown>[];
+}
+
+function jsonEntry(name: string, value: unknown): ZipEntry {
+  return {
+    name,
+    data: Buffer.from(
+      `${JSON.stringify(scrubForExport(value), null, 2)}\n`,
+      "utf8",
+    ),
+  };
+}
+
+function csvEntry(
+  name: string,
+  headers: readonly string[],
+  data: readonly Record<string, unknown>[],
+  keys: readonly string[],
+): ZipEntry {
+  return {
+    name,
+    data: Buffer.from(
+      toCsv(headers, data.map((row) => keys.map((key) => row[key]))),
+      "utf8",
+    ),
+  };
+}
+
+function safeFileName(name: string | null, fallback: string): string {
+  const cleaned = (name ?? fallback)
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+  return cleaned || fallback;
+}
+
+function readme(input: {
+  scope: "organization" | "user";
+  generatedAt: Date;
+  entries: readonly { name: string; sha256: string; sizeBytes: number }[];
+  missingFiles: readonly string[];
+}): string {
+  const lines = [
+    "SALDO — eksport danych (RODO)",
+    "=============================",
+    "",
+    `Zakres: ${input.scope === "organization" ? "organizacja" : "konto użytkownika"}`,
+    `Wygenerowano: ${input.generatedAt.toISOString()}`,
+    "",
+    "Zawartość: JSON per obszar (data/*.json), rejestry CSV (csv/*.csv),",
+    "pliki dokumentów (documents/) oraz manifest.json z sumami SHA-256.",
+    "Kwoty są w groszach (minor units), chyba że pole mówi inaczej.",
+    "",
+    "Minimalizacja: pakiet nie zawiera haseł ani ich hashy, tokenów,",
+    "kluczy API, zaszyfrowanych poświadczeń KSeF/banku, sekretów MFA,",
+    "kodów odzyskiwania ani danych karty płatniczej. Pełne numery IBAN",
+    "nie są przechowywane przez SALDO (wyłącznie forma maskowana), więc",
+    "eksport zawiera wyłącznie formę maskowaną.",
+    "",
+  ];
+  if (input.missingFiles.length > 0) {
+    lines.push(
+      "UWAGA: nie udało się odczytać z magazynu następujących dokumentów",
+      "(metadane są w manifeście; skontaktuj się z obsługą SALDO):",
+      ...input.missingFiles.map((item) => `- ${item}`),
+      "",
+    );
+  }
+  lines.push("Pliki i sumy kontrolne SHA-256:");
+  for (const entry of input.entries) {
+    lines.push(`- ${entry.name} (${entry.sizeBytes} B) ${entry.sha256}`);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+function finishPackage(
+  scope: "organization" | "user",
+  entries: ZipEntry[],
+  missingFiles: string[],
+  counts: Record<string, number>,
+): ExportPackage {
+  const generatedAt = new Date();
+  const manifestEntries = entries.map((entry) => ({
+    name: entry.name,
+    sizeBytes: entry.data.length,
+    sha256: sha256(entry.data),
+  }));
+  const manifest = {
+    format: "saldo-gdpr-export/1",
+    scope,
+    generatedAt: generatedAt.toISOString(),
+    counts,
+    missingFiles,
+    files: manifestEntries,
+  };
+  const all: ZipEntry[] = [
+    {
+      name: "README.txt",
+      data: Buffer.from(
+        readme({ scope, generatedAt, entries: manifestEntries, missingFiles }),
+        "utf8",
+      ),
+    },
+    jsonEntry("manifest.json", manifest),
+    ...entries,
+  ];
+  const zip = createZip(all, generatedAt);
+  return { zip, sha256: sha256(zip), manifest };
+}
+
+const ORG_AREAS: readonly {
+  file: string;
+  sql: string;
+}[] = [
+  {
+    file: "data/organization.json",
+    sql: `select id, kind, tax_regime, legal_name, nip, base_currency, locale,
+                 created_at, deletion_requested_at, deletion_scheduled_for
+            from organizations where id = $1`,
+  },
+  {
+    file: "data/members.json",
+    sql: `select m.user_id, u.email, u.display_name, m.role, m.created_at,
+                 m.invited_by, u.email_verified_at, u.mfa_enabled
+            from memberships m join users u on u.id = m.user_id
+           where m.organization_id = $1 order by m.created_at`,
+  },
+  {
+    file: "data/documents.json",
+    sql: `select id, evidence_id, kind, original_filename, mime_type, size_bytes,
+                 status, sha256, source, uploaded_by, ksef_number, received_at
+            from documents where organization_id = $1 order by received_at`,
+  },
+  {
+    file: "data/sales-invoices.json",
+    sql: `select id, number, issue_year, sequence, seller_name, seller_nip,
+                 seller_address_line1, seller_address_line2, buyer_name,
+                 buyer_nip, buyer_address_line1, buyer_address_line2,
+                 issue_date, sale_date, payment_due_date, currency,
+                 exemption_basis, net_minor, vat_minor, gross_minor, status,
+                 ksef_number, ksef_status_code, ksef_status_description,
+                 xml_document_id, upo_document_id, created_by, created_at, updated_at
+            from sales_invoices where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/sales-invoice-lines.json",
+    sql: `select invoice_id, ordinal, name, unit, quantity_milli,
+                 unit_net_minor, vat_rate, net_minor, vat_minor, gross_minor
+            from sales_invoice_lines where organization_id = $1
+           order by invoice_id, ordinal`,
+  },
+  {
+    file: "data/purchase-invoices.json",
+    sql: `select document_id, seller_name, seller_nip, buyer_name, buyer_nip,
+                 invoice_number, issue_date, sale_date, currency, net_minor,
+                 vat_minor, gross_minor, vat_breakdown, extraction_status,
+                 extraction_error, parser_version, extracted_at
+            from purchase_invoice_data where organization_id = $1`,
+  },
+  {
+    file: "data/document-extractions.json",
+    sql: `select id, document_id, status, method, fields, issues,
+                 duplicate_of_document_id, parser_version, confirmed_by,
+                 confirmed_at, created_at, updated_at
+            from document_extractions where organization_id = $1`,
+  },
+  {
+    file: "data/accounts.json",
+    sql: `select code, name, kind, is_system, is_active, created_at
+            from accounts where organization_id = $1 order by code`,
+  },
+  {
+    file: "data/accounting-periods.json",
+    sql: `select period, closed_at, closed_by, created_at
+            from accounting_periods where organization_id = $1 order by period`,
+  },
+  {
+    file: "data/journal-entries.json",
+    sql: `select id, period, description, currency, status, reverses_entry_id,
+                 created_by, created_at, entry_date, source_type, source_id,
+                 posted_at, reversed_by_entry_id
+            from journal_entries where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/journal-lines.json",
+    sql: `select entry_id, account_code, debit_minor, credit_minor
+            from journal_lines where organization_id = $1`,
+  },
+  {
+    file: "data/journal-evidence.json",
+    sql: `select je.entry_id, je.document_id, d.evidence_id
+            from journal_entry_evidence je
+            join journal_entries e on e.id = je.entry_id
+            join documents d on d.id = je.document_id
+           where e.organization_id = $1`,
+  },
+  {
+    file: "data/posting-proposals.json",
+    sql: `select id, source_type, source_id, period, entry_date, description,
+                 lines, justification, evidence, confidence, counterparty_key,
+                 counterparty_label, cost_account_code, status, journal_entry_id,
+                 decided_by, decided_at, rejection_reason, created_at, updated_at
+            from posting_proposals where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/posting-rules.json",
+    sql: `select counterparty_key, counterparty_label, cost_account_code,
+                 created_by, created_at, updated_at
+            from posting_rules where organization_id = $1`,
+  },
+  {
+    file: "data/tax.json",
+    sql: `select income_tax_form, ryczalt_rate_bps, vat_payer, vat_period,
+                 income_tax_period, cit_small_taxpayer, zus_variant,
+                 zus_sickness_insurance, zus_employer, business_start_date,
+                 updated_by, created_at, updated_at
+            from tax_settings where organization_id = $1`,
+  },
+  {
+    file: "data/tax-obligations.json",
+    sql: `select id, kind, period, period_start, period_end, statutory_due_date,
+                 due_date, title, note, rule_id, status, estimated_amount_minor,
+                 amount_complete, actual_amount_minor, completed_at, completed_by,
+                 created_at, updated_at
+            from tax_obligations where organization_id = $1 order by due_date`,
+  },
+  {
+    file: "data/banking-connections.json",
+    sql: `select id, provider, provider_name, status, consent_expires_at,
+                 last_sync_at, last_error, created_by, created_at, updated_at
+            from bank_connections where organization_id = $1`,
+  },
+  {
+    file: "data/bank-accounts.json",
+    sql: `select id, connection_id, iban_masked, name, nature, currency,
+                 balance_minor, available_balance_minor, balance_updated_at,
+                 created_at, updated_at
+            from bank_accounts where organization_id = $1`,
+  },
+  {
+    file: "data/bank-transactions.json",
+    sql: `select id, account_id, booking_date, value_date, amount_minor,
+                 currency, counterparty_name, counterparty_account_masked,
+                 title, category, match_status, source, source_document_id,
+                 created_at
+            from bank_transactions where organization_id = $1
+           order by booking_date, created_at`,
+  },
+  {
+    file: "data/transaction-matches.json",
+    sql: `select id, transaction_id, sales_invoice_id, document_id, score,
+                 reasons, status, decided_by, decided_at, created_at
+            from transaction_matches where organization_id = $1`,
+  },
+  {
+    file: "data/ksef-connection.json",
+    sql: `select nip, environment, status, last_verified_at, last_sync_at,
+                 last_error, created_by, created_at, updated_at
+            from ksef_connections where organization_id = $1`,
+  },
+  {
+    file: "data/ai-usage.json",
+    sql: `select id, actor_user_id, task_class, sensitivity, provider, model_id,
+                 prompt_tokens, completion_tokens, cost_micro_usd, status,
+                 latency_ms, error, created_at
+            from ai_usage where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/twin-snapshots.json",
+    sql: `select id, taken_at, health_score, payload, created_by
+            from twin_snapshots where organization_id = $1 order by taken_at`,
+  },
+  {
+    file: "data/agent-runs.json",
+    sql: `select id, agent_id, trigger, status, findings_count,
+                 new_findings_count, cost_micro_usd, error, started_at,
+                 finished_at, created_by
+            from agent_runs where organization_id = $1 order by started_at`,
+  },
+  {
+    file: "data/agent-findings.json",
+    sql: `select id, run_id, agent_id, type, severity, title, description,
+                 evidence, recommendation, status, priority, priority_note,
+                 experience_refs, ai_explanation, created_at, updated_at,
+                 decided_by, decided_at
+            from agent_findings where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/agent-experiences.json",
+    sql: `select id, agent_id, kind, subject_key, problem, assumptions, action,
+                 predicted, actual, outcome, effectiveness, cost_micro_usd,
+                 source_refs, reliability, verification_status, version,
+                 created_at, updated_at, verified_at
+            from agent_experiences where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/briefings.json",
+    sql: `select id, briefing_date, timezone, status, headline, content,
+                 markdown, delivery_channel, delivery_error, generated_at,
+                 delivered_at
+            from briefings where organization_id = $1 order by briefing_date`,
+  },
+  {
+    file: "data/reports.json",
+    sql: `select id, kind, period_start, period_end, payload, generated_by,
+                 generation_source, generated_at
+            from reports where organization_id = $1 order by generated_at`,
+  },
+  {
+    file: "data/decision-packages.json",
+    sql: `select id, run_id, topic, problem, options, red_team, guardian,
+                 ceo_recommendation, recommended_option_id, priorities,
+                 conflicts, finding_ids, status, decision_reason, decided_by,
+                 decided_at, created_at, updated_at
+            from decision_packages where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/ngo-projects.json",
+    sql: `select id, name, grantor, contract_number, period_start, period_end,
+                 grant_amount_minor, own_contribution_required_minor,
+                 own_contribution_required_bps, indirect_cost_limit_bps, status,
+                 created_by, created_at, updated_at
+            from grant_projects where organization_id = $1`,
+  },
+  {
+    file: "data/ngo-budget-lines.json",
+    sql: `select id, project_id, category, name, limit_minor, is_indirect,
+                 ordinal, created_at, updated_at
+            from grant_budget_lines where organization_id = $1`,
+  },
+  {
+    file: "data/ngo-tranches.json",
+    sql: `select id, project_id, label, planned_date, planned_amount_minor,
+                 received_date, received_amount_minor, transaction_id,
+                 created_at, updated_at
+            from grant_tranches where organization_id = $1`,
+  },
+  {
+    file: "data/ngo-allocations.json",
+    sql: `select id, project_id, budget_line_id, source_type, document_id,
+                 journal_entry_id, transaction_id, allocated_minor,
+                 funding_source, cost_date, description, declared_category,
+                 eligibility_status, eligibility_reasons, eligibility_warnings,
+                 created_by, created_at
+            from project_cost_allocations where organization_id = $1`,
+  },
+  {
+    file: "data/ngo-donations.json",
+    sql: `select id, donor_name, anonymous, amount_minor, donation_date,
+                 purpose, restricted, transaction_id, created_by, created_at,
+                 updated_at
+            from donations where organization_id = $1 order by donation_date`,
+  },
+  {
+    file: "data/ngo-donation-allocations.json",
+    sql: `select id, donation_id, project_id, amount_minor, created_by, created_at
+            from donation_allocations where organization_id = $1`,
+  },
+  {
+    file: "data/ngo-deadlines.json",
+    sql: `select id, project_id, title, kind, due_date, status, completed_at,
+                 completed_by, created_at, updated_at
+            from grant_deadlines where organization_id = $1`,
+  },
+  {
+    file: "data/billing-subscription.json",
+    sql: `select plan_kind, plan_id, status, price_net_minor, price_gross_minor,
+                 currency, current_period_start, current_period_end, trial_end,
+                 cancel_at_period_end, canceled_at, past_due_since, created_at,
+                 updated_at
+            from subscriptions where organization_id = $1`,
+  },
+  {
+    file: "data/billing-invoices.json",
+    sql: `select number, status, currency, net_minor, vat_minor, gross_minor,
+                 amount_paid_minor, period_start, period_end, issued_at,
+                 paid_at, created_at, updated_at
+            from billing_invoices where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/audit-events.json",
+    sql: `select sequence, actor, action, subject, details, previous_hash, hash,
+                 occurred_at
+            from audit_events where organization_id = $1 order by sequence`,
+  },
+  {
+    file: "data/legal-profile.json",
+    sql: `select fiscal_year_end_month, opp_status, updated_by, created_at, updated_at
+            from legal_profiles where organization_id = $1`,
+  },
+  {
+    file: "data/legal-changes.json",
+    sql: `select id, dedupe_key, title, description, legal_basis, source_name,
+                 source_url, effective_date, applies_to, impact, origin,
+                 created_by, created_at
+            from legal_changes where organization_id = $1`,
+  },
+  {
+    file: "data/operator-tasks.json",
+    sql: `select id, kind, payload, status, scheduled_for, attempts,
+                 max_attempts, result, error, steps, created_by_kind,
+                 created_at, finished_at
+            from operator_tasks where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/consents.json",
+    sql: `select id, user_id, document_kind, document_version, granted, source,
+                 created_at
+            from consent_records where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/legal-holds.json",
+    sql: `select id, category, legal_basis, retain_until, status, notes,
+                 created_at, released_at
+            from legal_holds where organization_id = $1`,
+  },
+];
+
+export async function buildOrganizationExport(
+  pool: Pool,
+  organizationId: string,
+): Promise<ExportPackage> {
+  const entries: ZipEntry[] = [];
+  const counts: Record<string, number> = {};
+  const areaData = new Map<string, Record<string, unknown>[]>();
+  for (const area of ORG_AREAS) {
+    const data = await rows(pool, area.sql, [organizationId]);
+    areaData.set(area.file, data);
+    counts[area.file] = data.length;
+    entries.push(jsonEntry(area.file, data));
+  }
+
+  const documents = areaData.get("data/documents.json") ?? [];
+  entries.push(
+    csvEntry(
+      "csv/documents.csv",
+      ["evidence_id", "kind", "original_filename", "mime_type", "size_bytes", "status", "sha256", "source", "received_at"],
+      documents,
+      ["evidence_id", "kind", "original_filename", "mime_type", "size_bytes", "status", "sha256", "source", "received_at"],
+    ),
+    csvEntry(
+      "csv/sales-invoices.csv",
+      ["number", "issue_date", "buyer_name", "buyer_nip", "net_minor", "vat_minor", "gross_minor", "status", "ksef_number"],
+      areaData.get("data/sales-invoices.json") ?? [],
+      ["number", "issue_date", "buyer_name", "buyer_nip", "net_minor", "vat_minor", "gross_minor", "status", "ksef_number"],
+    ),
+    csvEntry(
+      "csv/journal-lines.csv",
+      ["entry_id", "account_code", "debit_minor", "credit_minor"],
+      areaData.get("data/journal-lines.json") ?? [],
+      ["entry_id", "account_code", "debit_minor", "credit_minor"],
+    ),
+    csvEntry(
+      "csv/bank-transactions.csv",
+      ["booking_date", "amount_minor", "currency", "counterparty_name", "counterparty_account_masked", "title", "category", "match_status"],
+      areaData.get("data/bank-transactions.json") ?? [],
+      ["booking_date", "amount_minor", "currency", "counterparty_name", "counterparty_account_masked", "title", "category", "match_status"],
+    ),
+    csvEntry(
+      "csv/tax-obligations.csv",
+      ["kind", "period", "due_date", "title", "status", "estimated_amount_minor", "actual_amount_minor"],
+      areaData.get("data/tax-obligations.json") ?? [],
+      ["kind", "period", "due_date", "title", "status", "estimated_amount_minor", "actual_amount_minor"],
+    ),
+    csvEntry(
+      "csv/members.csv",
+      ["email", "display_name", "role", "created_at", "email_verified_at", "mfa_enabled"],
+      areaData.get("data/members.json") ?? [],
+      ["email", "display_name", "role", "created_at", "email_verified_at", "mfa_enabled"],
+    ),
+  );
+
+  // Document files with Evidence ID manifest.
+  const storage = getDocumentStorage();
+  const fileRows = await rows(
+    pool,
+    `select id, evidence_id, original_filename, storage_key, sha256, size_bytes
+       from documents where organization_id = $1 order by received_at`,
+    [organizationId],
+  );
+  const maxBytes = Number(process.env.PRIVACY_EXPORT_MAX_BYTES ?? "") || 512 * 1024 * 1024;
+  const declaredBytes = fileRows.reduce(
+    (sum, row) => sum + Number(row.size_bytes ?? 0),
+    0,
+  );
+  if (declaredBytes > maxBytes) {
+    throw new Error(
+      `Eksport przekracza limit rozmiaru pakietu (${declaredBytes} B > ${maxBytes} B). Skontaktuj się z obsługą SALDO w sprawie eksportu partiami.`,
+    );
+  }
+  const missingFiles: string[] = [];
+  const documentManifest: Record<string, unknown>[] = [];
+  for (const doc of fileRows) {
+    const evidenceId = String(doc.evidence_id);
+    const entryName = `documents/${evidenceId}-${safeFileName(
+      doc.original_filename as string | null,
+      "dokument",
+    )}`;
+    try {
+      const bytes = await storage.get(String(doc.storage_key));
+      const actualSha = sha256(bytes);
+      entries.push({ name: entryName, data: bytes });
+      documentManifest.push({
+        evidenceId,
+        documentId: doc.id,
+        file: entryName,
+        sizeBytes: bytes.length,
+        sha256: doc.sha256,
+        checksumMatches: actualSha === doc.sha256,
+      });
+    } catch {
+      missingFiles.push(`${evidenceId} (${String(doc.original_filename ?? "bez nazwy")})`);
+      documentManifest.push({
+        evidenceId,
+        documentId: doc.id,
+        file: null,
+        sizeBytes: doc.size_bytes,
+        sha256: doc.sha256,
+        checksumMatches: false,
+        missing: true,
+      });
+    }
+  }
+  counts["documents/files"] = documentManifest.filter((d) => !d.missing).length;
+  entries.push(jsonEntry("documents/manifest.json", documentManifest));
+
+  return finishPackage("organization", entries, missingFiles, counts);
+}
+
+export async function buildUserExport(
+  pool: Pool,
+  userId: string,
+): Promise<ExportPackage> {
+  const areas: { file: string; sql: string }[] = [
+    {
+      file: "data/profile.json",
+      sql: `select id, email, display_name, email_verified_at, mfa_enabled,
+                   session_idle_timeout_minutes, password_changed_at, created_at,
+                   updated_at, deletion_requested_at, deletion_scheduled_for
+              from users where id = $1`,
+    },
+    {
+      file: "data/memberships.json",
+      sql: `select m.organization_id, o.legal_name, o.kind, m.role, m.created_at,
+                   m.invited_by
+              from memberships m join organizations o on o.id = m.organization_id
+             where m.user_id = $1 order by m.created_at`,
+    },
+    {
+      file: "data/consents.json",
+      sql: `select id, organization_id, document_kind, document_version, granted,
+                   source, ip_address, user_agent, created_at
+              from consent_records where user_id = $1 order by created_at`,
+    },
+    {
+      file: "data/sessions.json",
+      sql: `select id, created_at, last_seen_at, expires_at, user_agent, ip_address
+              from sessions where user_id = $1 order by created_at`,
+    },
+    {
+      file: "data/auth-audit.json",
+      sql: `select id, organization_id, action, subject, details, ip_address,
+                   user_agent, created_at
+              from auth_audit_events where user_id = $1 order by created_at`,
+    },
+    {
+      file: "data/exports.json",
+      sql: `select id, scope, organization_id, status, size_bytes, sha256,
+                   expires_at, downloaded_at, created_at, completed_at
+              from data_export_jobs where requested_by = $1 order by created_at`,
+    },
+    {
+      file: "data/deletion-requests.json",
+      sql: `select id, scope, organization_id, status, scheduled_for,
+                   cancelled_at, completed_at, report, created_at
+              from deletion_requests where requested_by = $1 order by created_at`,
+    },
+  ];
+  const entries: ZipEntry[] = [];
+  const counts: Record<string, number> = {};
+  for (const area of areas) {
+    const data = await rows(pool, area.sql, [userId]);
+    counts[area.file] = data.length;
+    entries.push(jsonEntry(area.file, data));
+  }
+  entries.push({
+    name: "data/README-organizacje.txt",
+    data: Buffer.from(
+      "Eksport konta zawiera dane profilu, członkostw, zgód, sesji i audytu konta.\n" +
+        "Pełne dane finansowe organizacji eksportuje właściciel organizacji\n" +
+        "(ustawienia prywatności -> eksport organizacji).\n",
+      "utf8",
+    ),
+  });
+  return finishPackage("user", entries, [], counts);
+}

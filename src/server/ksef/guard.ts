@@ -6,6 +6,7 @@ import { mfaPolicyBlock } from "@/server/auth/policy";
 import { permissionRequiresBilling } from "@/domain/billing";
 import { billingAccessForOrganization } from "@/server/billing/service";
 import { jsonError } from "@/server/http";
+import { legalAcceptanceBlock } from "@/server/privacy/service";
 import type { NextResponse } from "next/server";
 
 export type GuardResult =
@@ -36,6 +37,43 @@ export async function guardOrganization(
     return {
       ok: false,
       response: jsonError(404, "Nie znaleziono organizacji."),
+    };
+  }
+  const legalBlock = await legalAcceptanceBlock(pool, user.id, permission);
+  if (legalBlock) {
+    return {
+      ok: false,
+      response: jsonError(403, legalBlock, { legalAcceptanceRequired: true }),
+    };
+  }
+  // Organization in deletion grace: reads, privacy, billing and legal
+  // stay open (export/cancel/pay), other writes are frozen.
+  const deletion = await pool.query(
+    `select deletion_requested_at, deleted_at from organizations where id = $1`,
+    [organizationId],
+  );
+  const deletionRow = deletion.rows[0] as
+    | { deletion_requested_at: Date | string | null; deleted_at: Date | string | null }
+    | undefined;
+  if (deletionRow?.deleted_at) {
+    return {
+      ok: false,
+      response: jsonError(410, "Organizacja została usunięta."),
+    };
+  }
+  if (
+    deletionRow?.deletion_requested_at &&
+    !permission.endsWith(":read") &&
+    !permission.startsWith("privacy:") &&
+    !permission.startsWith("billing:")
+  ) {
+    return {
+      ok: false,
+      response: jsonError(
+        409,
+        "Organizacja jest w okresie karencji usunięcia — zapisy są zamrożone. Możesz wyeksportować dane albo cofnąć usunięcie w ustawieniach prywatności.",
+        { deletionPending: true },
+      ),
     };
   }
   const policyBlock = await mfaPolicyBlock(pool, user, organizationId, role);

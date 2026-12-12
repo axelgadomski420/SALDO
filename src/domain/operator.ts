@@ -23,6 +23,8 @@ export const OPERATOR_TASK_KINDS = [
   "ceo-cycle",
   "backup-database",
   "verify-storage",
+  "export-data",
+  "purge-deleted",
 ] as const;
 
 export type OperatorTaskKind = (typeof OPERATOR_TASK_KINDS)[number];
@@ -42,6 +44,10 @@ export const OPERATOR_TASK_LABELS: Record<OperatorTaskKind, string> = {
     "Kopia zapasowa bazy danych do magazynu backupów (manifest + retencja)",
   "verify-storage":
     "Weryfikacja integralności dokumentów w magazynie (próbka checksumów)",
+  "export-data":
+    "Generowanie pakietu eksportu danych RODO (ZIP z manifestem, link jednorazowy 24 h)",
+  "purge-deleted":
+    "Purge danych po karencji usunięcia konta/organizacji (legal hold respektowany)",
 };
 
 /** Kinds that must never run without a Stage IV mandate. */

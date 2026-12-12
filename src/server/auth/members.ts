@@ -26,6 +26,7 @@ import {
   issueAuthToken,
 } from "./tokens.ts";
 import { authTokenState } from "../../domain/auth.ts";
+import { LEGAL_DOCUMENT_VERSION } from "../../domain/privacy.ts";
 
 /**
  * Organization members, invitations and auth policy settings (P0-5).
@@ -630,6 +631,9 @@ export async function acceptInvitation(
     currentUserEmail?: string | null;
     displayName?: string;
     password?: string;
+    acceptTerms?: boolean;
+    acceptPrivacy?: boolean;
+    marketingConsent?: boolean;
   },
   metadata?: RequestMetadata,
 ): Promise<{
@@ -704,6 +708,13 @@ export async function acceptInvitation(
           accountCreationRequired: true,
         });
       }
+      if (input.acceptTerms !== true || input.acceptPrivacy !== true) {
+        throw new AuthFlowError(
+          400,
+          "Zaakceptuj regulamin i politykę prywatności SALDO, aby założyć konto.",
+          { accountCreationRequired: true },
+        );
+      }
       const errors = validatePassword(password);
       if (errors.length > 0) {
         throw new AuthFlowError(400, errors.join(" "), {
@@ -726,6 +737,32 @@ export async function acceptInvitation(
     );
     if (memberRows.length > 0) {
       throw new AuthFlowError(409, "Jesteś już członkiem tej organizacji.");
+    }
+    if (createdAccount || input.acceptTerms === true) {
+      const consentEntries: [string, boolean][] = [
+        ["terms", true],
+        ["privacy", true],
+      ];
+      if (typeof input.marketingConsent === "boolean") {
+        consentEntries.push(["marketing", input.marketingConsent]);
+      }
+      for (const [kind, granted] of consentEntries) {
+        await client.query(
+          `insert into consent_records
+             (user_id, organization_id, document_kind, document_version,
+              granted, source, ip_address, user_agent)
+           values ($1, $2, $3, $4, $5, 'invitation', $6, $7)`,
+          [
+            userId,
+            organizationId,
+            kind,
+            LEGAL_DOCUMENT_VERSION,
+            granted,
+            metadata?.ipAddress ?? null,
+            metadata?.userAgent ?? null,
+          ],
+        );
+      }
     }
     await client.query(
       `insert into memberships (organization_id, user_id, role, invited_by)

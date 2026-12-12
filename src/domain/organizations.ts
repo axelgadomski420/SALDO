@@ -41,7 +41,9 @@ export type Permission =
   | "learning:read"
   | "learning:manage"
   | "billing:read"
-  | "billing:manage";
+  | "billing:manage"
+  | "privacy:read"
+  | "privacy:manage";
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
@@ -75,6 +77,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "learning:manage",
     "billing:read",
     "billing:manage",
+    "privacy:read",
+    "privacy:manage",
   ],
   admin: [
     "members:manage",
@@ -102,6 +106,7 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "learning:manage",
     "billing:read",
     "billing:manage",
+    "privacy:read",
   ],
   accountant: [
     "documents:read",

@@ -18,6 +18,12 @@ export async function POST(request: Request) {
       currentUserId: user?.id ?? null,
       currentUserEmail: user?.email ?? null,
       displayName: str(body.displayName),
+      acceptTerms: body.acceptTerms === true,
+      acceptPrivacy: body.acceptPrivacy === true,
+      marketingConsent:
+        typeof body.marketingConsent === "boolean"
+          ? body.marketingConsent
+          : undefined,
       password: str(body.password),
     }, metadata);
     const response = NextResponse.json({ ok: true, ...result });

@@ -7,6 +7,7 @@ import { billingAccessForOrganization } from "@/server/billing/service";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError } from "@/server/http";
 import { UUID_PATTERN } from "./documents.ts";
+import { legalAcceptanceBlock } from "@/server/privacy/service";
 
 export interface DocumentGuard {
   pool: Pool;
@@ -48,6 +49,13 @@ export async function guardDocument(
   const row = rows[0] as { organization_id: string; role: Role } | undefined;
   if (!row) {
     return { ok: false, response: jsonError(404, "Nie znaleziono dokumentu.") };
+  }
+  const legalBlock = await legalAcceptanceBlock(pool, user.id, permission);
+  if (legalBlock) {
+    return {
+      ok: false,
+      response: jsonError(403, legalBlock, { legalAcceptanceRequired: true }),
+    };
   }
   const policyBlock = await mfaPolicyBlock(pool, user, row.organization_id, row.role);
   if (policyBlock) {

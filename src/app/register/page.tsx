@@ -7,6 +7,9 @@ export default function RegisterPage() {
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [acceptPrivacy, setAcceptPrivacy] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -18,7 +21,7 @@ export default function RegisterPage() {
       const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ displayName, email, password }),
+        body: JSON.stringify({ displayName, email, password, acceptTerms, acceptPrivacy, marketingConsent }),
       });
       const data = (await response.json().catch(() => ({}))) as {
         error?: string;
@@ -81,6 +84,27 @@ export default function RegisterPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+        </label>
+        <label className="field">
+          <span>
+            <input type="checkbox" required checked={acceptTerms}
+              onChange={(e) => setAcceptTerms(e.target.checked)} />{" "}
+            Akceptuję <Link href="/legal/regulamin">regulamin SALDO</Link> (szkic do weryfikacji prawnika)
+          </span>
+        </label>
+        <label className="field">
+          <span>
+            <input type="checkbox" required checked={acceptPrivacy}
+              onChange={(e) => setAcceptPrivacy(e.target.checked)} />{" "}
+            Akceptuję <Link href="/legal/prywatnosc">politykę prywatności</Link> (szkic do weryfikacji prawnika)
+          </span>
+        </label>
+        <label className="field">
+          <span>
+            <input type="checkbox" checked={marketingConsent}
+              onChange={(e) => setMarketingConsent(e.target.checked)} />{" "}
+            Zgadzam się na informacje marketingowe (opcjonalnie, odwoływalne)
+          </span>
         </label>
         <button className="button" type="submit" disabled={busy}>
           {busy ? "Tworzenie konta…" : "Załóż konto"}

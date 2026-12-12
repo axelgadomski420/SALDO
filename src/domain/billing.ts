@@ -263,6 +263,8 @@ export function evaluateBillingAccess(input: {
 /** Permissions that mutate organization data and therefore need billing. */
 export function permissionRequiresBilling(permission: string): boolean {
   if (permission.startsWith("billing:")) return false;
+  // GDPR export/deletion/consent rights survive read-only billing.
+  if (permission.startsWith("privacy:")) return false;
   if (permission.endsWith(":read")) return false;
   return true;
 }

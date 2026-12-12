@@ -37,6 +37,13 @@ webhooki z weryfikacją podpisu, okres próbny i łaski, bramkowanie zapisu
 699 zł, NGO 499 zł, VAT doliczany przez Stripe Tax; bez kluczy Stripe
 jawny status nieskonfigurowania). Szczegóły i źródła:
 [docs/BILLING.md](docs/BILLING.md).
+Działa też warstwa RODO: eksport danych organizacji i konta (ZIP/CSV
+z manifestem Evidence ID, jednorazowy link 24 h, także w read-only),
+usuwanie konta i organizacji z 14-dniową karencją i legal hold dla
+księgowości/podatków, zgody wersjonowane z wymuszeniem nowej wersji
+dokumentów, rejestr podprocesorów i szablony dokumentów prawnych
+(szkice do weryfikacji prawnika). Szczegóły:
+[docs/PRIVACY_GDPR.md](docs/PRIVACY_GDPR.md), ekran `/settings/privacy`.
 
 Działa też adapter KSeF 2.0: połączenie tokenem (weryfikowane prawdziwym
 uwierzytelnieniem w KSeF, token szyfrowany AES-256-GCM), synchronizacja

@@ -159,6 +159,7 @@ export default function SecuritySettingsPage() {
         <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>SALDO</Link>
         <nav className="nav-links" aria-label="Ustawienia">
           <Link href="/settings/members">Członkowie organizacji</Link>
+          <Link href="/settings/privacy">Prywatność i dane</Link>
           <Link href="/">Pulpit</Link>
         </nav>
       </header>

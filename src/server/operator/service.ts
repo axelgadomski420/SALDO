@@ -34,6 +34,10 @@ import {
   verifyStorageSample,
 } from "@/server/backup/service";
 import { runCeoCollective } from "@/server/strategy/service";
+import {
+  processExportJob,
+  purgeDueDeletions,
+} from "@/server/privacy/service";
 import { DEFAULT_SCENARIO_PARAMS } from "@/domain/strategy";
 
 /**
@@ -671,6 +675,37 @@ async function executeTask(
         }
         throw error;
       }
+      break;
+    }
+    case "export-data": {
+      const jobId =
+        typeof task.payload.exportJobId === "string"
+          ? task.payload.exportJobId
+          : null;
+      if (!jobId) {
+        throw new BlockedTaskError(
+          "Zadanie export-data wymaga payload.exportJobId z żądania eksportu RODO.",
+        );
+      }
+      const exported = await processExportJob(pool, jobId);
+      outcome = {
+        result: { ...exported },
+        verifyNote: `Zweryfikowano: pakiet eksportu RODO ${exported.jobId} ma status ${exported.status}${exported.sizeBytes ? ` (${exported.sizeBytes} B)` : ""}; link pobrania jest jednorazowy i ważny 24 h.`,
+      };
+      break;
+    }
+    case "purge-deleted": {
+      const purge = await purgeDueDeletions(pool, {});
+      outcome = {
+        result: {
+          processed: purge.processed,
+          completed: purge.completed,
+          completedWithLegalHold: purge.completedWithLegalHold,
+          failed: purge.failed,
+          expiredExportsCleaned: purge.expiredExportsCleaned,
+        },
+        verifyNote: `Zweryfikowano: purge przetworzył ${purge.processed} żądań usunięcia po karencji (ukończone ${purge.completed}, z legal hold ${purge.completedWithLegalHold}, błędy ${purge.failed}); raporty zapisane przy żądaniach.`,
+      };
       break;
     }
     case "verify-storage": {

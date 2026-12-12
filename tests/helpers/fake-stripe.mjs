@@ -197,6 +197,17 @@ export function createFakeStripe({ secretKey = "sk_test_fake", prices = {} } = {
     }
 
     const subMatch = /^\/v1\/subscriptions\/(.+)$/.exec(url.pathname);
+    if (req.method === "DELETE" && subMatch) {
+      const subscription = state.subscriptions.get(decodeURIComponent(subMatch[1]));
+      if (!subscription) {
+        return respond(404, {
+          error: { message: "No such subscription", code: "resource_missing" },
+        });
+      }
+      subscription.status = "canceled";
+      subscription.canceled_at = Math.floor(Date.now() / 1000);
+      return respond(200, subscription);
+    }
     if (req.method === "POST" && subMatch) {
       const subscription = state.subscriptions.get(decodeURIComponent(subMatch[1]));
       if (!subscription) {

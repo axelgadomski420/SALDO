@@ -4,6 +4,7 @@ import { hashPassword, validatePassword } from "@/server/auth/passwords";
 import { sendEmailVerification } from "@/server/auth/account";
 import { appendAuthAudit, requestMetadata } from "@/server/auth/audit";
 import { startSession } from "@/server/currentUser";
+import { recordConsents } from "@/server/privacy/service";
 import { getPool, isUniqueViolation } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, setSessionCookie } from "@/server/http";
 
@@ -22,6 +23,12 @@ export async function POST(request: Request) {
   const errors: Record<string, string> = {};
   if (!isValidEmail(email)) errors.email = "Podaj prawidłowy adres email.";
   if (displayName.length < 2) errors.displayName = "Podaj imię i nazwisko lub nazwę.";
+  if (body.acceptTerms !== true) {
+    errors.acceptTerms = "Zaakceptuj regulamin SALDO.";
+  }
+  if (body.acceptPrivacy !== true) {
+    errors.acceptPrivacy = "Zaakceptuj politykę prywatności SALDO.";
+  }
   const passwordErrors = validatePassword(password);
   if (passwordErrors.length > 0) errors.password = passwordErrors.join(" ");
   if (Object.keys(errors).length > 0) {
@@ -30,14 +37,37 @@ export async function POST(request: Request) {
 
   try {
     const passwordHash = await hashPassword(password);
-    const { rows } = await pool.query(
-      `insert into users (email, display_name, password_hash)
-       values ($1, $2, $3)
-       returning id, email, display_name`,
-      [email, displayName, passwordHash],
-    );
-    const user = rows[0] as { id: string; email: string; display_name: string };
     const metadata = requestMetadata(request);
+    const client = await pool.connect();
+    let user: { id: string; email: string; display_name: string };
+    try {
+      await client.query("begin");
+      const { rows } = await client.query(
+        `insert into users (email, display_name, password_hash)
+         values ($1, $2, $3)
+         returning id, email, display_name`,
+        [email, displayName, passwordHash],
+      );
+      user = rows[0] as { id: string; email: string; display_name: string };
+      await recordConsents(client, {
+        userId: user.id,
+        entries: [
+          { kind: "terms", granted: true },
+          { kind: "privacy", granted: true },
+          ...(typeof body.marketingConsent === "boolean"
+            ? [{ kind: "marketing" as const, granted: body.marketingConsent }]
+            : []),
+        ],
+        source: "registration",
+        metadata,
+      });
+      await client.query("commit");
+    } catch (error) {
+      await client.query("rollback").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
     const token = await startSession(pool, user.id, metadata);
     await appendAuthAudit(pool, {
       userId: user.id,

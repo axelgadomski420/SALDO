@@ -24,13 +24,14 @@ export default function LoginPage() {
       const data = (await response.json().catch(() => ({}))) as {
         error?: string;
         mfaRequired?: boolean;
+        legalAcceptanceRequired?: boolean;
       };
       if (!response.ok) {
         if (data.mfaRequired) setMfaRequired(true);
         setError(data.error ?? "Logowanie nie powiodło się.");
         return;
       }
-      window.location.href = "/onboarding";
+      window.location.href = data.legalAcceptanceRequired ? "/settings/privacy" : "/onboarding";
     } catch {
       setError("Brak połączenia z serwerem SALDO. Spróbuj ponownie.");
     } finally {

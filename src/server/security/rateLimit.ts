@@ -164,6 +164,24 @@ export function rateLimitRulesFor(
     // probing. Generous: Stripe retries and bursts legitimately.
     return [{ name: "stripe-webhook-ip", keyKind: "ip", limit: 600, windowMs: MINUTE }];
   }
+  if (pathname.startsWith("/api/privacy/exports")) {
+    return [
+      { name: "privacy-export-session", keyKind: "session", limit: 10, windowMs: HOUR },
+      { name: "privacy-export-ip", keyKind: "ip", limit: 30, windowMs: HOUR },
+    ];
+  }
+  if (pathname.startsWith("/api/privacy/deletion")) {
+    return [
+      { name: "privacy-deletion-session", keyKind: "session", limit: 10, windowMs: HOUR },
+      { name: "privacy-deletion-ip", keyKind: "ip", limit: 30, windowMs: HOUR },
+    ];
+  }
+  if (pathname.startsWith("/api/privacy/")) {
+    return [
+      { name: "privacy-session", keyKind: "session", limit: 60, windowMs: HOUR },
+      { name: "privacy-ip", keyKind: "ip", limit: 120, windowMs: HOUR },
+    ];
+  }
   if (pathname.startsWith("/api/billing/")) {
     return [
       { name: "billing-session", keyKind: "session", limit: 30, windowMs: MINUTE },

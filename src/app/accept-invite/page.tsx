@@ -18,6 +18,9 @@ function AcceptInviteForm() {
   const [loggedInAsInvited, setLoggedInAsInvited] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [acceptPrivacy, setAcceptPrivacy] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,7 +58,7 @@ function AcceptInviteForm() {
       const response = await fetch("/api/auth/invitations/accept", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, displayName, password }),
+        body: JSON.stringify({ token, displayName, password, acceptTerms, acceptPrivacy, marketingConsent }),
       });
       const data = (await response.json().catch(() => ({}))) as {
         error?: string;
@@ -106,6 +109,31 @@ function AcceptInviteForm() {
             <span>Hasło (min. 12 znaków, litera i cyfra)</span>
             <input type="password" autoComplete="new-password" required
               value={password} onChange={(e) => setPassword(e.target.value)} />
+          </label>
+        </>
+      )}
+      {!invitation.accountExists && (
+        <>
+          <label className="field">
+            <span>
+              <input type="checkbox" required checked={acceptTerms}
+                onChange={(e) => setAcceptTerms(e.target.checked)} />{" "}
+              Akceptuję <Link href="/legal/regulamin">regulamin SALDO</Link>
+            </span>
+          </label>
+          <label className="field">
+            <span>
+              <input type="checkbox" required checked={acceptPrivacy}
+                onChange={(e) => setAcceptPrivacy(e.target.checked)} />{" "}
+              Akceptuję <Link href="/legal/prywatnosc">politykę prywatności</Link>
+            </span>
+          </label>
+          <label className="field">
+            <span>
+              <input type="checkbox" checked={marketingConsent}
+                onChange={(e) => setMarketingConsent(e.target.checked)} />{" "}
+              Zgoda marketingowa (opcjonalnie)
+            </span>
           </label>
         </>
       )}

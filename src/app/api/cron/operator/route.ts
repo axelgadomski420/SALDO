@@ -3,6 +3,7 @@ import { verifyCronSecret } from "@/domain/briefing";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError } from "@/server/http";
 import { processOperatorTasks } from "@/server/operator/service";
+import { purgeDueDeletions } from "@/server/privacy/service";
 
 /**
  * OPERATOR queue worker entry point. Poke it every few minutes from an
@@ -28,5 +29,8 @@ export async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return databaseNotConfigured();
   const result = await processOperatorTasks(pool, { limit: 50 });
-  return NextResponse.json(result);
+  // Privacy purge sweep also covers accounts without an organization
+  // anchor for an OPERATOR task; claims make double runs harmless.
+  const privacyPurge = await purgeDueDeletions(pool, {});
+  return NextResponse.json({ ...result, privacyPurge });
 }

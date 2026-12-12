@@ -4,6 +4,7 @@ import { verifySecondFactor } from "@/server/auth/account";
 import { appendAuthAudit, requestMetadata } from "@/server/auth/audit";
 import { SecretBoxError } from "@/server/auth/totpSecret";
 import { startSession } from "@/server/currentUser";
+import { loadConsentStatus } from "@/server/privacy/service";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, setSessionCookie } from "@/server/http";
 
@@ -75,8 +76,11 @@ export async function POST(request: Request) {
     details: { mfa: user.mfa_enabled },
     metadata,
   });
+  const consents = await loadConsentStatus(pool, user.id).catch(() => null);
   const response = NextResponse.json({
     user: { id: user.id, email: user.email, displayName: user.display_name },
+    legalAcceptanceRequired: consents?.acceptanceRequired ?? false,
+    legalDocumentsMissing: consents?.missing ?? [],
   });
   setSessionCookie(response, token);
   return response;

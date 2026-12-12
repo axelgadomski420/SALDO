@@ -500,6 +500,44 @@ export function reactivateSubscription(
  * is deliberately no cross-kind "upgrade" — that would misprice the
  * organization against the fixed price list.
  */
+/**
+ * Immediate subscription cancellation for organization deletion (P0-9).
+ * Returns what happened; a Stripe subscription that exists while Stripe
+ * is unconfigured is reported, never silently assumed cancelled.
+ */
+export async function cancelSubscriptionImmediately(
+  pool: Pool,
+  organizationId: string,
+  env: NodeJS.ProcessEnv = process.env,
+  stripe?: StripeClient,
+): Promise<{ status: "cancelled" | "none" | "not_configured"; subscriptionId: string | null }> {
+  const subscription = await loadSubscription(pool, organizationId);
+  if (!subscription?.stripe_subscription_id) {
+    return { status: "none", subscriptionId: null };
+  }
+  const client = stripe ?? (() => {
+    try {
+      return createStripeClient(requireStripeConfig(env));
+    } catch {
+      return null;
+    }
+  })();
+  if (!client) {
+    return { status: "not_configured", subscriptionId: subscription.stripe_subscription_id };
+  }
+  await client.delete(
+    `/v1/subscriptions/${encodeURIComponent(subscription.stripe_subscription_id)}`,
+  );
+  await pool.query(
+    `update subscriptions
+        set status = 'canceled', canceled_at = now(),
+            cancel_at_period_end = false, updated_at = now()
+      where organization_id = $1`,
+    [organizationId],
+  );
+  return { status: "cancelled", subscriptionId: subscription.stripe_subscription_id };
+}
+
 export async function changePlan(
   pool: Pool,
   input: { organizationId: string; requestedKind: unknown },

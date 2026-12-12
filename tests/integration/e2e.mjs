@@ -126,7 +126,7 @@ const nip = randomNip();
 // 1. Register → session cookie → /me
 let r = await alice.request("/api/auth/register", {
   method: "POST",
-  json: { email: aliceEmail, password: PASSWORD, displayName: "E2E Alicja Testowa" },
+  json: { email: aliceEmail, password: PASSWORD, displayName: "E2E Alicja Testowa", acceptTerms: true, acceptPrivacy: true },
 });
 expectStatus(r, 201, "register");
 assert.equal(r.data.user.email, aliceEmail);
@@ -141,7 +141,7 @@ ok("/api/auth/me zwraca zalogowanego użytkownika");
 
 r = await new Client().request("/api/auth/register", {
   method: "POST",
-  json: { email: aliceEmail, password: PASSWORD, displayName: "E2E Duplikat" },
+  json: { email: aliceEmail, password: PASSWORD, displayName: "E2E Duplikat", acceptTerms: true, acceptPrivacy: true },
 });
 expectStatus(r, 409, "duplicate email registration");
 ok("duplikat adresu email odrzucony (409)");
@@ -1991,6 +1991,8 @@ r = await bob.request("/api/auth/register", {
     email: `e2e-bob-${runId}@example.invalid`,
     password: PASSWORD,
     displayName: "E2E Bob Testowy",
+    acceptTerms: true,
+    acceptPrivacy: true,
   },
 });
 expectStatus(r, 201, "register second user");
@@ -2140,7 +2142,7 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
     const mfaEmail = `e2e-mfa-${runId}@example.invalid`;
     const reg = await new Client().request("/api/auth/register", {
       method: "POST",
-      json: { email: mfaEmail, password: PASSWORD, displayName: "E2E MFA" },
+      json: { email: mfaEmail, password: PASSWORD, displayName: "E2E MFA", acceptTerms: true, acceptPrivacy: true },
     });
     expectStatus(reg, 201, "mfa user register");
     const secretBase32 = "JBSWY3DPEHPK3PXP";
@@ -2306,7 +2308,7 @@ if (process.env.SALDO_E2E_EMAIL_CAPTURE_FILE) {
   const ownerEmail = `e2e-auth-owner-${runId}@example.invalid`;
   r = await owner.request("/api/auth/register", {
     method: "POST",
-    json: { email: ownerEmail, password: PASSWORD, displayName: "E2E Właściciel Auth" },
+    json: { email: ownerEmail, password: PASSWORD, displayName: "E2E Właściciel Auth", acceptTerms: true, acceptPrivacy: true },
   });
   expectStatus(r, 201, "auth owner register");
   assert.equal(r.data.emailVerification.deliveryStatus, "captured-test");
@@ -2383,7 +2385,7 @@ if (process.env.SALDO_E2E_EMAIL_CAPTURE_FILE) {
   assert.equal(r.data.invitation.accountExists, false);
   r = await invitee.request("/api/auth/invitations/accept", {
     method: "POST",
-    json: { token: inviteToken, displayName: "E2E Księgowa", password: PASSWORD },
+    json: { token: inviteToken, displayName: "E2E Księgowa", password: PASSWORD, acceptTerms: true, acceptPrivacy: true },
   });
   expectStatus(r, 200, "invitation accept creates account");
   assert.equal(r.data.createdAccount, true);
@@ -2501,7 +2503,7 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   const payerEmail = `e2e-billing-${runId}@example.invalid`;
   r = await payer.request("/api/auth/register", {
     method: "POST",
-    json: { email: payerEmail, password: PASSWORD, displayName: "E2E Płatnik" },
+    json: { email: payerEmail, password: PASSWORD, displayName: "E2E Płatnik", acceptTerms: true, acceptPrivacy: true },
   });
   expectStatus(r, 201, "billing register");
   r = await payer.request("/api/organizations", {
@@ -2627,6 +2629,329 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   console.log(
     "skip - P0-8 billing (ustaw SALDO_E2E_STRIPE_FAKE_URL i SALDO_E2E_STRIPE_WEBHOOK_SECRET; aplikacja z fake Stripe i BILLING_TRIAL_DAYS=0)",
   );
+}
+
+
+// P0-9 privacy/GDPR: consents, export ZIP via OPERATOR, one-time download,
+// deletion grace + cancel, purge with legal hold, audit tombstone.
+{
+  const priv = new Client();
+  const privEmail = `e2e-privacy-${runId}@example.invalid`;
+  r = await priv.request("/api/auth/register", {
+    method: "POST",
+    json: {
+      email: privEmail, password: PASSWORD, displayName: "E2E Prywatność",
+      acceptTerms: true, acceptPrivacy: true, marketingConsent: false,
+    },
+  });
+  expectStatus(r, 201, "privacy register with consents");
+  r = await priv.request("/api/auth/me");
+  assert.equal(r.data.legalAcceptanceRequired, false);
+  r = await priv.request("/api/privacy");
+  expectStatus(r, 200, "privacy overview");
+  assert.equal(r.data.privacy.consents.acceptanceRequired, false);
+  assert.ok(r.data.privacy.subprocessors.length >= 5, "subprocessor registry seeded");
+  assert.ok(r.data.privacy.retentionPolicy.length >= 5, "retention policy present");
+  assert.ok(
+    r.data.privacy.legalDocuments.every((d) => d.draft === true),
+    "legal documents marked as lawyer drafts",
+  );
+  r = await priv.request("/api/privacy/consents", {
+    method: "POST", json: { kind: "marketing", granted: true },
+  });
+  expectStatus(r, 200, "marketing consent grant");
+  assert.equal(r.data.consents.marketing.granted, true);
+  r = await priv.request("/api/privacy/consents", {
+    method: "POST", json: { kind: "marketing", granted: false },
+  });
+  assert.equal(r.data.consents.marketing.granted, false);
+  r = await priv.request("/api/privacy/consents", {
+    method: "POST", json: { kind: "terms", granted: false },
+  });
+  expectStatus(r, 422, "terms cannot be withdrawn while using SALDO");
+  ok("RODO: zgody wersjonowane, marketing osobny i odwoływalny, rejestr podprocesorów");
+
+  const privOrgName = `E2E Prywatność Firma ${runId}`;
+  r = await priv.request("/api/organizations", {
+    method: "POST",
+    json: { kind: "jdg", legalName: privOrgName, nip: randomNip(), taxRegime: "kpir" },
+  });
+  expectStatus(r, 201, "privacy organization");
+  const privOrgId = r.data.organization.id;
+  await activateBillingIfFake(priv, privOrgId);
+
+  const privPdf = new Blob(
+    [`%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n% privacy ${runId}\n`],
+    { type: "application/pdf" },
+  );
+  const privForm = new FormData();
+  privForm.set("organizationId", privOrgId);
+  privForm.set("file", privPdf, "dokument-rodo.pdf");
+  r = await priv.request("/api/documents", { method: "POST", form: privForm });
+  expectStatus(r, 201, "privacy document upload");
+  const privEvidenceId = r.data.document.evidenceId;
+
+  // Export in billing read-only: a second organization without an active
+  // subscription (fake Stripe + trial 0) must still export.
+  r = await priv.request("/api/organizations", {
+    method: "POST",
+    json: { kind: "jdg", legalName: `E2E ReadOnly ${runId}`, nip: randomNip(), taxRegime: "kpir" },
+  });
+  expectStatus(r, 201, "read-only organization");
+  const readOnlyOrgId = r.data.organization.id;
+  r = await priv.request("/api/privacy/exports", {
+    method: "POST", json: { scope: "organization", organizationId: readOnlyOrgId },
+  });
+  expectStatus(r, 201, "export request in billing read-only");
+  const readOnlyDownloadPath = r.data.export.downloadPath;
+  r = await priv.request("/api/operator/process", {
+    method: "POST", json: { organizationId: readOnlyOrgId },
+  });
+  // Operator process may be billing-gated in read-only; the cron worker
+  // is the production path. Either way the export job must complete via
+  // one of them when a cron secret is available.
+  if (r.status !== 200 && process.env.CRON_SECRET) {
+    const cron = await fetch(`${BASE}/api/cron/operator`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+    });
+    assert.equal(cron.status, 200, "cron operator processes export");
+  }
+  {
+    const download = await fetch(`${BASE}${readOnlyDownloadPath}`, {
+      headers: { cookie: priv.cookie },
+    });
+    assert.equal(download.status, 200, "read-only export download");
+    const zipText = Buffer.from(await download.arrayBuffer()).toString("latin1");
+    assert.ok(zipText.includes("manifest.json"), "export manifest in ZIP");
+    assert.ok(zipText.includes("README.txt"), "export README in ZIP");
+    assert.ok(!zipText.includes("password_hash"), "no password hashes in export");
+  }
+  ok("RODO: eksport organizacji działa także w billingowym read-only");
+
+  r = await priv.request("/api/privacy/exports", {
+    method: "POST", json: { scope: "organization", organizationId: privOrgId },
+  });
+  expectStatus(r, 201, "organization export request");
+  const downloadPath = r.data.export.downloadPath;
+  r = await priv.request("/api/operator/process", {
+    method: "POST", json: { organizationId: privOrgId },
+  });
+  expectStatus(r, 200, "operator processes export-data");
+  {
+    const download = await fetch(`${BASE}${downloadPath}`, {
+      headers: { cookie: priv.cookie },
+    });
+    assert.equal(download.status, 200, "export download");
+    assert.match(download.headers.get("content-type") ?? "", /zip/);
+    const zipText = Buffer.from(await download.arrayBuffer()).toString("latin1");
+    assert.ok(zipText.includes("documents/manifest.json"), "document manifest in ZIP");
+    assert.ok(zipText.includes(privEvidenceId), "Evidence ID in export manifest");
+    assert.ok(zipText.includes("dokument-rodo.pdf"), "document file in ZIP");
+    assert.ok(zipText.includes("csv/documents.csv"), "CSV register in ZIP");
+    assert.ok(!zipText.includes("password_hash"), "no secrets in export ZIP");
+    assert.ok(!zipText.includes("encrypted_token"), "no encrypted credentials in export");
+    const second = await fetch(`${BASE}${downloadPath}`, {
+      headers: { cookie: priv.cookie },
+    });
+    assert.equal(second.status, 410, "download link is one-time");
+  }
+  ok("RODO: eksport ZIP z dokumentem i manifestem Evidence ID, link jednorazowy");
+
+  r = await priv.request("/api/privacy/exports", {
+    method: "POST", json: { scope: "user" },
+  });
+  expectStatus(r, 201, "user export request");
+  const userDownloadPath = r.data.export.downloadPath;
+  r = await priv.request("/api/operator/process", {
+    method: "POST", json: { organizationId: privOrgId },
+  });
+  expectStatus(r, 200, "operator processes user export");
+  {
+    const download = await fetch(`${BASE}${userDownloadPath}`, {
+      headers: { cookie: priv.cookie },
+    });
+    assert.equal(download.status, 200, "user export download");
+    const zipText = Buffer.from(await download.arrayBuffer()).toString("latin1");
+    assert.ok(zipText.includes("data/profile.json"), "user profile in export");
+    assert.ok(zipText.includes(privEmail), "own email in user export");
+    assert.ok(!zipText.includes("password_hash"), "no password hash in user export");
+  }
+  ok("RODO: eksport konta użytkownika bez sekretów");
+
+  r = await alice.request("/api/privacy/exports", {
+    method: "POST", json: { scope: "organization", organizationId: privOrgId },
+  });
+  expectStatus(r, 404, "export tenant boundary");
+  ok("RODO: granica tenanta eksportu (404 dla obcej organizacji)");
+
+  r = await priv.request("/api/privacy/deletion", {
+    method: "POST",
+    json: {
+      scope: "organization", organizationId: privOrgId,
+      confirmationName: "Zła Nazwa", password: PASSWORD,
+    },
+  });
+  expectStatus(r, 400, "deletion requires exact organization name");
+  r = await priv.request("/api/privacy/deletion", {
+    method: "POST",
+    json: {
+      scope: "organization", organizationId: privOrgId,
+      confirmationName: privOrgName, password: PASSWORD,
+    },
+  });
+  expectStatus(r, 201, "organization deletion request");
+  const deletionRequestId = r.data.deletion.requestId;
+  assert.ok(r.data.deletion.legalHolds.length >= 1, "legal hold created for accounting data");
+  r = await priv.request("/api/invoices", {
+    method: "POST",
+    json: {
+      organizationId: privOrgId,
+      sellerName: privOrgName, sellerNip: "1234567883",
+      sellerAddressLine1: "ul. Testowa 1",
+      buyerName: "Nabywca", buyerNip: "1234567883",
+      issueDate: "2026-12-12",
+      lines: [{ name: "Usługa", quantityMilli: 1000, unitNetMinor: 10000, vatRate: "23" }],
+    },
+  });
+  expectStatus(r, 409, "writes frozen during deletion grace");
+  assert.equal(r.data.deletionPending, true);
+  r = await priv.request(`/api/privacy/deletion/${deletionRequestId}/cancel`, {
+    method: "POST", json: {},
+  });
+  expectStatus(r, 200, "deletion cancelled during grace");
+  ok("RODO: usunięcie organizacji z karencją, zamrożeniem zapisów i cofnięciem");
+
+  if (process.env.SALDO_E2E_DATABASE_URL && process.env.CRON_SECRET) {
+    const pg = (await import("pg")).default;
+    const db = new pg.Client({ connectionString: process.env.SALDO_E2E_DATABASE_URL });
+    await db.connect();
+    try {
+      r = await priv.request("/api/privacy/deletion", {
+        method: "POST",
+        json: {
+          scope: "organization", organizationId: privOrgId,
+          confirmationName: privOrgName, password: PASSWORD,
+        },
+      });
+      expectStatus(r, 201, "organization deletion re-request");
+      const purgeRequestId = r.data.deletion.requestId;
+      await db.query(
+        "update deletion_requests set scheduled_for = now() - interval '1 minute' where id = $1",
+        [purgeRequestId],
+      );
+      let cron = await fetch(`${BASE}/api/cron/operator`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+      });
+      assert.equal(cron.status, 200, "cron purge with legal hold");
+      let check = await db.query(
+        `select o.legal_name, o.nip, o.deleted_at,
+                (select count(*)::int from documents where organization_id = o.id) as documents,
+                (select count(*)::int from memberships where organization_id = o.id) as members,
+                (select count(*)::int from agent_findings where organization_id = o.id) as findings,
+                (select status from deletion_requests where id = $2) as request_status
+           from organizations o where o.id = $1`,
+        [privOrgId, purgeRequestId],
+      );
+      assert.equal(check.rows[0].legal_name, "Organizacja usunięta");
+      assert.equal(check.rows[0].nip, null);
+      assert.ok(check.rows[0].deleted_at, "organization tombstoned");
+      assert.equal(check.rows[0].members, 0, "memberships purged");
+      assert.equal(check.rows[0].findings, 0, "operational data purged");
+      assert.ok(check.rows[0].documents >= 1, "legal hold retains accounting documents");
+      assert.equal(check.rows[0].request_status, "completed_with_legal_hold");
+      const audit = await db.query(
+        `select actor, details, previous_hash, hash from audit_events
+          where organization_id = $1 order by sequence asc`,
+        [privOrgId],
+      );
+      assert.ok(audit.rows.length >= 2, "audit tombstone retained");
+      assert.ok(
+        audit.rows.every((row) => row.actor === "deleted" || row.actor.startsWith("agent:")),
+        "audit actors anonymized",
+      );
+      for (let i = 1; i < audit.rows.length; i += 1) {
+        assert.equal(
+          audit.rows[i].previous_hash,
+          audit.rows[i - 1].hash,
+          "audit hash chain linkage preserved",
+        );
+      }
+      ok("RODO: purge po karencji anonimizuje organizację, legal hold trzyma księgowość, audyt tombstone");
+
+      await db.query(
+        "update legal_holds set retain_until = current_date - 1 where organization_id = $1 and status = 'active'",
+        [privOrgId],
+      );
+      await db.query(
+        "update deletion_requests set scheduled_for = now() - interval '1 minute' where id = $1",
+        [purgeRequestId],
+      );
+      cron = await fetch(`${BASE}/api/cron/operator`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+      });
+      assert.equal(cron.status, 200, "cron purge after legal hold expiry");
+      check = await db.query(
+        `select (select count(*)::int from documents where organization_id = $1) as documents,
+                (select status from deletion_requests where id = $2) as request_status`,
+        [privOrgId, purgeRequestId],
+      );
+      assert.equal(check.rows[0].documents, 0, "held documents purged after hold expiry");
+      assert.equal(check.rows[0].request_status, "completed");
+      ok("RODO: po wygaśnięciu legal hold purge usuwa zatrzymane kategorie");
+
+      const disposable = new Client();
+      const disposableEmail = `e2e-delete-me-${runId}@example.invalid`;
+      r = await disposable.request("/api/auth/register", {
+        method: "POST",
+        json: {
+          email: disposableEmail, password: PASSWORD, displayName: "E2E Do Usunięcia",
+          acceptTerms: true, acceptPrivacy: true,
+        },
+      });
+      expectStatus(r, 201, "disposable account register");
+      r = await disposable.request("/api/privacy/deletion", {
+        method: "POST", json: { scope: "user", password: PASSWORD },
+      });
+      expectStatus(r, 201, "account deletion request");
+      const accountRequestId = r.data.deletion.requestId;
+      r = await disposable.request(`/api/privacy/deletion/${accountRequestId}/cancel`, {
+        method: "POST", json: {},
+      });
+      expectStatus(r, 200, "account deletion cancelled");
+      r = await disposable.request("/api/privacy/deletion", {
+        method: "POST", json: { scope: "user", password: PASSWORD },
+      });
+      expectStatus(r, 201, "account deletion re-request");
+      await db.query(
+        "update deletion_requests set scheduled_for = now() - interval '1 minute' where id = $1",
+        [r.data.deletion.requestId],
+      );
+      cron = await fetch(`${BASE}/api/cron/operator`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+      });
+      assert.equal(cron.status, 200, "cron account purge");
+      r = await new Client().request("/api/auth/login", {
+        method: "POST", json: { email: disposableEmail, password: PASSWORD },
+      });
+      expectStatus(r, 401, "purged account cannot log in");
+      const userCheck = await db.query(
+        "select email, display_name, password_hash from users where email like 'deleted+%@deleted.invalid' order by created_at desc limit 1",
+      );
+      assert.ok(userCheck.rows.length >= 1, "user tombstone present");
+      assert.equal(userCheck.rows[0].password_hash, null);
+      ok("RODO: usunięcie konta z karencją, cofnięciem i purge anonimizującym");
+    } finally {
+      await db.end();
+    }
+  } else {
+    console.log(
+      "skip - RODO purge (ustaw SALDO_E2E_DATABASE_URL i CRON_SECRET)",
+    );
+  }
 }
 
 

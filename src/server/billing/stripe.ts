@@ -14,6 +14,7 @@
  *   POST /v1/checkout/sessions        (mode=subscription)
  *   POST /v1/billing_portal/sessions
  *   POST /v1/subscriptions/:id        (cancel_at_period_end)
+ *   DELETE /v1/subscriptions/:id      (immediate cancel, org deletion)
  */
 
 export class BillingNotConfiguredError extends Error {
@@ -92,6 +93,7 @@ export interface StripeClient {
     idempotencyKey: string,
   ): Promise<T>;
   get<T = Record<string, unknown>>(path: string): Promise<T>;
+  delete<T = Record<string, unknown>>(path: string): Promise<T>;
 }
 
 export function createStripeClient(
@@ -99,7 +101,7 @@ export function createStripeClient(
   fetchImpl: typeof fetch = fetch,
 ): StripeClient {
   async function request<T>(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "DELETE",
     path: string,
     params: Record<string, unknown> | null,
     idempotencyKey: string | null,
@@ -148,5 +150,6 @@ export function createStripeClient(
     post: (path, params, idempotencyKey) =>
       request("POST", path, params, idempotencyKey),
     get: (path) => request("GET", path, null, null),
+    delete: (path) => request("DELETE", path, null, null),
   };
 }
