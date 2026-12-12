@@ -23,8 +23,12 @@
       RSA-OAEP, redeem), token szyfrowany AES-256-GCM, synchronizacja faktur
       zakupowych do pipeline'u dokumentów (idempotencja po numerze KSeF),
       ekran podłączenia; źródła i limity w docs/KSEF.md
-- [ ] KSeF: wysyłka faktur (sesje interaktywne/wsadowy), UPO, harmonogram
-      synchronizacji, faktury sprzedażowe
+- [x] KSeF: wysyłka faktur sprzedażowych FA(3) w sesji interaktywnej
+      (AES-256-CBC, klucz RSA-OAEP), status i UPO do pipeline'u dokumentów,
+      idempotencja i uzgadnianie niejednoznacznych wyników, ekran faktur;
+      szczegóły w docs/KSEF.md
+- [ ] KSeF: sesje wsadowe, korekty (KOR/ZAL/ROZ), waluty obce, załączniki,
+      tryb offline, harmonogram synchronizacji
 - [ ] Adapter bankowy w trybie odczytu (Open Banking)
 - [ ] AI Router z katalogiem modeli i limitami kosztów
 

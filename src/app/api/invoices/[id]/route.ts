@@ -1,0 +1,22 @@
+import { NextResponse } from "next/server";
+import { getPool } from "@/server/db";
+import { UUID_PATTERN } from "@/server/documents/documents";
+import { databaseNotConfigured, jsonError } from "@/server/http";
+import { getInvoice, invoiceView } from "@/server/invoices";
+import { guardOrganization } from "@/server/ksef/guard";
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const { id } = await params;
+  const organizationId = new URL(request.url).searchParams.get("organizationId");
+  const guard = await guardOrganization(pool, organizationId, "documents:read");
+  if (!guard.ok) return guard.response;
+  if (!UUID_PATTERN.test(id)) return jsonError(404, "Nie znaleziono faktury.");
+  const found = await getInvoice(pool, organizationId as string, id);
+  if (!found) return jsonError(404, "Nie znaleziono faktury.");
+  return NextResponse.json({ invoice: invoiceView(found.row, found.lines) });
+}

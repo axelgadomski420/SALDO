@@ -13,6 +13,7 @@ export default function HomePage() {
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label="Konto">
           <span className="stage">Etap I · Foundation</span>
+          <a href="/invoices">Faktury</a>
           <a href="/documents">Dokumenty</a>
           <a href="/integrations/ksef">KSeF</a>
           <a href="/login">Zaloguj się</a>

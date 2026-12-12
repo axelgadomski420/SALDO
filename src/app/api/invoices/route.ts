@@ -1,0 +1,52 @@
+import { NextResponse } from "next/server";
+import { validateInvoiceInput } from "@/domain/invoices";
+import { getPool } from "@/server/db";
+import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import {
+  createInvoice,
+  invoiceView,
+  listInvoices,
+} from "@/server/invoices";
+import { guardOrganization } from "@/server/ksef/guard";
+
+/**
+ * Sales invoices. Creating a draft requires documents:write; sending to
+ * KSeF (separate route) requires ledger:post, because issuing an invoice
+ * is an accounting act, not just document handling.
+ */
+export async function GET(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const organizationId = new URL(request.url).searchParams.get("organizationId");
+  const guard = await guardOrganization(pool, organizationId, "documents:read");
+  if (!guard.ok) return guard.response;
+  const invoices = await listInvoices(pool, organizationId as string);
+  return NextResponse.json({ invoices });
+}
+
+export async function POST(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const body = await readJsonBody(request);
+  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  const guard = await guardOrganization(
+    pool,
+    body.organizationId,
+    "documents:write",
+  );
+  if (!guard.ok) return guard.response;
+
+  const validation = validateInvoiceInput(body);
+  if (!validation.ok) {
+    return jsonError(400, "Faktura zawiera błędy.", {
+      fields: validation.errors,
+    });
+  }
+  const row = await createInvoice(pool, {
+    organizationId: body.organizationId as string,
+    actorUserId: guard.user.id,
+    invoice: validation.value,
+    totals: validation.totals,
+  });
+  return NextResponse.json({ invoice: invoiceView(row) }, { status: 201 });
+}

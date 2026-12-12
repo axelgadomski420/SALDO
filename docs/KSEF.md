@@ -1,8 +1,8 @@
 # Integracja KSeF 2.0
 
-Adapter pobierania faktur zakupowych z Krajowego Systemu e-Faktur.
-Wysyłka faktur i pobieranie UPO to kolejny przyrost — ten dokument opisuje
-tylko to, co jest zaimplementowane.
+Adapter Krajowego Systemu e-Faktur: pobieranie faktur zakupowych oraz
+wysyłka faktur sprzedażowych w sesji interaktywnej z pobieraniem UPO.
+Ten dokument opisuje tylko to, co jest zaimplementowane.
 
 ## Źródła (zweryfikowano 2026-12-12)
 
@@ -14,6 +14,10 @@ tylko to, co jest zaimplementowane.
   i bibliotek klienckich MF: https://ksef.mf.gov.pl/
 - Rozszerzona dokumentacja integratora (repozytorium MF):
   https://github.com/CIRFMF/ksef-api
+- Struktura logiczna FA(3) (Centralne Repozytorium Wzorów Dokumentów):
+  namespace `http://crd.gov.pl/wzor/2025/06/25/13775/`, schemat
+  https://crd.gov.pl/wzor/2025/06/25/13775/schemat.xsd — obowiązuje
+  w KSeF 2.0 od 1 lutego 2026 r. (zastąpiła FA(2)).
 
 ## Środowiska
 
@@ -75,10 +79,74 @@ SHA-256, Evidence ID, magazyn, wpis audytu. Idempotencja po numerze KSeF
   środowiska, z uprawnieniem odczytu faktur; token uwierzytelnia jak podpis
   kwalifikowany, więc traktuj go jak hasło do firmy.
 
+## Wysyłka faktur sprzedażowych (sesja interaktywna)
+
+Przepływ wg oficjalnego OpenAPI (wymagane uprawnienie tokenu:
+`InvoiceWrite`):
+
+1. `POST /sessions/online` z `formCode: {systemCode: "FA (3)",
+   schemaVersion: "1-0E", value: "FA"}` oraz `encryption`: losowy klucz
+   AES-256 i IV; klucz zaszyfrowany RSA-OAEP (SHA-256) certyfikatem MF
+   o użyciu `SymmetricKeyEncryption` z `GET /security/public-key-certificates`,
+   wraz z `publicKeyId`. Odpowiedź 201: `referenceNumber` sesji, `validUntil`.
+2. `POST /sessions/online/{referenceNumber}/invoices` z fakturą
+   zaszyfrowaną AES-256-CBC kluczem sesji: `invoiceHash`/`invoiceSize`
+   (SHA-256 base64 i rozmiar oryginału), `encryptedInvoiceHash`/
+   `encryptedInvoiceSize`/`encryptedInvoiceContent` (base64),
+   `offlineMode: false`. Odpowiedź 202: `referenceNumber` faktury.
+3. `POST /sessions/online/{referenceNumber}/close` (204) — KSeF generuje
+   zbiorcze UPO sesji.
+4. Status: `GET /sessions/{referenceNumber}/invoices/{invoiceReferenceNumber}`
+   → `status.code` (100 przyjęta, 150 przetwarzanie, 200 sukces,
+   405/410/415/430/435/440 duplikat/450/500/550 błędy), `ksefNumber`,
+   `upoDownloadUrl`. Limity statusu: 30/s, 120/min, 1200/h.
+5. UPO faktury: `GET /sessions/{referenceNumber}/invoices/{invoiceReferenceNumber}/upo`
+   → XML UPO (schemat upo v4.3); przed wygenerowaniem KSeF odpowiada
+   błędem 21178. SALDO zapisuje UPO jako dokument (`source='ksef-upo'`)
+   z Evidence ID.
+
+### Bezpieczeństwo operacji wysyłki
+
+Faktura jest zapisywana w stanie `sending` (wraz z wygenerowanym XML
+w pipeline dokumentów) **przed** pierwszym wywołaniem KSeF, a referencje
+sesji i faktury są utrwalane natychmiast po ich otrzymaniu. Ponowne
+wywołanie wysyłki dla faktury przyjętej lub w trakcie przetwarzania
+zwraca bieżący stan i nigdy nie wysyła drugi raz. Niejednoznaczny wynik
+(timeout/5xx po wysłaniu żądania) oznacza fakturę jako
+`needs_reconciliation` — uzgodnienie następuje przez odświeżenie statusu
+po referencji, nie przez ponowną wysyłkę. Odrzucenie 4xx jest definitywne
+(`rejected`/`error`).
+
+### Struktura FA(3) generowana przez SALDO
+
+- Kolejność elementów wg sekwencji XSD: `Naglowek`, `Podmiot1` (NIP, nazwa,
+  adres PL), `Podmiot2` (NIP albo `BrakID=1` dla konsumenta, nazwa,
+  opcjonalny adres, obowiązkowe `JST=2`, `GV=2`), `Fa`.
+- `Fa`: `KodWaluty=PLN`, `P_1` data wystawienia, `P_2` numer własny,
+  opcjonalne `P_6` data sprzedaży, podsumowania per stawka, `P_15` brutto,
+  `Adnotacje` (wszystkie flagi: P_16/P_17/P_18/P_18A=2, `Zwolnienie`
+  P_19N=1 albo P_19=1+P_19A z podstawą zwolnienia, `P_22N=1`, P_23=2,
+  `P_PMarzyN=1`), `RodzajFaktury=VAT`, wiersze `FaWiersz`
+  (NrWierszaFa, P_7, P_8A, P_8B, P_9A, P_11, P_12).
+- Stawki i pola podsumowań: 23% → P_13_1/P_14_1, 8% → P_13_2/P_14_2,
+  5% → P_13_3/P_14_3, 0% krajowa (`P_12` = `0 KR`) → P_13_6_1,
+  zwolniona (`P_12` = `zw`) → P_13_7. Kwoty w groszach, zaokrąglenie
+  połówkowe w górę na poziomie wiersza; podsumowania są dokładnymi sumami
+  wierszy, więc P_15 zgadza się co do grosza.
+- Numeracja własna per organizacja i rok wystawienia: `FV/<rok>/<lp>`,
+  unikalna w bazie.
+
 ## Ograniczenia tego przyrostu
 
-- Tylko faktury zakupowe (Subject2) i tylko odczyt. Brak wysyłki faktur,
-  sesji interaktywnych/wsadowych i UPO.
-- Brak harmonogramu synchronizacji — przebieg uruchamia użytkownik.
-- Test end-to-end wymaga prawdziwego tokenu i żywej bazy PostgreSQL;
-  w repozytorium są testy z mockowanym API wg oficjalnych schematów.
+- Wysyłka tylko interaktywna, jedna faktura na sesję; brak sesji wsadowej
+  (batch), korekt (KOR/ZAL/ROZ), walut obcych, załączników, trybu offline
+  i harmonogramu synchronizacji. Adnotacje specjalne (metoda kasowa,
+  samofakturowanie, odwrotne obciążenie, MPP, marża, JST/GV) są zawsze
+  „nie” — faktury ich wymagające nie są jeszcze obsługiwane.
+- Token KSeF do wysyłki musi mieć uprawnienie `InvoiceWrite`
+  (do odczytu zakupów `InvoiceRead`); SALDO nie rozróżnia uprawnień
+  tokenu przed wywołaniem — brak uprawnienia wraca jako błąd KSeF.
+- Test end-to-end wymaga prawdziwego tokenu (środowisko testowe)
+  i żywej bazy PostgreSQL; w repozytorium są testy z mockowanym API
+  wg oficjalnych schematów, a generator XML nie był walidowany
+  przeciwko XSD narzędziem zewnętrznym.

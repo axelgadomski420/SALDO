@@ -1,11 +1,20 @@
-import { X509Certificate, constants, publicEncrypt } from "node:crypto";
+import {
+  X509Certificate,
+  constants,
+  createCipheriv,
+  createHash,
+  publicEncrypt,
+  randomBytes,
+} from "node:crypto";
 
 /**
  * KSeF 2.0 API client (Ministerstwo Finansów / CIRF).
  * Contract verified 2026-12-12 against the official OpenAPI specification
- * (API 2.11.0) — see docs/KSEF.md for sources. Only the read path is
- * implemented here: token authentication, purchase-invoice metadata query
- * and invoice XML download. Invoice sending and UPO are a later increment.
+ * (API 2.11.0) — see docs/KSEF.md for sources. Implemented: token
+ * authentication, purchase-invoice download, and interactive-session
+ * sending of FA(3) invoices with status polling and UPO download.
+ * Sending is never retried blindly: a timeout after submission surfaces
+ * as an ambiguous outcome the caller must reconcile by reference.
  */
 
 export type KsefEnvironment = "test" | "demo" | "prod";
@@ -171,13 +180,17 @@ export class KsefClient {
       );
     }
     return new KsefError(
-      502,
+      // A 400 is a definite rejection (safe to fix and retry); 5xx after a
+      // submission is ambiguous and must be reconciled, never resent.
+      response.status === 400 ? 400 : 502,
       "ksef_error",
       `KSeF zwrócił błąd ${response.status} podczas operacji: ${action}.${detail ? ` ${detail}` : ""}`,
     );
   }
 
-  private async tokenEncryptionCertificate(): Promise<PublicKeyCertificate> {
+  private async publicKeyCertificate(
+    usage: "KsefTokenEncryption" | "SymmetricKeyEncryption",
+  ): Promise<PublicKeyCertificate> {
     const response = await this.request("/security/public-key-certificates", {
       method: "GET",
       retryable: true,
@@ -190,7 +203,7 @@ export class KsefClient {
     const usable = certificates
       .filter(
         (cert) =>
-          cert.usage.includes("KsefTokenEncryption") &&
+          cert.usage.includes(usage) &&
           Date.parse(cert.validFrom) <= now &&
           Date.parse(cert.validTo) >= now,
       )
@@ -200,7 +213,7 @@ export class KsefClient {
       throw new KsefError(
         502,
         "ksef_no_certificate",
-        "KSeF nie udostępnił ważnego certyfikatu do szyfrowania tokenu.",
+        `KSeF nie udostępnił ważnego certyfikatu MF (${usage}).`,
       );
     }
     return certificate;
@@ -222,7 +235,7 @@ export class KsefClient {
       timestampMs: number;
     }>(challengeResponse, "inicjalizacji uwierzytelnienia");
 
-    const certificate = await this.tokenEncryptionCertificate();
+    const certificate = await this.publicKeyCertificate("KsefTokenEncryption");
     const publicKey = new X509Certificate(
       Buffer.from(certificate.certificate, "base64"),
     ).publicKey;
@@ -328,6 +341,202 @@ export class KsefClient {
     }
     return new Uint8Array(await response.arrayBuffer());
   }
+
+  /**
+   * Open an interactive session for FA(3) invoices. A fresh AES-256 key
+   * and IV are generated per session; the key is encrypted with the MF
+   * SymmetricKeyEncryption certificate (RSA-OAEP SHA-256). The returned
+   * key/IV stay in memory only — invoices are encrypted with AES-256-CBC.
+   */
+  async openOnlineSession(accessToken: string): Promise<OnlineSession> {
+    const certificate = await this.publicKeyCertificate(
+      "SymmetricKeyEncryption",
+    );
+    const symmetricKey = randomBytes(32);
+    const initializationVector = randomBytes(16);
+    const publicKey = new X509Certificate(
+      Buffer.from(certificate.certificate, "base64"),
+    ).publicKey;
+    const encryptedSymmetricKey = publicEncrypt(
+      {
+        key: publicKey,
+        padding: constants.RSA_PKCS1_OAEP_PADDING,
+        oaepHash: "sha256",
+      },
+      symmetricKey,
+    ).toString("base64");
+
+    const response = await this.request("/sessions/online", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify({
+        formCode: { systemCode: "FA (3)", schemaVersion: "1-0E", value: "FA" },
+        encryption: {
+          encryptedSymmetricKey,
+          initializationVector: initializationVector.toString("base64"),
+          publicKeyId: certificate.publicKeyId,
+        },
+      }),
+    });
+    const opened = await this.json<{
+      referenceNumber: string;
+      validUntil?: string;
+    }>(response, "otwierania sesji interaktywnej KSeF");
+    return {
+      referenceNumber: opened.referenceNumber,
+      validUntil: opened.validUntil ?? null,
+      symmetricKey,
+      initializationVector,
+    };
+  }
+
+  /**
+   * Submit one encrypted invoice in an open session. Never retried: if
+   * the network fails after submission the outcome is ambiguous and the
+   * caller must reconcile by session/invoice reference, not resend.
+   */
+  async sendInvoice(
+    accessToken: string,
+    session: OnlineSession,
+    invoiceXml: Uint8Array,
+  ): Promise<{ invoiceReferenceNumber: string }> {
+    const payload = encryptInvoiceForSession(
+      invoiceXml,
+      session.symmetricKey,
+      session.initializationVector,
+    );
+    const response = await this.request(
+      `/sessions/online/${encodeURIComponent(session.referenceNumber)}/invoices`,
+      {
+        method: "POST",
+        accessToken,
+        body: JSON.stringify({ ...payload, offlineMode: false }),
+      },
+    );
+    const sent = await this.json<{ referenceNumber: string }>(
+      response,
+      "wysyłania faktury do KSeF",
+    );
+    return { invoiceReferenceNumber: sent.referenceNumber };
+  }
+
+  /** Close the session; KSeF then generates the collective session UPO. */
+  async closeOnlineSession(
+    accessToken: string,
+    sessionReferenceNumber: string,
+  ): Promise<void> {
+    const response = await this.request(
+      `/sessions/online/${encodeURIComponent(sessionReferenceNumber)}/close`,
+      { method: "POST", accessToken, body: "{}" },
+    );
+    if (!response.ok) {
+      throw await this.toError(response, "zamykania sesji interaktywnej KSeF");
+    }
+  }
+
+  /** Status of one invoice inside a session (read; safe to poll). */
+  async getInvoiceStatus(
+    accessToken: string,
+    sessionReferenceNumber: string,
+    invoiceReferenceNumber: string,
+  ): Promise<SessionInvoiceStatus> {
+    const response = await this.request(
+      `/sessions/${encodeURIComponent(sessionReferenceNumber)}/invoices/${encodeURIComponent(invoiceReferenceNumber)}`,
+      { method: "GET", accessToken, retryable: true },
+    );
+    return this.json<SessionInvoiceStatus>(
+      response,
+      "sprawdzania statusu faktury w KSeF",
+    );
+  }
+
+  /**
+   * Download the per-invoice UPO XML. Available once the invoice is
+   * accepted; KSeF answers 404 (21178) while it does not exist yet.
+   */
+  async downloadInvoiceUpo(
+    accessToken: string,
+    sessionReferenceNumber: string,
+    invoiceReferenceNumber: string,
+  ): Promise<Uint8Array> {
+    const response = await this.request(
+      `/sessions/${encodeURIComponent(sessionReferenceNumber)}/invoices/${encodeURIComponent(invoiceReferenceNumber)}/upo`,
+      { method: "GET", accessToken, retryable: true },
+    );
+    if (!response.ok) {
+      throw await this.toError(response, "pobierania UPO faktury");
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  }
+}
+
+export interface OnlineSession {
+  readonly referenceNumber: string;
+  readonly validUntil: string | null;
+  readonly symmetricKey: Buffer;
+  readonly initializationVector: Buffer;
+}
+
+export interface SessionInvoiceStatus {
+  readonly ordinalNumber: number;
+  readonly invoiceNumber?: string | null;
+  readonly ksefNumber?: string | null;
+  readonly referenceNumber: string;
+  readonly invoiceHash: string;
+  readonly acquisitionDate?: string | null;
+  readonly invoicingDate: string;
+  readonly permanentStorageDate?: string | null;
+  readonly upoDownloadUrl?: string | null;
+  readonly status: {
+    readonly code: number;
+    readonly description: string;
+    readonly details?: string[];
+    readonly extensions?: Record<string, string>;
+  };
+}
+
+export interface EncryptedInvoicePayload {
+  readonly invoiceHash: string;
+  readonly invoiceSize: number;
+  readonly encryptedInvoiceHash: string;
+  readonly encryptedInvoiceSize: number;
+  readonly encryptedInvoiceContent: string;
+}
+
+/**
+ * AES-256-CBC encryption of the invoice XML with the session key/IV,
+ * plus the SHA-256 hashes and sizes KSeF requires in the send request.
+ * Hashes are base64, per the official OpenAPI contract.
+ */
+export function encryptInvoiceForSession(
+  invoiceXml: Uint8Array,
+  symmetricKey: Buffer,
+  initializationVector: Buffer,
+): EncryptedInvoicePayload {
+  if (symmetricKey.length !== 32) {
+    throw new Error("KSeF session key must be 32 bytes (AES-256)");
+  }
+  if (initializationVector.length !== 16) {
+    throw new Error("KSeF session IV must be 16 bytes");
+  }
+  const cipher = createCipheriv(
+    "aes-256-cbc",
+    symmetricKey,
+    initializationVector,
+  );
+  const encrypted = Buffer.concat([
+    cipher.update(Buffer.from(invoiceXml)),
+    cipher.final(),
+  ]);
+  const sha256Base64 = (bytes: Uint8Array) =>
+    createHash("sha256").update(bytes).digest("base64");
+  return {
+    invoiceHash: sha256Base64(invoiceXml),
+    invoiceSize: invoiceXml.length,
+    encryptedInvoiceHash: sha256Base64(encrypted),
+    encryptedInvoiceSize: encrypted.length,
+    encryptedInvoiceContent: encrypted.toString("base64"),
+  };
 }
 
 function authStatusError(code: number, details?: string[]): KsefError {

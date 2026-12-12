@@ -253,3 +253,118 @@ test("metadata query retries reads on 429 but auth posts do not retry", async ()
     (error: unknown) => error instanceof KsefError,
   );
 });
+
+test("interactive session: open, encrypted send, close, status and UPO", async () => {
+  const { derBase64, privateKeyPem } = testCertificate();
+  const calls: { url: string; method: string; body?: string }[] = [];
+  const fetchFn = (async (url: string, init: RequestInit) => {
+    calls.push({ url, method: init.method ?? "GET", body: init.body as string });
+    if (url.endsWith("/security/public-key-certificates")) {
+      return jsonResponse([
+        {
+          certificate: derBase64,
+          publicKeyId: "sym-key-id",
+          validFrom: "2026-01-01T00:00:00Z",
+          validTo: "2027-01-01T00:00:00Z",
+          usage: ["SymmetricKeyEncryption"],
+        },
+      ]);
+    }
+    if (url.endsWith("/sessions/online")) {
+      return jsonResponse(
+        { referenceNumber: "20261212-SO-TEST-1", validUntil: "2026-12-13T12:00:00Z" },
+        201,
+      );
+    }
+    if (url.endsWith("/sessions/online/20261212-SO-TEST-1/invoices")) {
+      return jsonResponse({ referenceNumber: "20261212-EE-TEST-1" }, 202);
+    }
+    if (url.endsWith("/sessions/online/20261212-SO-TEST-1/close")) {
+      return new Response(null, { status: 204 });
+    }
+    if (url.endsWith("/sessions/20261212-SO-TEST-1/invoices/20261212-EE-TEST-1")) {
+      return jsonResponse({
+        ordinalNumber: 1,
+        invoiceNumber: "FV/2026/1",
+        ksefNumber: "5261040828-20261212-010080615740-E4",
+        referenceNumber: "20261212-EE-TEST-1",
+        invoiceHash: "aGFzaA==",
+        invoicingDate: "2026-12-12T12:00:00Z",
+        status: { code: 200, description: "Sukces" },
+      });
+    }
+    if (url.endsWith("/sessions/20261212-SO-TEST-1/invoices/20261212-EE-TEST-1/upo")) {
+      return new Response("<UPO>test</UPO>", {
+        status: 200,
+        headers: { "Content-Type": "application/xml" },
+      });
+    }
+    return jsonResponse({}, 404);
+  }) as typeof fetch;
+
+  const client = new KsefClient({
+    environment: "test",
+    fetchFn,
+    sleep: async () => undefined,
+    now: () => new Date("2026-12-12T12:00:00Z"),
+  });
+  const session = await client.openOnlineSession("access");
+  assert.equal(session.referenceNumber, "20261212-SO-TEST-1");
+
+  // The open request carries FA(3) form code and an RSA-OAEP encrypted
+  // 32-byte AES key that only the MF private key can recover.
+  const openBody = JSON.parse(calls[1].body ?? "{}") as {
+    formCode: { systemCode: string; schemaVersion: string; value: string };
+    encryption: {
+      encryptedSymmetricKey: string;
+      initializationVector: string;
+      publicKeyId: string;
+    };
+  };
+  assert.deepEqual(openBody.formCode, {
+    systemCode: "FA (3)",
+    schemaVersion: "1-0E",
+    value: "FA",
+  });
+  assert.equal(openBody.encryption.publicKeyId, "sym-key-id");
+  const recoveredKey = privateDecrypt(
+    {
+      key: privateKeyPem,
+      padding: constants.RSA_PKCS1_OAEP_PADDING,
+      oaepHash: "sha256",
+    },
+    Buffer.from(openBody.encryption.encryptedSymmetricKey, "base64"),
+  );
+  assert.deepEqual(recoveredKey, session.symmetricKey);
+  assert.equal(
+    Buffer.from(openBody.encryption.initializationVector, "base64").length,
+    16,
+  );
+
+  const xml = new TextEncoder().encode("<Faktura>FV/2026/1</Faktura>");
+  const sent = await client.sendInvoice("access", session, xml);
+  assert.equal(sent.invoiceReferenceNumber, "20261212-EE-TEST-1");
+  const sendBody = JSON.parse(calls[2].body ?? "{}") as {
+    invoiceSize: number;
+    encryptedInvoiceSize: number;
+    offlineMode: boolean;
+  };
+  assert.equal(sendBody.invoiceSize, xml.length);
+  assert.equal(sendBody.encryptedInvoiceSize % 16, 0);
+  assert.equal(sendBody.offlineMode, false);
+
+  await client.closeOnlineSession("access", session.referenceNumber);
+  const status = await client.getInvoiceStatus(
+    "access",
+    session.referenceNumber,
+    sent.invoiceReferenceNumber,
+  );
+  assert.equal(status.status.code, 200);
+  assert.equal(status.ksefNumber, "5261040828-20261212-010080615740-E4");
+  const upo = await client.downloadInvoiceUpo(
+    "access",
+    session.referenceNumber,
+    sent.invoiceReferenceNumber,
+  );
+  assert.equal(new TextDecoder().decode(upo), "<UPO>test</UPO>");
+});

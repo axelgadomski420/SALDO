@@ -121,6 +121,69 @@ create table ksef_connections (
   updated_at timestamptz not null default now()
 );
 
+-- Sales invoices issued by the organization (FA(3), PLN in this increment).
+-- Amounts are integer grosze; quantity is integer milli-units. The send
+-- state machine (draft → sending → sent → accepted/rejected, plus
+-- needs_reconciliation for ambiguous outcomes) is persisted BEFORE any
+-- KSeF call, so a crash or timeout can never cause a blind resend.
+create table sales_invoices (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  number text not null, -- own numbering, e.g. FV/2026/1
+  issue_year int not null,
+  sequence int not null,
+  seller_name text not null,
+  seller_nip text not null,
+  seller_address_line1 text not null,
+  seller_address_line2 text,
+  buyer_name text not null,
+  buyer_nip text, -- null: consumer without NIP (FA(3) BrakID)
+  buyer_address_line1 text,
+  buyer_address_line2 text,
+  issue_date date not null,
+  sale_date date,
+  currency char(3) not null default 'PLN' check (currency = 'PLN'),
+  exemption_basis text,
+  net_minor bigint not null check (net_minor > 0),
+  vat_minor bigint not null check (vat_minor >= 0),
+  gross_minor bigint not null check (gross_minor > 0),
+  status text not null default 'draft'
+    check (status in ('draft', 'sending', 'sent', 'accepted', 'rejected',
+                      'error', 'needs_reconciliation')),
+  ksef_number text,
+  ksef_session_reference text,
+  ksef_invoice_reference text,
+  ksef_status_code int,
+  ksef_status_description text,
+  xml_document_id uuid references documents(id),
+  upo_document_id uuid references documents(id),
+  last_error text,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (organization_id, issue_year, sequence),
+  unique (organization_id, number)
+);
+create index sales_invoices_organization_created_idx
+  on sales_invoices (organization_id, created_at desc);
+create index sales_invoices_organization_status_idx
+  on sales_invoices (organization_id, status);
+
+create table sales_invoice_lines (
+  invoice_id uuid not null references sales_invoices(id) on delete cascade,
+  organization_id uuid not null,
+  ordinal int not null,
+  name text not null,
+  unit text,
+  quantity_milli bigint not null check (quantity_milli > 0),
+  unit_net_minor bigint not null check (unit_net_minor > 0),
+  vat_rate text not null check (vat_rate in ('23', '8', '5', '0', 'zw')),
+  net_minor bigint not null,
+  vat_minor bigint not null,
+  gross_minor bigint not null,
+  primary key (invoice_id, ordinal)
+);
+
 create table accounts (
   organization_id uuid not null references organizations(id),
   code text not null,
