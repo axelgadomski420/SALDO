@@ -30,7 +30,13 @@ S3-compatible (`STORAGE_BACKEND=s3` + `S3_*`, produkcja; checksum
 weryfikowany przy odczycie, brak konfiguracji = jawny błąd, bez cichego
 fallbacku). Kopie zapasowe bazy (pg_dump + manifest + retencja,
 opcjonalne szyfrowanie) i odtwarzanie z bramkami bezpieczeństwa opisuje
-[docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md).
+[docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md). Działają też płatności
+i subskrypcje PRO przez Stripe Billing (Checkout, portal klienta,
+webhooki z weryfikacją podpisu, okres próbny i łaski, bramkowanie zapisu
+402 z dostępem read-only i eksportem; cennik netto JDG 159 zł, SPÓŁKA
+699 zł, NGO 499 zł, VAT doliczany przez Stripe Tax; bez kluczy Stripe
+jawny status nieskonfigurowania). Szczegóły i źródła:
+[docs/BILLING.md](docs/BILLING.md).
 
 Działa też adapter KSeF 2.0: połączenie tokenem (weryfikowane prawdziwym
 uwierzytelnieniem w KSeF, token szyfrowany AES-256-GCM), synchronizacja

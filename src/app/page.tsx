@@ -31,6 +31,7 @@ export default function HomePage() {
           <a href="/learning">LEARNING</a>
           <a href="/briefing">Briefing</a>
           <a href="/ai">AI Router</a>
+          <a href="/billing">Rozliczenia</a>
           <a href="/settings/security">Bezpieczeństwo</a>
           <a href="/settings/members">Członkowie</a>
           <a href="/login">Zaloguj się</a>

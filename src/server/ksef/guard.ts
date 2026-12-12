@@ -3,6 +3,8 @@ import { can, type Permission, type Role } from "@/domain/organizations";
 import { currentUser, type CurrentUser } from "@/server/currentUser";
 import { membershipRole } from "@/server/documents/documents";
 import { mfaPolicyBlock } from "@/server/auth/policy";
+import { permissionRequiresBilling } from "@/domain/billing";
+import { billingAccessForOrganization } from "@/server/billing/service";
 import { jsonError } from "@/server/http";
 import type { NextResponse } from "next/server";
 
@@ -42,6 +44,18 @@ export async function guardOrganization(
       ok: false,
       response: jsonError(403, policyBlock, { mfaEnrollmentRequired: true }),
     };
+  }
+  if (permissionRequiresBilling(permission)) {
+    const access = await billingAccessForOrganization(pool, organizationId);
+    if (access && !access.writable) {
+      return {
+        ok: false,
+        response: jsonError(402, access.reasonPl, {
+          billingRequired: true,
+          billingState: access.state,
+        }),
+      };
+    }
   }
   if (!can(role, permission)) {
     return {

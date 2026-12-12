@@ -15,6 +15,7 @@ import { appendAudit } from "@/server/audit";
 import { recordForecastPrediction } from "@/server/agents/experiences";
 import { complete } from "@/server/ai/service";
 import { loadBackupAlert } from "@/server/backup/service";
+import { loadBillingAlert } from "@/server/billing/service";
 import { loadWeeklyLearningLines } from "@/server/learning/service";
 import { loadCeoPrioritiesForBriefing } from "@/server/strategy/service";
 import { loadTwinBundle } from "@/server/twin/service";
@@ -470,6 +471,9 @@ export async function generateBriefing(
       )
       .catch(() => []),
     backupAlert: await loadBackupAlert(pool, now).catch(() => null),
+    billingAlert: await loadBillingAlert(pool, input.organizationId).catch(
+      () => null,
+    ),
     // Weekly LEARNING report rides the Monday briefing.
     learningWeekly:
       new Date(`${date}T12:00:00Z`).getUTCDay() === 1

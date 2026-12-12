@@ -106,6 +106,7 @@ export default function MembersSettingsPage() {
       <header className="topbar">
         <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>SALDO</Link>
         <nav className="nav-links" aria-label="Ustawienia">
+          <Link href="/billing">Rozliczenia</Link>
           <Link href="/settings/security">Bezpieczeństwo konta</Link>
           <Link href="/">Pulpit</Link>
         </nav>

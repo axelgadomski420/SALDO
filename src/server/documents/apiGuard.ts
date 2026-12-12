@@ -2,6 +2,8 @@ import type { Pool } from "pg";
 import { can, type Permission, type Role } from "@/domain/organizations";
 import { currentUser, type CurrentUser } from "@/server/currentUser";
 import { mfaPolicyBlock } from "@/server/auth/policy";
+import { permissionRequiresBilling } from "@/domain/billing";
+import { billingAccessForOrganization } from "@/server/billing/service";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError } from "@/server/http";
 import { UUID_PATTERN } from "./documents.ts";
@@ -53,6 +55,18 @@ export async function guardDocument(
       ok: false,
       response: jsonError(403, policyBlock, { mfaEnrollmentRequired: true }),
     };
+  }
+  if (permissionRequiresBilling(permission)) {
+    const access = await billingAccessForOrganization(pool, row.organization_id);
+    if (access && !access.writable) {
+      return {
+        ok: false,
+        response: jsonError(402, access.reasonPl, {
+          billingRequired: true,
+          billingState: access.state,
+        }),
+      };
+    }
   }
   if (!can(row.role, permission)) {
     return {

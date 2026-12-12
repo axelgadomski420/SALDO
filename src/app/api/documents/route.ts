@@ -10,6 +10,7 @@ import {
 } from "@/domain/documents";
 import { can } from "@/domain/organizations";
 import { appendAudit } from "@/server/audit";
+import { billingAccessForOrganization } from "@/server/billing/service";
 import { mfaPolicyBlock } from "@/server/auth/policy";
 import { currentUser } from "@/server/currentUser";
 import { getPool, isUniqueViolation } from "@/server/db";
@@ -108,6 +109,13 @@ export async function POST(request: Request) {
   }
   const policyBlock = await mfaPolicyBlock(pool, user, organizationId, role);
   if (policyBlock) return jsonError(403, policyBlock, { mfaEnrollmentRequired: true });
+  const billingAccess = await billingAccessForOrganization(pool, organizationId);
+  if (billingAccess && !billingAccess.writable) {
+    return jsonError(402, billingAccess.reasonPl, {
+      billingRequired: true,
+      billingState: billingAccess.state,
+    });
+  }
 
   if (file.size === 0) return jsonError(400, "Plik jest pusty.");
   if (file.size > MAX_DOCUMENT_BYTES) {

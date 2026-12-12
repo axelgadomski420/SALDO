@@ -43,8 +43,8 @@ class Client {
   constructor() {
     this.cookie = null;
   }
-  async request(path, { method = "GET", json, form } = {}) {
-    const headers = {};
+  async request(path, { method = "GET", json, form, headers: extraHeaders } = {}) {
+    const headers = { ...(extraHeaders ?? {}) };
     if (this.cookie) headers.cookie = this.cookie;
     let body;
     if (json !== undefined) {
@@ -77,6 +77,46 @@ function expectStatus(result, status, what) {
     status,
     `${what}: expected HTTP ${status}, got ${result.status} — ${result.text.slice(0, 400)}`,
   );
+}
+
+
+/**
+ * When the fake Stripe is wired (BILLING_TRIAL_DAYS=0 in the app), test
+ * organizations need an active subscription before write scenarios.
+ * Checkout + signed webhooks through the real billing code path.
+ */
+async function activateBillingIfFake(client, organizationId) {
+  const fakeUrl = process.env.SALDO_E2E_STRIPE_FAKE_URL;
+  const secret = process.env.SALDO_E2E_STRIPE_WEBHOOK_SECRET;
+  if (!fakeUrl || !secret) return;
+  const { createHmac } = await import("node:crypto");
+  const checkout = await client.request("/api/billing/checkout", {
+    method: "POST", json: { organizationId },
+  });
+  expectStatus(checkout, 200, "activate billing checkout");
+  const state = await (await fetch(`${fakeUrl}/__test__/state`)).json();
+  const session = [...state.checkoutSessions].reverse()
+    .find((s) => s.client_reference_id === organizationId);
+  assert.ok(session, "fake checkout session for organization");
+  const sub = state.subscriptions.find((s) => s.id === session.subscription);
+  for (const [type, object] of [
+    ["checkout.session.completed", session],
+    ["customer.subscription.created", { ...sub, status: "active" }],
+  ]) {
+    const event = {
+      id: `evt_e2e_${runId}_${Math.random().toString(36).slice(2, 10)}`,
+      type, created: Math.floor(Date.now() / 1000), data: { object },
+    };
+    const raw = JSON.stringify(event);
+    const ts = Math.floor(Date.now() / 1000);
+    const signature = createHmac("sha256", secret).update(`${ts}.${raw}`).digest("hex");
+    const response = await fetch(`${BASE}/api/billing/webhook`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "stripe-signature": `t=${ts},v1=${signature}` },
+      body: raw,
+    });
+    assert.equal(response.status, 200, `billing webhook ${type}`);
+  }
 }
 
 const alice = new Client();
@@ -118,6 +158,7 @@ r = await alice.request("/api/organizations", {
 });
 expectStatus(r, 201, "create organization");
 const orgId = r.data.organization.id;
+await activateBillingIfFake(alice, orgId);
 assert.equal(r.data.organization.nip, nip);
 assert.equal(r.data.organization.role, "owner");
 ok("utworzenie organizacji JDG z NIP");
@@ -1051,6 +1092,7 @@ r = await alice.request("/api/organizations", {
 });
 expectStatus(r, 201, "create NGO organization");
 const ngoOrgId = r.data.organization.id;
+await activateBillingIfFake(alice, ngoOrgId);
 ok("organizacja NGO utworzona");
 
 const dayMs = 24 * 60 * 60 * 1000;
@@ -1618,6 +1660,7 @@ r = await alice.request("/api/organizations", {
 });
 expectStatus(r, 201, "create company organization");
 const companyOrgId = r.data.organization.id;
+await activateBillingIfFake(alice, companyOrgId);
 r = await alice.request(`/api/legal/obligations?organizationId=${companyOrgId}`);
 expectStatus(r, 200, "legal obligations company");
 for (const kind of ["cit-8", "crbr-update", "krs-changes", "financial-statement-prepare"]) {
@@ -2424,5 +2467,167 @@ if (process.env.SALDO_E2E_EMAIL_CAPTURE_FILE) {
     "skip - P0-5 auth (ustaw SALDO_E2E_EMAIL_CAPTURE_FILE i AUTH_SECRET_KEY w aplikacji)",
   );
 }
+
+// P0-8 billing: Stripe Checkout/webhooks against the fake Stripe protocol
+// server (tests/helpers/fake-stripe.mjs). The app must run with
+// STRIPE_SECRET_KEY=sk_test_fake, STRIPE_API_BASE_URL=<fake url>,
+// STRIPE_WEBHOOK_SECRET matching SALDO_E2E_STRIPE_WEBHOOK_SECRET, and
+// BILLING_TRIAL_DAYS=0 so access depends on the subscription alone.
+if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOOK_SECRET) {
+  const { createHmac } = await import("node:crypto");
+  const fakeUrl = process.env.SALDO_E2E_STRIPE_FAKE_URL;
+  const webhookSecret = process.env.SALDO_E2E_STRIPE_WEBHOOK_SECRET;
+  async function sendWebhook(event) {
+    const raw = JSON.stringify(event);
+    const ts = Math.floor(Date.now() / 1000);
+    const signature = createHmac("sha256", webhookSecret)
+      .update(`${ts}.${raw}`).digest("hex");
+    const response = await fetch(`${BASE}/api/billing/webhook`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "stripe-signature": `t=${ts},v1=${signature}`,
+      },
+      body: raw,
+    });
+    return { status: response.status, data: await response.json().catch(() => null) };
+  }
+  const evt = (type, object, created = Math.floor(Date.now() / 1000)) => ({
+    id: `evt_e2e_${runId}_${Math.random().toString(36).slice(2, 10)}`,
+    type, created, data: { object },
+  });
+
+  const payer = new Client();
+  const payerEmail = `e2e-billing-${runId}@example.invalid`;
+  r = await payer.request("/api/auth/register", {
+    method: "POST",
+    json: { email: payerEmail, password: PASSWORD, displayName: "E2E Płatnik" },
+  });
+  expectStatus(r, 201, "billing register");
+  r = await payer.request("/api/organizations", {
+    method: "POST",
+    json: { kind: "jdg", legalName: `E2E Billing ${runId}`, nip: randomNip(), taxRegime: "kpir" },
+  });
+  expectStatus(r, 201, "billing organization");
+  const billingOrgId = r.data.organization.id;
+
+  r = await payer.request(`/api/billing?organizationId=${billingOrgId}`);
+  expectStatus(r, 200, "billing status");
+  assert.equal(r.data.billing.configured, true);
+  assert.equal(r.data.billing.plan.netMinor, 15900);
+  assert.equal(r.data.billing.plan.grossMinor, 19557);
+  assert.equal(r.data.billing.access.writable, false, "no trial, no subscription: read-only");
+  ok("billing: cennik JDG PRO 159 zł netto / 195,57 zł brutto, brak subskrypcji = read-only");
+
+  const invoicePayload = {
+    organizationId: billingOrgId,
+    sellerName: `E2E Billing ${runId}`, sellerNip: "1234567883",
+    sellerAddressLine1: "ul. Testowa 1, 00-001 Warszawa",
+    buyerName: "E2E Nabywca", buyerNip: "1234567883",
+    issueDate: "2026-12-12", paymentDueDate: "2026-12-26",
+    lines: [{ name: "Usługa", unit: "szt", quantityMilli: 1000, unitNetMinor: 10000, vatRate: "23" }],
+  };
+  r = await payer.request("/api/invoices", { method: "POST", json: invoicePayload });
+  expectStatus(r, 402, "write blocked without subscription");
+  assert.equal(r.data.billingRequired, true);
+  r = await payer.request(`/api/invoices?organizationId=${billingOrgId}`);
+  expectStatus(r, 200, "reads still allowed");
+  ok("billing: zapis zablokowany 402, odczyt i eksport nadal dostępne");
+
+  r = await payer.request("/api/billing/checkout", {
+    method: "POST", json: { organizationId: billingOrgId },
+  });
+  expectStatus(r, 200, "checkout session");
+  assert.ok(r.data.url.startsWith("https://checkout.stripe.com/"));
+  const fakeState = await (await fetch(`${fakeUrl}/__test__/state`)).json();
+  const session = fakeState.checkoutSessions.find(
+    (s) => s.client_reference_id === billingOrgId,
+  );
+  assert.ok(session, "checkout session in fake Stripe");
+  const fakeSub = fakeState.subscriptions.find((s) => s.id === session.subscription);
+  const fakeInvoice = fakeState.invoices.find((i) => i.subscription === session.subscription);
+  assert.equal(fakeInvoice.subtotal, 15900);
+  assert.equal(fakeInvoice.total, 19557);
+  ok("billing: Checkout Session utworzona z ceną netto z cennika");
+
+  const badSig = await fetch(`${BASE}/api/billing/webhook`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "stripe-signature": "t=1,v1=" + "0".repeat(64) },
+    body: JSON.stringify(evt("invoice.paid", fakeInvoice)),
+  });
+  assert.equal(badSig.status, 400, "bad webhook signature rejected");
+
+  let wh = await sendWebhook(evt("checkout.session.completed", session));
+  assert.equal(wh.status, 200, JSON.stringify(wh.data));
+  const subActive = { ...fakeSub, status: "active" };
+  const subEvent = evt("customer.subscription.created", subActive);
+  wh = await sendWebhook(subEvent);
+  assert.equal(wh.status, 200);
+  wh = await sendWebhook(subEvent);
+  assert.equal(wh.status, 200);
+  assert.equal(wh.data.duplicate, true, "duplicate webhook idempotent");
+  wh = await sendWebhook(evt("invoice.paid", { ...fakeInvoice, status: "paid", amount_paid: fakeInvoice.total }));
+  assert.equal(wh.status, 200);
+  ok("billing: webhooki podpisane, zły podpis 400, duplikat idempotentny");
+
+  r = await payer.request(`/api/billing?organizationId=${billingOrgId}`);
+  assert.equal(r.data.billing.subscription.status, "active");
+  assert.equal(r.data.billing.access.writable, true);
+  assert.equal(r.data.billing.invoices.length, 1);
+  assert.equal(r.data.billing.invoices[0].status, "paid");
+  assert.equal(r.data.billing.invoices[0].grossMinor, 19557);
+  r = await payer.request("/api/invoices", { method: "POST", json: invoicePayload });
+  expectStatus(r, 201, "write allowed with active subscription");
+  ok("billing: subskrypcja aktywna po webhookach, faktura abonamentowa widoczna, zapis działa");
+
+  r = await payer.request("/api/billing/portal", {
+    method: "POST", json: { organizationId: billingOrgId },
+  });
+  expectStatus(r, 200, "portal session");
+  assert.ok(r.data.url.startsWith("https://billing.stripe.com/"));
+  r = await payer.request("/api/billing/cancel", {
+    method: "POST", json: { organizationId: billingOrgId },
+  });
+  expectStatus(r, 200, "cancel at period end");
+  r = await payer.request(`/api/billing?organizationId=${billingOrgId}`);
+  assert.equal(r.data.billing.subscription.cancelAtPeriodEnd, true);
+  assert.equal(r.data.billing.access.writable, true, "access until period end");
+  r = await payer.request("/api/billing/reactivate", {
+    method: "POST", json: { organizationId: billingOrgId },
+  });
+  expectStatus(r, 200, "reactivate");
+  ok("billing: portal klienta, anulowanie na koniec okresu i cofnięcie");
+
+  // Failed payment 8 days ago: grace (7 days) already expired.
+  const failedAt = Math.floor(Date.now() / 1000) - 8 * 86400;
+  wh = await sendWebhook(evt("invoice.payment_failed",
+    { ...fakeInvoice, id: `${fakeInvoice.id}_retry`, status: "open" }, failedAt));
+  assert.equal(wh.status, 200);
+  r = await payer.request(`/api/billing?organizationId=${billingOrgId}`);
+  assert.equal(r.data.billing.subscription.status, "past_due");
+  assert.equal(r.data.billing.access.state, "read-only");
+  r = await payer.request("/api/invoices", { method: "POST", json: invoicePayload });
+  expectStatus(r, 402, "write blocked after grace");
+  r = await payer.request(`/api/reports?organizationId=${billingOrgId}`);
+  expectStatus(r, 200, "export/read still allowed after grace");
+  ok("billing: past_due po okresie łaski = read-only, dane i eksport zachowane");
+
+  wh = await sendWebhook(evt("invoice.paid",
+    { ...fakeInvoice, id: `${fakeInvoice.id}_retry`, status: "paid", amount_paid: fakeInvoice.total }));
+  assert.equal(wh.status, 200);
+  r = await payer.request(`/api/billing?organizationId=${billingOrgId}`);
+  assert.equal(r.data.billing.subscription.status, "active");
+  assert.equal(r.data.billing.access.writable, true);
+  ok("billing: udana płatność przywraca pełny dostęp");
+
+  r = await alice.request(`/api/billing?organizationId=${billingOrgId}`);
+  expectStatus(r, 404, "billing tenant boundary");
+  ok("billing: granica tenanta (404 dla obcej organizacji)");
+} else {
+  console.log(
+    "skip - P0-8 billing (ustaw SALDO_E2E_STRIPE_FAKE_URL i SALDO_E2E_STRIPE_WEBHOOK_SECRET; aplikacja z fake Stripe i BILLING_TRIAL_DAYS=0)",
+  );
+}
+
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

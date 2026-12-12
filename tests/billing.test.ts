@@ -1,0 +1,253 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  billingConfig,
+  evaluateBillingAccess,
+  grossMinorForNet,
+  permissionRequiresBilling,
+  planForOrganizationKind,
+  signStripeWebhookForTest,
+  vatMinorForNet,
+  verifyStripeWebhookSignature,
+  type SubscriptionSnapshot,
+} from "../src/domain/billing.ts";
+import { can } from "../src/domain/organizations.ts";
+import { PLANS } from "../src/domain/pricing.ts";
+import {
+  createStripeClient,
+  encodeStripeParams,
+  requireStripeConfig,
+  BillingNotConfiguredError,
+} from "../src/server/billing/stripe.ts";
+import { rateLimitRulesFor } from "../src/server/security/rateLimit.ts";
+// @ts-expect-error plain JS test helper
+import { createFakeStripe } from "./helpers/fake-stripe.mjs";
+
+const DAY = 24 * 3600_000;
+
+test("fixed PRO pricing net and Polish VAT gross amounts in grosze", () => {
+  assert.deepEqual(
+    PLANS.map((p) => [p.id, p.monthlyNet.minor]),
+    [
+      ["jdg-pro", 15900],
+      ["spolka-pro", 69900],
+      ["ngo-pro", 49900],
+    ],
+  );
+  assert.equal(planForOrganizationKind("jdg").id, "jdg-pro");
+  assert.equal(planForOrganizationKind("company").id, "spolka-pro");
+  assert.equal(planForOrganizationKind("ngo").id, "ngo-pro");
+  assert.equal(vatMinorForNet(15900), 3657);
+  assert.equal(grossMinorForNet(15900), 19557);
+  assert.equal(grossMinorForNet(69900), 85977);
+  assert.equal(grossMinorForNet(49900), 61377);
+});
+
+test("billing config: defaults marked, bypass only outside production", () => {
+  const dev = billingConfig({ NODE_ENV: "development", BILLING_ENFORCEMENT: "off" });
+  assert.equal(dev.enforcement, "off");
+  assert.equal(dev.enforcementBypassed, true);
+  assert.equal(dev.trialDays, 14);
+  assert.equal(dev.graceDays, 7);
+  const prod = billingConfig({ NODE_ENV: "production", BILLING_ENFORCEMENT: "off" });
+  assert.equal(prod.enforcement, "on", "production cannot bypass billing");
+  assert.equal(prod.enforcementBypassed, false);
+  const custom = billingConfig({
+    BILLING_TRIAL_DAYS: "0",
+    BILLING_TRIAL_REQUIRES_PAYMENT_METHOD: "true",
+    BILLING_GRACE_DAYS: "3",
+    STRIPE_ENABLE_BLIK: "true",
+  });
+  assert.equal(custom.trialDays, 0);
+  assert.equal(custom.trialRequiresPaymentMethod, true);
+  assert.equal(custom.graceDays, 3);
+  assert.equal(custom.blikEnabled, true);
+  assert.equal(billingConfig({ BILLING_TRIAL_DAYS: "99999" }).trialDays, 14);
+});
+
+test("access states: trial, active, grace, read-only, bypass", () => {
+  const config = billingConfig({});
+  const created = new Date("2026-12-01T00:00:00Z");
+  const at = (days: number) => new Date(created.getTime() + days * DAY);
+  const evaluate = (
+    subscription: SubscriptionSnapshot | null,
+    now: Date,
+    cfg = config,
+  ) =>
+    evaluateBillingAccess({
+      config: cfg,
+      organizationCreatedAt: created,
+      subscription,
+      now,
+    });
+
+  assert.equal(evaluate(null, at(1)).state, "trial");
+  assert.equal(evaluate(null, at(1)).writable, true);
+  assert.equal(evaluate(null, at(15)).state, "read-only");
+  assert.equal(evaluate(null, at(15)).writable, false);
+
+  const sub = (patch: Partial<SubscriptionSnapshot>): SubscriptionSnapshot => ({
+    status: "active",
+    currentPeriodEnd: at(40),
+    trialEnd: null,
+    cancelAtPeriodEnd: false,
+    pastDueSince: null,
+    ...patch,
+  });
+  assert.equal(evaluate(sub({}), at(20)).state, "active");
+  assert.equal(
+    evaluate(sub({ cancelAtPeriodEnd: true }), at(20)).writable,
+    true,
+    "cancel at period end keeps access until period end",
+  );
+  assert.equal(
+    evaluate(sub({ status: "trialing", trialEnd: at(14) }), at(10)).state,
+    "trial",
+  );
+  const pastDue = sub({ status: "past_due", pastDueSince: at(30) });
+  assert.equal(evaluate(pastDue, at(33)).state, "grace");
+  assert.equal(evaluate(pastDue, at(33)).writable, true);
+  assert.equal(evaluate(pastDue, at(38)).state, "read-only");
+  assert.equal(evaluate(sub({ status: "canceled" }), at(20)).writable, false);
+  assert.equal(evaluate(sub({ status: "unpaid" }), at(20)).writable, false);
+  assert.equal(evaluate(sub({ status: "incomplete" }), at(20)).writable, false);
+
+  const bypass = billingConfig({ NODE_ENV: "test", BILLING_ENFORCEMENT: "off" });
+  assert.equal(evaluate(null, at(365), bypass).state, "bypassed");
+  assert.equal(evaluate(null, at(365), bypass).writable, true);
+});
+
+test("write permissions require billing; reads and billing itself do not", () => {
+  assert.equal(permissionRequiresBilling("documents:write"), true);
+  assert.equal(permissionRequiresBilling("ledger:post"), true);
+  assert.equal(permissionRequiresBilling("agents:run"), true);
+  assert.equal(permissionRequiresBilling("documents:read"), false);
+  assert.equal(permissionRequiresBilling("reports:read"), false);
+  assert.equal(permissionRequiresBilling("billing:manage"), false);
+  assert.equal(can("owner", "billing:manage"), true);
+  assert.equal(can("admin", "billing:manage"), true);
+  assert.equal(can("accountant", "billing:read"), true);
+  assert.equal(can("accountant", "billing:manage"), false);
+  assert.equal(can("viewer", "billing:read"), false);
+});
+
+test("webhook signature: valid, tampered, stale, rolled secret", () => {
+  const secret = "whsec_test_secret";
+  const body = JSON.stringify({ id: "evt_1", type: "invoice.paid" });
+  const now = 1_800_000_000;
+  const header = signStripeWebhookForTest(body, secret, now);
+  assert.equal(
+    verifyStripeWebhookSignature({
+      rawBody: body, signatureHeader: header, secret, nowSeconds: now,
+    }).ok,
+    true,
+  );
+  assert.equal(
+    verifyStripeWebhookSignature({
+      rawBody: `${body} `, signatureHeader: header, secret, nowSeconds: now,
+    }).ok,
+    false,
+    "tampered body rejected",
+  );
+  assert.equal(
+    verifyStripeWebhookSignature({
+      rawBody: body, signatureHeader: header, secret, nowSeconds: now + 301,
+    }).ok,
+    false,
+    "stale timestamp rejected (replay)",
+  );
+  assert.equal(
+    verifyStripeWebhookSignature({
+      rawBody: body, signatureHeader: header, secret: "whsec_other", nowSeconds: now,
+    }).ok,
+    false,
+  );
+  assert.equal(
+    verifyStripeWebhookSignature({
+      rawBody: body, signatureHeader: null, secret, nowSeconds: now,
+    }).ok,
+    false,
+  );
+  // Secret roll: two v1 values, second one matches.
+  const rolled = `t=${now},v1=${"0".repeat(64)},${header.split(",")[1]}`;
+  assert.equal(
+    verifyStripeWebhookSignature({
+      rawBody: body, signatureHeader: rolled, secret, nowSeconds: now,
+    }).ok,
+    true,
+  );
+});
+
+test("stripe params form encoding and missing config honesty", () => {
+  const encoded = encodeStripeParams({
+    mode: "subscription",
+    line_items: [{ price_data: { unit_amount: 15900, recurring: { interval: "month" } }, quantity: 1 }],
+    automatic_tax: { enabled: true },
+    skip: null,
+  }).toString();
+  const params = new URLSearchParams(encoded);
+  assert.equal(params.get("line_items[0][price_data][unit_amount]"), "15900");
+  assert.equal(params.get("line_items[0][price_data][recurring][interval]"), "month");
+  assert.equal(params.get("automatic_tax[enabled]"), "true");
+  assert.equal(params.has("skip"), false);
+  assert.throws(() => requireStripeConfig({}), BillingNotConfiguredError);
+});
+
+test("stripe client against fake protocol: auth, idempotency, checkout", async () => {
+  const fake = createFakeStripe({ secretKey: "sk_test_fake" });
+  const baseUrl = await fake.listen(0);
+  try {
+    const stripe = createStripeClient({ secretKey: "sk_test_fake", baseUrl });
+    const customer = await stripe.post<{ id: string }>(
+      "/v1/customers",
+      { email: "a@example.invalid", metadata: { saldo_organization_id: "org-1" } },
+      "key-customer-1",
+    );
+    const replay = await stripe.post<{ id: string }>(
+      "/v1/customers",
+      { email: "a@example.invalid", metadata: { saldo_organization_id: "org-1" } },
+      "key-customer-1",
+    );
+    assert.equal(replay.id, customer.id, "idempotency key replays response");
+    assert.equal(fake.state.customers.size, 1);
+
+    const session = await stripe.post<{ id: string; url: string; subscription: string }>(
+      "/v1/checkout/sessions",
+      {
+        mode: "subscription",
+        customer: customer.id,
+        line_items: [{
+          quantity: 1,
+          price_data: {
+            currency: "pln", unit_amount: 15900, tax_behavior: "exclusive",
+            recurring: { interval: "month" },
+            product_data: { name: "SALDO JDG PRO" },
+          },
+        }],
+      },
+      "key-checkout-1",
+    );
+    assert.ok(session.url.startsWith("https://checkout.stripe.com/"));
+    const subscription = fake.state.subscriptions.get(session.subscription);
+    assert.equal(subscription.status, "active");
+    const invoice = [...fake.state.invoices.values()][0];
+    assert.equal(invoice.subtotal, 15900);
+    assert.equal(invoice.tax, 3657);
+    assert.equal(invoice.total, 19557);
+
+    const badClient = createStripeClient({ secretKey: "sk_test_wrong", baseUrl });
+    await assert.rejects(
+      badClient.post("/v1/customers", { email: "b@example.invalid" }, "key-bad"),
+      /Stripe odrzucił/,
+    );
+  } finally {
+    await fake.close();
+  }
+});
+
+test("rate limits cover billing and webhook probing", () => {
+  assert.ok(rateLimitRulesFor("/api/billing/webhook", "POST").length > 0);
+  assert.ok(rateLimitRulesFor("/api/billing/checkout", "POST").length > 0);
+  assert.equal(rateLimitRulesFor("/api/billing", "GET").length, 0);
+});

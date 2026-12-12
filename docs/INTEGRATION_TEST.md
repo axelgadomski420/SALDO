@@ -86,6 +86,7 @@ i `npm run test:integration`.
 | `SALDO_EMAIL_TEST_CAPTURE_FILE` | plik przechwytujący pocztę auth w aplikacji (tryb testowy, ignorowany w produkcji); tę samą ścieżkę podaj jako `SALDO_E2E_EMAIL_CAPTURE_FILE` w teście, aby włączyć scenariusz P0-5 |
 | `SALDO_E2E_DATABASE_URL` | opcjonalny; gdy ustawiony, e2e sprawdza szyfrowanie sekretu TOTP w bazie (lazy re-encrypt) oraz — z `SALDO_E2E_RESTORE_URL` — roundtrip backup→restore skryptami |
 | `SALDO_E2E_RESTORE_URL` | opcjonalny; pusta baza docelowa odtworzenia (wymaga `pg_dump`/`pg_restore` i celu backupu w env) |
+| `SALDO_E2E_STRIPE_FAKE_URL` + `SALDO_E2E_STRIPE_WEBHOOK_SECRET` | włącza scenariusz P0-8 billing; aplikacja musi działać z `STRIPE_SECRET_KEY=sk_test_fake`, `STRIPE_API_BASE_URL=<fake>`, `STRIPE_WEBHOOK_SECRET=<ten sam sekret>` i `BILLING_TRIAL_DAYS=0` (fake: `node tests/helpers/fake-stripe.mjs <port>`) |
 | `SALDO_E2E_BACKUP` | `1` włącza krok zadania OPERATORA `backup-database` (aplikacja musi mieć `pg_dump` i cel backupu) |
 | `STORAGE_BACKEND=s3` + `S3_*` | opcjonalnie cały scenariusz na magazynie S3; lokalnie wystarczy fake protokołu z `tests/helpers/fake-s3.mjs` (weryfikuje podpisy SigV4), produkcyjnie prawdziwy bucket |
 

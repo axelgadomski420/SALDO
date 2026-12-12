@@ -1,0 +1,23 @@
+import { NextResponse } from "next/server";
+import { changePlan } from "@/server/billing/service";
+import { getPool } from "@/server/db";
+import { databaseNotConfigured, readJsonBody } from "@/server/http";
+import { guardOrganization } from "@/server/ksef/guard";
+import { billingErrorResponse } from "@/server/billing/http";
+
+export async function POST(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const body = await readJsonBody(request);
+  const guard = await guardOrganization(pool, body?.organizationId, "billing:manage");
+  if (!guard.ok) return guard.response;
+  try {
+    const result = await changePlan(pool, {
+      organizationId: body?.organizationId as string,
+      requestedKind: body?.kind,
+    });
+    return NextResponse.json(result);
+  } catch (error) {
+    return billingErrorResponse(error);
+  }
+}

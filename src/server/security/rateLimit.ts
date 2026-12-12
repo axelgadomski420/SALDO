@@ -159,6 +159,17 @@ export function rateLimitRulesFor(
       { name: "auth-reset-account", keyKind: "account", limit: 5, windowMs: HOUR },
     ];
   }
+  if (pathname === "/api/billing/webhook") {
+    // Signature verification is the real gate; the IP limit only caps
+    // probing. Generous: Stripe retries and bursts legitimately.
+    return [{ name: "stripe-webhook-ip", keyKind: "ip", limit: 600, windowMs: MINUTE }];
+  }
+  if (pathname.startsWith("/api/billing/")) {
+    return [
+      { name: "billing-session", keyKind: "session", limit: 30, windowMs: MINUTE },
+      { name: "billing-ip", keyKind: "ip", limit: 60, windowMs: MINUTE },
+    ];
+  }
   if (pathname.startsWith("/api/cron/")) {
     return [{ name: "cron-ip", keyKind: "ip", limit: 60, windowMs: MINUTE }];
   }
