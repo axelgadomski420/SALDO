@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+import { guardDocument } from "@/server/documents/apiGuard";
+import {
+  ExtractionError,
+  processDocumentExtraction,
+} from "@/server/documents/extraction";
+import { jsonError } from "@/server/http";
+
+export async function POST(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params;
+  const guarded = await guardDocument(id, "documents:write");
+  if (!guarded.ok) return guarded.response;
+  const { pool, user, organizationId } = guarded.guard;
+  try {
+    const extraction = await processDocumentExtraction(
+      pool,
+      organizationId,
+      id,
+      user.id,
+    );
+    return NextResponse.json({ extraction });
+  } catch (error) {
+    if (error instanceof ExtractionError) {
+      return jsonError(error.status, error.message);
+    }
+    throw error;
+  }
+}

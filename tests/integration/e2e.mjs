@@ -448,6 +448,119 @@ assert.ok(
 );
 ok("agent TAX: przebieg zakończony, ustalenia podatkowe zgłoszone");
 
+
+// 5d. Document Intelligence: PDF purchase invoice -> extraction -> review
+//     queue -> correction -> confirmation -> input VAT grows in Tax Engine
+function makeTextPdf(lines) {
+  const escape = (line) =>
+    line.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  const content = [
+    "BT /F1 11 Tf 50 800 Td",
+    ...lines.map((line, index) =>
+      index === 0 ? `(${escape(line)}) Tj` : `0 -16 Td (${escape(line)}) Tj`,
+    ),
+    "ET",
+  ].join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [];
+  objects.forEach((body, index) => {
+    offsets.push(pdf.length);
+    pdf += `${index + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets) {
+    pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new Blob([pdf], { type: "application/pdf" });
+}
+
+const purchasePdf = makeTextPdf([
+  "Faktura VAT nr ZAK-PDF/2026/1",
+  "Data wystawienia: 05.12.2026",
+  "Data sprzedazy: 04.12.2026",
+  "Sprzedawca: E2E Dostawca PDF Sp. z o.o.",
+  "NIP: 5261040828",
+  "Nabywca: E2E Firma Testowa",
+  `NIP: ${nip}`,
+  "Usluga testowa 1 szt 500,00 23% 115,00 615,00",
+  "Razem netto: 500,00",
+  "Razem VAT: 115,00",
+  "Do zaplaty: 615,00",
+]);
+r = await alice.request("/api/documents", {
+  method: "POST",
+  form: uploadForm(purchasePdf, "faktura-zakupowa.pdf"),
+});
+expectStatus(r, 201, "upload purchase PDF");
+const purchasePdfId = r.data.document.id;
+assert.equal(
+  r.data.extraction?.status,
+  "extracted",
+  `extraction on upload: ${JSON.stringify(r.data.extraction)}`,
+);
+assert.equal(r.data.extraction.fields.invoiceNumber.value, "ZAK-PDF/2026/1");
+assert.equal(r.data.extraction.fields.vatMinor.value, 11500);
+assert.equal(r.data.extraction.fields.sellerNip.value, "5261040828");
+ok("faktura zakupowa PDF odczytana automatycznie po uploadzie (Evidence ID, pola, pewność)");
+
+r = await alice.request(`/api/documents/review-queue?organizationId=${orgId}`);
+expectStatus(r, 200, "review queue");
+assert.ok(
+  r.data.queue.some((item) => item.documentId === purchasePdfId),
+  "purchase PDF waits in the review queue",
+);
+ok("kolejka weryfikacji zawiera fakturę PDF do potwierdzenia");
+
+r = await alice.request(`/api/documents/${purchasePdfId}/extraction`, {
+  method: "PATCH",
+  json: { patches: [{ key: "paymentDueDate", value: "19.12.2026" }] },
+});
+expectStatus(r, 200, "patch extraction");
+assert.equal(r.data.extraction.fields.paymentDueDate.value, "2026-12-19");
+assert.equal(r.data.extraction.fields.paymentDueDate.origin, "human");
+ok("korekta pola w kolejce zapisana jako poprawka użytkownika");
+
+r = await alice.request(`/api/documents/${purchasePdfId}/confirm`, {
+  method: "POST",
+});
+expectStatus(r, 200, "confirm extraction");
+assert.equal(r.data.extraction.status, "confirmed");
+ok("ekstrakcja potwierdzona przez użytkownika");
+
+r = await alice.request(
+  `/api/tax/calculation?organizationId=${orgId}&kind=vat&period=2026-12`,
+);
+expectStatus(r, 200, "VAT calculation after PDF confirmation");
+// Sales VAT 50,00 − purchase input VAT (230,00 XML + 115,00 PDF) = excess 295,00.
+assert.equal(r.data.calculation.amountMinor, 0, "VAT payable after PDF");
+assert.equal(r.data.calculation.excessMinor, 29500, "VAT excess grows by PDF input VAT");
+ok("VAT naliczony z faktury PDF zasila obliczenie Tax Engine (nadwyżka 295 zł)");
+
+const scanPng = new Blob(
+  [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01])],
+  { type: "image/png" },
+);
+r = await alice.request("/api/documents", {
+  method: "POST",
+  form: uploadForm(scanPng, "skan-faktury.png"),
+});
+expectStatus(r, 201, "upload scan image");
+assert.equal(
+  r.data.extraction?.status,
+  "needs_ocr_provider",
+  `scan without OCR provider: ${JSON.stringify(r.data.extraction)}`,
+);
+ok("skan bez zatwierdzonego dostawcy OCR czeka z jawnym powodem, bez atrapy odczytu");
+
 // 6. Honest integration statuses (nothing configured in this environment)
 r = await alice.request(`/api/integrations/ksef?organizationId=${orgId}`);
 expectStatus(r, 200, "ksef status");
@@ -493,6 +606,8 @@ for (const [path, what] of [
   [`/api/tax/settings?organizationId=${orgId}`, "tax settings"],
   [`/api/tax/obligations?organizationId=${orgId}`, "tax obligations"],
   [`/api/tax/calculation?organizationId=${orgId}&kind=vat&period=2026-12`, "tax calculation"],
+  [`/api/documents/review-queue?organizationId=${orgId}`, "review queue"],
+  [`/api/documents/${purchasePdfId}/extraction`, "document extraction"],
 ]) {
   const probe = await bob.request(path);
   assert.equal(

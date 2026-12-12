@@ -1,0 +1,59 @@
+import type { Pool } from "pg";
+import { can, type Permission, type Role } from "@/domain/organizations";
+import { currentUser, type CurrentUser } from "@/server/currentUser";
+import { getPool } from "@/server/db";
+import { databaseNotConfigured, jsonError } from "@/server/http";
+import { UUID_PATTERN } from "./documents.ts";
+
+export interface DocumentGuard {
+  pool: Pool;
+  user: CurrentUser;
+  organizationId: string;
+  role: Role;
+}
+
+type GuardResult =
+  | { ok: true; guard: DocumentGuard }
+  | { ok: false; response: Response };
+
+/**
+ * Shared guard for document extraction endpoints. The membership join is
+ * the tenant boundary: another organization's document answers 404,
+ * exactly like a nonexistent one.
+ */
+export async function guardDocument(
+  documentId: string,
+  permission: Permission,
+): Promise<GuardResult> {
+  const pool = getPool();
+  if (!pool) return { ok: false, response: databaseNotConfigured() };
+  const user = await currentUser(pool);
+  if (!user) {
+    return { ok: false, response: jsonError(401, "Nie jesteś zalogowany.") };
+  }
+  if (!UUID_PATTERN.test(documentId)) {
+    return { ok: false, response: jsonError(404, "Nie znaleziono dokumentu.") };
+  }
+  const { rows } = await pool.query(
+    `select d.organization_id, m.role
+       from documents d
+       join memberships m
+         on m.organization_id = d.organization_id and m.user_id = $2
+      where d.id = $1`,
+    [documentId, user.id],
+  );
+  const row = rows[0] as { organization_id: string; role: Role } | undefined;
+  if (!row) {
+    return { ok: false, response: jsonError(404, "Nie znaleziono dokumentu.") };
+  }
+  if (!can(row.role, permission)) {
+    return {
+      ok: false,
+      response: jsonError(403, "Twoja rola nie pozwala na tę operację na dokumentach."),
+    };
+  }
+  return {
+    ok: true,
+    guard: { pool, user, organizationId: row.organization_id, role: row.role },
+  };
+}

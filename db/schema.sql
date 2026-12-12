@@ -588,3 +588,34 @@ create index purchase_invoice_data_organization_issue_idx
   on purchase_invoice_data (organization_id, issue_date);
 create index purchase_invoice_data_organization_status_idx
   on purchase_invoice_data (organization_id, extraction_status);
+
+-- Structural extraction of purchase invoices from PDF/image documents
+-- (SALDO DOCUMENT INTELLIGENCE). One row per document. Fields carry
+-- per-field confidence and source fragments; nothing reaches
+-- purchase_invoice_data until a human confirms. Raw text is capped and
+-- hashed; the original document stays in document storage.
+create table document_extractions (
+  id uuid primary key default gen_random_uuid(),
+  document_id uuid not null unique references documents(id),
+  organization_id uuid not null references organizations(id),
+  status text not null default 'pending'
+    check (status in ('pending', 'extracted', 'needs_review',
+                      'needs_ocr_provider', 'confirmed', 'rejected')),
+  method text
+    check (method in ('pdf-text', 'ocr-ai', 'xml')),
+  fields jsonb not null default '{}'::jsonb,
+  issues jsonb not null default '[]'::jsonb,
+  raw_text text,
+  raw_text_hash char(64),
+  duplicate_of_document_id uuid references documents(id),
+  parser_version text not null,
+  confirmed_by uuid references users(id),
+  confirmed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index document_extractions_organization_status_idx
+  on document_extractions (organization_id, status, created_at);
+-- Duplicate purchase invoice identity (seller NIP + invoice number) is
+-- checked in the service against purchase_invoice_data and confirmed
+-- extractions; the fields live in jsonb, so no unique index here.

@@ -6,7 +6,9 @@ i deduplikacją, faktura sprzedażowa z mieszanymi stawkami VAT, import
 wyciągu CSV, kategoryzacja i dopasowanie transakcji do faktury, Digital
 Twin, prognoza i agenci, Tax Engine (ustawienia, kalendarz obowiązków
 z przesunięciem terminu, zakupowa faktura FA XML, obliczenia VAT/PIT/ZUS,
-oznaczenie obowiązku, agent TAX), uczciwe statusy integracji
+oznaczenie obowiązku, agent TAX), ekstrakcja faktury zakupowej PDF (kolejka weryfikacji,
+korekta, potwierdzenie, VAT naliczony w Tax Engine, skan bez dostawcy
+OCR), uczciwe statusy integracji
 (KSeF/bankowość/AI nieskonfigurowane), granica tenanta oraz wylogowanie
 i ponowne logowanie.
 

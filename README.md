@@ -61,8 +61,14 @@ zakupowych FA XML) oraz ekran /taxes. Obliczenia są szacunkami do
 weryfikacji księgowej, nie deklaracjami. Szczegóły i źródła researchu:
 [docs/TAX_ENGINE.md](docs/TAX_ENGINE.md).
 
+Działa też ekstrakcja dokumentów: faktury zakupowe PDF czyta lokalnie
+warstwa tekstowa, skany i zdjęcia wyłącznie zatwierdzony dostawca OCR/wizji
+(polityka danych poufnych finansowych), a wynik z poziomami pewności trafia
+do kolejki weryfikacji — dopiero potwierdzenie człowieka zasila VAT
+naliczony. Szczegóły: [docs/DOCUMENT_INTELLIGENCE.md](docs/DOCUMENT_INTELLIGENCE.md).
+
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
-ma: OCR, pamięć doświadczeń agentów, generowanie JPK i deklaracje roczne
+ma: pamięć doświadczeń agentów, generowanie JPK i deklaracje roczne
 pojawią się jako rzeczywiste moduły, a nie atrapy. Żadne fikcyjne dane nie są prezentowane
 jako rzeczywiste; prognozy są oznaczone jako projekcje z założeniami.
 

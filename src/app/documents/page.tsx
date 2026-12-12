@@ -17,7 +17,17 @@ interface DocumentMetadata {
   sizeBytes: number | null;
   status: string;
   receivedAt: string;
+  extractionStatus?: string | null;
 }
+
+const EXTRACTION_LABELS: Record<string, string> = {
+  pending: "Ekstrakcja oczekuje",
+  extracted: "Rozpoznana — do potwierdzenia",
+  needs_review: "Wymaga weryfikacji",
+  needs_ocr_provider: "Brak dostawcy OCR",
+  confirmed: "Potwierdzona",
+  rejected: "Odrzucona",
+};
 
 const STATUS_LABELS: Record<string, string> = {
   received: "Przyjęty",
@@ -122,7 +132,7 @@ export default function DocumentsPage() {
       setNotice(
         data.duplicate
           ? `Ten dokument już istnieje w SALDO jako ${data.document.evidenceId} — nie zapisano drugiej kopii.`
-          : `Dokument przyjęty. Evidence ID: ${data.document.evidenceId}.`,
+          : `Dokument przyjęty. Evidence ID: ${data.document.evidenceId}. Jeśli to faktura zakupowa, wynik odczytu czeka w kolejce weryfikacji.`,
       );
       setFile(null);
       await loadDocuments(organizationId);
@@ -224,7 +234,9 @@ export default function DocumentsPage() {
                   </span>
                 </div>
                 <span className="badge badge-foundation">
-                  {STATUS_LABELS[doc.status] ?? doc.status}
+                  {doc.extractionStatus
+                    ? (EXTRACTION_LABELS[doc.extractionStatus] ?? doc.extractionStatus)
+                    : (STATUS_LABELS[doc.status] ?? doc.status)}
                 </span>
               </li>
             ))}

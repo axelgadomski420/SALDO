@@ -1,0 +1,367 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+
+interface Organization {
+  id: string;
+  legalName: string;
+  role: string;
+}
+
+interface ExtractedField {
+  value: string | number | string[];
+  confidence: "high" | "medium" | "low";
+  source: string;
+  origin: string;
+}
+
+interface Extraction {
+  id: string;
+  documentId: string;
+  evidenceId: string;
+  originalFilename: string | null;
+  status: string;
+  method: string | null;
+  fields: Record<string, ExtractedField | null>;
+  issues: string[];
+  duplicateOfEvidenceId: string | null;
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  invoiceNumber: "Numer faktury",
+  issueDate: "Data wystawienia",
+  saleDate: "Data sprzedaży",
+  paymentDueDate: "Termin płatności",
+  sellerName: "Sprzedawca",
+  sellerNip: "NIP sprzedawcy",
+  buyerName: "Nabywca",
+  buyerNip: "NIP nabywcy",
+  netMinor: "Netto (zł)",
+  vatMinor: "VAT (zł)",
+  grossMinor: "Brutto (zł)",
+  vatRates: "Stawki VAT",
+  bankAccount: "Rachunek bankowy",
+  currency: "Waluta",
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  pending: "Oczekuje",
+  extracted: "Rozpoznana — do potwierdzenia",
+  needs_review: "Wymaga weryfikacji",
+  needs_ocr_provider: "Brak dostawcy OCR",
+  confirmed: "Potwierdzona",
+  rejected: "Odrzucona",
+};
+
+const CONFIDENCE_LABELS: Record<string, string> = {
+  high: "pewność wysoka",
+  medium: "pewność średnia",
+  low: "pewność niska",
+};
+
+const CONFIDENCE_COLORS: Record<string, string> = {
+  high: "var(--accent)",
+  medium: "#e0b341",
+  low: "#ff6b6b",
+};
+
+function displayValue(key: string, field: ExtractedField | null): string {
+  if (!field) return "";
+  if (key.endsWith("Minor") && typeof field.value === "number") {
+    return (field.value / 100).toFixed(2).replace(".", ",");
+  }
+  if (Array.isArray(field.value)) return field.value.join(", ");
+  return String(field.value);
+}
+
+export default function ReviewQueuePage() {
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [queue, setQueue] = useState<Extraction[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const loadQueue = useCallback(async (orgId: string) => {
+    if (!orgId) {
+      setQueue([]);
+      return;
+    }
+    const response = await fetch(
+      `/api/documents/review-queue?organizationId=${encodeURIComponent(orgId)}`,
+    );
+    const data = (await response.json().catch(() => ({}))) as {
+      queue?: Extraction[];
+      error?: string;
+    };
+    if (!response.ok) {
+      setError(data.error ?? "Nie udało się pobrać kolejki weryfikacji.");
+      return;
+    }
+    const items = data.queue ?? [];
+    setQueue(items);
+    const nextDrafts: Record<string, Record<string, string>> = {};
+    for (const item of items) {
+      nextDrafts[item.documentId] = Object.fromEntries(
+        Object.keys(FIELD_LABELS).map((key) => [
+          key,
+          displayValue(key, item.fields[key] ?? null),
+        ]),
+      );
+    }
+    setDrafts(nextDrafts);
+  }, []);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const response = await fetch("/api/organizations");
+        const data = (await response.json().catch(() => ({}))) as {
+          organizations?: Organization[];
+          error?: string;
+        };
+        if (!response.ok) {
+          setError(data.error ?? "Nie udało się pobrać organizacji.");
+          return;
+        }
+        const orgs = data.organizations ?? [];
+        setOrganizations(orgs);
+        if (orgs[0]) {
+          setOrganizationId(orgs[0].id);
+          await loadQueue(orgs[0].id);
+        }
+      } catch {
+        setError("Brak połączenia z serwerem SALDO.");
+      }
+    })();
+  }, [loadQueue]);
+
+  async function act(
+    item: Extraction,
+    action: "save" | "confirm" | "reject" | "extract",
+  ) {
+    setBusyId(item.documentId);
+    setError(null);
+    setNotice(null);
+    try {
+      let response: Response;
+      if (action === "save") {
+        const draft = drafts[item.documentId] ?? {};
+        const patches = Object.entries(draft)
+          .filter(
+            ([key, value]) =>
+              value !== displayValue(key, item.fields[key] ?? null),
+          )
+          .map(([key, value]) => ({
+            key,
+            value: key === "vatRates" ? value.split(",").map((v) => v.trim()) : value,
+          }));
+        if (patches.length === 0) {
+          setNotice("Brak zmian do zapisania.");
+          return;
+        }
+        response = await fetch(`/api/documents/${item.documentId}/extraction`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ patches }),
+        });
+      } else if (action === "reject") {
+        response = await fetch(`/api/documents/${item.documentId}/reject`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ reason: "Odrzucono w kolejce weryfikacji." }),
+        });
+      } else {
+        response = await fetch(
+          `/api/documents/${item.documentId}/${action === "confirm" ? "confirm" : "extract"}`,
+          { method: "POST" },
+        );
+      }
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (!response.ok) {
+        setError(data.error ?? "Operacja nie powiodła się.");
+        return;
+      }
+      setNotice(
+        action === "confirm"
+          ? `Faktura ${item.evidenceId} potwierdzona — VAT naliczony zasila obliczenia podatkowe.`
+          : action === "reject"
+            ? `Dokument ${item.evidenceId} odrzucony.`
+            : action === "extract"
+              ? `Ekstrakcja dokumentu ${item.evidenceId} uruchomiona ponownie.`
+              : `Korekty dokumentu ${item.evidenceId} zapisane.`,
+      );
+      await loadQueue(organizationId);
+    } catch {
+      setError("Brak połączenia z serwerem SALDO. Spróbuj ponownie.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>
+          SALDO
+        </Link>
+        <nav className="nav-links" aria-label="Nawigacja">
+          <Link href="/documents">Dokumenty</Link>
+          <Link href="/taxes">Podatki</Link>
+        </nav>
+      </header>
+      <section className="hero">
+        <p className="eyebrow">SALDO DOCUMENT INTELLIGENCE · Etap II</p>
+        <h1>Kolejka weryfikacji dokumentów</h1>
+        <p className="lede">
+          SALDO czyta faktury zakupowe z PDF i zdjęć, ale niczego nie księguje
+          na podstawie zgadywania. Każde pole ma poziom pewności i fragment
+          źródłowy — popraw, co trzeba, i potwierdź. Dopiero potwierdzenie
+          zapisuje dane do obliczeń VAT.
+        </p>
+      </section>
+
+      {error && (
+        <div className="form-error" role="alert" style={{ marginTop: 24 }}>
+          {error}{" "}
+          <Link href="/login" style={{ color: "var(--accent)" }}>
+            Przejdź do logowania
+          </Link>
+        </div>
+      )}
+      {notice && (
+        <div className="form-ok" role="status" style={{ marginTop: 24 }}>
+          {notice}
+        </div>
+      )}
+
+      {organizations.length > 0 && (
+        <label className="field" style={{ maxWidth: 420, marginTop: 24 }}>
+          <span>Organizacja</span>
+          <select
+            value={organizationId}
+            onChange={(e) => {
+              setOrganizationId(e.target.value);
+              void loadQueue(e.target.value);
+            }}
+          >
+            {organizations.map((org) => (
+              <option key={org.id} value={org.id}>
+                {org.legalName}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {organizations.length > 0 && queue.length === 0 && !error && (
+        <div className="form-ok" role="status" style={{ marginTop: 24 }}>
+          Kolejka jest pusta — żaden dokument nie czeka na weryfikację.{" "}
+          <Link href="/documents" style={{ color: "var(--accent)" }}>
+            Dodaj dokument
+          </Link>
+          , a SALDO spróbuje go odczytać.
+        </div>
+      )}
+
+      {queue.map((item) => (
+        <section key={item.id} className="panel" aria-label={`Dokument ${item.evidenceId}`}>
+          <h2>
+            {item.evidenceId} · {item.originalFilename ?? "dokument"}
+          </h2>
+          <p className="status-empty">
+            Status: {STATUS_LABELS[item.status] ?? item.status}
+            {item.method ? ` · metoda: ${item.method}` : ""}
+            {item.duplicateOfEvidenceId
+              ? ` · możliwy duplikat dokumentu ${item.duplicateOfEvidenceId}`
+              : ""}
+          </p>
+          {item.issues.map((issue, index) => (
+            <p key={index} className="form-error" style={{ marginTop: 10 }}>
+              {issue}
+            </p>
+          ))}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: 14,
+              marginTop: 18,
+            }}
+          >
+            {Object.entries(FIELD_LABELS).map(([key, label]) => {
+              const field = item.fields[key] ?? null;
+              return (
+                <label key={key} className="field">
+                  <span>
+                    {label}
+                    {field ? (
+                      <span style={{ color: CONFIDENCE_COLORS[field.confidence] }}>
+                        {" "}
+                        · {CONFIDENCE_LABELS[field.confidence]}
+                        {field.origin === "ai" ? " · propozycja AI" : ""}
+                        {field.origin === "human" ? " · poprawione" : ""}
+                      </span>
+                    ) : (
+                      <span style={{ color: "#ff6b6b" }}> · nie rozpoznano</span>
+                    )}
+                  </span>
+                  <input
+                    value={drafts[item.documentId]?.[key] ?? ""}
+                    onChange={(e) =>
+                      setDrafts((prev) => ({
+                        ...prev,
+                        [item.documentId]: {
+                          ...(prev[item.documentId] ?? {}),
+                          [key]: e.target.value,
+                        },
+                      }))
+                    }
+                    placeholder={key.endsWith("Minor") ? "np. 1 230,00" : ""}
+                  />
+                  {field?.source && (
+                    <span style={{ fontSize: 12 }}>Źródło: {field.source}</span>
+                  )}
+                </label>
+              );
+            })}
+          </div>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 18 }}>
+            <button
+              className="button"
+              disabled={busyId === item.documentId}
+              onClick={() => void act(item, "save")}
+            >
+              Zapisz korekty
+            </button>
+            <button
+              className="button"
+              disabled={busyId === item.documentId}
+              onClick={() => void act(item, "confirm")}
+            >
+              Potwierdź fakturę zakupową
+            </button>
+            <button
+              className="button"
+              disabled={busyId === item.documentId}
+              onClick={() => void act(item, "extract")}
+            >
+              Uruchom ekstrakcję ponownie
+            </button>
+            <button
+              className="button"
+              disabled={busyId === item.documentId}
+              onClick={() => void act(item, "reject")}
+            >
+              Odrzuć dokument
+            </button>
+          </div>
+        </section>
+      ))}
+    </main>
+  );
+}

@@ -21,6 +21,10 @@ import {
 import { getDocumentStorage } from "@/server/documents/storage";
 import { databaseNotConfigured, jsonError } from "@/server/http";
 import { extractPurchaseInvoiceForDocument } from "@/server/tax/extraction";
+import {
+  getExtraction,
+  tryProcessDocumentExtraction,
+} from "@/server/documents/extraction";
 
 async function findByHash(
   organizationId: string,
@@ -57,9 +61,14 @@ export async function GET(request: Request) {
     : 50;
 
   const { rows } = await pool.query(
-    `select ${DOCUMENT_COLUMNS} from documents
-      where organization_id = $1
-      order by received_at desc, id desc
+    `select d.id, d.organization_id, d.evidence_id, d.kind,
+            d.original_filename, d.mime_type, d.size_bytes, d.status,
+            d.sha256, d.source, d.received_at,
+            e.status as extraction_status
+       from documents d
+       left join document_extractions e on e.document_id = d.id
+      where d.organization_id = $1
+      order by d.received_at desc, d.id desc
       limit $2`,
     [organizationId, limit],
   );
@@ -113,9 +122,13 @@ export async function POST(request: Request) {
     await extractPurchaseInvoiceForDocument(
       pool, organizationId, decision.existing.id, bytes,
     ).catch(() => undefined);
+    await tryProcessDocumentExtraction(
+      pool, organizationId, decision.existing.id, user.id,
+    );
     return NextResponse.json({
       document: documentMetadata(decision.existing),
       duplicate: true,
+      extraction: await getExtraction(pool, organizationId, decision.existing.id),
     });
   }
 
@@ -170,8 +183,19 @@ export async function POST(request: Request) {
       await extractPurchaseInvoiceForDocument(
         pool, organizationId, document.id, bytes,
       ).catch(() => undefined);
+      // Synchronous extraction attempt (bounded): PDF text layer locally,
+      // scans/images only via an approved OCR provider. Failure or a
+      // missing provider leaves the document in the review queue with an
+      // explicit reason — intake itself never fails because of extraction.
+      await tryProcessDocumentExtraction(
+        pool, organizationId, document.id, user.id,
+      );
       return NextResponse.json(
-        { document: documentMetadata(document), duplicate: false },
+        {
+          document: documentMetadata(document),
+          duplicate: false,
+          extraction: await getExtraction(pool, organizationId, document.id),
+        },
         { status: 201 },
       );
     } catch (error) {

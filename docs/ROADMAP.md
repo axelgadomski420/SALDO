@@ -17,7 +17,13 @@
 - [x] Dokumenty: przyjęcie (PDF/JPEG/PNG/WebP/XML, typ po magic bytes,
       limit 25 MB), Evidence ID, deduplikacja po SHA-256 w organizacji,
       magazyn lokalny za interfejsem DocumentStorage, wpis audytu
-- [ ] OCR i ekstrakcja danych z dokumentów, klasyfikacja rodzaju dokumentu
+- [x] OCR i ekstrakcja faktur zakupowych: warstwa tekstowa PDF lokalnie
+      (unpdf), skany/zdjęcia przez zatwierdzonego dostawcę OCR/wizji
+      (polityka confidential-financial), pola z confidence i fragmentami
+      źródłowymi, kolejka weryfikacji, potwierdzenie do
+      purchase_invoice_data, wykrywanie duplikatów; szczegóły w
+      docs/DOCUMENT_INTELLIGENCE.md
+- [ ] Klasyfikacja rodzaju dokumentu (paragony, umowy), ekstrakcja pozycji
 - [ ] Magazyn S3-compatible, skan antywirusowy, polityki retencji dokumentów
 - [x] Adapter KSeF 2.0 — odczyt: uwierzytelnienie tokenem (challenge,
       RSA-OAEP, redeem), token szyfrowany AES-256-GCM, synchronizacja faktur
@@ -70,7 +76,7 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       obliczenia VAT (z ekstrakcją FA XML zakupów)/PIT/ryczałt/CIT/ZUS,
       agent TAX, ekran /taxes; szczegóły i research w docs/TAX_ENGINE.md
 - [ ] Raporty i Autonomous Daily Briefing
-- [ ] Wykrywanie anomalii (poza regułami Guardian), OCR i ekstrakcja
+- [ ] Wykrywanie anomalii (poza regułami Guardian)
 
 ## Etap III — SALDO COLLECTIVE
 

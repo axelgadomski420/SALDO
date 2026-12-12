@@ -34,6 +34,7 @@ export interface DocumentRow {
   sha256: string;
   source: string;
   received_at: string;
+  extraction_status?: string | null;
 }
 
 export const DOCUMENT_COLUMNS = `id, organization_id, evidence_id, kind,
@@ -52,5 +53,6 @@ export function documentMetadata(row: DocumentRow) {
     sha256: row.sha256,
     source: row.source,
     receivedAt: row.received_at,
+    extractionStatus: row.extraction_status ?? null,
   };
 }
