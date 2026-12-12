@@ -193,6 +193,7 @@ npm run typecheck
 - [Architektura](docs/ARCHITECTURE.md)
 - [Mapa etapów](docs/ROADMAP.md)
 - [Bezpieczeństwo](docs/SECURITY.md)
+- [Audyt gotowości i plan na produkcję](docs/PRODUCTION_PLAN.md)
 - [KSeF](docs/KSEF.md)
 - [Digital Twin, Future i agenci](docs/DIGITAL_TWIN.md)
 - [Tax Engine](docs/TAX_ENGINE.md)

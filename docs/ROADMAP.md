@@ -144,6 +144,15 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       mandatów Etapu IV)
 - [ ] Negocjacje między agentami LLM, embeddingi/Qdrant, API Composer
 
+## Droga na produkcję
+
+Audyt gotowości produkcyjnej, blokady P0/P1/P2, plan stagingu, pilota
+i harmonogram: [docs/PRODUCTION_PLAN.md](PRODUCTION_PLAN.md)
+(2026-12-12). Etapy I–III mają fundamenty; przed pierwszym płacącym
+klientem zamykamy listę P0 (migracje, wdrożenie, backupy, S3, auth,
+bezpieczeństwo, observability, płatności, dokumenty prawne, CI, test
+KSeF, scheduler, onboarding).
+
 ## Etap IV — SALDO AUTONOMOUS
 
 Mandaty i tokeny wykonawcze, kontrolowane płatności, automatyczne
