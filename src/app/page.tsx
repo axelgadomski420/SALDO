@@ -14,6 +14,7 @@ export default function HomePage() {
         <nav className="nav-links" aria-label="Konto">
           <span className="stage">Etap I · Foundation</span>
           <a href="/documents">Dokumenty</a>
+          <a href="/integrations/ksef">KSeF</a>
           <a href="/login">Zaloguj się</a>
           <a href="/register">Załóż konto</a>
         </nav>

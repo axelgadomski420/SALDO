@@ -26,10 +26,14 @@ PostgreSQL pod `DATABASE_URL`; bez bazy API uczciwie zwraca 503. Pliki
 trafiają do katalogu `DOCUMENT_STORAGE_DIR` (domyślnie `.data/documents`);
 produkcyjnie zastąpi go magazyn S3-compatible za tym samym interfejsem.
 
-Świadomie **nie** udajemy, że działają integracje, których jeszcze nie ma:
-KSeF, bankowość, OCR i agenci AI pojawią się jako rzeczywiste adaptery
-z ekranami podłączenia, a nie atrapy. Żadne fikcyjne dane nie są prezentowane
-jako rzeczywiste.
+Działa też adapter KSeF 2.0 w trybie odczytu: połączenie tokenem
+(weryfikowane prawdziwym uwierzytelnieniem w KSeF, token szyfrowany
+AES-256-GCM) i synchronizacja faktur zakupowych do dokumentów z Evidence ID.
+Szczegóły i źródła: [docs/KSEF.md](docs/KSEF.md). Świadomie **nie** udajemy,
+że działają integracje, których jeszcze nie ma: wysyłka faktur do KSeF,
+bankowość, OCR i agenci AI pojawią się jako rzeczywiste adaptery z ekranami
+podłączenia, a nie atrapy. Żadne fikcyjne dane nie są prezentowane jako
+rzeczywiste.
 
 ## Cennik PRO (netto / miesiąc)
 

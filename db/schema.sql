@@ -89,6 +89,8 @@ create table documents (
   sha256 char(64) not null,
   source text not null, -- upload | ksef | bank | email | api
   uploaded_by uuid references users(id),
+  -- KSeF number for invoices fetched from KSeF; sync idempotency key.
+  ksef_number text,
   received_at timestamptz not null default now(),
   unique (organization_id, evidence_id),
   -- Deduplication: identical content inside one organization is one document.
@@ -98,6 +100,26 @@ create index documents_organization_received_idx
   on documents (organization_id, received_at desc);
 create index documents_organization_status_idx
   on documents (organization_id, status);
+create unique index documents_organization_ksef_number_unique
+  on documents (organization_id, ksef_number) where ksef_number is not null;
+
+-- KSeF connection per organization. The KSeF token is stored only as
+-- AES-256-GCM ciphertext (key in KSEF_CREDENTIAL_KEY, outside the database);
+-- status 'connected' is set only after a real KSeF authentication succeeds.
+create table ksef_connections (
+  organization_id uuid primary key references organizations(id),
+  nip text not null,
+  encrypted_token text not null,
+  environment text not null check (environment in ('test', 'demo', 'prod')),
+  status text not null default 'connected'
+    check (status in ('connected', 'error')),
+  last_verified_at timestamptz,
+  last_sync_at timestamptz,
+  last_error text,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
 
 create table accounts (
   organization_id uuid not null references organizations(id),

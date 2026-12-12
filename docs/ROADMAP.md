@@ -19,7 +19,12 @@
       magazyn lokalny za interfejsem DocumentStorage, wpis audytu
 - [ ] OCR i ekstrakcja danych z dokumentów, klasyfikacja rodzaju dokumentu
 - [ ] Magazyn S3-compatible, skan antywirusowy, polityki retencji dokumentów
-- [ ] Adapter KSeF 2.0 (oficjalne API MF) z ekranem podłączenia
+- [x] Adapter KSeF 2.0 — odczyt: uwierzytelnienie tokenem (challenge,
+      RSA-OAEP, redeem), token szyfrowany AES-256-GCM, synchronizacja faktur
+      zakupowych do pipeline'u dokumentów (idempotencja po numerze KSeF),
+      ekran podłączenia; źródła i limity w docs/KSEF.md
+- [ ] KSeF: wysyłka faktur (sesje interaktywne/wsadowy), UPO, harmonogram
+      synchronizacji, faktury sprzedażowe
 - [ ] Adapter bankowy w trybie odczytu (Open Banking)
 - [ ] AI Router z katalogiem modeli i limitami kosztów
 
