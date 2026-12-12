@@ -14,7 +14,11 @@
 - [ ] Włączenie MFA przez użytkownika (enrollment TOTP + kody odzyskiwania)
 - [ ] Weryfikacja adresu email i reset hasła
 - [ ] Zaproszenia do organizacji i zarządzanie członkami
-- [ ] Dokumenty: przyjęcie, bezpieczne przechowywanie, Evidence ID
+- [x] Dokumenty: przyjęcie (PDF/JPEG/PNG/WebP/XML, typ po magic bytes,
+      limit 25 MB), Evidence ID, deduplikacja po SHA-256 w organizacji,
+      magazyn lokalny za interfejsem DocumentStorage, wpis audytu
+- [ ] OCR i ekstrakcja danych z dokumentów, klasyfikacja rodzaju dokumentu
+- [ ] Magazyn S3-compatible, skan antywirusowy, polityki retencji dokumentów
 - [ ] Adapter KSeF 2.0 (oficjalne API MF) z ekranem podłączenia
 - [ ] Adapter bankowy w trybie odczytu (Open Banking)
 - [ ] AI Router z katalogiem modeli i limitami kosztów

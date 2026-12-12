@@ -20,8 +20,11 @@ Ten etap obejmuje fundament: model organizacji i ról, deterministyczny rdzeń
 pieniężny i księgowy, rejestr audytu, schemat bazy danych, pulpit ze stanami
 pustymi oraz dokumentację architektury. Działa już uwierzytelnianie
 (rejestracja, logowanie z opcjonalnym TOTP MFA, sesje) i tworzenie
-organizacji JDG/spółka/NGO z walidacją NIP — wymaga PostgreSQL pod
-`DATABASE_URL`; bez bazy API uczciwie zwraca 503.
+organizacji JDG/spółka/NGO z walidacją NIP oraz przyjęcie dokumentów
+(PDF/JPEG/PNG/WebP/XML) z Evidence ID i deduplikacją po SHA-256 — wymaga
+PostgreSQL pod `DATABASE_URL`; bez bazy API uczciwie zwraca 503. Pliki
+trafiają do katalogu `DOCUMENT_STORAGE_DIR` (domyślnie `.data/documents`);
+produkcyjnie zastąpi go magazyn S3-compatible za tym samym interfejsem.
 
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie ma:
 KSeF, bankowość, OCR i agenci AI pojawią się jako rzeczywiste adaptery

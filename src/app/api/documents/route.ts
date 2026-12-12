@@ -1,0 +1,192 @@
+import { createHash, randomBytes } from "node:crypto";
+import { NextResponse } from "next/server";
+import {
+  MAX_DOCUMENT_BYTES,
+  decideUpload,
+  generateEvidenceId,
+  sanitizeOriginalFilename,
+  storageKeyFor,
+  validateDocumentBytes,
+} from "@/domain/documents";
+import { can } from "@/domain/organizations";
+import { appendAudit } from "@/server/audit";
+import { currentUser } from "@/server/currentUser";
+import { getPool, isUniqueViolation } from "@/server/db";
+import {
+  DOCUMENT_COLUMNS,
+  documentMetadata,
+  membershipRole,
+  type DocumentRow,
+} from "@/server/documents/documents";
+import { getDocumentStorage } from "@/server/documents/storage";
+import { databaseNotConfigured, jsonError } from "@/server/http";
+
+async function findByHash(
+  organizationId: string,
+  sha256: string,
+): Promise<DocumentRow | null> {
+  const pool = getPool();
+  if (!pool) return null;
+  const { rows } = await pool.query(
+    `select ${DOCUMENT_COLUMNS} from documents
+      where organization_id = $1 and sha256 = $2`,
+    [organizationId, sha256],
+  );
+  return (rows[0] as DocumentRow | undefined) ?? null;
+}
+
+export async function GET(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const user = await currentUser(pool);
+  if (!user) return jsonError(401, "Nie jesteś zalogowany.");
+
+  const url = new URL(request.url);
+  const organizationId = url.searchParams.get("organizationId");
+  if (!organizationId) {
+    return jsonError(400, "Podaj organizację (organizationId).");
+  }
+  const role = await membershipRole(pool, user.id, organizationId);
+  if (!role || !can(role, "documents:read")) {
+    return jsonError(404, "Nie znaleziono organizacji.");
+  }
+  const requestedLimit = Number(url.searchParams.get("limit") ?? 50);
+  const limit = Number.isFinite(requestedLimit)
+    ? Math.min(100, Math.max(1, Math.floor(requestedLimit)))
+    : 50;
+
+  const { rows } = await pool.query(
+    `select ${DOCUMENT_COLUMNS} from documents
+      where organization_id = $1
+      order by received_at desc, id desc
+      limit $2`,
+    [organizationId, limit],
+  );
+  return NextResponse.json({
+    documents: (rows as DocumentRow[]).map(documentMetadata),
+  });
+}
+
+export async function POST(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const user = await currentUser(pool);
+  if (!user) return jsonError(401, "Zaloguj się, aby dodać dokument.");
+
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return jsonError(400, "Oczekiwano formularza z plikiem (multipart).");
+  }
+  const organizationId = form.get("organizationId");
+  const file = form.get("file");
+  if (typeof organizationId !== "string" || !organizationId) {
+    return jsonError(400, "Podaj organizację (organizationId).");
+  }
+  if (!(file instanceof File)) {
+    return jsonError(400, "Dołącz plik dokumentu (file).");
+  }
+
+  const role = await membershipRole(pool, user.id, organizationId);
+  if (!role) return jsonError(404, "Nie znaleziono organizacji.");
+  if (!can(role, "documents:write")) {
+    return jsonError(403, "Twoja rola nie pozwala dodawać dokumentów.");
+  }
+
+  if (file.size === 0) return jsonError(400, "Plik jest pusty.");
+  if (file.size > MAX_DOCUMENT_BYTES) {
+    return jsonError(
+      413,
+      `Plik jest za duży. Maksymalny rozmiar dokumentu to ${MAX_DOCUMENT_BYTES / (1024 * 1024)} MB.`,
+    );
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const validation = validateDocumentBytes(bytes);
+  if (!validation.ok) return jsonError(validation.status, validation.error);
+  const { detected } = validation;
+
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const decision = decideUpload(await findByHash(organizationId, sha256));
+  if (decision.action === "duplicate") {
+    return NextResponse.json({
+      document: documentMetadata(decision.existing),
+      duplicate: true,
+    });
+  }
+
+  const storage = getDocumentStorage();
+  const storageKey = storageKeyFor(organizationId, sha256, detected.extension);
+  const createdFile = await storage.put(storageKey, bytes);
+
+  // Metadata + audit in one transaction. On failure the just-written file
+  // is removed so storage never holds orphans without an Evidence ID —
+  // unless a concurrent upload of the same content won the race, in which
+  // case that document is the duplicate answer and its file must stay.
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const evidenceId = generateEvidenceId(
+      new Date().getFullYear(),
+      randomBytes(10),
+    );
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      const { rows } = await client.query(
+        `insert into documents
+           (organization_id, evidence_id, kind, original_filename, mime_type,
+            size_bytes, status, storage_key, sha256, source, uploaded_by)
+         values ($1, $2, 'unclassified', $3, $4, $5, 'received', $6, $7, 'upload', $8)
+         returning ${DOCUMENT_COLUMNS}`,
+        [
+          organizationId,
+          evidenceId,
+          sanitizeOriginalFilename(file.name),
+          detected.mimeType,
+          validation.sizeBytes,
+          storageKey,
+          sha256,
+          user.id,
+        ],
+      );
+      const document = rows[0] as DocumentRow;
+      await appendAudit(client, {
+        organizationId,
+        actor: user.id,
+        action: "document.received",
+        subject: evidenceId,
+        occurredAt: new Date().toISOString(),
+        details: {
+          documentId: document.id,
+          sha256,
+          mimeType: detected.mimeType,
+          sizeBytes: String(validation.sizeBytes),
+        },
+      });
+      await client.query("commit");
+      return NextResponse.json(
+        { document: documentMetadata(document), duplicate: false },
+        { status: 201 },
+      );
+    } catch (error) {
+      await client.query("rollback").catch(() => undefined);
+      if (isUniqueViolation(error)) {
+        const existing = await findByHash(organizationId, sha256);
+        if (existing) {
+          return NextResponse.json({
+            document: documentMetadata(existing),
+            duplicate: true,
+          });
+        }
+        continue; // Evidence ID collision: retry with fresh entropy.
+      }
+      if (createdFile) {
+        await storage.delete(storageKey).catch(() => undefined);
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  if (createdFile) await storage.delete(storageKey).catch(() => undefined);
+  return jsonError(500, "Nie udało się nadać dokumentowi Evidence ID. Spróbuj ponownie.");
+}

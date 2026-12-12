@@ -73,17 +73,31 @@ create table memberships (
 create index memberships_user_idx on memberships (user_id);
 
 -- Every source document gets an Evidence ID; journal entries must cite one.
+-- Pre-production project: this schema file is the migration source; a
+-- versioned migration tool arrives before the first production deployment.
 create table documents (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
   evidence_id text not null,
-  kind text not null,
+  kind text not null, -- unclassified until Document Intelligence classifies it
+  original_filename text,
+  mime_type text,
+  size_bytes bigint check (size_bytes is null or size_bytes > 0),
+  status text not null default 'received'
+    check (status in ('received', 'processing', 'processed', 'rejected')),
   storage_key text not null,
   sha256 char(64) not null,
   source text not null, -- upload | ksef | bank | email | api
+  uploaded_by uuid references users(id),
   received_at timestamptz not null default now(),
-  unique (organization_id, evidence_id)
+  unique (organization_id, evidence_id),
+  -- Deduplication: identical content inside one organization is one document.
+  unique (organization_id, sha256)
 );
+create index documents_organization_received_idx
+  on documents (organization_id, received_at desc);
+create index documents_organization_status_idx
+  on documents (organization_id, status);
 
 create table accounts (
   organization_id uuid not null references organizations(id),

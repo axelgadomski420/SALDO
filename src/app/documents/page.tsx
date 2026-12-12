@@ -1,0 +1,236 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+
+interface Organization {
+  id: string;
+  legalName: string;
+  role: string;
+}
+
+interface DocumentMetadata {
+  id: string;
+  evidenceId: string;
+  originalFilename: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  status: string;
+  receivedAt: string;
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  received: "Przyjęty",
+  processing: "Przetwarzany",
+  processed: "Przetworzony",
+  rejected: "Odrzucony",
+};
+
+function formatSize(bytes: number | null): string {
+  if (bytes === null) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export default function DocumentsPage() {
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [documents, setDocuments] = useState<DocumentMetadata[]>([]);
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadDocuments = useCallback(async (orgId: string) => {
+    if (!orgId) {
+      setDocuments([]);
+      return;
+    }
+    try {
+      const response = await fetch(
+        `/api/documents?organizationId=${encodeURIComponent(orgId)}`,
+      );
+      const data = (await response.json().catch(() => ({}))) as {
+        documents?: DocumentMetadata[];
+        error?: string;
+      };
+      if (!response.ok) {
+        setError(data.error ?? "Nie udało się pobrać dokumentów.");
+        return;
+      }
+      setDocuments(data.documents ?? []);
+    } catch {
+      setError("Brak połączenia z serwerem SALDO.");
+    }
+  }, []);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const response = await fetch("/api/organizations");
+        const data = (await response.json().catch(() => ({}))) as {
+          organizations?: Organization[];
+          error?: string;
+        };
+        if (!response.ok) {
+          setError(data.error ?? "Nie udało się pobrać organizacji.");
+          return;
+        }
+        const orgs = data.organizations ?? [];
+        setOrganizations(orgs);
+        if (orgs[0]) {
+          setOrganizationId(orgs[0].id);
+          await loadDocuments(orgs[0].id);
+        }
+      } catch {
+        setError("Brak połączenia z serwerem SALDO.");
+      }
+    })();
+  }, [loadDocuments]);
+
+  async function onOrganizationChange(orgId: string) {
+    setOrganizationId(orgId);
+    setError(null);
+    setNotice(null);
+    await loadDocuments(orgId);
+  }
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!organizationId || !file) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const form = new FormData();
+      form.set("organizationId", organizationId);
+      form.set("file", file);
+      const response = await fetch("/api/documents", {
+        method: "POST",
+        body: form,
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        document?: DocumentMetadata;
+        duplicate?: boolean;
+        error?: string;
+      };
+      if (!response.ok || !data.document) {
+        setError(data.error ?? "Nie udało się dodać dokumentu.");
+        return;
+      }
+      setNotice(
+        data.duplicate
+          ? `Ten dokument już istnieje w SALDO jako ${data.document.evidenceId} — nie zapisano drugiej kopii.`
+          : `Dokument przyjęty. Evidence ID: ${data.document.evidenceId}.`,
+      );
+      setFile(null);
+      await loadDocuments(organizationId);
+    } catch {
+      setError("Brak połączenia z serwerem SALDO. Spróbuj ponownie.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="auth-shell" style={{ maxWidth: 720 }}>
+      <header className="topbar">
+        <Link
+          href="/"
+          className="wordmark"
+          style={{ textDecoration: "none", color: "inherit" }}
+        >
+          SALDO
+        </Link>
+        <span className="stage">Dokumenty</span>
+      </header>
+      <h1>Dokumenty i dowody</h1>
+      <p className="lede">
+        Każdy przyjęty dokument otrzymuje Evidence ID — trwały identyfikator
+        dowodu, do którego odwołują się księgowania i audyt. SALDO przyjmuje
+        pliki PDF, JPEG, PNG, WebP i XML do 25 MB i rozpoznaje typ po
+        zawartości, nie po nazwie. Ten sam plik wgrany ponownie nie tworzy
+        duplikatu.
+      </p>
+
+      {error && (
+        <div className="form-error" role="alert" style={{ marginTop: 24 }}>
+          {error}{" "}
+          <Link href="/login" style={{ color: "var(--accent)" }}>
+            Przejdź do logowania
+          </Link>
+        </div>
+      )}
+
+      {organizations.length === 0 && !error && (
+        <div className="form-ok" role="status" style={{ marginTop: 24 }}>
+          Nie masz jeszcze organizacji.{" "}
+          <Link href="/onboarding" style={{ color: "var(--accent)" }}>
+            Dodaj firmę lub organizację
+          </Link>
+          , aby przyjmować dokumenty.
+        </div>
+      )}
+
+      {organizations.length > 0 && (
+        <form className="card" onSubmit={onSubmit}>
+          {notice && (
+            <div className="form-ok" role="status">
+              {notice}
+            </div>
+          )}
+          <label className="field">
+            <span>Organizacja</span>
+            <select
+              value={organizationId}
+              onChange={(e) => void onOrganizationChange(e.target.value)}
+            >
+              {organizations.map((org) => (
+                <option key={org.id} value={org.id}>
+                  {org.legalName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Plik dokumentu (PDF, JPEG, PNG, WebP, XML; maks. 25 MB)</span>
+            <input
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,.webp,.xml,application/pdf,image/jpeg,image/png,image/webp,application/xml,text/xml"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+          </label>
+          <button className="button" type="submit" disabled={busy || !file}>
+            {busy ? "Przyjmowanie…" : "Dodaj dokument"}
+          </button>
+        </form>
+      )}
+
+      {documents.length > 0 && (
+        <section aria-label="Dokumenty organizacji" style={{ marginTop: 28 }}>
+          <h2 className="section-title" style={{ marginTop: 0 }}>
+            Przyjęte dokumenty
+          </h2>
+          <ul className="modules">
+            {documents.map((doc) => (
+              <li key={doc.id}>
+                <div>
+                  <strong>{doc.evidenceId}</strong>
+                  <span>
+                    {doc.originalFilename ?? "dokument"} ·{" "}
+                    {doc.mimeType ?? "typ nieznany"} · {formatSize(doc.sizeBytes)} ·{" "}
+                    {new Date(doc.receivedAt).toLocaleString("pl-PL")}
+                  </span>
+                </div>
+                <span className="badge badge-foundation">
+                  {STATUS_LABELS[doc.status] ?? doc.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </main>
+  );
+}
