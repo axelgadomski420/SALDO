@@ -118,6 +118,24 @@ export function rateLimitRulesFor(
         { name: "auth-register-ip", keyKind: "ip", limit: 30, windowMs: HOUR },
         { name: "auth-register-account", keyKind: "account", limit: 5, windowMs: HOUR },
       ];
+    case "/api/auth/email-verification/resend":
+      return [
+        { name: "auth-verify-resend-session", keyKind: "session", limit: 5, windowMs: HOUR },
+        { name: "auth-verify-resend-ip", keyKind: "ip", limit: 20, windowMs: HOUR },
+      ];
+    case "/api/auth/email-verification/confirm":
+    case "/api/auth/invitations/accept":
+    case "/api/auth/invitations/preview":
+      return [{ name: "auth-token-ip", keyKind: "ip", limit: 60, windowMs: HOUR }];
+    case "/api/auth/mfa/enroll/start":
+    case "/api/auth/mfa/enroll/confirm":
+    case "/api/auth/mfa/disable":
+    case "/api/auth/mfa/recovery-codes/regenerate":
+    case "/api/auth/password/change":
+      return [
+        { name: "auth-sensitive-session", keyKind: "session", limit: 20, windowMs: 15 * MINUTE },
+        { name: "auth-sensitive-ip", keyKind: "ip", limit: 60, windowMs: 15 * MINUTE },
+      ];
     case "/api/ai/complete":
       return [
         { name: "ai-complete-org", keyKind: "organization", limit: 60, windowMs: MINUTE },

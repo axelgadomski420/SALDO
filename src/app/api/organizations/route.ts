@@ -82,6 +82,10 @@ export async function POST(request: Request) {
       "insert into memberships (organization_id, user_id, role) values ($1, $2, 'owner')",
       [organization.id, user.id],
     );
+    await client.query(
+      "insert into organization_auth_settings (organization_id) values ($1)",
+      [organization.id],
+    );
 
     const audit = appendAuditEvent(
       [],

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { isValidEmail } from "@/domain/organizations";
 import { hashPassword, validatePassword } from "@/server/auth/passwords";
+import { sendEmailVerification } from "@/server/auth/account";
+import { appendAuthAudit, requestMetadata } from "@/server/auth/audit";
 import { startSession } from "@/server/currentUser";
 import { getPool, isUniqueViolation } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, setSessionCookie } from "@/server/http";
@@ -35,9 +37,27 @@ export async function POST(request: Request) {
       [email, displayName, passwordHash],
     );
     const user = rows[0] as { id: string; email: string; display_name: string };
-    const token = await startSession(pool, user.id);
+    const metadata = requestMetadata(request);
+    const token = await startSession(pool, user.id, metadata);
+    await appendAuthAudit(pool, {
+      userId: user.id,
+      action: "auth.registered",
+      subject: user.id,
+      metadata,
+    });
+    // Verification link by email; without SMTP the status says so plainly
+    // instead of pretending the link was sent.
+    const delivery = await sendEmailVerification(
+      pool, { id: user.id, email: user.email }, request,
+    ).catch(() => ({ status: "failed" as const }));
     const response = NextResponse.json(
-      { user: { id: user.id, email: user.email, displayName: user.display_name } },
+      {
+        user: {
+          id: user.id, email: user.email, displayName: user.display_name,
+          emailVerified: false,
+        },
+        emailVerification: { deliveryStatus: delivery.status },
+      },
       { status: 201 },
     );
     setSessionCookie(response, token);

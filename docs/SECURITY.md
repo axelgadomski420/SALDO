@@ -90,3 +90,13 @@ z checksumami, opcjonalne szyfrowanie klienta AES-256-GCM kluczem
 spoza bucketu, retencja 7/4/6, alert briefingu przy braku świeżej
 kopii) oraz bramki odtwarzania opisuje
 [docs/BACKUP_RESTORE.md](BACKUP_RESTORE.md).
+
+## Auth i członkowie (P0-5)
+
+Enrollment MFA (pending sekret szyfrowany, QR generowany lokalnie, kody
+odzyskiwania hashowane i jednorazowe, blokada replay TOTP), weryfikacja
+email i reset hasła na tokenach hashowanych z anty-enumeracją,
+zaproszenia bez roli właściciela, ochrona ostatniego właściciela,
+polityka MFA organizacji z okresem łaski, sesje z metadanymi i limitem
+bezczynności oraz audyt zdarzeń konta opisuje [docs/AUTH.md](AUTH.md).
+Bez SMTP linki auth nie są wysyłane i status mówi to wprost.

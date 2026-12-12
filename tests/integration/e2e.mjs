@@ -2223,4 +2223,206 @@ if (process.env.SALDO_E2E_DATABASE_URL && process.env.SALDO_E2E_RESTORE_URL) {
   );
 }
 
+
+// P0-5 auth completion: email verification, MFA enrollment, invitations,
+// member roles, sessions, password reset. Needs the app started with
+// AUTH_SECRET_KEY and SALDO_EMAIL_TEST_CAPTURE_FILE (test-only email sink,
+// refused in production); the same file path in SALDO_E2E_EMAIL_CAPTURE_FILE.
+if (process.env.SALDO_E2E_EMAIL_CAPTURE_FILE) {
+  const { readFile } = await import("node:fs/promises");
+  const { createHmac } = await import("node:crypto");
+  const captureFile = process.env.SALDO_E2E_EMAIL_CAPTURE_FILE;
+  async function capturedLink(to, pathPart) {
+    const lines = (await readFile(captureFile, "utf8")).trim().split("\n").filter(Boolean);
+    const messages = lines.map((line) => JSON.parse(line))
+      .filter((m) => m.to === to && m.text.includes(pathPart));
+    assert.ok(messages.length > 0, `captured email to ${to} with ${pathPart}`);
+    const match = new RegExp(`${pathPart}\\?token=([A-Za-z0-9_-]+)`)
+      .exec(messages[messages.length - 1].text);
+    assert.ok(match, "token in captured link");
+    return match[1];
+  }
+  function totpFromSecret(secretBase32) {
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let bits = 0; let value = 0; const bytes = [];
+    for (const ch of secretBase32.replace(/\s/g, "")) {
+      value = (value << 5) | alphabet.indexOf(ch); bits += 5;
+      if (bits >= 8) { bytes.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
+    }
+    const counter = Math.floor(Date.now() / 1000 / 30);
+    const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(counter));
+    const digest = createHmac("sha1", Buffer.from(bytes)).update(msg).digest();
+    const offset = digest[digest.length - 1] & 0x0f;
+    return String(
+      (((digest[offset] & 0x7f) << 24) | ((digest[offset + 1] & 0xff) << 16) |
+        ((digest[offset + 2] & 0xff) << 8) | (digest[offset + 3] & 0xff)) % 1_000_000,
+    ).padStart(6, "0");
+  }
+
+  const owner = new Client();
+  const ownerEmail = `e2e-auth-owner-${runId}@example.invalid`;
+  r = await owner.request("/api/auth/register", {
+    method: "POST",
+    json: { email: ownerEmail, password: PASSWORD, displayName: "E2E Właściciel Auth" },
+  });
+  expectStatus(r, 201, "auth owner register");
+  assert.equal(r.data.emailVerification.deliveryStatus, "captured-test");
+  const verifyToken = await capturedLink(ownerEmail, "/verify-email");
+  r = await new Client().request("/api/auth/email-verification/confirm", {
+    method: "POST", json: { token: verifyToken },
+  });
+  expectStatus(r, 200, "email verification confirm");
+  r = await owner.request("/api/auth/me");
+  assert.equal(r.data.user.emailVerified, true);
+  r = await new Client().request("/api/auth/email-verification/confirm", {
+    method: "POST", json: { token: verifyToken },
+  });
+  expectStatus(r, 400, "verification token is one-time");
+  ok("weryfikacja email: link z przechwyconej poczty, token jednorazowy");
+
+  r = await owner.request("/api/organizations", {
+    method: "POST",
+    json: { kind: "jdg", legalName: `E2E Auth Firma ${runId}`, nip: randomNip(), taxRegime: "kpir" },
+  });
+  expectStatus(r, 201, "auth organization");
+  const authOrgId = r.data.organization.id;
+
+  r = await owner.request("/api/auth/mfa/enroll/start", {
+    method: "POST", json: { password: PASSWORD },
+  });
+  expectStatus(r, 200, "mfa enroll start");
+  assert.ok(r.data.enrollment.qrDataUrl.startsWith("data:image/png"));
+  const mfaSecret = r.data.enrollment.manualCode;
+  r = await owner.request("/api/auth/mfa/enroll/confirm", {
+    method: "POST", json: { code: totpFromSecret(mfaSecret) },
+  });
+  expectStatus(r, 200, "mfa enroll confirm");
+  const recoveryCodes = r.data.result.recoveryCodes;
+  assert.equal(recoveryCodes.length, 10);
+  r = await owner.request("/api/auth/security");
+  assert.equal(r.data.security.mfaEnabled, true);
+  assert.equal(r.data.security.recoveryCodesRemaining, 10);
+  ok("MFA enrollment: QR lokalnie, potwierdzenie kodem, 10 kodów odzyskiwania");
+
+  r = await owner.request("/api/auth/logout", { method: "POST" });
+  expectStatus(r, 200, "auth owner logout");
+  r = await owner.request("/api/auth/login", {
+    method: "POST", json: { email: ownerEmail, password: PASSWORD },
+  });
+  expectStatus(r, 401, "login without MFA code");
+  assert.equal(r.data.mfaRequired, true);
+  // Wait for the next TOTP step: the enrollment code must not replay.
+  const waitMs = 30_000 - (Date.now() % 30_000) + 1_100;
+  await new Promise((resolve) => setTimeout(resolve, waitMs));
+  r = await owner.request("/api/auth/login", {
+    method: "POST",
+    json: { email: ownerEmail, password: PASSWORD, totpCode: totpFromSecret(mfaSecret) },
+  });
+  expectStatus(r, 200, "login with TOTP");
+  ok("logowanie wymaga MFA i przyjmuje kod TOTP (bez replay kodu enrollmentu)");
+
+  const inviteeEmail = `e2e-auth-invitee-${runId}@example.invalid`;
+  r = await owner.request(`/api/organizations/${authOrgId}/invitations`, {
+    method: "POST", json: { email: inviteeEmail, role: "owner" },
+  });
+  expectStatus(r, 400, "invitation cannot grant owner");
+  r = await owner.request(`/api/organizations/${authOrgId}/invitations`, {
+    method: "POST", json: { email: inviteeEmail, role: "accountant" },
+  });
+  expectStatus(r, 201, "invite accountant");
+  assert.equal(r.data.deliveryStatus, "captured-test");
+  const inviteToken = await capturedLink(inviteeEmail, "/accept-invite");
+  const invitee = new Client();
+  r = await invitee.request("/api/auth/invitations/preview", {
+    method: "POST", json: { token: inviteToken },
+  });
+  expectStatus(r, 200, "invitation preview");
+  assert.equal(r.data.invitation.accountExists, false);
+  r = await invitee.request("/api/auth/invitations/accept", {
+    method: "POST",
+    json: { token: inviteToken, displayName: "E2E Księgowa", password: PASSWORD },
+  });
+  expectStatus(r, 200, "invitation accept creates account");
+  assert.equal(r.data.createdAccount, true);
+  r = await invitee.request("/api/organizations");
+  assert.ok(r.data.organizations.some(
+    (o) => o.id === authOrgId && o.role === "accountant",
+  ));
+  r = await owner.request(`/api/organizations/${authOrgId}/members`);
+  expectStatus(r, 200, "members list");
+  const inviteeMember = r.data.members.find((m) => m.email === inviteeEmail);
+  assert.ok(inviteeMember);
+  assert.equal(inviteeMember.emailVerified, true);
+  r = await owner.request(
+    `/api/organizations/${authOrgId}/members/${inviteeMember.userId}`,
+    { method: "PATCH", json: { role: "viewer" } },
+  );
+  expectStatus(r, 200, "member role change");
+  r = await invitee.request("/api/organizations");
+  assert.ok(r.data.organizations.some(
+    (o) => o.id === authOrgId && o.role === "viewer",
+  ));
+  ok("zaproszenie: akceptacja tworzy konto, rola działa i daje się zmienić");
+
+  const secondSession = new Client();
+  r = await secondSession.request("/api/auth/login", {
+    method: "POST",
+    json: { email: ownerEmail, password: PASSWORD, totpCode: recoveryCodes[0] },
+  });
+  expectStatus(r, 200, "second session via recovery code");
+  r = await owner.request("/api/auth/sessions");
+  expectStatus(r, 200, "sessions list");
+  assert.ok(r.data.sessions.length >= 2);
+  assert.ok(r.data.sessions.some((s) => s.current));
+  r = await owner.request("/api/auth/sessions/revoke-others", {
+    method: "POST", json: {},
+  });
+  expectStatus(r, 200, "revoke other sessions");
+  r = await secondSession.request("/api/auth/me");
+  expectStatus(r, 401, "revoked session is dead");
+  r = await owner.request("/api/auth/me");
+  expectStatus(r, 200, "current session survives");
+  ok("sesje: lista z bieżącą, unieważnienie pozostałych działa");
+
+  const unknownReset = await new Client().request("/api/auth/password-reset/request", {
+    method: "POST", json: { email: `e2e-unknown-${runId}@example.invalid` },
+  });
+  const knownReset = await new Client().request("/api/auth/password-reset/request", {
+    method: "POST", json: { email: ownerEmail },
+  });
+  assert.equal(unknownReset.status, knownReset.status);
+  assert.deepEqual(unknownReset.data, knownReset.data);
+  const resetToken = await capturedLink(ownerEmail, "/reset-password");
+  const NEW_PASSWORD = "Nowe-Testowe-Haslo-456";
+  r = await new Client().request("/api/auth/password-reset/confirm", {
+    method: "POST", json: { token: resetToken, password: NEW_PASSWORD },
+  });
+  expectStatus(r, 200, "password reset confirm");
+  r = await owner.request("/api/auth/me");
+  expectStatus(r, 401, "old session dead after reset");
+  r = await new Client().request("/api/auth/password-reset/confirm", {
+    method: "POST", json: { token: resetToken, password: NEW_PASSWORD },
+  });
+  expectStatus(r, 400, "reset token is one-time");
+  ok("reset hasła: anty-enumeracja, token jednorazowy, stare sesje martwe");
+
+  r = await owner.request("/api/auth/login", {
+    method: "POST",
+    json: { email: ownerEmail, password: NEW_PASSWORD, totpCode: recoveryCodes[1] },
+  });
+  expectStatus(r, 200, "login with new password and recovery code");
+  r = await new Client().request("/api/auth/login", {
+    method: "POST",
+    json: { email: ownerEmail, password: NEW_PASSWORD, totpCode: recoveryCodes[1] },
+  });
+  expectStatus(r, 401, "recovery code cannot be reused");
+  r = await owner.request("/api/auth/security");
+  assert.equal(r.data.security.recoveryCodesRemaining, 8);
+  ok("kod odzyskiwania działa raz i jest audytowany w liczniku pozostałych");
+} else {
+  console.log(
+    "skip - P0-5 auth (ustaw SALDO_E2E_EMAIL_CAPTURE_FILE i AUTH_SECRET_KEY w aplikacji)",
+  );
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

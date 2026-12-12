@@ -10,6 +10,7 @@ import {
 } from "@/domain/documents";
 import { can } from "@/domain/organizations";
 import { appendAudit } from "@/server/audit";
+import { mfaPolicyBlock } from "@/server/auth/policy";
 import { currentUser } from "@/server/currentUser";
 import { getPool, isUniqueViolation } from "@/server/db";
 import {
@@ -55,6 +56,8 @@ export async function GET(request: Request) {
   if (!role || !can(role, "documents:read")) {
     return jsonError(404, "Nie znaleziono organizacji.");
   }
+  const policyBlock = await mfaPolicyBlock(pool, user, organizationId, role);
+  if (policyBlock) return jsonError(403, policyBlock, { mfaEnrollmentRequired: true });
   const requestedLimit = Number(url.searchParams.get("limit") ?? 50);
   const limit = Number.isFinite(requestedLimit)
     ? Math.min(100, Math.max(1, Math.floor(requestedLimit)))
@@ -103,6 +106,8 @@ export async function POST(request: Request) {
   if (!can(role, "documents:write")) {
     return jsonError(403, "Twoja rola nie pozwala dodawać dokumentów.");
   }
+  const policyBlock = await mfaPolicyBlock(pool, user, organizationId, role);
+  if (policyBlock) return jsonError(403, policyBlock, { mfaEnrollmentRequired: true });
 
   if (file.size === 0) return jsonError(400, "Plik jest pusty.");
   if (file.size > MAX_DOCUMENT_BYTES) {

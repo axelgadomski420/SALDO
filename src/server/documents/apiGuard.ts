@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { can, type Permission, type Role } from "@/domain/organizations";
 import { currentUser, type CurrentUser } from "@/server/currentUser";
+import { mfaPolicyBlock } from "@/server/auth/policy";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError } from "@/server/http";
 import { UUID_PATTERN } from "./documents.ts";
@@ -45,6 +46,13 @@ export async function guardDocument(
   const row = rows[0] as { organization_id: string; role: Role } | undefined;
   if (!row) {
     return { ok: false, response: jsonError(404, "Nie znaleziono dokumentu.") };
+  }
+  const policyBlock = await mfaPolicyBlock(pool, user, row.organization_id, row.role);
+  if (policyBlock) {
+    return {
+      ok: false,
+      response: jsonError(403, policyBlock, { mfaEnrollmentRequired: true }),
+    };
   }
   if (!can(row.role, permission)) {
     return {

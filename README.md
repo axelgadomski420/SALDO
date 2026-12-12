@@ -19,7 +19,9 @@ rezultaty — przy pełnej rozliczalności każdej operacji.
 Ten etap obejmuje fundament: model organizacji i ról, deterministyczny rdzeń
 pieniężny i księgowy, rejestr audytu, schemat bazy danych, pulpit ze stanami
 pustymi oraz dokumentację architektury. Działa już uwierzytelnianie
-(rejestracja, logowanie z opcjonalnym TOTP MFA, sesje) i tworzenie
+(rejestracja z weryfikacją email, logowanie z TOTP MFA i kodami
+odzyskiwania, reset hasła, zaproszenia i członkowie organizacji, sesje
+z limitem bezczynności; szczegóły w [docs/AUTH.md](docs/AUTH.md)) i tworzenie
 organizacji JDG/spółka/NGO z walidacją NIP oraz przyjęcie dokumentów
 (PDF/JPEG/PNG/WebP/XML) z Evidence ID i deduplikacją po SHA-256 — wymaga
 PostgreSQL pod `DATABASE_URL`; bez bazy API uczciwie zwraca 503. Pliki trafiają do magazynu za interfejsem `DocumentStorage`: lokalnego
@@ -198,6 +200,7 @@ npm run typecheck
 - [Architektura](docs/ARCHITECTURE.md)
 - [Mapa etapów](docs/ROADMAP.md)
 - [Bezpieczeństwo](docs/SECURITY.md)
+- [Uwierzytelnianie i członkowie](docs/AUTH.md)
 - [Audyt gotowości i plan na produkcję](docs/PRODUCTION_PLAN.md)
 - [KSeF](docs/KSEF.md)
 - [Digital Twin, Future i agenci](docs/DIGITAL_TWIN.md)

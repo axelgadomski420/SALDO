@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { verifyAgainstDummy, verifyPassword } from "@/server/auth/passwords";
-import { verifyTotpCode } from "@/server/auth/totp";
-import { loadTotpSecret, SecretBoxError } from "@/server/auth/totpSecret";
+import { verifySecondFactor } from "@/server/auth/account";
+import { appendAuthAudit, requestMetadata } from "@/server/auth/audit";
+import { SecretBoxError } from "@/server/auth/totpSecret";
 import { startSession } from "@/server/currentUser";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, setSessionCookie } from "@/server/http";
@@ -41,36 +42,39 @@ export async function POST(request: Request) {
     : await verifyAgainstDummy(password).then(() => false);
   if (!user || !passwordOk) return jsonError(401, INVALID);
 
+  const metadata = requestMetadata(request);
   if (user.mfa_enabled) {
     if (!totpCode) {
-      return jsonError(401, "Podaj kod z aplikacji uwierzytelniającej.", {
+      return jsonError(401, "Podaj kod z aplikacji uwierzytelniającej albo kod odzyskiwania.", {
         mfaRequired: true,
       });
     }
-    let secret: string | null;
+    let factor: "totp" | "recovery" | null;
     try {
-      // Decrypts AES-256-GCM ciphertext; a legacy plaintext row is
+      // TOTP secret decrypts AES-256-GCM; a legacy plaintext row is
       // re-encrypted in place. Missing AUTH_SECRET_KEY is an explicit
       // 503 — verification never falls back to plaintext storage.
-      secret = await loadTotpSecret(pool, user.id);
+      // Recovery codes are consumed atomically and audited.
+      factor = await verifySecondFactor(pool, user.id, totpCode, metadata);
     } catch (error) {
       if (error instanceof SecretBoxError) {
         return jsonError(error.status, error.message);
       }
       throw error;
     }
-    if (!secret) {
-      return jsonError(
-        503,
-        "MFA jest włączone, ale brakuje sekretu TOTP. Skontaktuj się z pomocą SALDO.",
-      );
-    }
-    if (!verifyTotpCode(secret, totpCode)) {
+    if (!factor) {
       return jsonError(401, "Kod MFA jest nieprawidłowy.", { mfaRequired: true });
     }
   }
 
-  const token = await startSession(pool, user.id);
+  const token = await startSession(pool, user.id, metadata);
+  await appendAuthAudit(pool, {
+    userId: user.id,
+    action: "auth.login",
+    subject: user.id,
+    details: { mfa: user.mfa_enabled },
+    metadata,
+  });
   const response = NextResponse.json({
     user: { id: user.id, email: user.email, displayName: user.display_name },
   });

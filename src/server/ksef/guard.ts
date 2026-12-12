@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import { can, type Permission, type Role } from "@/domain/organizations";
 import { currentUser, type CurrentUser } from "@/server/currentUser";
 import { membershipRole } from "@/server/documents/documents";
+import { mfaPolicyBlock } from "@/server/auth/policy";
 import { jsonError } from "@/server/http";
 import type { NextResponse } from "next/server";
 
@@ -33,6 +34,13 @@ export async function guardOrganization(
     return {
       ok: false,
       response: jsonError(404, "Nie znaleziono organizacji."),
+    };
+  }
+  const policyBlock = await mfaPolicyBlock(pool, user, organizationId, role);
+  if (policyBlock) {
+    return {
+      ok: false,
+      response: jsonError(403, policyBlock, { mfaEnrollmentRequired: true }),
     };
   }
   if (!can(role, permission)) {

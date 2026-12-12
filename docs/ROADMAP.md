@@ -11,9 +11,12 @@
       hasła scrypt, weryfikacja TOTP MFA przy logowaniu
 - [x] Tworzenie organizacji (JDG/spółka/NGO, walidacja NIP, reżim podatkowy,
       membership owner i wpis audytu w jednej transakcji)
-- [ ] Włączenie MFA przez użytkownika (enrollment TOTP + kody odzyskiwania)
-- [ ] Weryfikacja adresu email i reset hasła
-- [ ] Zaproszenia do organizacji i zarządzanie członkami
+- [x] Włączenie MFA przez użytkownika (enrollment TOTP z QR lokalnie,
+      kody odzyskiwania, polityka MFA organizacji z okresem łaski)
+- [x] Weryfikacja adresu email i reset hasła (tokeny hashowane,
+      anty-enumeracja, unieważnianie sesji)
+- [x] Zaproszenia do organizacji i zarządzanie członkami (role,
+      ochrona ostatniego właściciela, mechanizm limitu miejsc)
 - [x] Dokumenty: przyjęcie (PDF/JPEG/PNG/WebP/XML, typ po magic bytes,
       limit 25 MB), Evidence ID, deduplikacja po SHA-256 w organizacji,
       magazyn lokalny za interfejsem DocumentStorage, wpis audytu

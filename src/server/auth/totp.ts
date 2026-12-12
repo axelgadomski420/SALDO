@@ -78,20 +78,33 @@ export function totpCode(
   return hotp(base32Decode(secretBase32), counter, digits);
 }
 
-export function verifyTotpCode(
+/**
+ * Verify and return the matched time-step counter, or null. Callers that
+ * persist the last accepted counter can reject replay of the same code
+ * inside the ±1 step tolerance window.
+ */
+export function verifyTotpCounter(
   secretBase32: string,
   code: string,
   timestampMs = Date.now(),
-): boolean {
-  if (!/^\d{6}$/.test(code)) return false;
+): number | null {
+  if (!/^\d{6}$/.test(code)) return null;
   const secret = base32Decode(secretBase32);
   const counter = Math.floor(timestampMs / 1000 / 30);
   const candidate = Buffer.from(code);
   for (const drift of [-1, 0, 1]) {
     const expected = Buffer.from(hotp(secret, counter + drift, 6));
     if (expected.length === candidate.length && timingSafeEqual(expected, candidate)) {
-      return true;
+      return counter + drift;
     }
   }
-  return false;
+  return null;
+}
+
+export function verifyTotpCode(
+  secretBase32: string,
+  code: string,
+  timestampMs = Date.now(),
+): boolean {
+  return verifyTotpCounter(secretBase32, code, timestampMs) !== null;
 }

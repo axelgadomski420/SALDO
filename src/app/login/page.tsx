@@ -73,12 +73,10 @@ export default function LoginPage() {
         </label>
         {mfaRequired && (
           <label className="field">
-            <span>Kod z aplikacji uwierzytelniającej (MFA)</span>
+            <span>Kod z aplikacji uwierzytelniającej albo kod odzyskiwania</span>
             <input
-              inputMode="numeric"
               autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
+              maxLength={20}
               required
               value={totpCode}
               onChange={(e) => setTotpCode(e.target.value)}
@@ -90,6 +88,9 @@ export default function LoginPage() {
         </button>
       </form>
 
+      <p className="auth-alt">
+        Nie pamiętasz hasła? <Link href="/reset-password">Zresetuj hasło</Link>
+      </p>
       <p className="auth-alt">
         Nie masz konta? <Link href="/register">Załóż konto SALDO</Link>
       </p>
