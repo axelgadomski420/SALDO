@@ -67,6 +67,12 @@ warstwa tekstowa, skany i zdjęcia wyłącznie zatwierdzony dostawca OCR/wizji
 do kolejki weryfikacji — dopiero potwierdzenie człowieka zasila VAT
 naliczony. Szczegóły: [docs/DOCUMENT_INTELLIGENCE.md](docs/DOCUMENT_INTELLIGENCE.md).
 
+Działa też Autonomous Daily Briefing: codzienny raport z sekcjami zmian,
+przyszłości, działań SALDO, spraw wymagających uwagi i możliwości,
+generowany deterministycznie z twina, prognozy, Tax Engine i agentów,
+idempotentny per dzień i strefę czasową, z dostawą w aplikacji i opcjonalnie
+emailem przez SMTP. Szczegóły: [docs/DAILY_BRIEFING.md](docs/DAILY_BRIEFING.md).
+
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
 ma: pamięć doświadczeń agentów, generowanie JPK i deklaracje roczne
 pojawią się jako rzeczywiste moduły, a nie atrapy. Żadne fikcyjne dane nie są prezentowane

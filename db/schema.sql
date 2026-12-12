@@ -619,3 +619,39 @@ create index document_extractions_organization_status_idx
 -- Duplicate purchase invoice identity (seller NIP + invoice number) is
 -- checked in the service against purchase_invoice_data and confirmed
 -- extractions; the fields live in jsonb, so no unique index here.
+
+-- Autonomous Daily Briefing (Stage II). One briefing per organization per
+-- local date (idempotent generation); content is the deterministic JSON
+-- structure plus rendered Markdown. Delivery status is recorded honestly:
+-- a failed email never deletes the briefing.
+create table briefing_settings (
+  organization_id uuid primary key references organizations(id),
+  enabled boolean not null default true,
+  local_time text not null default '07:00'
+    check (local_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
+  timezone text not null default 'Europe/Warsaw',
+  channels jsonb not null default '["in_app"]'::jsonb,
+  updated_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table briefings (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  briefing_date date not null, -- local date in the organization's timezone
+  timezone text not null,
+  status text not null default 'generated'
+    check (status in ('generated', 'delivered', 'failed')),
+  headline text not null,
+  content jsonb not null,
+  markdown text not null,
+  delivery_channel text not null default 'in_app'
+    check (delivery_channel in ('in_app', 'email')),
+  delivery_error text,
+  generated_at timestamptz not null default now(),
+  delivered_at timestamptz,
+  unique (organization_id, briefing_date)
+);
+create index briefings_organization_date_idx
+  on briefings (organization_id, briefing_date desc);

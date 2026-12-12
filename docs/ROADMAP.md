@@ -75,7 +75,11 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       (2025/2026): kalendarz obowiązków z przesunięciami terminów,
       obliczenia VAT (z ekstrakcją FA XML zakupów)/PIT/ryczałt/CIT/ZUS,
       agent TAX, ekran /taxes; szczegóły i research w docs/TAX_ENGINE.md
-- [ ] Raporty i Autonomous Daily Briefing
+- [x] Autonomous Daily Briefing: sekcje zmian/przyszłości/działań/uwagi/
+      możliwości z twina, prognozy, Tax Engine i agentów; idempotentny per
+      dzień i strefę, endpoint cron z sekretem, dostawa in-app i email SMTP,
+      ekran /briefing; szczegóły w docs/DAILY_BRIEFING.md
+- [ ] Raporty zarządcze, push notifications i SMS
 - [ ] Wykrywanie anomalii (poza regułami Guardian)
 
 ## Etap III — SALDO COLLECTIVE

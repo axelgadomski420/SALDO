@@ -22,6 +22,7 @@ export default function HomePage() {
           <a href="/future">Future</a>
           <a href="/taxes">Podatki</a>
           <a href="/agents">Agenci</a>
+          <a href="/briefing">Briefing</a>
           <a href="/ai">AI Router</a>
           <a href="/login">Zaloguj się</a>
           <a href="/register">Załóż konto</a>

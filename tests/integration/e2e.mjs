@@ -561,6 +561,86 @@ assert.equal(
 );
 ok("skan bez zatwierdzonego dostawcy OCR czeka z jawnym powodem, bez atrapy odczytu");
 
+
+// 5b. Autonomous Daily Briefing: settings → cron → idempotency → today
+r = await alice.request("/api/briefing/settings", {
+  method: "PUT",
+  json: {
+    organizationId: orgId,
+    enabled: true,
+    localTime: "00:00",
+    timezone: "Europe/Warsaw",
+    channels: ["in_app", "email"],
+  },
+});
+expectStatus(r, 200, "briefing settings save");
+assert.equal(r.data.settings.timezone, "Europe/Warsaw");
+assert.equal(r.data.settings.smtpConfigured, false, "SMTP must be honestly unconfigured in this environment");
+ok("ustawienia briefingu zapisane, SMTP uczciwie nieskonfigurowane");
+
+const cronSecret = process.env.CRON_SECRET;
+if (cronSecret) {
+  r = await alice.request("/api/cron/briefings", { method: "POST" });
+  expectStatus(r, 401, "cron without secret");
+  const cronResponse = await fetch(`${BASE}/api/cron/briefings`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${cronSecret}` },
+  });
+  assert.equal(cronResponse.status, 200, "cron with secret");
+  const cronData = await cronResponse.json();
+  assert.ok(
+    cronData.generated.includes(orgId),
+    `cron must generate today's briefing: ${JSON.stringify(cronData)}`,
+  );
+  ok("cron z sekretem generuje dzisiejszy briefing; bez sekretu 401");
+} else {
+  r = await alice.request("/api/cron/briefings", { method: "POST" });
+  expectStatus(r, 503, "cron without configured secret");
+  ok("cron bez skonfigurowanego CRON_SECRET odpowiada uczciwe 503");
+  r = await alice.request("/api/briefing/generate", {
+    method: "POST",
+    json: { organizationId: orgId },
+  });
+  expectStatus(r, 201, "manual briefing generation");
+}
+
+r = await alice.request(`/api/briefing/today?organizationId=${orgId}`);
+expectStatus(r, 200, "today briefing");
+assert.ok(r.data.briefing, "today briefing exists");
+assert.ok(r.data.briefing.headline.length > 10, "rule-based headline present");
+assert.deepEqual(
+  r.data.briefing.content.sections.map((section) => section.id),
+  ["changes", "future", "actions", "attention", "opportunities"],
+);
+assert.match(r.data.briefing.markdown, /Daily Briefing/);
+// Email channel requested but SMTP unconfigured: honest delivery error,
+// briefing itself intact in-app.
+assert.match(r.data.briefing.deliveryError ?? "", /SMTP/);
+const briefingId = r.data.briefing.id;
+ok("dzisiejszy briefing: 5 sekcji, nagłówek regułowy, błąd SMTP jawny, briefing w aplikacji");
+
+r = await alice.request("/api/briefing/generate", {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+expectStatus(r, 200, "idempotent briefing generation");
+assert.equal(r.data.created, false);
+assert.equal(r.data.briefing.id, briefingId);
+ok("ponowne generowanie tego samego dnia jest idempotentne");
+
+r = await alice.request("/api/briefing/generate", {
+  method: "POST",
+  json: { organizationId: orgId, force: true },
+});
+expectStatus(r, 201, "forced briefing regeneration");
+assert.equal(r.data.created, true);
+ok("wymuszona regeneracja briefingu działa i jest audytowana");
+
+r = await alice.request(`/api/briefing?organizationId=${orgId}`);
+expectStatus(r, 200, "briefing history");
+assert.ok(r.data.briefings.length >= 1);
+ok("historia briefingów dostępna");
+
 // 6. Honest integration statuses (nothing configured in this environment)
 r = await alice.request(`/api/integrations/ksef?organizationId=${orgId}`);
 expectStatus(r, 200, "ksef status");
@@ -608,6 +688,9 @@ for (const [path, what] of [
   [`/api/tax/calculation?organizationId=${orgId}&kind=vat&period=2026-12`, "tax calculation"],
   [`/api/documents/review-queue?organizationId=${orgId}`, "review queue"],
   [`/api/documents/${purchasePdfId}/extraction`, "document extraction"],
+  [`/api/briefing/today?organizationId=${orgId}`, "today briefing"],
+  [`/api/briefing?organizationId=${orgId}`, "briefing history"],
+  [`/api/briefing/settings?organizationId=${orgId}`, "briefing settings"],
 ]) {
   const probe = await bob.request(path);
   assert.equal(

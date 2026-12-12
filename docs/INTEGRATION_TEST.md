@@ -8,7 +8,7 @@ Twin, prognoza i agenci, Tax Engine (ustawienia, kalendarz obowiązków
 z przesunięciem terminu, zakupowa faktura FA XML, obliczenia VAT/PIT/ZUS,
 oznaczenie obowiązku, agent TAX), ekstrakcja faktury zakupowej PDF (kolejka weryfikacji,
 korekta, potwierdzenie, VAT naliczony w Tax Engine, skan bez dostawcy
-OCR), uczciwe statusy integracji
+OCR), Autonomous Daily Briefing (ustawienia, cron z sekretem, idempotencja, historia), uczciwe statusy integracji
 (KSeF/bankowość/AI nieskonfigurowane), granica tenanta oraz wylogowanie
 i ponowne logowanie.
 
@@ -56,6 +56,7 @@ i `npm run test:integration`.
 | `DATABASE_URL` | połączenie aplikacji z bazą testową |
 | `KSEF_CREDENTIAL_KEY` | 32 bajty base64; w teście dowolny wygenerowany lokalnie |
 | `DOCUMENT_STORAGE_DIR` | katalog magazynu dokumentów (tymczasowy) |
+| `CRON_SECRET` | opcjonalny; gdy ustawiony w aplikacji i teście, scenariusz sprawdza cron briefingu (bez niego oczekiwane 503) |
 
 Klucze dostawców (KSeF token, Salt Edge, AI) celowo **nie** są ustawiane —
 test sprawdza uczciwe stany „niepołączony/nieskonfigurowany”. Testy

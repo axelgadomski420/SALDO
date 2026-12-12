@@ -49,6 +49,7 @@ export default function IntelligenceStatus() {
         base: ForecastResponse["forecast"]["scenarios"][number] | undefined;
         startingKnown: boolean;
         openFindings: number;
+        briefingHeadline: string | null;
       }
   >({ kind: "loading" });
 
@@ -69,11 +70,12 @@ export default function IntelligenceStatus() {
           return;
         }
         const query = `organizationId=${encodeURIComponent(organizationId)}`;
-        const [twinResponse, forecastResponse, findingsResponse] =
+        const [twinResponse, forecastResponse, findingsResponse, briefingResponse] =
           await Promise.all([
             fetch(`/api/twin?${query}`),
             fetch(`/api/future/cashflow?${query}&days=90`),
             fetch(`/api/agents/findings?${query}&status=open`),
+            fetch(`/api/briefing/today?${query}`),
           ]);
         if (!twinResponse.ok) {
           setState({ kind: "empty" });
@@ -90,12 +92,18 @@ export default function IntelligenceStatus() {
         const findings = findingsResponse.ok
           ? ((await findingsResponse.json()) as { findings: unknown[] }).findings
           : [];
+        const briefingHeadline = briefingResponse.ok
+          ? ((await briefingResponse.json()) as {
+              briefing: { headline: string } | null;
+            }).briefing?.headline ?? null
+          : null;
         setState({
           kind: "ready",
           twin,
           base: forecast?.scenarios.find((s) => s.assumptions.id === "base"),
           startingKnown: forecast?.startingKnown ?? false,
           openFindings: findings.length,
+          briefingHeadline,
         });
       } catch {
         setState({ kind: "empty" });
@@ -113,7 +121,7 @@ export default function IntelligenceStatus() {
     );
   }
 
-  const { twin, base, startingKnown, openFindings } = state;
+  const { twin, base, startingKnown, openFindings, briefingHeadline } = state;
   const risk = base?.firstNegativeDate && startingKnown;
   return (
     <div style={{ display: "grid", gap: 12 }}>
@@ -139,6 +147,12 @@ export default function IntelligenceStatus() {
           ? `Agenci mają ${openFindings} otwartych ustaleń.`
           : "Brak otwartych ustaleń agentów."}
       </p>
+      {briefingHeadline ? (
+        <p className="status-empty">
+          Dzisiejszy briefing: {briefingHeadline}{" "}
+          <Link href="/briefing">Czytaj całość</Link>
+        </p>
+      ) : null}
       <p className="status-empty">
         <Link href="/future">Prognoza płynności i Digital Twin</Link>
         {" · "}
