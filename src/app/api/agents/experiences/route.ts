@@ -11,6 +11,7 @@ const KINDS = [
   "match_outcome",
   "extraction_correction",
   "tax_outcome",
+  "posting_outcome",
 ];
 const OUTCOMES = ["pending", "confirmed", "refuted", "partial"];
 

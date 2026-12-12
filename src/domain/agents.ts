@@ -11,7 +11,7 @@
 import type { CashflowForecast } from "./forecast.ts";
 import { diffDays, type DigitalTwin, type TwinTransactionInput } from "./twin.ts";
 
-export type AgentId = "cfo" | "future" | "guardian" | "tax";
+export type AgentId = "cfo" | "future" | "guardian" | "tax" | "accountant";
 
 export interface AgentDefinition {
   readonly id: AgentId;
@@ -40,6 +40,12 @@ export const AGENTS: readonly AgentDefinition[] = [
     tools: ["tax-engine", "tax-calendar", "digital-twin"],
   },
   {
+    id: "accountant",
+    name: "SALDO ACCOUNTANT",
+    responsibility: "Dekretacja i księgi: propozycje oczekujące, dokumenty bez dekretacji, zamykanie okresów, zgodność rejestrów VAT",
+    tools: ["posting-proposals", "journal", "vat-registers", "receivables"],
+  },
+  {
     id: "guardian",
     name: "SALDO GUARDIAN",
     responsibility: "Niezależna kontrola: niedopasowane transakcje, problematyczne faktury, świeżość integracji",
@@ -56,7 +62,9 @@ export interface FindingEvidence {
     | "document"
     | "integration"
     | "forecast"
-    | "tax-obligation";
+    | "tax-obligation"
+    | "posting-proposal"
+    | "accounting-period";
   readonly id: string;
   readonly label: string;
 }
@@ -84,6 +92,30 @@ export interface AgentExtras {
   readonly rejectedDocuments: readonly { id: string }[];
   /** Tax Engine context; absent only in pure-domain tests. */
   readonly tax?: TaxAgentContext;
+  /** Accounting context; absent only in pure-domain tests. */
+  readonly accounting?: AccountingAgentContext;
+}
+
+export interface AccountingAgentContext {
+  readonly pendingProposals: readonly {
+    readonly id: string;
+    readonly description: string;
+    readonly createdAt: string;
+    readonly period: string;
+  }[];
+  readonly unpostedDocuments: readonly {
+    readonly id: string;
+    readonly evidenceId: string;
+    readonly receivedAt: string;
+  }[];
+  /** Open periods older than the current month, ready to close. */
+  readonly periodsToClose: readonly {
+    readonly period: string;
+    readonly proposedCount: number;
+  }[];
+  /** VAT register vs Tax Engine for the checked period; null = unknown. */
+  readonly vatRegisterDifferenceMinor: number | null;
+  readonly vatPeriod: string;
 }
 
 export interface TaxAgentContext {
@@ -531,6 +563,124 @@ export function taxFindings(
   return findings;
 }
 
+/**
+ * SALDO ACCOUNTANT: posting queue hygiene, unposted documents, period
+ * closing, overdue settlements and VAT register consistency. The agent
+ * proposes and warns — booking still requires human approval.
+ */
+export function accountantFindings(
+  twin: DigitalTwin,
+  extras: AgentExtras,
+): FindingDraft[] {
+  const findings: FindingDraft[] = [];
+  const accounting = extras.accounting;
+  if (!accounting) return findings;
+
+  const staleProposals = accounting.pendingProposals.filter(
+    (proposal) => diffDays(proposal.createdAt.slice(0, 10), twin.asOf) > 7,
+  );
+  if (staleProposals.length > 0) {
+    findings.push({
+      agentId: "accountant",
+      type: "posting-proposals-stale",
+      severity: "warning",
+      title: "Propozycje dekretacji oczekują ponad 7 dni",
+      description: `${staleProposals.length} propozycji dekretacji czeka na zatwierdzenie dłużej niż tydzień — księgi nie odzwierciedlają bieżących zdarzeń.`,
+      evidence: staleProposals.slice(0, 10).map((proposal) => ({
+        kind: "posting-proposal" as const,
+        id: proposal.id,
+        label: proposal.description,
+      })),
+      recommendation:
+        "Przejrzyj kolejkę dekretacji na ekranie Księgowość: zatwierdź poprawne propozycje, odrzuć błędne z powodem.",
+      dedupeKey: "accountant:posting-proposals-stale",
+    });
+  }
+
+  if (accounting.unpostedDocuments.length > 0) {
+    findings.push({
+      agentId: "accountant",
+      type: "documents-without-posting",
+      severity: "info",
+      title: "Dokumenty bez dekretacji",
+      description: `${accounting.unpostedDocuments.length} potwierdzonych dokumentów zakupowych nie ma jeszcze propozycji dekretacji ani wpisu w księgach.`,
+      evidence: accounting.unpostedDocuments.slice(0, 10).map((doc) => ({
+        kind: "document" as const,
+        id: doc.id,
+        label: doc.evidenceId,
+      })),
+      recommendation:
+        "Wygeneruj propozycje dekretacji na ekranie Księgowość i zatwierdź je.",
+      dedupeKey: "accountant:documents-without-posting",
+    });
+  }
+
+  for (const period of accounting.periodsToClose) {
+    findings.push({
+      agentId: "accountant",
+      type: "period-ready-to-close",
+      severity: period.proposedCount > 0 ? "warning" : "info",
+      title: `Okres ${period.period} gotowy do zamknięcia`,
+      description:
+        period.proposedCount > 0
+          ? `Okres ${period.period} jest nadal otwarty i ma ${period.proposedCount} niezatwierdzonych propozycji dekretacji.`
+          : `Okres ${period.period} jest nadal otwarty, bez oczekujących propozycji.`,
+      evidence: [
+        {
+          kind: "accounting-period" as const,
+          id: period.period,
+          label: `Okres ${period.period}`,
+        },
+      ],
+      recommendation:
+        period.proposedCount > 0
+          ? "Rozstrzygnij propozycje z tego okresu, a potem zamknij okres."
+          : "Zamknij okres, aby zabezpieczyć księgi przed wstecznymi zmianami.",
+      dedupeKey: `accountant:period-to-close:${period.period}`,
+    });
+  }
+
+  if (twin.receivables.overdueMinor > 0) {
+    findings.push({
+      agentId: "accountant",
+      type: "settlements-overdue",
+      severity: "warning",
+      title: "Przeterminowane rozrachunki z odbiorcami",
+      description: `Saldo rozrachunków przeterminowanych: ${zl(twin.receivables.overdueMinor)} (${twin.receivables.overdueCount} faktur). Rozrachunki w księgach powinny odzwierciedlać rzeczywiste zaległości.`,
+      evidence: twin.receivables.items
+        .filter((i) => i.daysOverdue > 0)
+        .slice(0, 10)
+        .map((i) => ({
+          kind: "invoice" as const,
+          id: i.invoiceId,
+          label: `${i.number}: ${zl(i.openMinor)}`,
+        })),
+      recommendation:
+        "Wyślij przypomnienia i zweryfikuj, czy wpływy zostały dopasowane i zaksięgowane.",
+      dedupeKey: "accountant:settlements-overdue",
+    });
+  }
+
+  if (
+    accounting.vatRegisterDifferenceMinor !== null &&
+    accounting.vatRegisterDifferenceMinor !== 0
+  ) {
+    findings.push({
+      agentId: "accountant",
+      type: "vat-register-mismatch",
+      severity: "warning",
+      title: "Rejestr VAT niezgodny z obliczeniem Tax Engine",
+      description: `Dla okresu ${accounting.vatPeriod} różnica między rejestrem VAT a obliczeniem Tax Engine wynosi ${zl(Math.abs(accounting.vatRegisterDifferenceMinor))}. Przyczyną mogą być dokumenty bez ekstrakcji, faktury robocze albo korekty.`,
+      evidence: [],
+      recommendation:
+        "Porównaj rejestr VAT z obliczeniem na ekranie Podatki i wyjaśnij różnicę przed rozliczeniem.",
+      dedupeKey: `accountant:vat-mismatch:${accounting.vatPeriod}`,
+    });
+  }
+
+  return findings;
+}
+
 export function runAgentRules(
   agentId: AgentId,
   twin: DigitalTwin,
@@ -546,6 +696,8 @@ export function runAgentRules(
       return guardianFindings(twin, extras);
     case "tax":
       return taxFindings(twin, extras);
+    case "accountant":
+      return accountantFindings(twin, extras);
   }
 }
 

@@ -67,7 +67,7 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       szacowany VAT okresu, snapshoty, Company Health Score (formuła jawna)
 - [x] Future Engine: prognoza płynności 90 dni, 4 scenariusze z założeniami,
       wykrywanie obciążeń cyklicznych, historyczne opóźnienia kontrahentów
-- [x] Agenci regułowi CFO/FUTURE/TAX/GUARDIAN: ustalenia z dowodami,
+- [x] Agenci regułowi CFO/FUTURE/TAX/GUARDIAN/ACCOUNTANT: ustalenia z dowodami,
       deduplikacja, opcjonalne wyjaśnienia AI (verified:false);
       agenci nie wykonują operacji finansowych
 - [x] Pamięć doświadczeń agentów (collective learning, fundament):
@@ -86,6 +86,12 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       możliwości z twina, prognozy, Tax Engine i agentów; idempotentny per
       dzień i strefę, endpoint cron z sekretem, dostawa in-app i email SMTP,
       ekran /briefing; szczegóły w docs/DAILY_BRIEFING.md
+- [x] Księgowość i dekretacja: plan kont (pełny zespoły 0–8 / uproszczony
+      JDG), propozycje dekretacji regułami deterministycznymi z uzasadnieniem
+      i dowodami, zatwierdzanie przez człowieka, reguły kontrahent → konto
+      kosztu, księga z korektami odwracającymi, zamykanie okresów, rejestry
+      VAT/KPiR z eksportem CSV, rozrachunki z wiekowaniem, zestawienie
+      obrotów i sald, agent ACCOUNTANT; szczegóły w docs/ACCOUNTING.md
 - [ ] Raporty zarządcze, push notifications i SMS
 - [ ] Wykrywanie anomalii (poza regułami Guardian)
 

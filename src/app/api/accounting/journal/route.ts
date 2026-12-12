@@ -1,0 +1,21 @@
+import { NextResponse } from "next/server";
+import { listJournalEntries } from "@/server/accounting/service";
+import { getPool } from "@/server/db";
+import { databaseNotConfigured } from "@/server/http";
+import { guardOrganization } from "@/server/ksef/guard";
+
+/** Journal entries with lines, optionally for one period (YYYY-MM). */
+export async function GET(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const params = new URL(request.url).searchParams;
+  const organizationId = params.get("organizationId");
+  const guard = await guardOrganization(pool, organizationId, "ledger:read");
+  if (!guard.ok) return guard.response;
+  const entries = await listJournalEntries(
+    pool,
+    organizationId as string,
+    params.get("period"),
+  );
+  return NextResponse.json({ entries });
+}

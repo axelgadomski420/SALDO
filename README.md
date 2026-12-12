@@ -51,7 +51,7 @@ propozycją. Szczegóły i źródła: [docs/AI_ROUTER.md](docs/AI_ROUTER.md).
 stan firmy z potwierdzonych danych (każda wartość z provenance), Company
 Health Score liczy przejrzysta formuła wagowa, SALDO FUTURE prognozuje
 płynność 90 dni w czterech scenariuszach z jawnymi założeniami, a agenci
-regułowi CFO/FUTURE/TAX/GUARDIAN zgłaszają ustalenia z dowodami — analizują
+regułowi CFO/FUTURE/TAX/GUARDIAN/ACCOUNTANT zgłaszają ustalenia z dowodami — analizują
 i ostrzegają, nie wykonują operacji finansowych. Szczegóły:
 [docs/DIGITAL_TWIN.md](docs/DIGITAL_TWIN.md). Działa też Tax Engine:
 wersjonowane reguły podatkowe ze źródłami prawnymi (2025/2026), kalendarz
@@ -78,6 +78,16 @@ użytkownika, korekty ekstrakcji, kalibracja prognoz i wyniki podatkowe
 zapisują się jako zweryfikowane doświadczenia, które w jawnych granicach
 wpływają na priorytet kolejnych rekomendacji — nigdy na reguły podatkowe,
 uprawnienia ani kod. Szczegóły: [docs/COLLECTIVE_LEARNING.md](docs/COLLECTIVE_LEARNING.md).
+
+Działa też księgowość z dekretacją: plan kont (pełny dla ksiąg
+rachunkowych, uproszczony dla JDG), propozycje dekretacji generowane
+regułami deterministycznymi z faktur i transakcji — z uzasadnieniem,
+dowodami i jawnie uczonymi regułami kontrahent → konto kosztu. Wpis do
+księgi powstaje dopiero po zatwierdzeniu przez człowieka; korekta jest
+wpisem odwracającym, a zamknięty okres nieedytowalny. Rejestry VAT/KPiR
+z eksportem CSV, rozrachunki z wiekowaniem, zestawienie obrotów i sald
+oraz agent ACCOUNTANT pilnujący kolejki dekretacji. Szczegóły:
+[docs/ACCOUNTING.md](docs/ACCOUNTING.md).
 
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
 ma: generowanie JPK i deklaracje roczne

@@ -284,7 +284,7 @@ r = await alice.request("/api/agents/run", {
   json: { organizationId: orgId },
 });
 expectStatus(r, 200, "run agents");
-assert.equal(r.data.runs.length, 4);
+assert.equal(r.data.runs.length, 5);
 assert.ok(r.data.runs.every((run) => run.status === "completed"), JSON.stringify(r.data.runs));
 const firstNew = r.data.runs.reduce((sum, run) => sum + run.newFindingsCount, 0);
 assert.ok(firstNew > 0, "agents must find the unconnected integrations");
@@ -669,7 +669,7 @@ ok("doświadczenia zapisane z ustaleń, dopasowania, korekty, podatku i prognozy
 
 r = await alice.request(`/api/agents/metrics?organizationId=${orgId}`);
 expectStatus(r, 200, "agent metrics");
-assert.equal(r.data.metrics.perAgent.length, 4);
+assert.equal(r.data.metrics.perAgent.length, 5);
 const guardianMetrics = r.data.metrics.perAgent.find((a) => a.agentId === "guardian");
 assert.ok(
   guardianMetrics.experiencesVerified >= 2,
@@ -746,6 +746,291 @@ assert.ok(
 );
 ok("zweryfikowane doświadczenie prognozy odporne na regenerację briefingu");
 
+// 5f. Accounting: chart of accounts, posting proposals (dekretacja),
+//     human approval → journal, learned counterparty rule, registers,
+//     trial balance, reversal, period closing
+r = await alice.request(`/api/accounting/accounts?organizationId=${orgId}`);
+expectStatus(r, 200, "chart of accounts");
+assert.equal(r.data.accounts.length, 18, "simplified JDG chart seeded");
+for (const code of ["130", "200", "201", "221", "222", "224", "402", "700"]) {
+  assert.ok(
+    r.data.accounts.some((a) => a.code === code && a.isSystem),
+    `system account ${code} seeded`,
+  );
+}
+ok("plan kont JDG (zestaw uproszczony) zaseedowany idempotentnie");
+
+r = await alice.request("/api/accounting/accounts", {
+  method: "POST",
+  json: { organizationId: orgId, code: "407", name: "Koszty testowe e2e", kind: "expense" },
+});
+expectStatus(r, 201, "create custom account");
+r = await alice.request("/api/accounting/accounts", {
+  method: "POST",
+  json: { organizationId: orgId, code: "407", name: "Duplikat", kind: "expense" },
+});
+expectStatus(r, 409, "duplicate account code");
+ok("konto własne dodane; duplikat kodu odrzucony (409)");
+
+// Draft sales invoice: targeted proposal carries the KSeF warning.
+r = await alice.request("/api/accounting/proposals/generate", {
+  method: "POST",
+  json: { organizationId: orgId, salesInvoiceId: invoice.id },
+});
+expectStatus(r, 200, "generate targeted sales proposal");
+assert.equal(r.data.created, 1);
+r = await alice.request(`/api/accounting/proposals?organizationId=${orgId}&status=proposed`);
+expectStatus(r, 200, "list proposals");
+const salesProposal = r.data.proposals.find((p) => p.sourceType === "sales-invoice");
+assert.ok(salesProposal, "sales proposal exists");
+assert.match(salesProposal.justification, /KSeF/, "draft warning visible");
+assert.deepEqual(
+  salesProposal.lines.map((l) => [l.accountCode, l.debitMinor, l.creditMinor]),
+  [["200", 30000, 0], ["700", 0, 25000], ["221", 0, 5000]],
+);
+ok("propozycja dekretacji faktury sprzedażowej: Wn 200 / Ma 700 / Ma 221 z ostrzeżeniem KSeF");
+
+r = await alice.request(`/api/accounting/proposals/${salesProposal.id}/approve`, {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+expectStatus(r, 200, "approve sales proposal");
+assert.equal(r.data.proposal.status, "posted");
+assert.ok(r.data.proposal.journalEntryId, "proposal linked to journal entry");
+ok("zatwierdzenie człowieka zaksięgowało wpis do księgi");
+
+// Automatic generation: 2 purchases + bank match + ZUS payment.
+r = await alice.request("/api/accounting/proposals/generate", {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+expectStatus(r, 200, "generate proposals");
+assert.equal(r.data.created, 4, `created proposals: ${JSON.stringify(r.data)}`);
+r = await alice.request("/api/accounting/proposals/generate", {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+expectStatus(r, 200, "regenerate proposals");
+assert.equal(r.data.created, 0, "dedupe: one source = one active proposal");
+ok("generowanie propozycji: zakupy, dopasowana transakcja, ZUS; dedupe po źródle");
+
+r = await alice.request(`/api/accounting/proposals?organizationId=${orgId}&status=proposed`);
+const purchaseXmlProposal = r.data.proposals.find(
+  (p) => p.sourceType === "purchase-invoice" && p.description.includes("ZAK/2026/1"),
+);
+const purchasePdfProposal = r.data.proposals.find(
+  (p) => p.sourceType === "purchase-invoice" && p.description.includes("ZAK-PDF/2026/1"),
+);
+const bankProposal = r.data.proposals.find((p) => p.sourceType === "bank-match");
+const zusProposal = r.data.proposals.find((p) => p.sourceType === "public-law");
+assert.ok(purchaseXmlProposal && purchasePdfProposal && bankProposal && zusProposal,
+  `all proposal kinds: ${JSON.stringify(r.data.proposals.map((p) => p.sourceType))}`);
+assert.deepEqual(
+  bankProposal.lines.map((l) => [l.accountCode, l.debitMinor, l.creditMinor]),
+  [["130", 30000, 0], ["200", 0, 30000]],
+);
+assert.equal(zusProposal.lines[0].accountCode, "224");
+ok("propozycje: zakupowe, bankowa Wn 130/Ma 200, ZUS Wn 224/Ma 130");
+
+// Approve the XML purchase with a cost-account override → learned rule.
+r = await alice.request(`/api/accounting/proposals/${purchaseXmlProposal.id}/approve`, {
+  method: "POST",
+  json: { organizationId: orgId, costAccountCode: "407" },
+});
+expectStatus(r, 200, "approve purchase with override");
+assert.equal(r.data.proposal.costAccountCode, "407");
+r = await alice.request(`/api/accounting/rules?organizationId=${orgId}`);
+expectStatus(r, 200, "list posting rules");
+assert.ok(
+  r.data.rules.some(
+    (rule) => rule.counterpartyKey === "nip:5261040828" && rule.costAccountCode === "407",
+  ),
+  `learned rule: ${JSON.stringify(r.data.rules)}`,
+);
+ok("zmiana konta kosztu przy zatwierdzeniu utworzyła jawną regułę kontrahenta");
+
+// Reject the PDF purchase, regenerate: the learned rule now applies.
+r = await alice.request(`/api/accounting/proposals/${purchasePdfProposal.id}/reject`, {
+  method: "POST",
+  json: { organizationId: orgId, reason: "Test e2e: odrzucenie przed regeneracją" },
+});
+expectStatus(r, 200, "reject purchase proposal");
+assert.equal(r.data.proposal.status, "rejected");
+r = await alice.request("/api/accounting/proposals/generate", {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+assert.equal(r.data.created, 1, "rejected source can be proposed again");
+r = await alice.request(`/api/accounting/proposals?organizationId=${orgId}&status=proposed`);
+const regeneratedPdf = r.data.proposals.find(
+  (p) => p.sourceType === "purchase-invoice" && p.description.includes("ZAK-PDF/2026/1"),
+);
+assert.ok(regeneratedPdf, "regenerated PDF purchase proposal");
+assert.equal(regeneratedPdf.costAccountCode, "407", "learned rule wins over dictionary");
+ok("odrzucenie z powodem; regeneracja stosuje nauczoną regułę kontrahenta");
+
+for (const proposal of [regeneratedPdf, bankProposal, zusProposal]) {
+  r = await alice.request(`/api/accounting/proposals/${proposal.id}/approve`, {
+    method: "POST",
+    json: { organizationId: orgId },
+  });
+  expectStatus(r, 200, `approve ${proposal.sourceType}`);
+  assert.equal(r.data.proposal.status, "posted");
+}
+ok("pozostałe propozycje zatwierdzone i zaksięgowane");
+
+r = await alice.request(`/api/accounting/journal?organizationId=${orgId}&period=2026-12`);
+expectStatus(r, 200, "journal");
+assert.equal(r.data.entries.length, 5, `journal entries: ${r.data.entries.length}`);
+const zusEntry = r.data.entries.find((e) => e.sourceType === "public-law");
+assert.ok(zusEntry);
+ok("księga wpisów okresu 2026-12: 5 wpisów z liniami Wn/Ma");
+
+r = await alice.request(
+  `/api/accounting/registers?organizationId=${orgId}&period=2026-12`,
+);
+expectStatus(r, 200, "registers");
+const registers = r.data.registers;
+assert.equal(registers.vatSales.totalVatMinor, 5000, "VAT należny");
+assert.equal(
+  registers.vatSales.byRate.find((t) => t.rate === "23")?.vatMinor,
+  4600,
+  "VAT 23% per stawka",
+);
+assert.equal(
+  registers.vatSales.byRate.find((t) => t.rate === "8")?.vatMinor,
+  400,
+  "VAT 8% per stawka",
+);
+assert.equal(registers.vatPurchases.totalVatMinor, 34500, "VAT naliczony 230+115 zł");
+assert.equal(registers.vatDifferenceMinor, -29500, "różnica VAT");
+assert.equal(registers.taxEngineVat?.consistent, true, "rejestr VAT zgodny z Tax Engine");
+assert.equal(registers.trialBalance.balanced, true, "trial balance bilansuje się");
+assert.equal(registers.periodResult.revenueMinor, 25000);
+assert.equal(registers.periodResult.costsMinor, 150000);
+assert.equal(registers.periodResult.resultMinor, -125000);
+assert.equal(registers.kpir.totalRevenueMinor, 25000);
+assert.equal(registers.kpir.totalCostMinor, 150000);
+assert.equal(registers.kpir.incomeMinor, -125000);
+assert.match(registers.kpir.sources[0], /zaksięgowane/);
+assert.equal(registers.receivables.totalOpenMinor, 0, "należność opłacona dopasowaniem");
+assert.equal(registers.payables.totalOpenMinor, 184500, "zobowiązania 1230+615 zł");
+ok("rejestry VAT/KPiR, trial balance, wynik okresu i rozrachunki zgodne z księgami");
+
+r = await alice.request(
+  `/api/accounting/registers?organizationId=${orgId}&period=2026-12&format=csv&kind=vat-sales`,
+);
+expectStatus(r, 200, "CSV export");
+assert.ok(r.text.includes(invoice.number), "CSV contains invoice number");
+assert.ok(r.text.includes("250,00"), "CSV Polish decimal format");
+ok("eksport CSV rejestru sprzedaży (średniki, przecinek dziesiętny)");
+
+// Reversal zeroes the ZUS entry; double reversal is refused.
+r = await alice.request(`/api/accounting/journal/${zusEntry.id}/reverse`, {
+  method: "POST",
+  json: { organizationId: orgId, reason: "Test e2e: korekta wpisu ZUS" },
+});
+expectStatus(r, 200, "reverse entry");
+assert.ok(r.data.reversalId);
+r = await alice.request(`/api/accounting/journal/${zusEntry.id}/reverse`, {
+  method: "POST",
+  json: { organizationId: orgId, reason: "Ponowna korekta" },
+});
+expectStatus(r, 409, "double reversal refused");
+r = await alice.request(
+  `/api/accounting/registers?organizationId=${orgId}&period=2026-12`,
+);
+assert.equal(r.data.registers.trialBalance.balanced, true);
+assert.equal(
+  r.data.registers.trialBalance.rows.find((row) => row.accountCode === "224")
+    ?.balanceMinor,
+  0,
+  "reversal zeroes the ZUS account",
+);
+ok("wpis odwracający zeruje saldo konta 224; podwójne odwrócenie odrzucone");
+
+// ACCOUNTANT agent + posting outcomes in agent memory.
+r = await alice.request("/api/agents/run", {
+  method: "POST",
+  json: { organizationId: orgId, agents: ["accountant"] },
+});
+expectStatus(r, 200, "run ACCOUNTANT agent");
+assert.equal(r.data.runs[0].agentId, "accountant");
+assert.equal(r.data.runs[0].status, "completed");
+r = await alice.request(`/api/agents/findings?organizationId=${orgId}&status=open`);
+assert.ok(r.data.agents.some((a) => a.id === "accountant"), "ACCOUNTANT in catalog");
+r = await alice.request(
+  `/api/agents/experiences?organizationId=${orgId}&kind=posting_outcome`,
+);
+expectStatus(r, 200, "posting outcome experiences");
+assert.ok(r.data.experiences.length >= 5, "posting outcomes recorded");
+ok("agent ACCOUNTANT działa; wyniki dekretacji zasilają pamięć doświadczeń");
+
+// Period closing: pending proposal blocks, force closes, booking refused.
+r = await alice.request("/api/invoices", {
+  method: "POST",
+  json: {
+    organizationId: orgId,
+    sellerName: `E2E Firma Testowa ${runId}`,
+    sellerNip: nip,
+    sellerAddressLine1: "ul. Testowa 1, 00-001 Warszawa",
+    buyerName: "E2E Nabywca Sp. z o.o.",
+    buyerNip: "1234567883",
+    issueDate: "2026-12-20",
+    paymentDueDate: "2027-01-03",
+    lines: [
+      { name: "Usługa testowa C", unit: "szt", quantityMilli: 1000, unitNetMinor: 10000, vatRate: "23" },
+    ],
+  },
+});
+expectStatus(r, 201, "second invoice in closing period");
+const lateInvoice = r.data.invoice;
+r = await alice.request("/api/accounting/proposals/generate", {
+  method: "POST",
+  json: { organizationId: orgId, salesInvoiceId: lateInvoice.id },
+});
+assert.equal(r.data.created, 1);
+r = await alice.request(`/api/accounting/proposals?organizationId=${orgId}&status=proposed`);
+const lateProposal = r.data.proposals.find((p) => p.sourceId === lateInvoice.id);
+assert.ok(lateProposal);
+
+r = await alice.request("/api/accounting/periods", {
+  method: "POST",
+  json: { organizationId: orgId, period: "2026-12" },
+});
+expectStatus(r, 409, "closing blocked by pending proposal");
+r = await alice.request("/api/accounting/periods", {
+  method: "POST",
+  json: { organizationId: orgId, period: "2026-12", force: true },
+});
+expectStatus(r, 200, "force close period");
+assert.ok(r.data.period.closedAt, "period closed");
+r = await alice.request(`/api/accounting/periods?organizationId=${orgId}`);
+assert.ok(
+  r.data.periods.some((p) => p.period === "2027-01" && !p.closedAt),
+  "next period opened",
+);
+ok("zamknięcie okresu: blokada przy propozycjach, świadome force, otwarty kolejny okres");
+
+r = await alice.request(`/api/accounting/proposals/${lateProposal.id}/approve`, {
+  method: "POST",
+  json: { organizationId: orgId },
+});
+expectStatus(r, 409, "booking into closed period refused");
+ok("księgowanie w zamkniętym okresie odrzucone (409)");
+
+// Reversal of a closed-period entry lands in the first open period.
+r = await alice.request(`/api/accounting/journal?organizationId=${orgId}&period=2026-12`);
+const salesEntry = r.data.entries.find((e) => e.sourceType === "sales-invoice");
+assert.ok(salesEntry);
+r = await alice.request(`/api/accounting/journal/${salesEntry.id}/reverse`, {
+  method: "POST",
+  json: { organizationId: orgId, reason: "Test e2e: korekta po zamknięciu okresu" },
+});
+expectStatus(r, 200, "reversal after period close");
+assert.ok(r.data.period > "2026-12", `reversal period ${r.data.period} after closed 2026-12`);
+ok("korekta po zamknięciu okresu trafia wpisem odwracającym do otwartego okresu");
+
 // 6. Honest integration statuses (nothing configured in this environment)
 r = await alice.request(`/api/integrations/ksef?organizationId=${orgId}`);
 expectStatus(r, 200, "ksef status");
@@ -798,6 +1083,12 @@ for (const [path, what] of [
   [`/api/briefing/settings?organizationId=${orgId}`, "briefing settings"],
   [`/api/agents/experiences?organizationId=${orgId}`, "agent experiences"],
   [`/api/agents/metrics?organizationId=${orgId}`, "agent metrics"],
+  [`/api/accounting/accounts?organizationId=${orgId}`, "chart of accounts"],
+  [`/api/accounting/proposals?organizationId=${orgId}`, "posting proposals"],
+  [`/api/accounting/journal?organizationId=${orgId}`, "journal"],
+  [`/api/accounting/registers?organizationId=${orgId}&period=2026-12`, "registers"],
+  [`/api/accounting/periods?organizationId=${orgId}`, "accounting periods"],
+  [`/api/accounting/rules?organizationId=${orgId}`, "posting rules"],
 ]) {
   const probe = await bob.request(path);
   assert.equal(

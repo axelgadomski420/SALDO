@@ -18,6 +18,7 @@ import {
   loadTaxContext,
   organizationContext,
 } from "@/server/tax/service";
+import { loadAccountingAgentContext } from "@/server/accounting/service";
 
 /**
  * Loads the organization's confirmed data and builds the Digital Twin,
@@ -251,7 +252,14 @@ export async function loadTwinBundle(
         : null,
   });
 
+  const accountingContext = await loadAccountingAgentContext(
+    pool,
+    organizationId,
+    asOf,
+  ).catch(() => undefined);
+
   const extras: AgentExtras = {
+    accounting: accountingContext,
     transactions: txInputs,
     problematicInvoices: invoiceInputs
       .filter((i) => i.status === "rejected" || i.status === "needs_reconciliation")

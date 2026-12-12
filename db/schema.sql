@@ -455,7 +455,7 @@ create index twin_snapshots_organization_taken_idx
 create table agent_runs (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
-  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax')),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant')),
   trigger text not null default 'manual' check (trigger in ('manual', 'schedule')),
   status text not null default 'running'
     check (status in ('running', 'completed', 'failed')),
@@ -474,7 +474,7 @@ create table agent_findings (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
   run_id uuid references agent_runs(id),
-  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax')),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant')),
   type text not null,
   severity text not null check (severity in ('info', 'warning', 'critical')),
   title text not null,
@@ -666,10 +666,11 @@ create index briefings_organization_date_idx
 create table agent_experiences (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),
-  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax')),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant')),
   kind text not null
     check (kind in ('finding_outcome', 'forecast_outcome', 'match_outcome',
-                    'extraction_correction', 'tax_outcome')),
+                    'extraction_correction', 'tax_outcome',
+                    'posting_outcome')),
   subject_key text not null,
   problem text not null,
   assumptions jsonb not null default '{}'::jsonb,
@@ -722,3 +723,85 @@ alter table agent_findings
 alter table tax_obligations
   add column actual_amount_minor bigint
     check (actual_amount_minor is null or actual_amount_minor >= 0);
+
+-- SALDO ACCOUNTING: chart of accounts, posting proposals (dekretacja),
+-- learned counterparty rules and period closing. A proposal is never a
+-- booking: a human approves it, deterministic ledger validation runs, and
+-- only then a journal entry exists. Corrections are reversing entries;
+-- closed periods are never edited.
+alter table accounts
+  add column kind text not null default 'settlement'
+    check (kind in ('asset', 'liability', 'equity', 'revenue', 'expense',
+                    'settlement')),
+  add column is_system boolean not null default false,
+  add column is_active boolean not null default true,
+  add column created_at timestamptz not null default now();
+
+alter table accounting_periods
+  add column closed_by uuid references users(id),
+  add column created_at timestamptz not null default now();
+
+alter table journal_entries
+  add column entry_date date,
+  add column source_type text,
+  add column source_id text,
+  add column posted_at timestamptz,
+  add column reversed_by_entry_id uuid references journal_entries(id);
+create index journal_entries_organization_period_idx
+  on journal_entries (organization_id, period, created_at);
+create index journal_lines_organization_account_idx
+  on journal_lines (organization_id, account_code);
+
+create table posting_proposals (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  source_type text not null
+    check (source_type in ('sales-invoice', 'purchase-invoice', 'bank-match',
+                           'public-law', 'bank-fee')),
+  source_id text not null,
+  -- One active proposal per source event; a rejected proposal may be
+  -- regenerated, a posted one never duplicates.
+  source_key text not null,
+  period char(7) not null,
+  entry_date date not null,
+  description text not null,
+  lines jsonb not null,
+  justification text not null,
+  evidence jsonb not null default '[]'::jsonb,
+  confidence double precision not null
+    check (confidence >= 0 and confidence <= 1),
+  counterparty_key text,
+  counterparty_label text,
+  cost_account_code text,
+  status text not null default 'proposed'
+    check (status in ('proposed', 'approved', 'posted', 'rejected')),
+  journal_entry_id uuid references journal_entries(id),
+  decided_by uuid references users(id),
+  decided_at timestamptz,
+  rejection_reason text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index posting_proposals_active_source_unique
+  on posting_proposals (organization_id, source_key)
+  where status in ('proposed', 'approved', 'posted');
+create index posting_proposals_organization_status_idx
+  on posting_proposals (organization_id, status, created_at desc);
+create index posting_proposals_organization_period_idx
+  on posting_proposals (organization_id, period, status);
+
+-- Learned, explicit counterparty → cost account rules. Created from an
+-- approved posting, visible and deletable by the user — accounting
+-- experience, not a black box.
+create table posting_rules (
+  organization_id uuid not null references organizations(id),
+  counterparty_key text not null,
+  counterparty_label text,
+  cost_account_code text not null,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (organization_id, counterparty_key),
+  foreign key (organization_id, cost_account_code)
+    references accounts (organization_id, code)
+);

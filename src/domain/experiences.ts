@@ -21,7 +21,8 @@ export type ExperienceKind =
   | "forecast_outcome"
   | "match_outcome"
   | "extraction_correction"
-  | "tax_outcome";
+  | "tax_outcome"
+  | "posting_outcome";
 
 export type ExperienceOutcome = "pending" | "confirmed" | "refuted" | "partial";
 export type VerificationStatus = "unverified" | "verified";
@@ -82,6 +83,12 @@ const COMPETENCE: Record<
   tax: [
     { kind: "tax_outcome" },
     { kind: "finding_outcome", sourceAgents: ["tax"] },
+  ],
+  accountant: [
+    { kind: "posting_outcome" },
+    { kind: "extraction_correction" },
+    { kind: "match_outcome" },
+    { kind: "finding_outcome", sourceAgents: ["accountant"] },
   ],
 };
 
@@ -247,6 +254,44 @@ export function taxOutcomeExperience(input: {
     ],
     // Without the amount actually paid the outcome is only partially known.
     reliability: actual !== null ? 0.9 : 0.5,
+    verificationStatus: "verified",
+    version: EXPERIENCE_VERSION,
+  };
+}
+
+export function postingOutcomeExperience(input: {
+  proposalId: string;
+  sourceType: string;
+  description: string;
+  decision: "posted" | "rejected";
+  rejectionReason?: string | null;
+  costAccountCode?: string | null;
+  costAccountChanged?: boolean;
+}): ExperienceDraft {
+  const posted = input.decision === "posted";
+  return {
+    agentId: "accountant",
+    kind: "posting_outcome",
+    subjectKey: `posting-proposal:${input.proposalId}`,
+    problem: `Propozycja dekretacji (${input.sourceType}): ${input.description}`,
+    assumptions: {
+      sourceType: input.sourceType,
+      costAccountCode: input.costAccountCode ?? null,
+      costAccountChanged: input.costAccountChanged ?? false,
+    },
+    action: "Zaproponowano dekretację regułową do zatwierdzenia przez człowieka.",
+    predicted: { correct: true },
+    actual: {
+      decision: input.decision,
+      rejectionReason: input.rejectionReason ?? null,
+    },
+    outcome: posted ? "confirmed" : "refuted",
+    effectiveness: posted ? (input.costAccountChanged ? 0.7 : 1) : 0,
+    costMicroUsd: 0,
+    sourceRefs: [
+      { kind: "posting-proposal", id: input.proposalId, label: input.description },
+    ],
+    reliability: 0.95,
     verificationStatus: "verified",
     version: EXPERIENCE_VERSION,
   };

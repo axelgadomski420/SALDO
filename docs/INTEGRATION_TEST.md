@@ -8,7 +8,10 @@ Twin, prognoza i agenci, Tax Engine (ustawienia, kalendarz obowiązków
 z przesunięciem terminu, zakupowa faktura FA XML, obliczenia VAT/PIT/ZUS,
 oznaczenie obowiązku, agent TAX), ekstrakcja faktury zakupowej PDF (kolejka weryfikacji,
 korekta, potwierdzenie, VAT naliczony w Tax Engine, skan bez dostawcy
-OCR), Autonomous Daily Briefing (ustawienia, cron z sekretem, idempotencja, historia), uczciwe statusy integracji
+OCR), Autonomous Daily Briefing (ustawienia, cron z sekretem, idempotencja, historia),
+pamięć doświadczeń agentów, księgowość i dekretacja (plan kont, propozycje
+i zatwierdzanie, reguła kontrahenta, rejestry VAT/KPiR, trial balance,
+reversal, zamykanie okresu, agent ACCOUNTANT), uczciwe statusy integracji
 (KSeF/bankowość/AI nieskonfigurowane), granica tenanta oraz wylogowanie
 i ponowne logowanie.
 
