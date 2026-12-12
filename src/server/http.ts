@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE, SESSION_TTL_DAYS } from "./auth/sessions.ts";
+export { readJsonBody } from "./jsonBody.ts";
 
 export function jsonError(
   status: number,
@@ -16,16 +17,14 @@ export function databaseNotConfigured(): NextResponse {
   );
 }
 
-export async function readJsonBody(
-  request: Request,
-): Promise<Record<string, unknown> | null> {
-  try {
-    const body: unknown = await request.json();
-    if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
-    return body as Record<string, unknown>;
-  } catch {
-    return null;
-  }
+function sessionCookieSecure(): boolean {
+  // Secure in production always; SESSION_COOKIE_SECURE=true forces it in
+  // other environments (e.g. HTTPS staging). It can never disable Secure
+  // in production.
+  return (
+    process.env.SESSION_COOKIE_SECURE === "true" ||
+    process.env.NODE_ENV === "production"
+  );
 }
 
 export function setSessionCookie(response: NextResponse, token: string): void {
@@ -33,9 +32,7 @@ export function setSessionCookie(response: NextResponse, token: string): void {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure:
-      process.env.SESSION_COOKIE_SECURE === "true" ||
-      process.env.NODE_ENV === "production",
+    secure: sessionCookieSecure(),
     maxAge: SESSION_TTL_DAYS * 24 * 60 * 60,
   });
 }
@@ -45,9 +42,7 @@ export function clearSessionCookie(response: NextResponse): void {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure:
-      process.env.SESSION_COOKIE_SECURE === "true" ||
-      process.env.NODE_ENV === "production",
+    secure: sessionCookieSecure(),
     maxAge: 0,
   });
 }

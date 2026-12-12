@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyAgainstDummy, verifyPassword } from "@/server/auth/passwords";
 import { verifyTotpCode } from "@/server/auth/totp";
+import { loadTotpSecret, SecretBoxError } from "@/server/auth/totpSecret";
 import { startSession } from "@/server/currentUser";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, setSessionCookie } from "@/server/http";
@@ -46,12 +47,18 @@ export async function POST(request: Request) {
         mfaRequired: true,
       });
     }
-    const secretRows = (
-      await pool.query("select totp_secret_base32 from mfa_secrets where user_id = $1", [
-        user.id,
-      ])
-    ).rows as { totp_secret_base32: string }[];
-    const secret = secretRows[0]?.totp_secret_base32;
+    let secret: string | null;
+    try {
+      // Decrypts AES-256-GCM ciphertext; a legacy plaintext row is
+      // re-encrypted in place. Missing AUTH_SECRET_KEY is an explicit
+      // 503 — verification never falls back to plaintext storage.
+      secret = await loadTotpSecret(pool, user.id);
+    } catch (error) {
+      if (error instanceof SecretBoxError) {
+        return jsonError(error.status, error.message);
+      }
+      throw error;
+    }
     if (!secret) {
       return jsonError(
         503,

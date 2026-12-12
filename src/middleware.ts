@@ -1,0 +1,237 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { logEvent, resolveRequestId } from "./server/logger.ts";
+import { clientIp, requestIsHttps, securityHeaders } from "./server/security/headers.ts";
+import {
+  InMemoryRateLimitStore,
+  MAX_JSON_BODY_BYTES,
+  MAX_MULTIPART_BODY_BYTES,
+  MULTIPART_PATHS,
+  rateLimitRulesFor,
+  type RateLimitRule,
+  type RateLimitStore,
+} from "./server/security/rateLimit.ts";
+
+/**
+ * Edge hardening for every request:
+ *   - request id (echoed in X-Request-Id, passed downstream, logged);
+ *   - security headers (CSP, nosniff, frame denial, HSTS over HTTPS only);
+ *   - body size caps and Content-Type validation for API writes;
+ *   - rate limiting for auth, cron and expensive endpoints.
+ *
+ * The rate-limit store is in-memory: correct for one instance, reset on
+ * restart. Multi-instance production needs the Redis store behind the
+ * same interface (docs/SECURITY.md). Set TRUST_PROXY=true only when a
+ * trusted proxy/load balancer sets X-Forwarded-For/-Proto.
+ */
+const store: RateLimitStore = new InMemoryRateLimitStore();
+const SESSION_COOKIE = "saldo_session";
+
+function jsonFailure(
+  status: number,
+  error: string,
+  requestId: string,
+  headers: Record<string, string>,
+  extraHeaders: Record<string, string> = {},
+): NextResponse {
+  const response = NextResponse.json(
+    { error, requestId },
+    { status, headers: { ...headers, ...extraHeaders } },
+  );
+  response.headers.set("X-Request-Id", requestId);
+  return response;
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/** Read a cloned JSON body with a hard cap; null when absent/unparseable. */
+async function readJsonClone(
+  request: NextRequest,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const reader = request.clone().body?.getReader();
+    if (!reader) return null;
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_JSON_BODY_BYTES) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+    if (total === 0) return null;
+    const text = new TextDecoder().decode(
+      chunks.reduce((acc, chunk) => {
+        const merged = new Uint8Array(acc.length + chunk.length);
+        merged.set(acc);
+        merged.set(chunk, acc.length);
+        return merged;
+      }, new Uint8Array()),
+    );
+    const parsed: unknown = JSON.parse(text);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+async function keyForRule(
+  rule: RateLimitRule,
+  request: NextRequest,
+  ip: string,
+  body: Record<string, unknown> | null,
+): Promise<string | null> {
+  switch (rule.keyKind) {
+    case "ip":
+      return `${rule.name}:${ip}`;
+    case "account": {
+      const email =
+        typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+      return email ? `${rule.name}:${email}` : null;
+    }
+    case "organization": {
+      const org =
+        typeof body?.organizationId === "string" ? body.organizationId : "";
+      return org ? `${rule.name}:${org}` : `${rule.name}:ip:${ip}`;
+    }
+    case "session": {
+      const cookie = request.cookies.get(SESSION_COOKIE)?.value;
+      if (!cookie) return `${rule.name}:ip:${ip}`;
+      return `${rule.name}:${await sha256Hex(cookie)}`;
+    }
+  }
+}
+
+export async function middleware(request: NextRequest) {
+  const started = Date.now();
+  const requestId = resolveRequestId(request.headers.get("x-request-id"));
+  const trustProxy = process.env.TRUST_PROXY === "true";
+  const isHttps = requestIsHttps(
+    request.nextUrl,
+    request.headers.get("x-forwarded-proto"),
+    trustProxy,
+  );
+  const headers = securityHeaders({
+    isHttps,
+    isDev: process.env.NODE_ENV === "development",
+  });
+  const { pathname } = request.nextUrl;
+  const method = request.method;
+  const isApi = pathname.startsWith("/api/");
+  const isWrite = method === "POST" || method === "PUT" || method === "PATCH";
+
+  const fail = (
+    status: number,
+    error: string,
+    extraHeaders: Record<string, string> = {},
+  ) => {
+    logEvent(status >= 500 ? "error" : "warn", "http_request_rejected", {
+      requestId,
+      method,
+      path: pathname,
+      status,
+      durationMs: Date.now() - started,
+    });
+    return jsonFailure(status, error, requestId, headers, extraHeaders);
+  };
+
+  if (isApi && isWrite) {
+    const contentLengthHeader = request.headers.get("content-length");
+    const contentLength = contentLengthHeader
+      ? Number(contentLengthHeader)
+      : null;
+    const hasBody =
+      (contentLength !== null && contentLength > 0) ||
+      request.headers.get("transfer-encoding")?.includes("chunked");
+    const contentType = request.headers.get("content-type") ?? "";
+    const isMultipart = MULTIPART_PATHS.has(pathname) && method === "POST";
+
+    if (isMultipart) {
+      if (contentLength !== null && contentLength > MAX_MULTIPART_BODY_BYTES) {
+        return fail(413, "Plik jest za duży. Maksymalny rozmiar to 25 MB.");
+      }
+      if (hasBody && !contentType.startsWith("multipart/form-data")) {
+        return fail(415, "Oczekiwano formularza multipart/form-data.");
+      }
+    } else {
+      if (contentLength !== null && contentLength > MAX_JSON_BODY_BYTES) {
+        return fail(413, "Treść żądania jest za duża (maks. 1 MB).");
+      }
+      if (
+        hasBody &&
+        !contentType.toLowerCase().startsWith("application/json")
+      ) {
+        return fail(415, "Oczekiwano treści application/json.");
+      }
+    }
+  }
+
+  const rules = isApi ? rateLimitRulesFor(pathname, method) : [];
+  if (rules.length > 0) {
+    const ip = clientIp(
+      request.headers.get("x-forwarded-for"),
+      request.headers.get("x-real-ip"),
+      trustProxy,
+    );
+    const needsBody = rules.some(
+      (rule) => rule.keyKind === "account" || rule.keyKind === "organization",
+    );
+    const body = needsBody ? await readJsonClone(request) : null;
+    for (const rule of rules) {
+      const key = await keyForRule(rule, request, ip, body);
+      if (!key) continue;
+      const verdict = await store.hit(key, rule.limit, rule.windowMs);
+      if (!verdict.allowed) {
+        logEvent("warn", "rate_limit_exceeded", {
+          requestId,
+          method,
+          path: pathname,
+          status: 429,
+          rule: rule.name,
+        });
+        return fail(
+          429,
+          "Zbyt wiele prób. Spróbuj ponownie za chwilę.",
+          { "Retry-After": String(verdict.retryAfterSeconds) },
+        );
+      }
+    }
+  }
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-request-id", requestId);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  for (const [name, value] of Object.entries(headers)) {
+    response.headers.set(name, value);
+  }
+  response.headers.set("X-Request-Id", requestId);
+  if (isApi) {
+    // Access log at the edge. Downstream status/duration are reported by
+    // the hosting platform and by onRequestError for failures; middleware
+    // cannot observe the final route status in Next.js.
+    logEvent("info", "http_request", {
+      requestId,
+      method,
+      path: pathname,
+    });
+  }
+  return response;
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+};

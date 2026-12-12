@@ -19,3 +19,61 @@ Bezpieczeństwo jest częścią architektury, nie dodatkiem.
 - Zmiany reguł podatkowych, uprawnień i mechanizmów bezpieczeństwa wymagają
   wersjonowania, testów regresji i kontrolowanego wdrożenia — agenci nie
   zmieniają ich samodzielnie.
+
+## Hardening HTTP (P0, wdrożone)
+
+Middleware (`src/middleware.ts`) dokłada do każdej odpowiedzi:
+
+- **Nagłówki bezpieczeństwa**: CSP (`default-src 'self'`,
+  `frame-ancestors 'none'`, `object-src 'none'`; `unsafe-inline` dla
+  skryptów/stylów wymagane przez bootstrap Next.js do czasu CSP
+  z nonce), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy`, `Permissions-Policy`, COOP/CORP. **HSTS tylko**,
+  gdy żądanie faktycznie przyszło po HTTPS — bezpośrednio albo przez
+  zaufane proxy (`TRUST_PROXY=true` + `X-Forwarded-Proto: https`).
+- **Limity body**: JSON maks. 1 MB (413), uploady multipart maks. 26 MB;
+  zapisy API z treścią inną niż `application/json` (poza uploadami)
+  dostają 415. `readJsonBody` egzekwuje limit także dla chunked body
+  bez `Content-Length`.
+- **Rate limiting** (429 + `Retry-After`): logowanie per IP i per konto,
+  rejestracja per IP i per konto, reset hasła (endpointy przyszłe),
+  cron per IP, AI per organizacja, ekstrakcja dokumentów per sesja,
+  odświeżanie zewnętrzne (NBP/katalog AI) per sesja. Magazyn liczników
+  jest **w pamięci procesu** — poprawny dla jednej instancji, zeruje
+  się przy restarcie. Przed skalowaniem na wiele instancji zaimplementuj
+  `RateLimitStore` na Redis i wstrzyknij w middleware; interfejs jest
+  asynchroniczny właśnie po to.
+- **Request id**: przyjmowany z nagłówka (po walidacji formatu) albo
+  generowany; zwracany w `X-Request-Id` i logowany.
+- Cookie sesji: `HttpOnly`, `SameSite=Lax`, `Secure` zawsze
+  w produkcji (nie da się wyłączyć), opcjonalnie wymuszane poza nią
+  przez `SESSION_COOKIE_SECURE=true`.
+
+`TRUST_PROXY=true` ustawiaj **tylko** za zaufanym proxy/load balancerem,
+który nadpisuje `X-Forwarded-For`/`X-Forwarded-Proto`. Bez niego IP
+klienta do rate limitingu to wspólny kubełek `direct` — bezpieczny
+(niepodrabialny), ale gruboziarnisty.
+
+## Sekrety w spoczynku
+
+Tokeny KSeF, sekrety bankowe i sekrety TOTP są szyfrowane AES-256-GCM
+kluczami z środowiska (`KSEF_CREDENTIAL_KEY`, `BANKING_CREDENTIAL_KEY`,
+`AUTH_SECRET_KEY`; każdy 32 bajty base64, poza bazą). Brak klucza =
+jawna odmowa zapisu/odczytu (503), nigdy zapis jawny. Wiersze TOTP
+sprzed szyfrowania są przeszyfrowywane leniwie przy pierwszym odczycie.
+Rotacja kluczy i KMS to pozycja P1 planu produkcji.
+
+## Observability minimum
+
+- Logi strukturalne JSON (jedna linia = jeden obiekt) na stdout/stderr:
+  czas, poziom, zdarzenie, request id, metoda, ścieżka; odrzucenia
+  middleware z kodem statusu i czasem; błędy nieobsłużone przez
+  `onRequestError` (`src/instrumentation.ts`) z nazwą błędu i trasą.
+  Pola wyglądające na sekrety są wycinane w loggerze; treści
+  dokumentów, body żądań i danych finansowych nie logujemy.
+- `GET /api/health` — readiness: `SELECT 1` z timeoutem 2 s + wersja
+  zastosowanej migracji; 503 przy degradacji. `GET /api/health/live` —
+  liveness bez bazy. Monitor uptime powinien sprawdzać readiness,
+  a alerty 5xx podpinać pod logi/`onRequestError` (docelowo Sentry).
+- Klient nigdy nie widzi stack trace'a: błędy API to komunikaty PL,
+  a globalna strona błędu nie pokazuje wnętrzności serwera.

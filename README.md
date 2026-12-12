@@ -183,6 +183,7 @@ i odpowiedzialności prawnej. Ceny bazowe zmienia wyłącznie właściciel produ
 ```bash
 npm install
 npm run dev     # pulpit deweloperski
+npm run db:migrate  # migracje bazy (DATABASE_URL, docs/MIGRATIONS.md)
 npm test        # testy rdzenia domenowego (Node, bez zależności)
 npm run test:integration  # scenariusz e2e na żywej bazie (docs/INTEGRATION_TEST.md)
 npm run typecheck
@@ -199,4 +200,5 @@ npm run typecheck
 - [Tax Engine](docs/TAX_ENGINE.md)
 - [Bankowość](docs/BANKING.md)
 - [AI Router](docs/AI_ROUTER.md)
-- [Schemat bazy danych](db/schema.sql)
+- [Migracje bazy danych](docs/MIGRATIONS.md)
+- [Snapshot schematu](db/schema.sql)

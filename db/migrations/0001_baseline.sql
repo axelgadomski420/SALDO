@@ -1,0 +1,1203 @@
+-- Migracja 0001 (baseline): schemat SALDO w stanie sprzed systemu migracji
+-- (Etapy I-III). Plik jest ZAMROZONY po pierwszym zastosowaniu na produkcji:
+-- checksum w schema_migrations wykryje kazda pozniejsza edycje. Zmiany
+-- schematu wprowadzaj wylacznie nowymi plikami NNNN_nazwa.sql
+-- (docs/MIGRATIONS.md).
+--
+-- SALDO Foundation schema (PostgreSQL).
+-- Design rules: tenant isolation by organization_id on every row, money as
+-- integer minor units, append-only audit, explicit corrections only.
+
+create extension if not exists pgcrypto;
+create extension if not exists citext;
+
+create type organization_kind as enum ('jdg', 'company', 'ngo');
+create type tax_regime as enum ('kpir', 'ryczalt', 'full-accounting');
+create type member_role as enum ('owner', 'admin', 'accountant', 'viewer', 'agent');
+
+create table organizations (
+  id uuid primary key default gen_random_uuid(),
+  kind organization_kind not null,
+  tax_regime tax_regime not null,
+  legal_name text not null,
+  nip text,
+  base_currency char(3) not null default 'PLN',
+  locale text not null default 'pl-PL',
+  created_at timestamptz not null default now()
+);
+
+create table users (
+  id uuid primary key default gen_random_uuid(),
+  email citext not null unique,
+  display_name text not null,
+  -- scrypt hash in the format scrypt$N$r$p$salt$hash; never a plain password.
+  password_hash text,
+  email_verified_at timestamptz,
+  mfa_enabled boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Sessions store only the SHA-256 hash of the bearer token.
+create table sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  token_hash char(64) not null unique,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz
+);
+create index sessions_user_idx on sessions (user_id);
+create index sessions_expires_idx on sessions (expires_at);
+
+-- TOTP secret per user. The application must encrypt this value with a
+-- KMS-managed key before production use; it is never returned by the API.
+create table mfa_secrets (
+  user_id uuid primary key references users(id) on delete cascade,
+  totp_secret_base32 text not null,
+  confirmed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table mfa_recovery_codes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  code_hash char(64) not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index mfa_recovery_codes_user_idx on mfa_recovery_codes (user_id);
+
+create unique index organizations_nip_unique
+  on organizations (nip) where nip is not null;
+create table memberships (
+  organization_id uuid not null references organizations(id),
+  user_id uuid not null references users(id),
+  role member_role not null,
+  primary key (organization_id, user_id)
+);
+create index memberships_user_idx on memberships (user_id);
+
+-- Every source document gets an Evidence ID; journal entries must cite one.
+-- Pre-production project: this schema file is the migration source; a
+-- versioned migration tool arrives before the first production deployment.
+create table documents (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  evidence_id text not null,
+  kind text not null, -- unclassified until Document Intelligence classifies it
+  original_filename text,
+  mime_type text,
+  size_bytes bigint check (size_bytes is null or size_bytes > 0),
+  status text not null default 'received'
+    check (status in ('received', 'processing', 'processed', 'rejected')),
+  storage_key text not null,
+  sha256 char(64) not null,
+  source text not null, -- upload | ksef | bank | email | api
+  uploaded_by uuid references users(id),
+  -- KSeF number for invoices fetched from KSeF; sync idempotency key.
+  ksef_number text,
+  received_at timestamptz not null default now(),
+  unique (organization_id, evidence_id),
+  -- Deduplication: identical content inside one organization is one document.
+  unique (organization_id, sha256)
+);
+create index documents_organization_received_idx
+  on documents (organization_id, received_at desc);
+create index documents_organization_status_idx
+  on documents (organization_id, status);
+create unique index documents_organization_ksef_number_unique
+  on documents (organization_id, ksef_number) where ksef_number is not null;
+
+-- KSeF connection per organization. The KSeF token is stored only as
+-- AES-256-GCM ciphertext (key in KSEF_CREDENTIAL_KEY, outside the database);
+-- status 'connected' is set only after a real KSeF authentication succeeds.
+create table ksef_connections (
+  organization_id uuid primary key references organizations(id),
+  nip text not null,
+  encrypted_token text not null,
+  environment text not null check (environment in ('test', 'demo', 'prod')),
+  status text not null default 'connected'
+    check (status in ('connected', 'error')),
+  last_verified_at timestamptz,
+  last_sync_at timestamptz,
+  last_error text,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Sales invoices issued by the organization (FA(3), PLN in this increment).
+-- Amounts are integer grosze; quantity is integer milli-units. The send
+-- state machine (draft → sending → sent → accepted/rejected, plus
+-- needs_reconciliation for ambiguous outcomes) is persisted BEFORE any
+-- KSeF call, so a crash or timeout can never cause a blind resend.
+create table sales_invoices (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  number text not null, -- own numbering, e.g. FV/2026/1
+  issue_year int not null,
+  sequence int not null,
+  seller_name text not null,
+  seller_nip text not null,
+  seller_address_line1 text not null,
+  seller_address_line2 text,
+  buyer_name text not null,
+  buyer_nip text, -- null: consumer without NIP (FA(3) BrakID)
+  buyer_address_line1 text,
+  buyer_address_line2 text,
+  issue_date date not null,
+  sale_date date,
+  -- Payment due date driving receivables aging and the cash-flow forecast.
+  -- Null on older rows: the twin falls back to issue_date + 14 days.
+  payment_due_date date,
+  currency char(3) not null default 'PLN' check (currency = 'PLN'),
+  exemption_basis text,
+  net_minor bigint not null check (net_minor > 0),
+  vat_minor bigint not null check (vat_minor >= 0),
+  gross_minor bigint not null check (gross_minor > 0),
+  status text not null default 'draft'
+    check (status in ('draft', 'sending', 'sent', 'accepted', 'rejected',
+                      'error', 'needs_reconciliation')),
+  ksef_number text,
+  ksef_session_reference text,
+  ksef_invoice_reference text,
+  ksef_status_code int,
+  ksef_status_description text,
+  xml_document_id uuid references documents(id),
+  upo_document_id uuid references documents(id),
+  last_error text,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (organization_id, issue_year, sequence),
+  unique (organization_id, number)
+);
+create index sales_invoices_organization_created_idx
+  on sales_invoices (organization_id, created_at desc);
+create index sales_invoices_organization_status_idx
+  on sales_invoices (organization_id, status);
+
+create table sales_invoice_lines (
+  invoice_id uuid not null references sales_invoices(id) on delete cascade,
+  organization_id uuid not null,
+  ordinal int not null,
+  name text not null,
+  unit text,
+  quantity_milli bigint not null check (quantity_milli > 0),
+  unit_net_minor bigint not null check (unit_net_minor > 0),
+  vat_rate text not null check (vat_rate in ('23', '8', '5', '0', 'zw')),
+  net_minor bigint not null,
+  vat_minor bigint not null,
+  gross_minor bigint not null,
+  primary key (invoice_id, ordinal)
+);
+
+create table accounts (
+  organization_id uuid not null references organizations(id),
+  code text not null,
+  name text not null,
+  primary key (organization_id, code)
+);
+
+create table accounting_periods (
+  organization_id uuid not null references organizations(id),
+  period char(7) not null, -- YYYY-MM
+  closed_at timestamptz,
+  primary key (organization_id, period)
+);
+
+create table journal_entries (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  period char(7) not null,
+  description text not null,
+  currency char(3) not null default 'PLN',
+  status text not null check (status in ('draft', 'proposed', 'posted', 'reversed')),
+  reverses_entry_id uuid references journal_entries(id),
+  created_by text not null, -- user id or agent id
+  created_at timestamptz not null default now(),
+  foreign key (organization_id, period)
+    references accounting_periods (organization_id, period)
+);
+
+create table journal_lines (
+  entry_id uuid not null references journal_entries(id),
+  organization_id uuid not null,
+  account_code text not null,
+  debit_minor bigint not null default 0 check (debit_minor >= 0),
+  credit_minor bigint not null default 0 check (credit_minor >= 0),
+  check (not (debit_minor > 0 and credit_minor > 0)),
+  check (debit_minor + credit_minor > 0),
+  foreign key (organization_id, account_code)
+    references accounts (organization_id, code)
+);
+
+create table journal_entry_evidence (
+  entry_id uuid not null references journal_entries(id),
+  document_id uuid not null references documents(id),
+  primary key (entry_id, document_id)
+);
+
+-- Append-only: application role gets INSERT/SELECT only; hash chain in app.
+create table audit_events (
+  organization_id uuid not null references organizations(id),
+  sequence bigint not null,
+  actor text not null,
+  action text not null,
+  subject text not null,
+  details jsonb not null default '{}'::jsonb,
+  previous_hash char(64) not null,
+  hash char(64) not null,
+  occurred_at timestamptz not null,
+  primary key (organization_id, sequence)
+);
+
+-- Banking read-only (SALDO BANKING). Access is granted by the account
+-- holder at their bank through the provider consent flow; SALDO never
+-- stores bank login credentials. Provider secrets (e.g. a Salt Edge
+-- connection secret) are stored only as AES-256-GCM ciphertext with the
+-- key outside the database. Status 'active' is set only after the
+-- provider confirms an active connection.
+create table bank_connections (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  provider text not null, -- 'saltedge' | 'statement-import'
+  provider_customer_id text,
+  external_connection_id text,
+  provider_name text,
+  status text not null default 'pending'
+    check (status in ('pending', 'active', 'expired', 'error')),
+  consent_expires_at timestamptz,
+  last_sync_at timestamptz,
+  last_error text,
+  encrypted_provider_secret text,
+  -- SHA-256 of the one-time state value binding the consent redirect
+  -- back to this organization; cleared once the callback completes.
+  consent_state_hash char(64),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (provider, external_connection_id)
+);
+create index bank_connections_organization_idx
+  on bank_connections (organization_id, created_at desc);
+
+-- Bank accounts. The full IBAN is never stored: only a masked display
+-- form and a SHA-256 hash used for deduplication across syncs/imports.
+create table bank_accounts (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  connection_id uuid references bank_connections(id),
+  external_account_id text,
+  iban_masked text,
+  iban_hash char(64),
+  name text,
+  nature text,
+  currency char(3) not null default 'PLN',
+  balance_minor bigint,
+  available_balance_minor bigint,
+  balance_updated_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (connection_id, external_account_id)
+);
+create unique index bank_accounts_organization_iban_unique
+  on bank_accounts (organization_id, iban_hash) where iban_hash is not null;
+create index bank_accounts_organization_idx
+  on bank_accounts (organization_id, created_at);
+
+-- Bank transactions, signed integer minor units (debits negative).
+-- Idempotency: provider transactions by (account_id, external_id),
+-- statement imports by dedupe_hash of the canonical transaction form.
+create table bank_transactions (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  account_id uuid not null references bank_accounts(id),
+  external_id text,
+  dedupe_hash char(64) not null,
+  booking_date date not null,
+  value_date date,
+  amount_minor bigint not null check (amount_minor <> 0),
+  currency char(3) not null default 'PLN',
+  counterparty_name text,
+  counterparty_account_masked text,
+  title text not null default '',
+  category text not null default 'other'
+    check (category in ('zus', 'tax_office', 'payroll', 'bank_fees',
+                        'own_transfer', 'other')),
+  match_status text not null default 'unmatched'
+    check (match_status in ('unmatched', 'proposed', 'confirmed', 'rejected')),
+  source text not null, -- 'saltedge' | 'statement-import'
+  source_document_id uuid references documents(id),
+  created_at timestamptz not null default now(),
+  unique (account_id, external_id)
+);
+create unique index bank_transactions_account_dedupe_unique
+  on bank_transactions (account_id, dedupe_hash);
+create index bank_transactions_organization_date_idx
+  on bank_transactions (organization_id, booking_date desc);
+create index bank_transactions_account_date_idx
+  on bank_transactions (account_id, booking_date desc);
+create index bank_transactions_organization_category_idx
+  on bank_transactions (organization_id, category);
+
+-- Deterministic match proposals between bank transactions and invoices.
+-- A proposal never books anything: a user confirms or rejects it.
+create table transaction_matches (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  transaction_id uuid not null references bank_transactions(id),
+  sales_invoice_id uuid references sales_invoices(id),
+  document_id uuid references documents(id),
+  score int not null check (score between 0 and 100),
+  reasons jsonb not null default '[]'::jsonb,
+  status text not null default 'proposed'
+    check (status in ('proposed', 'confirmed', 'rejected')),
+  decided_by uuid references users(id),
+  decided_at timestamptz,
+  created_at timestamptz not null default now(),
+  check ((sales_invoice_id is null) <> (document_id is null))
+);
+create unique index transaction_matches_sales_unique
+  on transaction_matches (transaction_id, sales_invoice_id)
+  where sales_invoice_id is not null;
+create unique index transaction_matches_document_unique
+  on transaction_matches (transaction_id, document_id)
+  where document_id is not null;
+create index transaction_matches_organization_status_idx
+  on transaction_matches (organization_id, status, score desc);
+
+-- AI Router (SALDO BRAIN foundation). Costs are integer micro-USD
+-- (1 USD = 1_000_000); model prices are micro-USD per 1M tokens.
+-- Prompt content is NEVER stored: the usage ledger keeps only task
+-- class, sensitivity, provider/model, token counts and cost.
+create table ai_models (
+  provider text not null,
+  model_id text not null,
+  name text not null,
+  context_tokens int not null check (context_tokens > 0),
+  input_modalities jsonb not null default '["text"]'::jsonb,
+  output_modalities jsonb not null default '["text"]'::jsonb,
+  prompt_micro_usd_per_million bigint
+    check (prompt_micro_usd_per_million is null or prompt_micro_usd_per_million >= 0),
+  completion_micro_usd_per_million bigint
+    check (completion_micro_usd_per_million is null or completion_micro_usd_per_million >= 0),
+  is_free boolean not null default false,
+  -- Set only after an operator verifies the provider's DPA/ZDR terms.
+  -- Free models are never policy-approved (enforced in application code).
+  data_policy_approved boolean not null default false,
+  source text not null check (source in ('catalog', 'configured')),
+  fetched_at timestamptz not null default now(),
+  primary key (provider, model_id)
+);
+
+create table ai_budgets (
+  organization_id uuid primary key references organizations(id),
+  -- Null means unlimited; absence of a row means server defaults.
+  monthly_limit_micro_usd bigint
+    check (monthly_limit_micro_usd is null or monthly_limit_micro_usd >= 0),
+  per_task_limit_micro_usd bigint
+    check (per_task_limit_micro_usd is null or per_task_limit_micro_usd >= 0),
+  updated_at timestamptz not null default now()
+);
+
+create table ai_usage (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  actor_user_id uuid references users(id),
+  task_class text not null
+    check (task_class in ('classification', 'extraction', 'reasoning',
+                          'document-vision', 'legal-research',
+                          'high-risk-verification')),
+  sensitivity text not null
+    check (sensitivity in ('public', 'internal', 'confidential-financial')),
+  provider text not null,
+  model_id text not null,
+  prompt_tokens int,
+  completion_tokens int,
+  cost_micro_usd bigint,
+  status text not null check (status in ('success', 'error', 'cache_hit', 'blocked')),
+  latency_ms int,
+  error text,
+  created_at timestamptz not null default now()
+);
+create index ai_usage_organization_created_idx
+  on ai_usage (organization_id, created_at desc);
+
+-- Response cache for non-confidential classification only, scoped per
+-- organization and keyed by hash; confidential-financial content is
+-- never cached (enforced in application code).
+create table ai_response_cache (
+  organization_id uuid not null references organizations(id),
+  cache_hash char(64) not null,
+  task_class text not null,
+  provider text not null,
+  model_id text not null,
+  response_text text not null,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  primary key (organization_id, cache_hash)
+);
+
+-- Stage II: Digital Twin snapshots. The payload is the full deterministic
+-- twin (with provenance per value) at taken_at; health_score is the
+-- transparent weighted formula result, null when data was insufficient.
+create table twin_snapshots (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  taken_at timestamptz not null default now(),
+  health_score int check (health_score is null or health_score between 0 and 100),
+  payload jsonb not null,
+  created_by uuid references users(id)
+);
+create index twin_snapshots_organization_taken_idx
+  on twin_snapshots (organization_id, taken_at desc);
+
+-- Stage II agents: rule-based analysts over the twin. A run records what
+-- was executed and what it found; findings are deduplicated while open by
+-- (organization_id, dedupe_key). Agents never execute financial
+-- operations in this stage — findings are warnings and recommendations.
+create table agent_runs (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo',
+                        'ceo', 'strategist', 'red-team', 'scout', 'legal', 'operator', 'learning')),
+  trigger text not null default 'manual' check (trigger in ('manual', 'schedule')),
+  status text not null default 'running'
+    check (status in ('running', 'completed', 'failed')),
+  findings_count int not null default 0,
+  new_findings_count int not null default 0,
+  cost_micro_usd bigint not null default 0,
+  error text,
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  created_by uuid references users(id)
+);
+create index agent_runs_organization_started_idx
+  on agent_runs (organization_id, started_at desc);
+
+create table agent_findings (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  run_id uuid references agent_runs(id),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo',
+                        'ceo', 'strategist', 'red-team', 'scout', 'legal', 'operator', 'learning')),
+  type text not null,
+  severity text not null check (severity in ('info', 'warning', 'critical')),
+  title text not null,
+  description text not null,
+  evidence jsonb not null default '[]'::jsonb,
+  recommendation text not null,
+  dedupe_key text not null,
+  status text not null default 'open'
+    check (status in ('open', 'acknowledged', 'dismissed')),
+  -- Optional AI explanation via the AI Router (verified:false); the
+  -- rule-based finding above is the source of truth.
+  ai_explanation text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  decided_by uuid references users(id),
+  decided_at timestamptz
+);
+create unique index agent_findings_open_dedupe_unique
+  on agent_findings (organization_id, dedupe_key)
+  where status in ('open', 'acknowledged');
+create index agent_findings_organization_status_idx
+  on agent_findings (organization_id, status, created_at desc);
+
+
+-- Stage II Tax Engine: versioned deterministic rules (src/domain/tax).
+-- Settings are user-confirmed facts about the organization; obligations
+-- are generated idempotently from the calendar rules and may be marked
+-- done by the user (audited). Estimated amounts are integer grosze and
+-- always labelled estimates — never declarations.
+create table tax_settings (
+  organization_id uuid primary key references organizations(id),
+  income_tax_form text not null
+    check (income_tax_form in ('pit-scale', 'pit-flat', 'ryczalt', 'cit')),
+  ryczalt_rate_bps int
+    check (ryczalt_rate_bps is null or ryczalt_rate_bps in
+      (1700, 1500, 1400, 1250, 1200, 1000, 850, 550, 300, 200)),
+  vat_payer boolean not null default true,
+  vat_period text not null default 'monthly'
+    check (vat_period in ('monthly', 'quarterly')),
+  income_tax_period text not null default 'monthly'
+    check (income_tax_period in ('monthly', 'quarterly')),
+  cit_small_taxpayer boolean not null default false,
+  zus_variant text not null default 'full'
+    check (zus_variant in ('full', 'preferential', 'startup-relief',
+                           'not-applicable')),
+  zus_sickness_insurance boolean not null default true,
+  zus_employer boolean not null default false,
+  business_start_date date,
+  updated_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table tax_obligations (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  kind text not null
+    check (kind in ('vat-jpk', 'vat-jpk-evidence', 'pit-advance',
+                    'cit-advance', 'zus', 'pit-annual', 'cit-annual',
+                    'zus-health-annual')),
+  period text not null, -- YYYY-MM | YYYY-Qn | YYYY
+  period_start date not null,
+  period_end date not null,
+  statutory_due_date date not null,
+  due_date date not null, -- shifted to the next working day when needed
+  title text not null,
+  note text,
+  rule_id text not null,
+  status text not null default 'upcoming'
+    check (status in ('upcoming', 'due', 'overdue', 'done')),
+  estimated_amount_minor bigint
+    check (estimated_amount_minor is null or estimated_amount_minor >= 0),
+  amount_complete boolean not null default false,
+  completed_at timestamptz,
+  completed_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (organization_id, kind, period)
+);
+create index tax_obligations_organization_due_idx
+  on tax_obligations (organization_id, due_date);
+create index tax_obligations_organization_status_idx
+  on tax_obligations (organization_id, status, due_date);
+
+-- Deterministic extraction of purchase-invoice data from FA XML documents
+-- (KSeF downloads and manual uploads). One row per document; a failed
+-- extraction is stored as failed with the reason, never with guessed
+-- amounts. Amounts are integer grosze and may be negative (corrections).
+create table purchase_invoice_data (
+  document_id uuid primary key references documents(id),
+  organization_id uuid not null references organizations(id),
+  seller_name text,
+  seller_nip text,
+  buyer_name text,
+  buyer_nip text,
+  invoice_number text,
+  issue_date date,
+  sale_date date,
+  currency char(3),
+  net_minor bigint,
+  vat_minor bigint,
+  gross_minor bigint,
+  vat_breakdown jsonb not null default '{}'::jsonb,
+  extraction_status text not null
+    check (extraction_status in ('extracted', 'failed')),
+  extraction_error text,
+  parser_version text not null,
+  extracted_at timestamptz not null default now()
+);
+create index purchase_invoice_data_organization_issue_idx
+  on purchase_invoice_data (organization_id, issue_date);
+create index purchase_invoice_data_organization_status_idx
+  on purchase_invoice_data (organization_id, extraction_status);
+
+-- Structural extraction of purchase invoices from PDF/image documents
+-- (SALDO DOCUMENT INTELLIGENCE). One row per document. Fields carry
+-- per-field confidence and source fragments; nothing reaches
+-- purchase_invoice_data until a human confirms. Raw text is capped and
+-- hashed; the original document stays in document storage.
+create table document_extractions (
+  id uuid primary key default gen_random_uuid(),
+  document_id uuid not null unique references documents(id),
+  organization_id uuid not null references organizations(id),
+  status text not null default 'pending'
+    check (status in ('pending', 'extracted', 'needs_review',
+                      'needs_ocr_provider', 'confirmed', 'rejected')),
+  method text
+    check (method in ('pdf-text', 'ocr-ai', 'xml')),
+  fields jsonb not null default '{}'::jsonb,
+  issues jsonb not null default '[]'::jsonb,
+  raw_text text,
+  raw_text_hash char(64),
+  duplicate_of_document_id uuid references documents(id),
+  parser_version text not null,
+  confirmed_by uuid references users(id),
+  confirmed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index document_extractions_organization_status_idx
+  on document_extractions (organization_id, status, created_at);
+-- Duplicate purchase invoice identity (seller NIP + invoice number) is
+-- checked in the service against purchase_invoice_data and confirmed
+-- extractions; the fields live in jsonb, so no unique index here.
+
+-- Autonomous Daily Briefing (Stage II). One briefing per organization per
+-- local date (idempotent generation); content is the deterministic JSON
+-- structure plus rendered Markdown. Delivery status is recorded honestly:
+-- a failed email never deletes the briefing.
+create table briefing_settings (
+  organization_id uuid primary key references organizations(id),
+  enabled boolean not null default true,
+  local_time text not null default '07:00'
+    check (local_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
+  timezone text not null default 'Europe/Warsaw',
+  channels jsonb not null default '["in_app"]'::jsonb,
+  updated_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table briefings (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  briefing_date date not null, -- local date in the organization's timezone
+  timezone text not null,
+  status text not null default 'generated'
+    check (status in ('generated', 'delivered', 'failed')),
+  headline text not null,
+  content jsonb not null,
+  markdown text not null,
+  delivery_channel text not null default 'in_app'
+    check (delivery_channel in ('in_app', 'email')),
+  delivery_error text,
+  generated_at timestamptz not null default now(),
+  delivered_at timestamptz,
+  unique (organization_id, briefing_date)
+);
+create index briefings_organization_date_idx
+  on briefings (organization_id, briefing_date desc);
+
+-- SALDO COLLECTIVE LEARNING (Stage II/III foundation). Agents exchange
+-- verified experiences recorded from real outcomes (user decisions,
+-- extraction corrections, forecast calibration, tax amounts actually
+-- paid) — never model opinions. Learning may only adjust finding
+-- priority within explicit bounds; it never changes tax rules,
+-- permissions or code. Idempotency: one experience per
+-- (organization, kind, subject_key); re-recording updates the outcome.
+create table agent_experiences (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  agent_id text not null check (agent_id in ('cfo', 'future', 'guardian', 'tax', 'accountant', 'ngo',
+                        'ceo', 'strategist', 'red-team', 'scout', 'legal', 'operator', 'learning')),
+  kind text not null
+    check (kind in ('finding_outcome', 'forecast_outcome', 'match_outcome',
+                    'extraction_correction', 'tax_outcome',
+                    'posting_outcome', 'strategy_outcome',
+                    'operator_outcome', 'learning_outcome')),
+  subject_key text not null,
+  problem text not null,
+  assumptions jsonb not null default '{}'::jsonb,
+  action text not null,
+  predicted jsonb not null default '{}'::jsonb,
+  actual jsonb,
+  outcome text not null default 'pending'
+    check (outcome in ('pending', 'confirmed', 'refuted', 'partial')),
+  effectiveness double precision
+    check (effectiveness is null or (effectiveness >= 0 and effectiveness <= 1)),
+  cost_micro_usd bigint not null default 0 check (cost_micro_usd >= 0),
+  source_refs jsonb not null default '[]'::jsonb,
+  reliability double precision not null
+    check (reliability >= 0 and reliability <= 1),
+  verification_status text not null default 'unverified'
+    check (verification_status in ('unverified', 'verified')),
+  version int not null default 1,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  verified_at timestamptz,
+  unique (organization_id, kind, subject_key)
+);
+create index agent_experiences_organization_agent_idx
+  on agent_experiences (organization_id, agent_id, created_at desc);
+create index agent_experiences_organization_kind_idx
+  on agent_experiences (organization_id, kind, outcome);
+
+-- Memory layers as views over the same records, not separate silos:
+-- long-term = verified experiences, errors = refuted, effective
+-- strategies = confirmed with high effectiveness. Short-term memory is
+-- the open findings / recent runs that already exist.
+create view agent_memory_long_term as
+  select * from agent_experiences where verification_status = 'verified';
+create view agent_memory_errors as
+  select * from agent_experiences
+   where verification_status = 'verified' and outcome = 'refuted';
+create view agent_memory_effective_strategies as
+  select * from agent_experiences
+   where verification_status = 'verified' and outcome = 'confirmed'
+     and effectiveness >= 0.8;
+
+-- Findings carry the bounded, annotated priority influence of learning.
+alter table agent_findings
+  add column priority int not null default 30,
+  add column priority_note text,
+  add column experience_refs jsonb not null default '[]'::jsonb;
+
+-- Amount actually paid, declared by the user when closing an obligation;
+-- compared with the Tax Engine estimate as a tax_outcome experience.
+alter table tax_obligations
+  add column actual_amount_minor bigint
+    check (actual_amount_minor is null or actual_amount_minor >= 0);
+
+-- SALDO ACCOUNTING: chart of accounts, posting proposals (dekretacja),
+-- learned counterparty rules and period closing. A proposal is never a
+-- booking: a human approves it, deterministic ledger validation runs, and
+-- only then a journal entry exists. Corrections are reversing entries;
+-- closed periods are never edited.
+alter table accounts
+  add column kind text not null default 'settlement'
+    check (kind in ('asset', 'liability', 'equity', 'revenue', 'expense',
+                    'settlement')),
+  add column is_system boolean not null default false,
+  add column is_active boolean not null default true,
+  add column created_at timestamptz not null default now();
+
+alter table accounting_periods
+  add column closed_by uuid references users(id),
+  add column created_at timestamptz not null default now();
+
+alter table journal_entries
+  add column entry_date date,
+  add column source_type text,
+  add column source_id text,
+  add column posted_at timestamptz,
+  add column reversed_by_entry_id uuid references journal_entries(id);
+create index journal_entries_organization_period_idx
+  on journal_entries (organization_id, period, created_at);
+create index journal_lines_organization_account_idx
+  on journal_lines (organization_id, account_code);
+
+create table posting_proposals (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  source_type text not null
+    check (source_type in ('sales-invoice', 'purchase-invoice', 'bank-match',
+                           'public-law', 'bank-fee')),
+  source_id text not null,
+  -- One active proposal per source event; a rejected proposal may be
+  -- regenerated, a posted one never duplicates.
+  source_key text not null,
+  period char(7) not null,
+  entry_date date not null,
+  description text not null,
+  lines jsonb not null,
+  justification text not null,
+  evidence jsonb not null default '[]'::jsonb,
+  confidence double precision not null
+    check (confidence >= 0 and confidence <= 1),
+  counterparty_key text,
+  counterparty_label text,
+  cost_account_code text,
+  status text not null default 'proposed'
+    check (status in ('proposed', 'approved', 'posted', 'rejected')),
+  journal_entry_id uuid references journal_entries(id),
+  decided_by uuid references users(id),
+  decided_at timestamptz,
+  rejection_reason text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index posting_proposals_active_source_unique
+  on posting_proposals (organization_id, source_key)
+  where status in ('proposed', 'approved', 'posted');
+create index posting_proposals_organization_status_idx
+  on posting_proposals (organization_id, status, created_at desc);
+create index posting_proposals_organization_period_idx
+  on posting_proposals (organization_id, period, status);
+
+-- Learned, explicit counterparty → cost account rules. Created from an
+-- approved posting, visible and deletable by the user — accounting
+-- experience, not a black box.
+create table posting_rules (
+  organization_id uuid not null references organizations(id),
+  counterparty_key text not null,
+  counterparty_label text,
+  cost_account_code text not null,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (organization_id, counterparty_key),
+  foreign key (organization_id, cost_account_code)
+    references accounts (organization_id, code)
+);
+
+-- SALDO NGO PRO: grant projects, budget lines, tranches, cost
+-- allocations, donations and reporting deadlines. Restricted grant money
+-- is separated from free cash by the GRANT FIREWALL in the domain layer:
+-- project balance = tranches received - grant-funded eligible costs.
+-- Allocations are deterministic-rule checked; ineligible attempts are
+-- stored as rejected with reasons so the NGO agent can surface them.
+create table grant_projects (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  name text not null,
+  grantor text not null,
+  contract_number text,
+  period_start date not null,
+  period_end date not null,
+  grant_amount_minor bigint not null check (grant_amount_minor > 0),
+  own_contribution_required_minor bigint not null default 0
+    check (own_contribution_required_minor >= 0),
+  -- Basis points of total project value (grant + own contribution).
+  own_contribution_required_bps int
+    check (own_contribution_required_bps is null
+           or own_contribution_required_bps between 0 and 10000),
+  -- Indirect-cost cap as basis points of direct eligible costs.
+  indirect_cost_limit_bps int
+    check (indirect_cost_limit_bps is null
+           or indirect_cost_limit_bps between 0 and 10000),
+  status text not null default 'draft'
+    check (status in ('draft', 'active', 'settling', 'closed')),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (period_end >= period_start)
+);
+create index grant_projects_organization_idx
+  on grant_projects (organization_id, status, period_end);
+
+create table grant_budget_lines (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references grant_projects(id) on delete cascade,
+  organization_id uuid not null references organizations(id),
+  category text not null,
+  name text not null,
+  limit_minor bigint not null check (limit_minor > 0),
+  is_indirect boolean not null default false,
+  ordinal int not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (project_id, name)
+);
+create index grant_budget_lines_project_idx
+  on grant_budget_lines (project_id, ordinal);
+
+create table grant_tranches (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references grant_projects(id) on delete cascade,
+  organization_id uuid not null references organizations(id),
+  label text not null,
+  planned_date date not null,
+  planned_amount_minor bigint not null check (planned_amount_minor > 0),
+  received_date date,
+  received_amount_minor bigint
+    check (received_amount_minor is null or received_amount_minor > 0),
+  transaction_id uuid references bank_transactions(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check ((received_date is null) = (received_amount_minor is null))
+);
+create index grant_tranches_project_idx
+  on grant_tranches (project_id, planned_date);
+
+-- Cost allocation to a project budget line. Exactly one source: a
+-- confirmed purchase document, a posted journal entry, a bank outflow,
+-- or a manual non-cash volunteer valuation. Rejected attempts are kept
+-- with reasons; sums and limits count eligible rows only.
+create table project_cost_allocations (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  project_id uuid not null references grant_projects(id),
+  budget_line_id uuid not null references grant_budget_lines(id),
+  source_type text not null
+    check (source_type in ('document', 'journal-entry', 'bank-transaction',
+                           'manual')),
+  document_id uuid references documents(id),
+  journal_entry_id uuid references journal_entries(id),
+  transaction_id uuid references bank_transactions(id),
+  allocated_minor bigint not null check (allocated_minor > 0),
+  funding_source text not null
+    check (funding_source in ('grant', 'own', 'donation', 'volunteer')),
+  cost_date date not null,
+  description text not null default '',
+  declared_category text,
+  eligibility_status text not null
+    check (eligibility_status in ('eligible', 'rejected')),
+  eligibility_reasons jsonb not null default '[]'::jsonb,
+  eligibility_warnings jsonb not null default '[]'::jsonb,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  check (
+    (source_type = 'document' and document_id is not null
+       and journal_entry_id is null and transaction_id is null)
+    or (source_type = 'journal-entry' and journal_entry_id is not null
+       and document_id is null and transaction_id is null)
+    or (source_type = 'bank-transaction' and transaction_id is not null
+       and document_id is null and journal_entry_id is null)
+    or (source_type = 'manual' and document_id is null
+       and journal_entry_id is null and transaction_id is null)
+  )
+);
+create index project_cost_allocations_project_idx
+  on project_cost_allocations (project_id, eligibility_status, cost_date);
+create index project_cost_allocations_organization_idx
+  on project_cost_allocations (organization_id, created_at desc);
+create index project_cost_allocations_document_idx
+  on project_cost_allocations (document_id)
+  where document_id is not null;
+
+create table donations (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  donor_name text,
+  anonymous boolean not null default false,
+  amount_minor bigint not null check (amount_minor > 0),
+  donation_date date not null,
+  purpose text,
+  restricted boolean not null default false,
+  transaction_id uuid references bank_transactions(id),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (anonymous or donor_name is not null),
+  check (not restricted or purpose is not null)
+);
+create index donations_organization_date_idx
+  on donations (organization_id, donation_date desc);
+
+-- A restricted donation feeds a project's own contribution only through
+-- this explicit allocation; unused restricted donations stay behind the
+-- Grant Firewall.
+create table donation_allocations (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  donation_id uuid not null references donations(id),
+  project_id uuid not null references grant_projects(id),
+  amount_minor bigint not null check (amount_minor > 0),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  unique (donation_id, project_id)
+);
+create index donation_allocations_project_idx
+  on donation_allocations (project_id);
+
+-- Grant reporting deadlines are contractual, not tax obligations, so
+-- they live in their own table and are integrated into the Daily
+-- Briefing and the NGO agent instead of tax_obligations.
+create table grant_deadlines (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  project_id uuid not null references grant_projects(id) on delete cascade,
+  title text not null,
+  kind text not null default 'report'
+    check (kind in ('report', 'final-report', 'other')),
+  due_date date not null,
+  status text not null default 'upcoming'
+    check (status in ('upcoming', 'done')),
+  completed_at timestamptz,
+  completed_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index grant_deadlines_organization_due_idx
+  on grant_deadlines (organization_id, status, due_date);
+
+-- Saved financial reports (Autonomous Reporting). The payload is the full
+-- deterministic report JSON at generation time, so history never changes
+-- when source data is later corrected. One report per kind+period makes
+-- the monthly autonomous generation idempotent.
+create table reports (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  kind text not null check (kind in ('summary', 'monthly')),
+  period_start date not null,
+  period_end date not null,
+  payload jsonb not null,
+  generated_by uuid references users(id),
+  generation_source text not null default 'manual'
+    check (generation_source in ('manual', 'cron')),
+  generated_at timestamptz not null default now(),
+  check (period_end >= period_start),
+  unique (organization_id, kind, period_start, period_end)
+);
+create index reports_organization_generated_idx
+  on reports (organization_id, generated_at desc);
+
+-- Etap III COLLECTIVE: CEO decision packages. STRATEGIST simulates,
+-- RED TEAM criticizes, GUARDIAN verifies, CEO coordinates — the human
+-- decides. A package never executes anything; the decision (with reason)
+-- feeds the experience memory as strategy_outcome. One open (proposed)
+-- package per dedupe_key so repeated CEO runs do not pile up duplicates.
+create table decision_packages (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  run_id uuid references agent_runs(id),
+  topic text not null,
+  problem text not null,
+  options jsonb not null default '[]'::jsonb,
+  red_team jsonb not null default '{}'::jsonb,
+  guardian jsonb not null default '{}'::jsonb,
+  ceo_recommendation text not null,
+  recommended_option_id text not null,
+  priorities jsonb not null default '[]'::jsonb,
+  conflicts jsonb not null default '[]'::jsonb,
+  finding_ids jsonb not null default '[]'::jsonb,
+  dedupe_key text not null,
+  status text not null default 'proposed'
+    check (status in ('proposed', 'accepted', 'rejected', 'deferred')),
+  decision_reason text,
+  decided_by uuid references users(id),
+  decided_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index decision_packages_open_dedupe_unique
+  on decision_packages (organization_id, dedupe_key)
+  where status = 'proposed';
+create index decision_packages_organization_status_idx
+  on decision_packages (organization_id, status, created_at desc);
+
+-- Etap III SCOUT: cached NBP table-A middle rates (public official
+-- source, no key). Global reference data, not tenant data; fetched only
+-- on explicit refresh, never fabricated on error. The effective date
+-- and table number travel with every rate so provenance is explicit.
+create table fx_rates (
+  id uuid primary key default gen_random_uuid(),
+  currency_code char(3) not null,
+  currency_name text not null,
+  mid_rate numeric(18,6) not null check (mid_rate > 0),
+  table_no text not null,
+  effective_date date not null,
+  source text not null default 'nbp-table-a',
+  fetched_at timestamptz not null default now(),
+  unique (currency_code, effective_date)
+);
+create index fx_rates_effective_idx on fx_rates (effective_date desc);
+
+-- Etap III LEGAL: compliance profile per organization (fiscal-year end
+-- drives statement/CIT deadlines; OPP status adds public-benefit
+-- reporting duties). Defaults: calendar fiscal year, no OPP status.
+create table legal_profiles (
+  organization_id uuid primary key references organizations(id),
+  fiscal_year_end_month int not null default 12
+    check (fiscal_year_end_month between 1 and 12),
+  opp_status boolean not null default false,
+  updated_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Etap III LEGAL: legal-change registry. Global seed entries
+-- (organization_id null) are verified against official sources; manual
+-- entries belong to one organization and require a source link.
+-- A change without a verifiable source does not enter the registry.
+create table legal_changes (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid references organizations(id),
+  dedupe_key text not null,
+  title text not null,
+  description text not null,
+  legal_basis text not null,
+  source_name text not null,
+  source_url text not null check (source_url like 'https://%'),
+  effective_date date not null,
+  applies_to jsonb not null default '[]'::jsonb,
+  impact text not null,
+  origin text not null default 'manual' check (origin in ('seed', 'manual')),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now()
+);
+create unique index legal_changes_global_dedupe_unique
+  on legal_changes (dedupe_key) where organization_id is null;
+create unique index legal_changes_org_dedupe_unique
+  on legal_changes (organization_id, dedupe_key)
+  where organization_id is not null;
+create index legal_changes_effective_idx
+  on legal_changes (effective_date);
+
+-- Etap III OPERATOR: safe internal task queue. Kinds are an allow-list
+-- of reversible operations without financial/legal effect; mandate-only
+-- work (payments, invoice sending, booking, external e-mail) cannot be
+-- queued at all. Claim is atomic (for update skip locked), retries use
+-- exponential backoff, exhausted tasks land in dead-letter (failed)
+-- with the reason. steps records the PCAFE-lite trail.
+create table operator_tasks (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  kind text not null check (kind in (
+    'refresh-findings', 'generate-posting-proposals', 'generate-briefing',
+    'monthly-report', 'evaluate-forecasts', 'refresh-fx', 'ksef-sync',
+    'internal-reminders', 'learning-review', 'ceo-cycle')),
+  payload jsonb not null default '{}'::jsonb,
+  status text not null default 'queued'
+    check (status in ('queued', 'running', 'done', 'failed', 'blocked', 'cancelled')),
+  scheduled_for timestamptz not null default now(),
+  attempts int not null default 0 check (attempts >= 0),
+  max_attempts int not null default 3 check (max_attempts between 1 and 10),
+  idempotency_key text not null,
+  result jsonb,
+  error text,
+  steps jsonb not null default '[]'::jsonb,
+  created_by_kind text not null default 'human'
+    check (created_by_kind in ('agent', 'human', 'schedule')),
+  created_by uuid references users(id),
+  claimed_at timestamptz,
+  finished_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (organization_id, idempotency_key)
+);
+create index operator_tasks_due_idx
+  on operator_tasks (status, scheduled_for)
+  where status = 'queued';
+create index operator_tasks_organization_created_idx
+  on operator_tasks (organization_id, created_at desc);
+
+create table operator_schedules (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  kind text not null check (kind in (
+    'refresh-findings', 'generate-posting-proposals', 'generate-briefing',
+    'monthly-report', 'evaluate-forecasts', 'refresh-fx', 'ksef-sync',
+    'internal-reminders', 'learning-review', 'ceo-cycle')),
+  cadence text not null check (cadence in ('daily', 'weekly', 'monthly')),
+  hour int not null default 7 check (hour between 0 and 23),
+  enabled boolean not null default true,
+  next_run_at timestamptz not null,
+  last_run_at timestamptz,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (organization_id, kind, cadence)
+);
+create index operator_schedules_due_idx
+  on operator_schedules (next_run_at) where enabled;
+
+-- Etap III LEARNING: tuning proposals are shadow-backtested suggestions;
+-- only a human decision activates a parameter. Parameters are bounded
+-- priority adjustments (-15..15), versioned, one active version per key,
+-- rollback writes a new version with the previous value. Learning never
+-- touches tax rules, permissions or code.
+create table tuning_proposals (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  parameter_key text not null,
+  agent_id text not null,
+  finding_type text not null,
+  current_value int not null check (current_value between -15 and 15),
+  proposed_value int not null check (proposed_value between -15 and 15),
+  rationale text not null,
+  backtest jsonb not null default '{}'::jsonb,
+  status text not null default 'proposed'
+    check (status in ('proposed', 'approved', 'rejected')),
+  decided_by uuid references users(id),
+  decided_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index tuning_proposals_open_unique
+  on tuning_proposals (organization_id, parameter_key)
+  where status = 'proposed';
+create index tuning_proposals_organization_status_idx
+  on tuning_proposals (organization_id, status, created_at desc);
+
+create table learning_parameters (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  parameter_key text not null,
+  value int not null check (value between -15 and 15),
+  version int not null check (version >= 1),
+  active boolean not null default true,
+  source_proposal_id uuid references tuning_proposals(id),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  unique (organization_id, parameter_key, version)
+);
+create unique index learning_parameters_active_unique
+  on learning_parameters (organization_id, parameter_key)
+  where active;

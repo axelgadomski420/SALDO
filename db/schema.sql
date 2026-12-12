@@ -1,4 +1,9 @@
--- SALDO Foundation schema (PostgreSQL).
+-- SALDO schema snapshot (PostgreSQL) — PODGLAD, nie zrodlo prawdy.
+-- Zrodlem prawdy sa wersjonowane migracje w db/migrations/ stosowane przez
+-- `npm run db:migrate` (docs/MIGRATIONS.md). Ten plik odzwierciedla schemat
+-- po zastosowaniu wszystkich migracji i sluzy do szybkiego przegladu;
+-- NIE stosuj go bezposrednio na bazie z danymi. Po dodaniu migracji
+-- zaktualizuj snapshot w tym samym commicie.
 -- Design rules: tenant isolation by organization_id on every row, money as
 -- integer minor units, append-only audit, explicit corrections only.
 
@@ -44,11 +49,13 @@ create table sessions (
 create index sessions_user_idx on sessions (user_id);
 create index sessions_expires_idx on sessions (expires_at);
 
--- TOTP secret per user. The application must encrypt this value with a
--- KMS-managed key before production use; it is never returned by the API.
+-- TOTP secret per user, encrypted at rest with AES-256-GCM
+-- (AUTH_SECRET_KEY, format v1.<iv>.<tag>.<ciphertext>); legacy plaintext
+-- rows are re-encrypted lazily on first successful read. Never returned
+-- by the API.
 create table mfa_secrets (
   user_id uuid primary key references users(id) on delete cascade,
-  totp_secret_base32 text not null,
+  totp_secret_encrypted text not null,
   confirmed_at timestamptz,
   created_at timestamptz not null default now()
 );
@@ -73,8 +80,6 @@ create table memberships (
 create index memberships_user_idx on memberships (user_id);
 
 -- Every source document gets an Evidence ID; journal entries must cite one.
--- Pre-production project: this schema file is the migration source; a
--- versioned migration tool arrives before the first production deployment.
 create table documents (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references organizations(id),

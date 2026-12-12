@@ -3,7 +3,7 @@
  * app backed by a real PostgreSQL database.
  *
  * Prerequisites (see docs/INTEGRATION_TEST.md):
- *   - database created and db/schema.sql applied,
+ *   - database created and migrations applied (npm run db:migrate),
  *   - app running with DATABASE_URL set (SALDO_BASE_URL, default
  *     http://127.0.0.1:3000).
  *
@@ -67,7 +67,7 @@ class Client {
     } catch {
       /* non-JSON body stays null; assertions below report the status */
     }
-    return { status: response.status, data, text };
+    return { status: response.status, data, text, headers: response.headers };
   }
 }
 
@@ -1973,5 +1973,112 @@ r = await alice.request("/api/auth/me");
 expectStatus(r, 200, "me after re-login");
 assert.equal(r.data.user.email, aliceEmail);
 ok("ponowne logowanie działa");
+
+
+// 9. P0 hardening: health, security headers, body limits, rate limiting
+r = await alice.request("/api/health");
+expectStatus(r, 200, "health readiness");
+assert.equal(r.data.database, "ok");
+assert.ok(
+  r.data.migrationVersion >= 2,
+  `health reports migration version, got ${r.data.migrationVersion}`,
+);
+assert.match(r.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
+assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+assert.ok(r.headers.get("x-request-id"), "request id header present");
+r = await alice.request("/api/health/live");
+expectStatus(r, 200, "health liveness");
+ok("health sprawdza bazę i wersję migracji; nagłówki bezpieczeństwa obecne");
+
+{
+  const wrongType = await fetch(`${BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "text/plain" },
+    body: JSON.stringify({ email: aliceEmail, password: PASSWORD }),
+  });
+  assert.equal(wrongType.status, 415, "wrong content type rejected");
+  const oversized = await fetch(`${BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: aliceEmail, password: "x".repeat(1_100_000) }),
+  });
+  assert.equal(oversized.status, 413, "oversized JSON body rejected");
+}
+ok("limit rozmiaru body (413) i walidacja Content-Type (415)");
+
+{
+  const hammerEmail = `e2e-hammer-${runId}@example.invalid`;
+  let lastStatus = 0;
+  let retryAfter = null;
+  for (let i = 0; i < 21; i += 1) {
+    const attempt = await fetch(`${BASE}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: hammerEmail, password: "Zle-Haslo-999" }),
+    });
+    lastStatus = attempt.status;
+    retryAfter = attempt.headers.get("retry-after");
+    await attempt.text();
+    if (i < 20) assert.equal(lastStatus, 401, `attempt ${i + 1} within limit`);
+  }
+  assert.equal(lastStatus, 429, "21st login attempt for one account is rate limited");
+  assert.ok(retryAfter, "Retry-After header present on 429");
+}
+ok("rate limiting logowania per konto: 429 z Retry-After");
+
+// Optional MFA-at-rest check: needs direct DB access and AUTH_SECRET_KEY
+// configured in the app (see docs/INTEGRATION_TEST.md). A legacy plaintext
+// TOTP row must be re-encrypted on first successful verification.
+if (process.env.SALDO_E2E_DATABASE_URL) {
+  const { createHmac } = await import("node:crypto");
+  const pg = (await import("pg")).default;
+  const db = new pg.Client({ connectionString: process.env.SALDO_E2E_DATABASE_URL });
+  await db.connect();
+  try {
+    const mfaEmail = `e2e-mfa-${runId}@example.invalid`;
+    const reg = await new Client().request("/api/auth/register", {
+      method: "POST",
+      json: { email: mfaEmail, password: PASSWORD, displayName: "E2E MFA" },
+    });
+    expectStatus(reg, 201, "mfa user register");
+    const secretBase32 = "JBSWY3DPEHPK3PXP";
+    await db.query("update users set mfa_enabled = true where email = $1", [mfaEmail]);
+    await db.query(
+      `insert into mfa_secrets (user_id, totp_secret_encrypted)
+       select id, $2 from users where email = $1`,
+      [mfaEmail, secretBase32],
+    );
+    // RFC 6238 code for the known test secret.
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let bits = 0; let value = 0; const bytes = [];
+    for (const ch of secretBase32) {
+      value = (value << 5) | alphabet.indexOf(ch); bits += 5;
+      if (bits >= 8) { bytes.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
+    }
+    const counter = Math.floor(Date.now() / 1000 / 30);
+    const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(counter));
+    const digest = createHmac("sha1", Buffer.from(bytes)).update(msg).digest();
+    const offset = digest[digest.length - 1] & 0x0f;
+    const code = String(
+      (((digest[offset] & 0x7f) << 24) | ((digest[offset + 1] & 0xff) << 16) |
+        ((digest[offset + 2] & 0xff) << 8) | (digest[offset + 3] & 0xff)) % 1_000_000,
+    ).padStart(6, "0");
+    const login = await new Client().request("/api/auth/login", {
+      method: "POST",
+      json: { email: mfaEmail, password: PASSWORD, totpCode: code },
+    });
+    expectStatus(login, 200, "mfa login with legacy plaintext secret");
+    const { rows } = await db.query(
+      `select totp_secret_encrypted from mfa_secrets
+        where user_id = (select id from users where email = $1)`,
+      [mfaEmail],
+    );
+    assert.match(rows[0].totp_secret_encrypted, /^v1\./, "secret re-encrypted at rest");
+    assert.notEqual(rows[0].totp_secret_encrypted, secretBase32);
+    ok("sekret TOTP zaszyfrowany w bazie (lazy re-encrypt legacy plaintext)");
+  } finally {
+    await db.end();
+  }
+}
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

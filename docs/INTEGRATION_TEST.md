@@ -24,7 +24,9 @@ strategy_outcome), SCOUT i LEGAL (sygnały rosnącego/uśpionego
 kontrahenta z faktur, rejestr źródeł, kalendarz compliance JDG kontra
 spółka, rejestr zmian prawnych i ostrzeżenie agenta LEGAL; odświeżenie
 kursów NBP tylko gdy sieć dostępna — inaczej jawny błąd 502 i pominięcie
-kroku), OPERATOR i LEARNING (kolejkowanie briefingu i propozycji,
+kroku), P0 hardening (health z wersją migracji, nagłówki bezpieczeństwa,
+413/415, rate limit logowania 429, opcjonalnie szyfrowanie TOTP
+w bazie przy SALDO_E2E_DATABASE_URL), OPERATOR i LEARNING (kolejkowanie briefingu i propozycji,
 idempotencja, odrzucenie płatności jako operacji mandatowej, harmonogram,
 przetwarzanie cronem/przez API ze śladem PCAFE-lite, zablokowana
 synchronizacja KSeF bez połączenia, anulowanie, karty skuteczności
@@ -44,7 +46,7 @@ błędu 502.
 ```bash
 docker run -d --name saldo-pg -e POSTGRES_PASSWORD=saldo-dev \
   -e POSTGRES_DB=saldo -p 54329:5432 postgres:16
-psql "postgres://postgres:saldo-dev@127.0.0.1:54329/saldo" -f db/schema.sql
+DATABASE_URL=postgres://postgres:saldo-dev@127.0.0.1:54329/saldo npm run db:migrate
 
 DATABASE_URL="postgres://postgres:saldo-dev@127.0.0.1:54329/saldo" \
 KSEF_CREDENTIAL_KEY="$(openssl rand -base64 32)" \
@@ -65,7 +67,7 @@ sudo apt-get install postgresql postgresql-contrib   # Debian/Ubuntu
 initdb -D /tmp/saldo-pgdata
 pg_ctl -D /tmp/saldo-pgdata -o "-p 54329 -k /tmp" start
 createdb -h /tmp -p 54329 saldo
-psql -h /tmp -p 54329 -d saldo -f db/schema.sql
+DATABASE_URL=postgres://127.0.0.1:54329/saldo npm run db:migrate
 ```
 
 Następnie uruchom aplikację z `DATABASE_URL` wskazującym tę bazę (jak wyżej)
@@ -80,6 +82,8 @@ i `npm run test:integration`.
 | `KSEF_CREDENTIAL_KEY` | 32 bajty base64; w teście dowolny wygenerowany lokalnie |
 | `DOCUMENT_STORAGE_DIR` | katalog magazynu dokumentów (tymczasowy) |
 | `CRON_SECRET` | opcjonalny; gdy ustawiony w aplikacji i teście, scenariusz sprawdza cron briefingu (bez niego oczekiwane 503) |
+| `AUTH_SECRET_KEY` | 32 bajty base64 w aplikacji; wymagany do kroku MFA |
+| `SALDO_E2E_DATABASE_URL` | opcjonalny; gdy ustawiony, e2e sprawdza szyfrowanie sekretu TOTP w bazie (lazy re-encrypt) |
 
 Klucze dostawców (KSeF token, Salt Edge, AI) celowo **nie** są ustawiane —
 test sprawdza uczciwe stany „niepołączony/nieskonfigurowany”. Testy

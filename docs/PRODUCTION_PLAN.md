@@ -66,11 +66,9 @@ wcześniej.
 
 ### Czego audyt NIE znalazł w kodzie
 
-Brak: systemu migracji bazy (jest tylko `db/schema.sql` stosowany od
-zera), kopii zapasowych, logowania strukturalnego/metryk/alertów (zero
-`console.*` i zero bibliotek observability w `src/`), rate limitingu
-aplikacji, nagłówków bezpieczeństwa HTTP (`next.config.ts` ma tylko
-`reactStrictMode`), CSRF tokenów (ochrona oparta o SameSite=Lax),
+Brak (stan audytu; migracje, rate limiting, nagłówki i logi JSON
+wdrożone w przyroście P0 hardening — patrz statusy P0 niżej): kopii
+zapasowych, metryk/alertów, CSRF tokenów (ochrona oparta o SameSite=Lax),
 płatności/subskrypcji (zero kodu Stripe/billing), i18n EN (interfejs
 wyłącznie PL, `lang="pl"`, formatowanie `pl-PL` na sztywno w wielu
 miejscach), PWA (brak manifestu i service workera), OpenAPI własnego API,
@@ -78,7 +76,8 @@ wersjonowania API, eksportu/usuwania danych RODO, skanowania antywirusowego
 dokumentów, magazynu S3 (tylko lokalny dysk), Redis/Qdrant (architektura
 docelowa, nie kod), testów obciążeniowych, testów dostępności WCAG
 (55 wystąpień aria/role/alt w UI — obecne, ale nieaudytowane).
-Endpoint `/api/health` zwraca statyczne `ok` bez sprawdzenia bazy.
+Endpoint `/api/health` w audycie zwracał statyczne `ok`; po P0
+sprawdza bazę i wersję migracji, a `/api/health/live` jest liveness.
 
 ## 2. Blokady: P0 / P1 / P2
 
@@ -89,13 +88,13 @@ na decyzje i konta zewnętrzne.
 
 | # | Blokada | Uzasadnienie | Szacunek |
 | --- | --- | --- | --- |
-| P0-1 | **System migracji bazy** | `schema.sql` działa tylko od zera. Pierwsza zmiana schematu na produkcji z danymi klienta bez migracji = ręczne SQL i ryzyko utraty danych. Potrzebne: wersjonowane migracje (np. node-pg-migrate lub własny runner), tabela wersji, migracja bazowa = obecny schemat, test migracji w e2e. | 2–3 dni |
+| P0-1 | **System migracji bazy** ✅ zrobione (runner z advisory lockiem, checksumami, baseline i dry-run; docs/MIGRATIONS.md) | `schema.sql` działa tylko od zera. Pierwsza zmiana schematu na produkcji z danymi klienta bez migracji = ręczne SQL i ryzyko utraty danych. Potrzebne: wersjonowane migracje (np. node-pg-migrate lub własny runner), tabela wersji, migracja bazowa = obecny schemat, test migracji w e2e. | 2–3 dni |
 | P0-2 | **Wdrożenie staging + produkcja** | Produktu nie da się dziś pokazać klientowi. Hosting aplikacji, zarządzany PostgreSQL, TLS, domena, zmienne środowiskowe (sekcja 3). | 2–4 dni |
 | P0-3 | **Kopie zapasowe i odtwarzanie** | Dane finansowe klientów bez backupu to ryzyko egzystencjalne i prawne. Automatyczny backup PostgreSQL (PITR lub dzienne snapshoty) + backup magazynu dokumentów + **przetestowane odtworzenie** na osobnym środowisku. | 1–2 dni |
 | P0-4 | **Magazyn dokumentów S3-compatible** | Lokalny dysk nie przeżyje redeploya w większości hostingów i nie skaluje się. Interfejs `DocumentStorage` istnieje — potrzebny adapter S3, szyfrowanie w spoczynku, wersjonowanie obiektów. | 1–2 dni |
-| P0-5 | **Dokończenie auth** | Brak: enrollment MFA w UI (TOTP działa tylko przy logowaniu, sekret w bazie w postaci jawnej `totp_secret_base32` — do zaszyfrowania jak tokeny KSeF), reset hasła, weryfikacja adresu email, zaproszenia i zarządzanie członkami organizacji. Bez resetu hasła pierwszy klient, który zapomni hasła, wymaga ręcznej interwencji w bazie. | 4–6 dni |
-| P0-6 | **Rate limiting i nagłówki bezpieczeństwa** | Brak limitu prób logowania/rejestracji (brute force, spam kont), brak CSP/HSTS/X-Frame-Options. Minimum: limit per IP+email na endpointach auth, nagłówki w `next.config.ts`/middleware, blokada konta po serii błędów. | 1–2 dni |
-| P0-7 | **Observability minimum** | Zero logów strukturalnych, metryk i alertów = awarię zgłosi klient. Minimum: logi JSON z request id, Sentry (lub odpowiednik) na błędy, health check sprawdzający bazę, alert uptime i alert błędów 5xx, dashboard podstawowych metryk. | 2–3 dni |
+| P0-5 | **Dokończenie auth** | Brak: enrollment MFA w UI (TOTP działa tylko przy logowaniu, sekret TOTP szyfrowany AES-256-GCM od P0 hardeningu, z lazy re-encrypt), reset hasła, weryfikacja adresu email, zaproszenia i zarządzanie członkami organizacji. Bez resetu hasła pierwszy klient, który zapomni hasła, wymaga ręcznej interwencji w bazie. | 4–6 dni |
+| P0-6 | **Rate limiting i nagłówki bezpieczeństwa** ✅ zrobione (middleware: CSP/HSTS/limity body/429; liczniki w pamięci jednej instancji, Redis przed skalą) | Brak limitu prób logowania/rejestracji (brute force, spam kont), brak CSP/HSTS/X-Frame-Options. Minimum: limit per IP+email na endpointach auth, nagłówki w `next.config.ts`/middleware, blokada konta po serii błędów. | 1–2 dni |
+| P0-7 | **Observability minimum** ◐ częściowo (logi JSON, request id, health z bazą i wersją migracji, onRequestError; brak Sentry, metryk i alertów) | Zero logów strukturalnych, metryk i alertów = awarię zgłosi klient. Minimum: logi JSON z request id, Sentry (lub odpowiednik) na błędy, health check sprawdzający bazę, alert uptime i alert błędów 5xx, dashboard podstawowych metryk. | 2–3 dni |
 | P0-8 | **Płatności i subskrypcje** | Cennik istnieje w kodzie, ale nie ma jak pobrać pieniędzy: Stripe (lub polski operator) — checkout, webhooki, okres próbny, faktury za abonament, obsługa nieudanej płatności, blokada/ograniczenie po zaległości, anulowanie. | 4–7 dni |
 | P0-9 | **Dokumenty prawne i RODO** | Brak regulaminu, polityki prywatności, umowy powierzenia (DPA), rejestru czynności, procedury incydentów, eksportu i usuwania danych klienta. Bez tego sprzedaż firmom jest ryzykowna prawnie; DPA będzie wymagane przez każdego poważnego klienta i przez dostawców AI/bankowych. Treść prawna wymaga prawnika — inżynieria: strony, akceptacja przy rejestracji, eksport danych organizacji, usuwanie konta. | 3–5 dni inżynierii + czas prawnika |
 | P0-10 | **CI na GitHubie** | `.github/workflows/ci.yml` istnieje tylko lokalnie — aplikacja Muse nie ma uprawnienia Workflows, więc testy nie biegną automatycznie przy pushu. Właściciel musi dodać plik ręcznie przez interfejs GitHuba albo nadać uprawnienie; do tego czasu każdy push jest niezweryfikowany maszynowo poza lokalnym e2e. | 0,5 dnia (decyzja właściciela) |
