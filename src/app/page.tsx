@@ -11,7 +11,11 @@ export default function HomePage() {
     <main className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
-        <span className="stage">Etap I · Foundation</span>
+        <nav className="nav-links" aria-label="Konto">
+          <span className="stage">Etap I · Foundation</span>
+          <a href="/login">Zaloguj się</a>
+          <a href="/register">Załóż konto</a>
+        </nav>
       </header>
 
       <section className="hero">

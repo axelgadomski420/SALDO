@@ -18,7 +18,10 @@ rezultaty — przy pełnej rozliczalności każdej operacji.
 
 Ten etap obejmuje fundament: model organizacji i ról, deterministyczny rdzeń
 pieniężny i księgowy, rejestr audytu, schemat bazy danych, pulpit ze stanami
-pustymi oraz dokumentację architektury.
+pustymi oraz dokumentację architektury. Działa już uwierzytelnianie
+(rejestracja, logowanie z opcjonalnym TOTP MFA, sesje) i tworzenie
+organizacji JDG/spółka/NGO z walidacją NIP — wymaga PostgreSQL pod
+`DATABASE_URL`; bez bazy API uczciwie zwraca 503.
 
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie ma:
 KSeF, bankowość, OCR i agenci AI pojawią się jako rzeczywiste adaptery

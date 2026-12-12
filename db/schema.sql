@@ -24,16 +24,53 @@ create table users (
   id uuid primary key default gen_random_uuid(),
   email citext not null unique,
   display_name text not null,
+  -- scrypt hash in the format scrypt$N$r$p$salt$hash; never a plain password.
+  password_hash text,
+  email_verified_at timestamptz,
   mfa_enabled boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Sessions store only the SHA-256 hash of the bearer token.
+create table sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  token_hash char(64) not null unique,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz
+);
+create index sessions_user_idx on sessions (user_id);
+create index sessions_expires_idx on sessions (expires_at);
+
+-- TOTP secret per user. The application must encrypt this value with a
+-- KMS-managed key before production use; it is never returned by the API.
+create table mfa_secrets (
+  user_id uuid primary key references users(id) on delete cascade,
+  totp_secret_base32 text not null,
+  confirmed_at timestamptz,
   created_at timestamptz not null default now()
 );
 
+create table mfa_recovery_codes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(id) on delete cascade,
+  code_hash char(64) not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index mfa_recovery_codes_user_idx on mfa_recovery_codes (user_id);
+
+create unique index organizations_nip_unique
+  on organizations (nip) where nip is not null;
 create table memberships (
   organization_id uuid not null references organizations(id),
   user_id uuid not null references users(id),
   role member_role not null,
   primary key (organization_id, user_id)
 );
+create index memberships_user_idx on memberships (user_id);
 
 -- Every source document gets an Evidence ID; journal entries must cite one.
 create table documents (

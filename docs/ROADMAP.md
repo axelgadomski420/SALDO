@@ -7,7 +7,13 @@
 - [x] Audyt append-only z łańcuchem hashy
 - [x] Schemat bazy danych (organizacje, członkostwa, dokumenty, księgi, audyt)
 - [x] Pulpit ze stanem pustym (bez fikcyjnych danych) i endpoint health
-- [ ] Uwierzytelnianie + MFA, tworzenie organizacji
+- [x] Uwierzytelnianie: rejestracja, logowanie, sesje (hash tokenu w bazie),
+      hasła scrypt, weryfikacja TOTP MFA przy logowaniu
+- [x] Tworzenie organizacji (JDG/spółka/NGO, walidacja NIP, reżim podatkowy,
+      membership owner i wpis audytu w jednej transakcji)
+- [ ] Włączenie MFA przez użytkownika (enrollment TOTP + kody odzyskiwania)
+- [ ] Weryfikacja adresu email i reset hasła
+- [ ] Zaproszenia do organizacji i zarządzanie członkami
 - [ ] Dokumenty: przyjęcie, bezpieczne przechowywanie, Evidence ID
 - [ ] Adapter KSeF 2.0 (oficjalne API MF) z ekranem podłączenia
 - [ ] Adapter bankowy w trybie odczytu (Open Banking)

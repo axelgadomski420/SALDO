@@ -1,0 +1,140 @@
+import { createHash } from "node:crypto";
+import { NextResponse } from "next/server";
+import { appendAuditEvent } from "@/domain/audit";
+import { validateOrganizationInput } from "@/domain/organizations";
+import { currentUser } from "@/server/currentUser";
+import { getPool, isUniqueViolation } from "@/server/db";
+import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+
+const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
+
+export async function GET() {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const user = await currentUser(pool);
+  if (!user) return jsonError(401, "Nie jesteś zalogowany.");
+
+  const { rows } = await pool.query(
+    `select o.id, o.kind, o.legal_name, o.nip, o.tax_regime, m.role, o.created_at
+       from memberships m
+       join organizations o on o.id = m.organization_id
+      where m.user_id = $1
+      order by o.created_at asc`,
+    [user.id],
+  );
+  return NextResponse.json({
+    organizations: (
+      rows as {
+        id: string;
+        kind: string;
+        legal_name: string;
+        nip: string | null;
+        tax_regime: string;
+        role: string;
+        created_at: string;
+      }[]
+    ).map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      legalName: row.legal_name,
+      nip: row.nip,
+      taxRegime: row.tax_regime,
+      role: row.role,
+      createdAt: row.created_at,
+    })),
+  });
+}
+
+export async function POST(request: Request) {
+  const pool = getPool();
+  if (!pool) return databaseNotConfigured();
+  const user = await currentUser(pool);
+  if (!user) return jsonError(401, "Zaloguj się, aby utworzyć organizację.");
+
+  const body = await readJsonBody(request);
+  if (!body) return jsonError(400, "Nieprawidłowe dane żądania.");
+
+  const validation = validateOrganizationInput(body);
+  if (!validation.ok) {
+    return jsonError(400, "Popraw dane organizacji.", { errors: validation.errors });
+  }
+  const input = validation.value;
+
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const { rows } = await client.query(
+      `insert into organizations (kind, tax_regime, legal_name, nip)
+       values ($1, $2, $3, $4)
+       returning id, kind, legal_name, nip, tax_regime, created_at`,
+      [input.kind, input.taxRegime, input.legalName, input.nip],
+    );
+    const organization = rows[0] as {
+      id: string;
+      kind: string;
+      legal_name: string;
+      nip: string | null;
+      tax_regime: string;
+      created_at: string;
+    };
+
+    await client.query(
+      "insert into memberships (organization_id, user_id, role) values ($1, $2, 'owner')",
+      [organization.id, user.id],
+    );
+
+    const audit = appendAuditEvent(
+      [],
+      {
+        organizationId: organization.id,
+        actor: user.id,
+        action: "organization.created",
+        subject: organization.id,
+        occurredAt: new Date().toISOString(),
+        details: { kind: input.kind, taxRegime: input.taxRegime },
+      },
+      sha256,
+    );
+    await client.query(
+      `insert into audit_events
+         (organization_id, sequence, actor, action, subject, details,
+          previous_hash, hash, occurred_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        audit.organizationId,
+        audit.sequence,
+        audit.actor,
+        audit.action,
+        audit.subject,
+        JSON.stringify(audit.details ?? {}),
+        audit.previousHash,
+        audit.hash,
+        audit.occurredAt,
+      ],
+    );
+
+    await client.query("commit");
+    return NextResponse.json(
+      {
+        organization: {
+          id: organization.id,
+          kind: organization.kind,
+          legalName: organization.legal_name,
+          nip: organization.nip,
+          taxRegime: organization.tax_regime,
+          role: "owner",
+          createdAt: organization.created_at,
+        },
+      },
+      { status: 201 },
+    );
+  } catch (error) {
+    await client.query("rollback");
+    if (isUniqueViolation(error)) {
+      return jsonError(409, "Organizacja z tym NIP już istnieje w SALDO.");
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
