@@ -980,6 +980,9 @@ async function anonymizeAuditChain(
 }
 
 const HELD_TABLE_DELETES: readonly string[] = [
+  "financial_statements",
+  "statement_year_closings",
+  "statement_account_mappings",
   "payroll_items",
   "employee_absences",
   "payroll_runs",
@@ -1217,6 +1220,11 @@ async function purgeOrganization(
         ["fixed_asset_inventories", "completed_by"],
         ["tax_obligations", "completed_by"],
         ["onboarding_imports", "created_by"],
+        ["financial_statements", "prepared_by"],
+        ["financial_statements", "approved_by"],
+        ["statement_year_closings", "created_by"],
+        ["statement_year_closings", "posted_by"],
+        ["statement_account_mappings", "updated_by"],
       ] as const) {
         await client.query(
           `update ${table} set ${column} = null where organization_id = $1`,

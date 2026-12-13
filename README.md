@@ -179,6 +179,12 @@ API publiczne v1 dla integracji zewnętrznych: klucze API ze zakresami
 `/api/openapi.json`, dokumentacja `/developers`, webhooki wychodzące
 podpisane HMAC — ekran /settings/api, szczegóły w
 [docs/API.md](docs/API.md).
+Sprawozdania finansowe mikro/mała/inna/NGO z ksiąg (bilans, RZiS
+porównawczy i kalkulacyjny, informacja dodatkowa, zmiany w kapitale,
+przepływy, kontrole, zamknięcie roku, XML strukturalny MF,
+zatwierdzenie owner+MFA; podpis i KRS poza systemem) — ekran
+/statements, szczegóły w
+[docs/FINANCIAL_STATEMENTS.md](docs/FINANCIAL_STATEMENTS.md).
 Kolektyw domykają OPERATOR i LEARNING: OPERATOR wykonuje
 z kolejki wyłącznie bezpieczne operacje wewnętrzne (odświeżanie ustaleń,
 propozycje dekretacji, briefing, raport miesięczny, ocena prognoz, kursy

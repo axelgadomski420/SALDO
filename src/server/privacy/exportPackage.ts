@@ -591,6 +591,27 @@ const ORG_AREAS: readonly {
             from webhook_deliveries where organization_id = $1 order by created_at`,
   },
   {
+    file: "data/financial-statements.json",
+    sql: `select id, fiscal_year, variant, pnl_variant, status, version,
+                 parent_id, correction_reason, payload, notes, approved_at,
+                 filed_at, filing_document_id, created_at
+            from financial_statements where organization_id = $1
+           order by fiscal_year, version`,
+  },
+  {
+    file: "data/statement-account-mappings.json",
+    sql: `select account_code, position_code, created_at, updated_at
+            from statement_account_mappings where organization_id = $1
+           order by account_code`,
+  },
+  {
+    file: "data/statement-year-closings.json",
+    sql: `select id, fiscal_year, status, result_minor, payload,
+                 journal_entry_id, posted_at, created_at
+            from statement_year_closings where organization_id = $1
+           order by fiscal_year`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

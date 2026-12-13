@@ -65,6 +65,17 @@
       OpenAPI 3.1 z definicji tras + /developers PL/EN; webhooki
       wychodzące HMAC z retry/dead-letter i ochroną SSRF; UI
       /settings/api PL/EN
+- [x] Sprawozdania finansowe (migracja 0016,
+      docs/FINANCIAL_STATEMENTS.md): warianty mikro/mała/inna/NGO wg
+      załączników 4/5/1/6 i progów art. 3 z ostrzeżeniem, mapowanie kont
+      z nadpisaniami, dane porównawcze, bilans/RZiS (porównawczy
+      i kalkulacyjny), informacja dodatkowa z danymi SALDO i polami
+      ręcznymi, zmiany w kapitale i przepływy pośrednie, kontrole
+      blokujące, zamknięcie roku 860/820 + bilans otwarcia, XML
+      strukturalny MF/HTML/CSV, draft/approved/filed z zatwierdzeniem
+      owner+MFA i korektami-wersjami, JDG bez atrapy, ACCOUNTANT/LEGAL
+      i briefing, UI /statements PL/EN; bez podpisu i wysyłki KRS,
+      XML bez walidacji XSD
 - [ ] KSeF: sesje wsadowe, korekty zaliczkowe/rozliczające
       (KOR_ZAL/KOR_ROZ), korekta zbiorcza, załączniki, tryb offline24/
       awaryjny, harmonogram synchronizacji

@@ -28,6 +28,7 @@ import { latestFxRates } from "@/server/fx";
 import { fixedAssetsNetMinor } from "@/server/assets/service";
 import { payrollContext } from "@/server/payroll/service";
 import { jpkReadiness } from "@/server/tax/jpk";
+import { statementReadiness } from "@/server/statements/service";
 import {
   loadLegalContext,
   loadScoutContext,
@@ -363,6 +364,9 @@ export async function loadTwinBundle(
   ).catch(() => undefined);
 
   const extras: AgentExtras = {
+    statements: await statementReadiness(pool, organizationId, asOf).catch(
+      () => null,
+    ),
     accounting: accountingContext,
     ngo: ngoContext,
     reports: reportContext,

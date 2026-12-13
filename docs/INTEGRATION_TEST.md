@@ -39,7 +39,10 @@ synchronizacja KSeF bez połączenia, anulowanie, karty skuteczności
 14 agentów, propozycja strojenia z backtestem, zatwierdzenie parametru
 i rollback), uczciwe statusy integracji
 (KSeF/bankowość/AI nieskonfigurowane), granica tenanta, wylogowanie
-i ponowne logowanie oraz P0-13 onboarding (świeża organizacja, kreator
+i ponowne logowanie, sprawozdania finansowe (księgi roku spółki →
+sprawozdanie mikro z równoważącym się bilansem → XML MF → zatwierdzenie
+owner+MFA → oznaczenie złożenia KRS, granica tenanta; wymaga
+SALDO_E2E_DATABASE_URL do seedowania ksiąg) oraz P0-13 onboarding (świeża organizacja, kreator
 z zapisywanym postępem i pomijaniem, import historycznych faktur CSV:
 podgląd, wszystko-albo-nic z Evidence ID, import częściowy, deduplikacja
 wobec bazy, faktura `imported` z zablokowaną wysyłką do KSeF, saldo

@@ -122,6 +122,12 @@ export interface BriefingInput {
       readonly severity: "warning" | "critical";
     }[];
   } | null;
+  readonly statementReadiness?: {
+    readonly year: number;
+    readonly prepareDue: string;
+    readonly status: string | null;
+    readonly blockers: number;
+  } | null;
   readonly reviewQueueCount: number;
   readonly needsReconciliationCount: number;
   /** Categories whose last-30d outflow grew vs the previous 30d. */
@@ -461,6 +467,16 @@ function attentionSection(input: BriefingInput): BriefingItem[] {
     items.push({
       text: phraseFor(input.language ?? "pl", "[LEGAL] {0} — termin {1}{2}. Informacja compliance, nie porada prawna; szczegóły na ekranie SCOUT i LEGAL.", translatePhrase(input.language ?? "pl", deadline.title), formatDateFor(input.language ?? "pl", deadline.dueDate), deadline.status === "overdue" ? phraseFor(input.language ?? "pl", "(przeterminowany)") : ""),
       severity: deadline.status === "overdue" ? "critical" : "warning",
+    });
+  }
+  if (input.statementReadiness && input.statementReadiness.status !== "filed") {
+    const st = input.statementReadiness;
+    items.push({
+      text:
+        input.language === "en"
+          ? `[ACCOUNTANT] Financial statement for ${st.year}: ${st.status ?? "no draft"}, preparation deadline ${st.prepareDue}, ${st.blockers} blocking control(s). Signing and KRS filing happen outside SALDO.`
+          : `[ACCOUNTANT] Sprawozdanie finansowe za ${st.year}: ${st.status ?? "brak szkicu"}, termin sporządzenia ${st.prepareDue}, kontroli blokujących: ${st.blockers}. Podpis i złożenie do KRS odbywają się poza SALDO.`,
+      severity: st.blockers > 0 ? "warning" : "info",
     });
   }
   const { integrations } = input.twin;

@@ -4802,4 +4802,172 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   }
 }
 
+
+// Financial statements: year books -> micro statement -> balanced ->
+// XML -> owner MFA approval -> filed marker; tenant boundary.
+if (process.env.SALDO_E2E_DATABASE_URL) {
+  const stmtOwner = new Client();
+  r = await stmtOwner.request("/api/auth/register", {
+    method: "POST",
+    json: {
+      email: `e2e-statements-${runId}@example.invalid`,
+      password: PASSWORD, displayName: "E2E Sprawozdania",
+      acceptTerms: true, acceptPrivacy: true,
+    },
+  });
+  expectStatus(r, 201, "register statements owner");
+  r = await stmtOwner.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E Sprawozdania Sp. z o.o. ${runId}`,
+      nip: randomNip(), taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create statements company");
+  const stmtOrgId = r.data.organization.id;
+  await activateBillingIfFake(stmtOwner, stmtOrgId);
+  // Seed chart via preview, then posted year books directly in test DB.
+  r = await stmtOwner.request(
+    `/api/statements?organizationId=${stmtOrgId}&year=2025&variant=micro`,
+  );
+  expectStatus(r, 200, "statements preview seeds chart");
+  const pg = (await import("pg")).default;
+  const db = new pg.Client({ connectionString: process.env.SALDO_E2E_DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query(
+      `insert into accounting_periods (organization_id, period, closed_at)
+       select $1, '2025-' || lpad(m::text, 2, '0'), now()
+         from generate_series(1, 12) as m
+       on conflict (organization_id, period)
+       do update set closed_at = now()`,
+      [stmtOrgId],
+    );
+    const entries = [
+      ["2025-01", "2025-01-15", "Kapitał początkowy", [["130", 10000000, 0], ["800", 0, 10000000]]],
+      ["2025-06", "2025-06-15", "Sprzedaż", [["200", 8000000, 0], ["700", 0, 8000000]]],
+      ["2025-06", "2025-06-20", "Wpłata od klienta", [["130", 6000000, 0], ["200", 0, 6000000]]],
+      ["2025-07", "2025-07-10", "Usługi obce", [["402", 2000000, 0], ["201", 0, 2000000]]],
+      ["2025-07", "2025-07-20", "Zapłata dostawcy", [["201", 1000000, 0], ["130", 0, 1000000]]],
+    ];
+    for (const [period, date, description, lines] of entries) {
+      const entry = await db.query(
+        `insert into journal_entries
+           (organization_id, period, entry_date, description, currency,
+            status, source_type, source_id, created_by, posted_at)
+         values ($1,$2,$3,$4,'PLN','posted','e2e-seed',$5,'e2e',now())
+         returning id`,
+        [stmtOrgId, period, date, description, `${runId}-${description}`],
+      );
+      for (const [code, debit, credit] of lines) {
+        await db.query(
+          `insert into journal_lines
+             (entry_id, organization_id, account_code, debit_minor, credit_minor)
+           values ($1,$2,$3,$4,$5)`,
+          [entry.rows[0].id, stmtOrgId, code, debit, credit],
+        );
+      }
+    }
+  } finally {
+    await db.end();
+  }
+  r = await stmtOwner.request(
+    `/api/statements?organizationId=${stmtOrgId}&year=2025&variant=micro`,
+  );
+  expectStatus(r, 200, "micro statement preview");
+  assert.equal(
+    r.data.preview.statement.totalAssetsMinor,
+    r.data.preview.statement.totalLiabilitiesMinor,
+    "balance sheet balances",
+  );
+  assert.equal(r.data.preview.statement.netResultMinor, 6000000);
+  assert.ok(
+    r.data.preview.statement.controls
+      .filter((c) => c.severity === "blocker")
+      .every((c) => c.ok),
+    "no blocking controls",
+  );
+  ok("sprawozdanie mikro z ksiąg roku: bilans się równoważy, wynik 60 000 zł");
+
+  r = await stmtOwner.request("/api/statements", {
+    method: "POST",
+    json: {
+      organizationId: stmtOrgId, action: "create", year: 2025,
+      variant: "micro", pnlVariant: "comparative",
+      notes: { incomeTaxMinor: 0, accountingPolicy: "Polityka e2e" },
+    },
+  });
+  expectStatus(r, 201, "create statement draft");
+  const statementId = r.data.statement.id;
+  assert.equal(r.data.statement.status, "draft");
+
+  r = await stmtOwner.request(
+    `/api/statements?organizationId=${stmtOrgId}&id=${statementId}&format=xml`,
+  );
+  expectStatus(r, 200, "statement XML export");
+  assert.match(r.text, /JednostkaMikro/);
+  assert.match(r.text, /SFJMIZ \(2\)/);
+  ok("XML e-sprawozdania mikro ze strukturą MF i sumami bilansu");
+
+  // MFA enrollment, then approval requires a valid code.
+  const { createHmac: hmac2 } = await import("node:crypto");
+  const totpFor2 = (secretBase32) => {
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let bits = 0; let value = 0; const bytes = [];
+    for (const ch of secretBase32.replace(/\s/g, "")) {
+      value = (value << 5) | alphabet.indexOf(ch); bits += 5;
+      if (bits >= 8) { bytes.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
+    }
+    const counter = Math.floor(Date.now() / 1000 / 30);
+    const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(counter));
+    const digest = hmac2("sha1", Buffer.from(bytes)).update(msg).digest();
+    const offset = digest[digest.length - 1] & 0x0f;
+    return String(
+      (((digest[offset] & 0x7f) << 24) | ((digest[offset + 1] & 0xff) << 16) |
+        ((digest[offset + 2] & 0xff) << 8) | (digest[offset + 3] & 0xff)) % 1_000_000,
+    ).padStart(6, "0");
+  };
+  r = await stmtOwner.request("/api/auth/mfa/enroll/start", {
+    method: "POST", json: { password: PASSWORD },
+  });
+  expectStatus(r, 200, "statements MFA enroll start");
+  const stmtSecret = r.data.enrollment.manualCode;
+  r = await stmtOwner.request("/api/auth/mfa/enroll/confirm", {
+    method: "POST", json: { code: totpFor2(stmtSecret) },
+  });
+  expectStatus(r, 200, "statements MFA enroll confirm");
+  const stmtRecovery = r.data.result.recoveryCodes;
+  r = await stmtOwner.request("/api/statements", {
+    method: "POST",
+    json: {
+      organizationId: stmtOrgId, action: "approve",
+      id: statementId, mfaCode: "000000",
+    },
+  });
+  expectStatus(r, 401, "statement approval requires MFA");
+  r = await stmtOwner.request("/api/statements", {
+    method: "POST",
+    json: {
+      organizationId: stmtOrgId, action: "approve",
+      id: statementId, mfaCode: stmtRecovery[0],
+    },
+  });
+  expectStatus(r, 200, "statement approved with MFA");
+  assert.equal(r.data.statement.status, "approved");
+  r = await stmtOwner.request("/api/statements", {
+    method: "POST",
+    json: { organizationId: stmtOrgId, action: "mark-filed", id: statementId },
+  });
+  expectStatus(r, 200, "statement marked filed");
+  assert.equal(r.data.statement.status, "filed");
+  ok("zatwierdzenie sprawozdania owner+MFA i oznaczenie złożenia KRS");
+
+  r = await bob.request(`/api/statements?organizationId=${stmtOrgId}&year=2025`);
+  expectStatus(r, 404, "statements tenant boundary");
+  ok("granica tenanta: obcy użytkownik nie widzi sprawozdań");
+} else {
+  console.log("skip - financial statements (ustaw SALDO_E2E_DATABASE_URL)");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

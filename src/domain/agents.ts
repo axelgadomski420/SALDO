@@ -150,7 +150,8 @@ export interface FindingEvidence {
     | "operator-task"
     | "learning-proposal"
     | "fixed-asset"
-    | "payroll";
+    | "payroll"
+    | "financial-statement";
   readonly id: string;
   readonly label: string;
 }
@@ -190,6 +191,18 @@ export interface AgentExtras {
   readonly legal?: LegalAgentContext;
   /** HR/payroll context; absent only in pure-domain tests. */
   readonly payroll?: PayrollAgentContext;
+  /** Financial-statement readiness; absent for JDG without full books. */
+  readonly statements?: StatementAgentContext | null;
+}
+
+export interface StatementAgentContext {
+  readonly year: number;
+  readonly prepareDue: string;
+  readonly approveDue: string;
+  readonly status: string | null;
+  readonly blockers: number;
+  readonly warnings: number;
+  readonly balanced: boolean;
 }
 
 export interface PayrollAgentContext {
@@ -1120,6 +1133,35 @@ export function accountantFindings(
     });
   }
 
+
+  const statement = extras.statements;
+  if (statement && statement.status !== "filed") {
+    const daysToPrepare = diffDays(twin.asOf, statement.prepareDue);
+    if (statement.blockers > 0 || daysToPrepare <= 60) {
+      findings.push({
+        agentId: "accountant",
+        type: "financial-statement-readiness",
+        severity:
+          daysToPrepare < 0 && !statement.status
+            ? "critical"
+            : statement.blockers > 0
+              ? "warning"
+              : "info",
+        title: `Sprawozdanie finansowe za ${statement.year}: ${statement.status ?? "brak szkicu"}`,
+        description: `Termin sporządzenia: ${statement.prepareDue} (art. 52 ustawy o rachunkowości), zatwierdzenia: ${statement.approveDue} (art. 53). Kontrole SALDO: ${statement.blockers} blokujących, ${statement.warnings} ostrzeżeń; bilans ${statement.balanced ? "się równoważy" : "się nie równoważy"}. Podpis i złożenie do KRS odbywają się poza SALDO.`,
+        evidence: [
+          {
+            kind: "financial-statement" as const,
+            id: String(statement.year),
+            label: `Sprawozdanie ${statement.year}`,
+          },
+        ],
+        recommendation:
+          "Otwórz ekran Sprawozdania finansowe: usuń kontrole blokujące, uzupełnij informację dodatkową, zatwierdź z MFA i wgraj potwierdzenie KRS po złożeniu.",
+        dedupeKey: `accountant:statement:${statement.year}:${statement.status ?? "none"}:${statement.blockers}`,
+      });
+    }
+  }
   return findings;
 }
 
