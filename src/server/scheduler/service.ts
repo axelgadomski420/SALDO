@@ -18,6 +18,7 @@ import { captureError, monitoringStatus, raiseAlert } from "@/server/monitoring/
 import { processOperatorTasks } from "@/server/operator/service";
 import { purgeDueDeletions } from "@/server/privacy/service";
 import { runMonthlyReportsCron } from "@/server/reports/service";
+import { processDueWebhookDeliveries } from "@/server/publicApi/service";
 
 /**
  * Unified scheduler dispatcher (P0-12). An external scheduler (hosting
@@ -119,6 +120,10 @@ const HANDLERS: Record<string, JobHandler> = {
       organizations += 1;
     }
     return { organizations, evaluated };
+  },
+  "webhook-deliveries": async (pool) => {
+    const result = await processDueWebhookDeliveries(pool);
+    return { ...result };
   },
   "ai-catalog-refresh": async (pool) => {
     const anchor = await firstOrganizationOwner(pool);

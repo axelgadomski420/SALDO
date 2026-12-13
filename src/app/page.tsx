@@ -51,6 +51,8 @@ export default async function HomePage() {
           <a href="/settings/members">{tr("nav.members")}</a>
           <a href="/settings/privacy">{tr("nav.privacy")}</a>
           <a href="/settings/system">{tr("nav.system")}</a>
+          <a href="/settings/api">{tr("nav.api")}</a>
+          <a href="/developers">Developers</a>
           <a href="/login">{tr("nav.login")}</a>
           <a href="/register">{tr("nav.register")}</a>
           <LanguageSwitcher />

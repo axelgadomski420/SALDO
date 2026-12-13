@@ -26,6 +26,7 @@ import {
   type SessionInvoiceStatus,
 } from "@/server/ksef/client";
 import { getConnection } from "@/server/ksef/connections";
+import { emitWebhookEvent } from "@/server/publicApi/service";
 import { credentialKey, decryptCredential } from "@/server/ksef/credentials";
 
 export class InvoiceError extends Error {
@@ -576,6 +577,19 @@ async function applyKsefStatus(
         details: { number: row.number, ksefNumber: row.ksef_number ?? "" },
       });
     }
+  }
+  if (mapped === "accepted" && invoice.status !== "accepted") {
+    await emitWebhookEvent(pool, {
+      organizationId,
+      type: "invoice.accepted",
+      data: {
+        invoiceId: row.id,
+        number: row.number,
+        ksefNumber: row.ksef_number,
+        grossMinor: Number(row.gross_minor),
+        currency: row.currency,
+      },
+    });
   }
   return row;
 }

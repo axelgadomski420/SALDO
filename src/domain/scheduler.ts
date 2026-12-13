@@ -77,6 +77,13 @@ export const SYSTEM_JOBS: readonly SystemJob[] = [
     timeoutSeconds: 600,
   },
   {
+    id: "webhook-deliveries",
+    label: "Dostawy webhooków wychodzących (retry z backoffem)",
+    schedule: { kind: "interval", minutes: 5 },
+    missedPolicy: "skip",
+    timeoutSeconds: 240,
+  },
+  {
     id: "ai-catalog-refresh",
     label: "Odświeżenie katalogu modeli AI (OpenRouter)",
     schedule: { kind: "daily", hour: 4, minute: 10 },

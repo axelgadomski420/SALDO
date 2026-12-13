@@ -4588,6 +4588,218 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   r = await bob.request(`/api/payroll?organizationId=${assetOrgId}`);
   expectStatus(r, 404, "payroll tenant boundary");
   ok("zestawienie DRA CSV i granica tenanta dla danych pracowniczych");
+
+  // Public API + OpenAPI + webhooks: key with MFA -> v1 twin (ETag/304)
+  // -> scope denial -> webhook capture -> document upload -> idempotent
+  // invoice draft -> revoke -> 401.
+  {
+    const { createHmac: hmac } = await import("node:crypto");
+    const totpFor = (secretBase32) => {
+      const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+      let bits = 0; let value = 0; const bytes = [];
+      for (const ch of secretBase32.replace(/\s/g, "")) {
+        value = (value << 5) | alphabet.indexOf(ch); bits += 5;
+        if (bits >= 8) { bytes.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
+      }
+      const counter = Math.floor(Date.now() / 1000 / 30);
+      const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(counter));
+      const digest = hmac("sha1", Buffer.from(bytes)).update(msg).digest();
+      const offset = digest[digest.length - 1] & 0x0f;
+      return String(
+        (((digest[offset] & 0x7f) << 24) | ((digest[offset + 1] & 0xff) << 16) |
+          ((digest[offset + 2] & 0xff) << 8) | (digest[offset + 3] & 0xff)) % 1_000_000,
+      ).padStart(6, "0");
+    };
+    r = await alice.request("/api/auth/mfa/enroll/start", {
+      method: "POST", json: { password: PASSWORD },
+    });
+    expectStatus(r, 200, "api MFA enroll start");
+    const apiTotpSecret = r.data.enrollment.manualCode;
+    r = await alice.request("/api/auth/mfa/enroll/confirm", {
+      method: "POST", json: { code: totpFor(apiTotpSecret) },
+    });
+    expectStatus(r, 200, "api MFA enroll confirm");
+    const apiRecoveryCodes = r.data.result.recoveryCodes;
+
+    r = await alice.request("/api/settings/api/keys", {
+      method: "POST",
+      json: {
+        organizationId: orgId, name: "E2E integracja", code: "000000",
+        scopes: ["twin:read", "documents:write", "invoices:write"],
+      },
+    });
+    expectStatus(r, 401, "api key creation requires MFA");
+    r = await alice.request("/api/settings/api/keys", {
+      method: "POST",
+      json: {
+        organizationId: orgId, name: "E2E integracja", code: apiRecoveryCodes[0],
+        scopes: ["twin:read", "documents:write", "invoices:write", "payroll:read"],
+      },
+    });
+    expectStatus(r, 400, "sensitive scope rejected for api key");
+    ok("klucz API: MFA wymagane, zakres payroll niedostępny dla kluczy");
+
+    r = await alice.request("/api/settings/api/keys", {
+      method: "POST",
+      json: {
+        organizationId: orgId, name: "E2E integracja", code: apiRecoveryCodes[0],
+        scopes: ["twin:read", "documents:write", "invoices:write"],
+      },
+    });
+    expectStatus(r, 201, "create api key");
+    const apiSecret = r.data.secret;
+    const apiKeyId = r.data.key.id;
+    assert.match(apiSecret, /^saldo_live_[A-Za-z0-9_-]{8}_/);
+    r = await alice.request(`/api/settings/api?organizationId=${orgId}`);
+    expectStatus(r, 200, "list api settings");
+    assert.ok(!r.text.includes(apiSecret), "secret never listed again");
+    assert.ok(!/secretHash|secret_hash/.test(r.text), "hash never exposed");
+    ok("klucz API utworzony, sekret pokazany raz i nieobecny na liście");
+
+    const bearer = { authorization: `Bearer ${apiSecret}` };
+    r = await new Client().request("/api/v1/twin", { headers: bearer });
+    expectStatus(r, 200, "v1 twin with api key");
+    assert.ok(r.data.twin, "twin payload");
+    const etag = r.headers.get("etag");
+    assert.ok(etag, "ETag present");
+    r = await new Client().request("/api/v1/twin", {
+      headers: { ...bearer, "if-none-match": etag },
+    });
+    expectStatus(r, 304, "v1 twin If-None-Match");
+    r = await new Client().request("/api/v1/documents", { headers: bearer });
+    expectStatus(r, 403, "v1 documents without read scope");
+    assert.ok(r.data.code, "error code present");
+    r = await new Client().request("/api/v1/twin");
+    expectStatus(r, 401, "v1 twin without key");
+    ok("API v1: twin z kluczem, ETag/304, brak zakresu 403, brak klucza 401");
+
+    r = await new Client().request("/api/openapi.json");
+    expectStatus(r, 200, "public openapi");
+    assert.equal(r.data.openapi, "3.1.0");
+    assert.ok(r.data.paths["/api/v1/twin"].get, "openapi twin path");
+    assert.ok(r.data.paths["/api/v1/documents"].post, "openapi documents path");
+    ok("OpenAPI 3.1 publiczne i zgodne z trasami v1");
+
+    // Webhook capture (requires app started with
+    // SALDO_WEBHOOK_ALLOW_LOOPBACK_TEST=true; see docs/INTEGRATION_TEST.md).
+    let capture = null;
+    let webhookSecret = null;
+    if (process.env.SALDO_E2E_WEBHOOK_CAPTURE === "1") {
+      const { createServer } = await import("node:http");
+      const received = [];
+      const server = createServer((req, res) => {
+        let body = "";
+        req.on("data", (chunk) => { body += chunk; });
+        req.on("end", () => {
+          received.push({ headers: req.headers, body });
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end("{}");
+        });
+      });
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+      capture = { server, received, port: server.address().port };
+      r = await alice.request("/api/settings/api/webhooks", {
+        method: "POST",
+        json: {
+          organizationId: orgId,
+          url: `http://127.0.0.1:${capture.port}/saldo-webhook`,
+          events: ["document.created"],
+        },
+      });
+      expectStatus(r, 201, "create webhook endpoint (loopback test mode)");
+      webhookSecret = r.data.secret;
+      assert.match(webhookSecret, /^whsec_/);
+    }
+
+    const apiPdf = new Blob(
+      [`%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n% api e2e ${runId}\n`],
+      { type: "application/pdf" },
+    );
+    const apiForm = new FormData();
+    apiForm.set("file", apiPdf, "api-dokument.pdf");
+    r = await new Client().request("/api/v1/documents", {
+      method: "POST", form: apiForm,
+      headers: { ...bearer, "idempotency-key": `e2e-doc-${runId}` },
+    });
+    expectStatus(r, 201, "v1 document upload");
+    assert.match(r.data.document.evidenceId, /^EV-\d{4}-/);
+    const apiForm2 = new FormData();
+    apiForm2.set("file", apiPdf, "api-dokument.pdf");
+    r = await new Client().request("/api/v1/documents", {
+      method: "POST", form: apiForm2,
+      headers: { ...bearer, "idempotency-key": `e2e-doc-${runId}` },
+    });
+    expectStatus(r, 201, "v1 document upload idempotent replay");
+    ok("API v1: wgranie dokumentu z Evidence ID i replay idempotencji");
+
+    if (capture) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      assert.equal(capture.received.length, 1, "one webhook delivery");
+      const delivery = capture.received[0];
+      const payload = JSON.parse(delivery.body);
+      assert.equal(payload.type, "document.created");
+      const signature = delivery.headers["saldo-signature"];
+      const parts = Object.fromEntries(
+        signature.split(",").map((part) => part.split("=")),
+      );
+      const expected = hmac("sha256", webhookSecret)
+        .update(`${parts.t}.${delivery.body}`).digest("hex");
+      assert.equal(parts.v1, expected, "webhook HMAC signature valid");
+      capture.server.close();
+      ok("webhook document.created dostarczony z ważnym podpisem HMAC");
+    }
+
+    // Seller address comes from the organization profile.
+    r = await alice.request("/api/onboarding/step", {
+      method: "POST",
+      json: {
+        organizationId: orgId, action: "save-profile",
+        legalName: `E2E Firma Testowa Żródło ${runId}`,
+        addressLine1: "ul. Testowa 1", addressLine2: "00-001 Warszawa",
+        taxRegime: "kpir", fiscalYearEndMonth: 12,
+        taxSettings: {
+          incomeTaxForm: "pit-scale", vatPayer: true, vatPeriod: "monthly",
+          incomeTaxPeriod: "monthly", zusVariant: "full",
+          zusSicknessInsurance: true, zusEmployer: false,
+          citSmallTaxpayer: false, businessStartDate: null,
+        },
+      },
+    });
+    expectStatus(r, 200, "save organization profile for api draft");
+    const draft = {
+      buyerName: "E2E Klient API",
+      issueDate: "2026-12-13",
+      lines: [{ name: "Usługa API", quantity: 1, unitNetMinor: 10000, vatRate: "23" }],
+    };
+    r = await new Client().request("/api/v1/invoices", {
+      method: "POST", json: draft,
+      headers: { ...bearer, "idempotency-key": `e2e-inv-${runId}` },
+    });
+    expectStatus(r, 201, "v1 invoice draft");
+    const draftNumber = r.data.invoice.number;
+    r = await new Client().request("/api/v1/invoices", {
+      method: "POST", json: draft,
+      headers: { ...bearer, "idempotency-key": `e2e-inv-${runId}` },
+    });
+    expectStatus(r, 201, "v1 invoice draft replay");
+    assert.equal(r.data.invoice.number, draftNumber, "same draft on replay");
+    r = await new Client().request("/api/v1/invoices", {
+      method: "POST",
+      json: { ...draft, buyerName: "Inny klient" },
+      headers: { ...bearer, "idempotency-key": `e2e-inv-${runId}` },
+    });
+    expectStatus(r, 409, "idempotency conflict on different payload");
+    ok("API v1: szkic faktury, replay idempotencji i konflikt 409");
+
+    r = await alice.request(
+      `/api/settings/api/keys/${apiKeyId}?organizationId=${orgId}`,
+      { method: "DELETE" },
+    );
+    expectStatus(r, 200, "revoke api key");
+    r = await new Client().request("/api/v1/twin", { headers: bearer });
+    expectStatus(r, 401, "revoked key rejected");
+    ok("odwołany klucz API odrzucany natychmiast (401)");
+  }
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

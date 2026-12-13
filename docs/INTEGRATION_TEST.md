@@ -102,6 +102,7 @@ i `npm run test:integration`.
 | `METRICS_TOKEN` | włącza asercje metryk Prometheus (bez niego oczekiwane 503) |
 | `SALDO_E2E_PLATFORM_ADMIN_EMAIL` | e-mail na allowliście `PLATFORM_ADMIN_EMAILS` aplikacji; włącza scenariusz panelu systemowego i alertu testowego |
 | `SALDO_E2E_ALERT_CAPTURE_URL` | adres fake'a webhooka alertów (`node tests/helpers/fake-alert-webhook.mjs <port>`); aplikacja musi mieć `ALERT_WEBHOOK_URL=<fake>/alerts` |
+| `SALDO_E2E_WEBHOOK_CAPTURE` | `1` włącza scenariusz webhooka document.created na lokalny capture server; aplikacja musi działać z `SALDO_WEBHOOK_ALLOW_LOOPBACK_TEST=true` (tylko testy) |
 | `STORAGE_BACKEND=s3` + `S3_*` | opcjonalnie cały scenariusz na magazynie S3; lokalnie wystarczy fake protokołu z `tests/helpers/fake-s3.mjs` (weryfikuje podpisy SigV4), produkcyjnie prawdziwy bucket |
 
 Klucze dostawców (KSeF token, Salt Edge, AI) celowo **nie** są ustawiane —

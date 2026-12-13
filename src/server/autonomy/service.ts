@@ -29,6 +29,7 @@ import { verifySecondFactor } from "@/server/auth/account";
 import { verifyPassword } from "@/server/auth/passwords";
 import { smtpConfig } from "@/server/briefing/email";
 import { sendInvoiceToKsef } from "@/server/invoices";
+import { emitWebhookEvent } from "@/server/publicApi/service";
 import { enqueueOperatorTask } from "@/server/operator/service";
 import { authSecretKey } from "@/server/auth/totpSecret";
 import { decryptSecret, encryptSecret } from "@/server/secretBox";
@@ -1673,6 +1674,18 @@ export async function executeOperation(
       },
       null,
     );
+    if (rows.length === 1) {
+      await emitWebhookEvent(pool, {
+        organizationId: input.organizationId,
+        type: "payment.package_ready",
+        data: {
+          paymentPackageId: pkg.id,
+          amountMinor: operation.amountMinor,
+          recipientName: plan.recipientName as string,
+          dueDate: (plan.dueDate as string | null) ?? null,
+        },
+      });
+    }
     return {
       operation: done,
       verifyNote:

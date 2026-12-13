@@ -1126,6 +1126,11 @@ async function purgeOrganization(
       "pcafe_operations",
       "mandates",
       "autonomy_settings",
+      // API credentials and webhook secrets never survive purge.
+      "webhook_deliveries",
+      "api_idempotency",
+      "webhook_endpoints",
+      "api_keys",
     ]) {
       deleted[table] = await deleteCount(
         client,

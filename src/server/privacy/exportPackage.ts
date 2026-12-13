@@ -572,6 +572,25 @@ const ORG_AREAS: readonly {
             from payroll_items where organization_id = $1 order by created_at`,
   },
   {
+    // API keys/webhooks without secret material (no hashes, no encrypted
+    // signing secrets — credentials are never exported).
+    file: "data/api-keys.json",
+    sql: `select id, name, prefix, scopes, ip_allowlist, expires_at,
+                 revoked_at, last_used_at, created_by, created_at
+            from api_keys where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/webhook-endpoints.json",
+    sql: `select id, url, events, enabled, created_by, created_at, updated_at
+            from webhook_endpoints where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/webhook-deliveries.json",
+    sql: `select id, endpoint_id, event_id, event_type, status, attempts,
+                 last_status_code, last_error, created_at, delivered_at
+            from webhook_deliveries where organization_id = $1 order by created_at`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

@@ -174,6 +174,11 @@ Kadry i płace prowadzi agent HR/PAYROLL (kolektyw 14 agentów): pracownicy
 z szyfrowanym PESEL/IBAN, umowy o pracę/zlecenia/o dzieło, listy płac
 ZUS/PIT, paski, dekretacja i dane do DRA/PIT-4R/PIT-11 (bez wysyłki
 deklaracji) — ekran /payroll, szczegóły w [docs/PAYROLL.md](docs/PAYROLL.md).
+API publiczne v1 dla integracji zewnętrznych: klucze API ze zakresami
+(obszary wrażliwe niedostępne dla kluczy), OpenAPI 3.1 pod
+`/api/openapi.json`, dokumentacja `/developers`, webhooki wychodzące
+podpisane HMAC — ekran /settings/api, szczegóły w
+[docs/API.md](docs/API.md).
 Kolektyw domykają OPERATOR i LEARNING: OPERATOR wykonuje
 z kolejki wyłącznie bezpieczne operacje wewnętrzne (odświeżanie ustaleń,
 propozycje dekretacji, briefing, raport miesięczny, ocena prognoz, kursy

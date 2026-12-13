@@ -23,6 +23,7 @@ import {
 import { getDocumentStorage } from "@/server/documents/storage";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { extractPurchaseInvoiceForDocument } from "@/server/tax/extraction";
+import { emitWebhookEvent } from "@/server/publicApi/service";
 import {
   getExtraction,
   tryProcessDocumentExtraction,
@@ -203,6 +204,11 @@ export async function POST(request: Request) {
       await tryProcessDocumentExtraction(
         pool, organizationId, document.id, user.id,
       );
+      await emitWebhookEvent(pool, {
+        organizationId,
+        type: "document.created",
+        data: { documentId: document.id, evidenceId, sha256 },
+      });
       return NextResponse.json(
         await localizePayload({
           document: documentMetadata(document),

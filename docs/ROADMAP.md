@@ -56,6 +56,15 @@
       zobowiązania DRA/PIT płatnika i PIT-4R/PIT-11 w kalendarzu,
       twin/prognoza/raporty, agent HR/PAYROLL (kolektyw 14 agentów),
       UI /payroll PL/EN; bez wysyłki deklaracji i przelewów
+- [x] OpenAPI i API publiczne (migracja 0015, docs/API.md): klucze API
+      ze zakresami (wrażliwe payroll/billing/autonomy niedostępne),
+      tworzenie owner/admin + MFA, sekret raz/hash, wygaśnięcie,
+      odwołanie, IP allowlista, rate limit per klucz; /api/v1 (twin,
+      dokumenty, faktury-szkice, raport, ustalenia, księgowość,
+      integracje) z paginacją kursorową, ETag i Idempotency-Key;
+      OpenAPI 3.1 z definicji tras + /developers PL/EN; webhooki
+      wychodzące HMAC z retry/dead-letter i ochroną SSRF; UI
+      /settings/api PL/EN
 - [ ] KSeF: sesje wsadowe, korekty zaliczkowe/rozliczające
       (KOR_ZAL/KOR_ROZ), korekta zbiorcza, załączniki, tryb offline24/
       awaryjny, harmonogram synchronizacji

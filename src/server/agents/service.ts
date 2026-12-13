@@ -17,6 +17,7 @@ import {
 import { appendAudit } from "@/server/audit";
 import { complete } from "@/server/ai/service";
 import { loadTwinBundle } from "@/server/twin/service";
+import { emitWebhookEvent } from "@/server/publicApi/service";
 
 /**
  * Agent runner: executes the deterministic rule agents over the twin,
@@ -194,6 +195,19 @@ export async function runAgents(
         client.release();
       }
 
+      for (const draft of fresh) {
+        await emitWebhookEvent(pool, {
+          organizationId: input.organizationId,
+          type: "finding.created",
+          data: {
+            agentId: draft.agentId,
+            type: draft.type,
+            severity: draft.severity,
+            title: draft.title,
+            priority: draft.priority,
+          },
+        });
+      }
       await pool.query(
         `update agent_runs
             set status = 'completed', findings_count = $2,

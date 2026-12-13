@@ -21,6 +21,7 @@ import { loadCeoPrioritiesForBriefing } from "@/server/strategy/service";
 import { loadTwinBundle } from "@/server/twin/service";
 import { listDeadlines } from "@/server/ngo/service";
 import { sendBriefingEmail, smtpConfigured } from "./email";
+import { emitWebhookEvent } from "@/server/publicApi/service";
 
 /**
  * Daily Briefing service: deterministic generation from the twin bundle,
@@ -606,6 +607,11 @@ export async function generateBriefing(
     }
   }
 
+  await emitWebhookEvent(pool, {
+    organizationId: input.organizationId,
+    type: "briefing.ready",
+    data: { briefingId: record.id, date, headline: briefing.headline },
+  });
   return { briefing: record, created: true };
 }
 

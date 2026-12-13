@@ -196,6 +196,16 @@ export function rateLimitRulesFor(
       { name: "billing-ip", keyKind: "ip", limit: 60, windowMs: MINUTE },
     ];
   }
+  if (pathname.startsWith("/api/v1/")) {
+    // Per-key limit lives in the API-key auth layer; this caps probing.
+    return [{ name: "public-api-ip", keyKind: "ip", limit: 1200, windowMs: MINUTE }];
+  }
+  if (pathname.startsWith("/api/settings/api")) {
+    return [
+      { name: "api-settings-session", keyKind: "session", limit: 30, windowMs: MINUTE },
+      { name: "api-settings-ip", keyKind: "ip", limit: 60, windowMs: MINUTE },
+    ];
+  }
   if (pathname.startsWith("/api/cron/")) {
     return [{ name: "cron-ip", keyKind: "ip", limit: 60, windowMs: MINUTE }];
   }
@@ -227,4 +237,5 @@ export const MULTIPART_PATHS = new Set([
   "/api/banking/import",
   "/api/import/invoices",
   "/api/tax/jpk/upo",
+  "/api/v1/documents",
 ]);

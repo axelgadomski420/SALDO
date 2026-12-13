@@ -52,7 +52,9 @@ export type Permission =
   | "assets:manage"
   | "hr:read"
   | "hr:manage"
-  | "payroll:run";
+  | "payroll:run"
+  | "api:read"
+  | "api:manage";
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
@@ -98,6 +100,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "hr:read",
     "hr:manage",
     "payroll:run",
+    "api:read",
+    "api:manage",
   ],
   admin: [
     "members:manage",
@@ -135,6 +139,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "hr:read",
     "hr:manage",
     "payroll:run",
+    "api:read",
+    "api:manage",
   ],
   accountant: [
     "documents:read",
