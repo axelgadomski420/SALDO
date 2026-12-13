@@ -67,7 +67,12 @@ export async function extractPurchaseInvoiceForDocument(
   if (!row) return "not-applicable";
   if (!looksLikeXml(row)) return "not-applicable";
   // Own generated sales XML / UPO are never purchases.
-  if (row.kind === "sales-invoice-xml" || row.kind === "ksef-upo") {
+  if (
+    row.kind === "sales-invoice-xml" ||
+    row.kind === "ksef-upo" ||
+    row.kind === "jpk-v7" ||
+    row.kind === "jpk-upo"
+  ) {
     return "not-applicable";
   }
 

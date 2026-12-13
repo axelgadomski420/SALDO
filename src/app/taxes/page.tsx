@@ -414,6 +414,9 @@ export default function TaxesPage() {
                 {ph("Zapisz ustawienia i odśwież kalendarz")}</button>
               <button className="button" onClick={() => void generate()} disabled={busy}>
                 {ph("Generuj kalendarz (12 mies.)")}</button>
+              <Link className="button" href="/taxes/jpk">
+                {ph("Generuj JPK_V7 (XML)")}
+              </Link>
             </div>
           </section>
 

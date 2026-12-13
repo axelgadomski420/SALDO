@@ -62,6 +62,13 @@ export interface BriefingInput {
   readonly activity: BriefingActivityInput;
   readonly findings: readonly BriefingFindingInput[];
   readonly obligations: readonly BriefingObligationInput[];
+  /** JPK_V7 readiness for the last closed month; null for non-VAT payers. */
+  readonly jpk?: {
+    readonly period: string;
+    readonly dueDate: string;
+    readonly status: string | null;
+    readonly blockers: number;
+  } | null;
   /** Grant reporting deadlines (NGO) — contractual, shown beside tax terms. */
   readonly grantDeadlines?: readonly {
     readonly projectName: string;
@@ -324,6 +331,15 @@ function futureSection(input: BriefingInput): BriefingItem[] {
       items.push({
         text: phraseFor(input.language ?? "pl", "Termin sprawozdania grantowego: {0} (projekt {1}) do {2}.", translatePhrase(input.language ?? "pl", deadline.title), deadline.projectName, formatDateFor(input.language ?? "pl", deadline.dueDate)),
         severity: days <= 3 ? "warning" : undefined,
+      });
+    }
+  }
+  if (input.jpk && input.jpk.status !== "submitted" && input.jpk.status !== "accepted") {
+    const days = diffDays(date, input.jpk.dueDate);
+    if (days <= 14) {
+      items.push({
+        text: phraseFor(input.language ?? "pl", "JPK_V7 za {0}: termin {1}{2}. SALDO generuje plik XML na ekranie JPK_V7; złożenie z podpisem odbywa się poza SALDO.", input.jpk.period, formatDateFor(input.language ?? "pl", input.jpk.dueDate), input.jpk.blockers > 0 ? phraseFor(input.language ?? "pl", ", blokady do usunięcia: {0}", input.jpk.blockers) : phraseFor(input.language ?? "pl", ", dane gotowe")),
+        severity: days < 0 ? "critical" : input.jpk.blockers > 0 ? "warning" : undefined,
       });
     }
   }

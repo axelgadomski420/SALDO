@@ -492,6 +492,17 @@ const ORG_AREAS: readonly {
            order by created_at`,
   },
   {
+    file: "data/jpk-files.json",
+    sql: `select id, kind, period, declaration_period, structure_version,
+                 correction_no, correction_reason, status, checksum,
+                 document_id, upo_document_id, validation, declaration,
+                 sales_count, purchase_count, output_vat_minor,
+                 input_vat_minor, payable_minor, excess_minor,
+                 submitted_at, created_at
+            from jpk_files where organization_id = $1
+           order by period, correction_no`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

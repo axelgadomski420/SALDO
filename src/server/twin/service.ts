@@ -25,6 +25,7 @@ import {
   loadNgoAgentContext,
 } from "@/server/ngo/service";
 import { latestFxRates } from "@/server/fx";
+import { jpkReadiness } from "@/server/tax/jpk";
 import {
   loadLegalContext,
   loadScoutContext,
@@ -341,6 +342,7 @@ export async function loadTwinBundle(
             amountComplete: o.amountComplete,
           })),
           warnings: taxContext.warnings,
+          jpk: await jpkReadiness(pool, organizationId, asOf).catch(() => null),
           zusVariant: taxContext.zusVariant,
           zusPreferenceEndDate: taxContext.zusPreferenceEndDate,
         }

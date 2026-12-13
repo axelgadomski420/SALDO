@@ -1004,6 +1004,7 @@ const HELD_TABLE_DELETES: readonly string[] = [
   "purchase_invoice_data",
   "onboarding_imports",
   "documents",
+  "jpk_files",
   "tax_obligations",
   "tax_settings",
   "ksef_connections",
@@ -1187,6 +1188,7 @@ async function purgeOrganization(
         ["donation_allocations", "created_by"],
         ["grant_deadlines", "completed_by"],
         ["tax_settings", "updated_by"],
+        ["jpk_files", "generated_by"],
         ["tax_obligations", "completed_by"],
         ["onboarding_imports", "created_by"],
       ] as const) {

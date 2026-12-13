@@ -280,6 +280,15 @@ export interface TaxAgentContext {
     readonly amountComplete: boolean;
   }[];
   readonly warnings: readonly string[];
+  readonly jpk?: {
+    readonly period: string;
+    readonly kind: string;
+    readonly dueDate: string;
+    readonly status: string | null;
+    readonly blockers: number;
+    readonly warnings: number;
+    readonly payableMinor: number | null;
+  } | null;
   readonly zusVariant: string;
   readonly zusPreferenceEndDate: string | null;
 }
@@ -740,6 +749,41 @@ export function taxFindings(
         "Uzupełnij dokumenty i dane źródłowe, aby obliczenia Tax Engine były kompletne.",
       dedupeKey: "tax:data-incomplete",
     });
+  }
+
+  if (tax.jpk) {
+    const jpk = tax.jpk;
+    const days = diffDays(twin.asOf, jpk.dueDate);
+    const filed = jpk.status === "submitted" || jpk.status === "accepted";
+    if (jpk.status === "rejected") {
+      findings.push({
+        agentId: "tax",
+        type: "jpk-rejected",
+        severity: "critical",
+        title: `JPK_V7 za ${jpk.period} odrzucony`,
+        description: `Plik JPK_V7 za okres ${jpk.period} ma status odrzucony. Popraw dane i złóż korektę; termin był ${jpk.dueDate}.`,
+        evidence: [],
+        recommendation: "Otwórz ekran JPK_V7, wygeneruj korektę i złóż ją ponownie poza SALDO.",
+        dedupeKey: `tax:jpk-rejected:${jpk.period}`,
+      });
+    } else if (!filed && days <= 14) {
+      findings.push({
+        agentId: "tax",
+        type: jpk.blockers > 0 ? "jpk-not-ready" : "jpk-ready",
+        severity: days < 0 ? "critical" : jpk.blockers > 0 ? "warning" : "info",
+        title:
+          jpk.blockers > 0
+            ? `JPK_V7 za ${jpk.period} niegotowy: ${jpk.blockers} błędów blokujących`
+            : `JPK_V7 za ${jpk.period} gotowy do wygenerowania`,
+        description: `Termin złożenia JPK_V7 za ${jpk.period}: ${jpk.dueDate} (${days < 0 ? `minął ${-days} dni temu` : `za ${days} dni`}).${jpk.blockers > 0 ? ` Blokady: ${jpk.blockers}, ostrzeżenia: ${jpk.warnings}.` : " Dane kompletne wg walidacji SALDO."}${jpk.payableMinor !== null ? ` Podatek do wpłaty wg deklaracji: ${zl(jpk.payableMinor)}.` : ""} SALDO generuje plik XML; złożenie z podpisem odbywa się poza SALDO, a UPO wgrywasz w ekranie JPK_V7.`,
+        evidence: [],
+        recommendation:
+          jpk.blockers > 0
+            ? "Usuń blokady na ekranie JPK_V7 (ustawienia, faktury draft, niepotwierdzone ekstrakcje)."
+            : "Wygeneruj plik na ekranie JPK_V7, podpisz i złóż go poza SALDO, potem wgraj UPO.",
+        dedupeKey: `tax:jpk:${jpk.period}:${jpk.blockers > 0 ? "blocked" : "ready"}`,
+      });
+    }
   }
 
   if (tax.zusPreferenceEndDate) {

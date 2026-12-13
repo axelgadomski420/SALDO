@@ -226,4 +226,5 @@ export const MULTIPART_PATHS = new Set([
   "/api/documents",
   "/api/banking/import",
   "/api/import/invoices",
+  "/api/tax/jpk/upo",
 ]);

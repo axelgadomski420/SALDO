@@ -146,7 +146,8 @@ Uprawnienia `tax:read` (wszystkie role) i `tax:manage`
 
 ## Poza zakresem tego przyrostu
 
-Generowanie pliku JPK i wysyłka deklaracji, deklaracje roczne (tylko
+Generowanie pliku JPK_V7(3) działa (docs/JPK_V7.md, migracja 0011);
+wysyłka deklaracji do MF poza SALDO (podpis użytkownika). Deklaracje roczne (tylko
 terminy w kalendarzu), kadry/płace i składki pracownicze (tylko termin
 dla osób prawnych), VAT UE/OSS, korekty faktur zakupowych poza kwotami
 ujemnymi w XML, waluty obce w obliczeniach (faktury zakupowe w walucie

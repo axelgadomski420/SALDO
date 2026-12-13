@@ -209,8 +209,19 @@ z propozycją dekretacji, raporty z ekspozycją walutową, twin z gotówką
 per waluta, waluta bazowa i język organizacji. Szczegóły:
 [docs/I18N_CURRENCIES.md](docs/I18N_CURRENCIES.md).
 
+Działa też generowanie **JPK_V7M(3)/JPK_V7K(3)** (migracja 0011):
+plik XML z potwierdzonych faktur sprzedaży i zakupu, numerami KSeF
+albo oznaczeniami OFF/BFK/DI, GTU i procedurami, deklaracją
+VAT-7(23)/VAT-7K(17) w pełnych złotych, walidacją kompletności
+(blokady/ostrzeżenia), korektami z P_ORDZU, historią plików
+z Evidence ID i wgrywaniem UPO. SALDO nie wysyła pliku do MF —
+podpisanie i złożenie (Profil Zaufany / podpis kwalifikowany / dane
+autoryzujące, np. Klient JPK_WEB) odbywa się poza SALDO, a status
+złożenia jest zapisem użytkownika. Szczegóły i źródła MF:
+[docs/JPK_V7.md](docs/JPK_V7.md).
+
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
-ma: generowanie JPK i deklaracje roczne
+ma: deklaracje roczne
 pojawią się jako rzeczywiste moduły, a nie atrapy. Żadne fikcyjne dane nie są prezentowane
 jako rzeczywiste; prognozy są oznaczone jako projekcje z założeniami.
 

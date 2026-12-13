@@ -205,6 +205,11 @@ w docs/I18N_CURRENCIES.md).
       z ekwiwalentem PLN i datą kursu
 - [x] Organizacja: waluta bazowa (domyślnie PLN, zmiana tylko przed
       pierwszą transakcją), język organizacji dla dokumentów/briefingu
+- [x] Generowanie JPK_V7M(3)/JPK_V7K(3) (migracja 0011, docs/JPK_V7.md):
+      ewidencja z NrKSeF/OFF/BFK/DI, GTU, procedury, deklaracja
+      VAT-7(23)/VAT-7K(17), walidacja kompletności, korekty, historia
+      z Evidence ID, ręczne oznaczenie złożenia + UPO; bez udawania
+      wysyłki do MF, walidacja strukturalna (nie XSD)
 - [ ] Tłumaczenie pozostałych ekranów, walidacja FA(3) walutowego
       wobec XSD/KSeF test, różnice kursowe płatności PLN, raport
       w całości w walucie bazowej innej niż PLN, kolejne państwa UE

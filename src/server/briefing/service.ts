@@ -425,6 +425,7 @@ export async function generateBriefing(
         })),
       )
       .catch(() => []),
+    jpk: bundle.extras.tax?.jpk ?? null,
     obligations: (bundle.extras.tax?.obligations ?? []).map((o) => ({
       title: o.title,
       period: o.period,

@@ -3890,4 +3890,193 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   });
 }
 
+
+// JPK_V7(3) generation: imported sales/purchase -> preview validation ->
+// generate -> idempotent -> download XML amounts match Tax Engine ->
+// correction -> manual submitted marking -> UPO upload -> tenant boundary.
+{
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E JPK Sp. z o.o. ${runId}`,
+      nip: randomNip(),
+      taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create JPK organization");
+  const jpkOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, jpkOrgId);
+  r = await alice.request("/api/tax/settings", {
+    method: "PUT",
+    json: {
+      organizationId: jpkOrgId,
+      settings: {
+        incomeTaxForm: "cit", vatPayer: true, vatPeriod: "monthly",
+        incomeTaxPeriod: "monthly", citSmallTaxpayer: true,
+        zusVariant: "not-applicable", zusSicknessInsurance: false,
+        zusEmployer: false, businessStartDate: "2025-01-01",
+      },
+    },
+  });
+  expectStatus(r, 200, "JPK org tax settings");
+
+  const jpkImport = async (kind, csv, filename) => {
+    const form = new FormData();
+    form.set("organizationId", jpkOrgId);
+    form.set("file", new Blob([csv], { type: "text/csv" }), filename);
+    form.set("kind", kind);
+    form.set("mode", "all-or-nothing");
+    return alice.request("/api/import/invoices", { method: "POST", form });
+  };
+  r = await jpkImport("sales", [
+    "numer;data wystawienia;kontrahent;nip;netto;vat;brutto",
+    `JPK/${runId}/S1;2026-02-10;Klient JPK;5261040828;2 000,00;460,00;2 460,00`,
+    "",
+  ].join("\n"), "jpk-sprzedaz.csv");
+  expectStatus(r, 201, "JPK sales import");
+  r = await jpkImport("purchase", [
+    "numer;data wystawienia;kontrahent;nip;netto;vat;brutto",
+    `JPK/${runId}/P1;2026-02-05;Dostawca JPK;7791011327;1 000,00;230,00;1 230,00`,
+    "",
+  ].join("\n"), "jpk-zakupy.csv");
+  expectStatus(r, 201, "JPK purchase import");
+  ok("JPK: faktury sprzedaży i zakupu zaimportowane na luty 2026");
+
+  r = await alice.request(`/api/tax/jpk?organizationId=${jpkOrgId}&period=2026-02`);
+  expectStatus(r, 200, "JPK preview before settings");
+  assert.ok(r.data.preview.blockers > 0, "missing tax office code blocks");
+  assert.ok(
+    r.data.preview.issues.some((i) => i.code === "tax-office"),
+    "tax-office blocker reported",
+  );
+  r = await alice.request("/api/tax/jpk", {
+    method: "POST",
+    json: {
+      organizationId: jpkOrgId, action: "generate", period: "2026-02",
+    },
+  });
+  expectStatus(r, 422, "JPK generation blocked by validation");
+  ok("JPK: walidacja blokuje generowanie bez kodu urzędu skarbowego");
+
+  r = await alice.request("/api/tax/jpk", {
+    method: "POST",
+    json: {
+      organizationId: jpkOrgId, action: "settings",
+      taxOfficeCode: "1471", contactEmail: "podatki@example.invalid",
+    },
+  });
+  expectStatus(r, 200, "save JPK settings");
+  r = await alice.request(`/api/invoices?organizationId=${jpkOrgId}`);
+  const jpkInvoice = r.data.invoices.find((i) => i.number === `JPK/${runId}/S1`);
+  assert.ok(jpkInvoice, "imported JPK sales invoice");
+  r = await alice.request("/api/tax/jpk", {
+    method: "POST",
+    json: {
+      organizationId: jpkOrgId, action: "sales-markers",
+      invoiceId: jpkInvoice.id, gtuCodes: ["GTU_06"],
+      procedureCodes: ["TP"], documentCode: null, ksefMarker: "BFK",
+    },
+  });
+  expectStatus(r, 200, "save JPK markers");
+
+  r = await alice.request(`/api/tax/jpk?organizationId=${jpkOrgId}&period=2026-02`);
+  expectStatus(r, 200, "JPK preview ready");
+  assert.equal(r.data.preview.blockers, 0, JSON.stringify(r.data.preview.issues));
+  assert.equal(r.data.preview.kind, "monthly");
+  assert.equal(r.data.preview.declaration.fields.P_51, 230);
+  assert.equal(r.data.preview.salesControlMinor, 46000);
+  assert.equal(r.data.preview.purchaseControlMinor, 23000);
+  r = await alice.request(
+    `/api/tax/calculation?organizationId=${jpkOrgId}&kind=vat&period=2026-02`,
+  );
+  expectStatus(r, 200, "Tax Engine VAT for JPK period");
+  assert.equal(r.data.calculation.amountMinor, 23000,
+    "Tax Engine payable matches JPK P_51");
+  ok("JPK: podgląd deklaracji zgodny z Tax Engine (P_51 = 230 zł)");
+
+  r = await alice.request("/api/tax/jpk", {
+    method: "POST",
+    json: { organizationId: jpkOrgId, action: "generate", period: "2026-02" },
+  });
+  expectStatus(r, 200, "generate JPK");
+  assert.equal(r.data.idempotent, false);
+  assert.match(r.data.file.evidenceId, /^EV-/);
+  assert.equal(r.data.file.status, "validated");
+  assert.equal(r.data.file.payableMinor, 23000);
+  const jpkFileId = r.data.file.id;
+  r = await alice.request("/api/tax/jpk", {
+    method: "POST",
+    json: { organizationId: jpkOrgId, action: "generate", period: "2026-02" },
+  });
+  expectStatus(r, 200, "regenerate JPK idempotent");
+  assert.equal(r.data.idempotent, true);
+  assert.equal(r.data.file.id, jpkFileId);
+  ok("JPK: generowanie idempotentne per okres, plik ma Evidence ID");
+
+  r = await alice.request(
+    `/api/tax/jpk/download?organizationId=${jpkOrgId}&fileId=${jpkFileId}`,
+  );
+  expectStatus(r, 200, "download JPK XML");
+  assert.match(r.text, /JPK_V7M \(3\)/);
+  assert.match(r.text, /<tns:K_19>2000\.00<\/tns:K_19>/);
+  assert.match(r.text, /<tns:K_43>230\.00<\/tns:K_43>/);
+  assert.match(r.text, /<tns:P_51>230<\/tns:P_51>/);
+  assert.match(r.text, /<tns:GTU_06>1<\/tns:GTU_06>/);
+  assert.match(r.text, /<tns:BFK>1<\/tns:BFK>/);
+  assert.match(r.text, /<tns:PodatekNalezny>460\.00<\/tns:PodatekNalezny>/);
+  ok("JPK: pobrany XML zawiera kwoty zgodne z ewidencją i deklaracją");
+
+  r = await alice.request("/api/tax/jpk", {
+    method: "POST",
+    json: {
+      organizationId: jpkOrgId, action: "generate", period: "2026-02",
+      correction: true, correctionReason: "Korekta testowa e2e.",
+    },
+  });
+  expectStatus(r, 200, "generate JPK correction");
+  assert.equal(r.data.file.correctionNo, 1);
+  const correctionId = r.data.file.id;
+  r = await alice.request(
+    `/api/tax/jpk/download?organizationId=${jpkOrgId}&fileId=${correctionId}`,
+  );
+  assert.match(r.text, /<tns:CelZlozenia poz="P_7">2<\/tns:CelZlozenia>/);
+  assert.match(r.text, /P_ORDZU/);
+  ok("JPK: korekta z CelZlozenia=2 i uzasadnieniem P_ORDZU");
+
+  r = await alice.request("/api/tax/jpk", {
+    method: "POST",
+    json: {
+      organizationId: jpkOrgId, action: "mark-submitted",
+      fileId: correctionId, status: "submitted",
+    },
+  });
+  expectStatus(r, 200, "mark JPK submitted");
+  assert.equal(r.data.file.status, "submitted");
+  const upoForm = new FormData();
+  upoForm.set("organizationId", jpkOrgId);
+  upoForm.set("fileId", correctionId);
+  upoForm.set(
+    "file",
+    new Blob(
+      [`<?xml version="1.0"?><UPO><Status>200</Status><Run>${runId}</Run></UPO>`],
+      { type: "application/xml" },
+    ),
+    "UPO.xml",
+  );
+  r = await alice.request("/api/tax/jpk/upo", { method: "POST", form: upoForm });
+  expectStatus(r, 200, "upload JPK UPO");
+  assert.equal(r.data.file.status, "accepted");
+  assert.match(r.data.file.upoEvidenceId, /^EV-/);
+  ok("JPK: ręczne oznaczenie złożenia i wgranie UPO zamyka obieg");
+
+  r = await new Client().request(
+    `/api/tax/jpk?organizationId=${jpkOrgId}&period=2026-02`,
+  );
+  expectStatus(r, 401, "JPK preview requires session");
+  r = await alice.request("/taxes/jpk");
+  expectStatus(r, 200, "JPK screen loads");
+  ok("JPK: ekran /taxes/jpk działa, API wymaga sesji");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);
