@@ -15,6 +15,7 @@ import { seedAccounts } from "@/server/accounting/service";
 import { latestFxRates } from "@/server/fx";
 import { appendAudit } from "@/server/audit";
 import { loadGrantFirewall } from "@/server/ngo/service";
+import { fixedAssetsNetMinor } from "@/server/assets/service";
 import {
   calculateTax,
   organizationContext,
@@ -353,6 +354,11 @@ export async function loadReportInput(
     pendingProposals: pendingRow.pending_proposals,
     unpostedDocuments: pendingRow.unposted_documents,
     grantRestrictedMinor: firewall?.restrictedMinor ?? 0,
+    fixedAssetsNetMinor: (
+      await fixedAssetsNetMinor(pool, context.id, period.to.slice(0, 7)).catch(
+        () => ({ netMinor: 0 }),
+      )
+    ).netMinor,
     baseCurrency: context.baseCurrency,
     fxRates,
     unvaluedForeignCount: Number(

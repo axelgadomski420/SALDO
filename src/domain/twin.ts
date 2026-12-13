@@ -119,6 +119,11 @@ export interface TwinInput {
     CurrencyCode,
     { rateMicro: number; rateDate: string; tableNo: string | null }
   >;
+  readonly fixedAssets?: {
+    readonly netMinor: number;
+    readonly grossMinor: number;
+    readonly count: number;
+  };
   readonly grantFirewall?: {
     readonly restrictedMinor: number;
     readonly restrictedGrantMinor: number;
@@ -240,6 +245,12 @@ export interface DigitalTwin {
       readonly restrictedCashMinor: number;
       readonly preFinancingMinor: number;
     }[];
+    readonly provenance: Provenance;
+  };
+  readonly fixedAssets: {
+    readonly netMinor: number;
+    readonly grossMinor: number;
+    readonly count: number;
     readonly provenance: Provenance;
   };
   readonly health: {
@@ -654,6 +665,17 @@ export function buildTwin(input: TwinInput): DigitalTwin {
         asOf,
         confidence: "high",
         note: "Grant Firewall: środki dotacji (transze otrzymane minus koszty kwalifikowalne finansowane z dotacji, per projekt) i niewykorzystane darowizny celowe nie są gotówką swobodną. Płynność i prognoza liczone są od gotówki swobodnej.",
+      },
+    },
+    fixedAssets: {
+      netMinor: input.fixedAssets?.netMinor ?? 0,
+      grossMinor: input.fixedAssets?.grossMinor ?? 0,
+      count: input.fixedAssets?.count ?? 0,
+      provenance: {
+        source: "calculated",
+        asOf,
+        confidence: "high",
+        note: "Ewidencja środków trwałych SALDO: wartość bilansowa netto aktywnych środków po umorzeniu.",
       },
     },
     health: {

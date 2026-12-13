@@ -29,6 +29,7 @@ export const OPERATOR_TASK_KINDS = [
   "export-data",
   "purge-deleted",
   "pcafe-execute",
+  "depreciation-monthly",
 ] as const;
 
 export type OperatorTaskKind = (typeof OPERATOR_TASK_KINDS)[number];
@@ -54,6 +55,8 @@ export const OPERATOR_TASK_LABELS: Record<OperatorTaskKind, string> = {
     "Purge danych po karencji usunięcia konta/organizacji (legal hold respektowany)",
   "pcafe-execute":
     "Wykonanie zatwierdzonej operacji PCAFE z jednorazowym tokenem (mandat Etapu IV albo akceptacja człowieka)",
+  "depreciation-monthly":
+    "Miesięczne odpisy amortyzacyjne środków trwałych i propozycje dekretacji (księgowanie nadal wymaga człowieka albo mandatu)",
 };
 
 /** Kinds that must never run without a Stage IV mandate. */

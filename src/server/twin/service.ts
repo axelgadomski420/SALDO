@@ -25,6 +25,7 @@ import {
   loadNgoAgentContext,
 } from "@/server/ngo/service";
 import { latestFxRates } from "@/server/fx";
+import { fixedAssetsNetMinor } from "@/server/assets/service";
 import { jpkReadiness } from "@/server/tax/jpk";
 import {
   loadLegalContext,
@@ -214,6 +215,11 @@ export async function loadTwinBundle(
       bankingLastSyncAt: bankingLastSync ?? null,
     },
     grantFirewall,
+    fixedAssets: await fixedAssetsNetMinor(
+      pool,
+      organizationId,
+      asOf.slice(0, 7),
+    ).catch(() => undefined),
     fxRates,
     tax: taxContext
       ? {

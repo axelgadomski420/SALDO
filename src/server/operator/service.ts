@@ -777,6 +777,25 @@ async function executeTask(
       }
       break;
     }
+    case "depreciation-monthly": {
+      const { runDepreciation } = await import("@/server/assets/service");
+      const period =
+        typeof task.payload.period === "string" &&
+        /^\d{4}-\d{2}$/.test(task.payload.period)
+          ? task.payload.period
+          : new Date().toISOString().slice(0, 7);
+      const run = await runDepreciation(
+        pool,
+        organizationId,
+        period,
+        "agent:operator",
+      );
+      outcome = {
+        result: { ...run },
+        verifyNote: `Odpisy do ${period}: ${run.entriesCreated} nowych pozycji, ${run.proposalsCreated} propozycji dekretacji bilansowej. Księgowanie nadal wymaga człowieka albo mandatu post-proposal.`,
+      };
+      break;
+    }
   }
   steps.push(operatorStep("act", true, `Wykonano: ${task.label}.`));
   steps.push(operatorStep("verify", true, outcome.verifyNote));

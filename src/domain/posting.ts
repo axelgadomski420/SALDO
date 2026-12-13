@@ -21,7 +21,10 @@ export type ProposalSourceType =
   | "bank-fee"
   | "fx-difference"
   | "sales-correction"
-  | "purchase-correction";
+  | "purchase-correction"
+  | "fixed-asset-acquisition"
+  | "fixed-asset-depreciation"
+  | "fixed-asset-disposal";
 
 export interface ProposalEvidence {
   readonly kind: "sales-invoice" | "document" | "transaction";

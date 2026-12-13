@@ -1638,6 +1638,21 @@ export async function loadRegisters(
         "zaksięgowane wpisy księgowe okresu",
       ]);
     } else {
+      const assetDocs = await pool.query(
+        `select source_evidence_id from fixed_assets
+          where organization_id = $1 and source_evidence_id is not null`,
+        [organizationId],
+      ).catch(() => ({ rows: [] as Record<string, unknown>[] }));
+      const assetEvidence = new Set(
+        assetDocs.rows.map((r) => r.source_evidence_id as string),
+      );
+      const depreciation = await pool.query(
+        `select coalesce(sum(amount_minor), 0) as total
+           from depreciation_entries
+          where organization_id = $1 and track = 'tax' and period = $2`,
+        [organizationId, period],
+      ).catch(() => ({ rows: [{ total: 0 }] }));
+      const depreciationMinor = Number(depreciation.rows[0].total);
       const rows: KpirRow[] = [
         ...vatSales.rows.map((row) => ({
           date: row.date,
@@ -1646,13 +1661,26 @@ export async function loadRegisters(
           costMinor: 0,
           source: "faktura sprzedażowa (niezaksięgowana)",
         })),
-        ...vatPurchases.rows.map((row) => ({
-          date: row.date,
-          description: `Koszt: faktura zakupowa ${row.number}`,
-          revenueMinor: 0,
-          costMinor: row.netMinor,
-          source: "faktura zakupowa (niezaksięgowana)",
-        })),
+        // A purchase capitalised as a fixed asset is not a KPiR cost;
+        // its tax depreciation write-off below is.
+        ...vatPurchases.rows
+          .filter((row) => !assetEvidence.has(row.evidenceId ?? ""))
+          .map((row) => ({
+            date: row.date,
+            description: `Koszt: faktura zakupowa ${row.number}`,
+            revenueMinor: 0,
+            costMinor: row.netMinor,
+            source: "faktura zakupowa (niezaksięgowana)",
+          })),
+        ...(depreciationMinor > 0
+          ? [{
+              date: `${period}-28`,
+              description: "Amortyzacja podatkowa środków trwałych",
+              revenueMinor: 0,
+              costMinor: depreciationMinor,
+              source: "ewidencja środków trwałych SALDO",
+            }]
+          : []),
       ];
       kpir = aggregateKpir(rows, [
         "dokumenty źródłowe okresu — brak zaksięgowanych wpisów; zaksięguj propozycje, aby KPiR opierała się na księgach",
@@ -1996,5 +2024,81 @@ export async function loadAccountingAgentContext(
       label: row.label as string,
       detail: row.detail as string,
     })),
+    fixedAssets: await loadFixedAssetsAgentContext(pool, organizationId, asOf),
+  };
+}
+
+async function loadFixedAssetsAgentContext(
+  pool: Pool,
+  organizationId: string,
+  asOf: string,
+) {
+  const previousPeriod = (() => {
+    const [y, m] = asOf.slice(0, 7).split("-").map(Number);
+    const total = y * 12 + (m - 1) - 1;
+    return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
+  })();
+  const results = await Promise.all([
+    pool.query(
+      `select a.id, a.inventory_number || ' ' || a.name as label
+         from fixed_assets a
+        where a.organization_id = $1 and a.status = 'active'
+          and a.tax_method in ('linear', 'degressive', 'individual')
+          and to_char(a.commissioned_date, 'YYYY-MM') < $2
+          and coalesce((select sum(d2.amount_minor) from depreciation_entries d2
+                         where d2.asset_id = a.id and d2.track = 'tax'), 0)
+              < a.initial_value_minor + coalesce(
+                   (select sum(e.amount_minor) from fixed_asset_events e
+                     where e.asset_id = a.id and e.kind = 'improvement'), 0)
+          and not exists (
+            select 1 from fixed_asset_events s
+             where s.asset_id = a.id and s.kind = 'suspension'
+               and to_char(s.event_date, 'YYYY-MM') <= $2
+               and coalesce(s.until_period, '9999-12') >= $2)
+          and not exists (
+            select 1 from depreciation_entries d
+             where d.asset_id = a.id and d.track = 'tax' and d.period = $2)
+        order by a.inventory_number limit 100`,
+      [organizationId, previousPeriod],
+    ),
+    pool.query(
+      `select a.id, a.inventory_number || ' ' || a.name as label
+         from fixed_assets a
+        where a.organization_id = $1 and a.status = 'active'
+          and a.tax_method <> 'none'
+          and coalesce((select sum(d.amount_minor) from depreciation_entries d
+                         where d.asset_id = a.id and d.track = 'tax'), 0)
+              >= a.initial_value_minor + coalesce(
+                   (select sum(e.amount_minor) from fixed_asset_events e
+                     where e.asset_id = a.id and e.kind = 'improvement'), 0)
+        order by a.inventory_number limit 100`,
+      [organizationId],
+    ),
+    pool.query(
+      `select max(inventory_date)::text as last_date
+         from fixed_asset_inventories
+        where organization_id = $1 and status = 'completed'`,
+      [organizationId],
+    ),
+    pool.query(
+      `select count(*)::int as n from fixed_assets
+        where organization_id = $1 and status = 'active'`,
+      [organizationId],
+    ),
+  ]).catch(() => null);
+  if (!results) return undefined;
+  const [missing, fully, inventory, active] = results;
+  return {
+    missingDepreciation: (missing.rows as Record<string, unknown>[]).map((row) => ({
+      id: row.id as string,
+      label: row.label as string,
+      period: previousPeriod,
+    })),
+    fullyDepreciatedInUse: (fully.rows as Record<string, unknown>[]).map((row) => ({
+      id: row.id as string,
+      label: row.label as string,
+    })),
+    lastInventoryDate: (inventory.rows[0]?.last_date as string | null) ?? null,
+    activeCount: Number(active.rows[0]?.n ?? 0),
   };
 }

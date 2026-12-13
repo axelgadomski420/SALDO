@@ -226,6 +226,8 @@ export interface IncomeData {
   readonly documentedCostsYtdMinor: number;
   /** Bank outflows treated as potential costs, cumulative. */
   readonly bankCostsYtdMinor: number;
+  /** Tax depreciation write-offs cumulative in the tax year. */
+  readonly depreciationYtdMinor?: number;
   readonly unextractedDocuments: number;
   readonly unmatchedInflowsMinor: number;
   readonly salesCount: number;
@@ -250,7 +252,7 @@ function incomeWarnings(data: IncomeData): string[] {
     );
   }
   warnings.push(
-    "Nie uwzględniono m.in. amortyzacji, różnic kursowych, strat z lat ubiegłych, odliczeń składek społecznych ani ulg — dane te nie są jeszcze prowadzone w SALDO.",
+    "Amortyzacja podatkowa pochodzi z ewidencji środków trwałych SALDO; nie uwzględniono m.in. strat z lat ubiegłych, odliczeń składek społecznych ani ulg.",
   );
   return warnings;
 }
@@ -327,12 +329,14 @@ export function calculatePit(input: {
   }
 
   const incomeYtd =
-    data.revenueYtdMinor - data.documentedCostsYtdMinor - data.bankCostsYtdMinor;
+    data.revenueYtdMinor - data.documentedCostsYtdMinor - data.bankCostsYtdMinor -
+    (data.depreciationYtdMinor ?? 0);
   const taxBase = roundToFullZloty(Math.max(0, incomeYtd));
   const breakdown: CalculationLine[] = [
     { label: "Przychód narastająco (faktury)", amountMinor: data.revenueYtdMinor, note: null },
     { label: "Koszty udokumentowane (zakupy netto)", amountMinor: data.documentedCostsYtdMinor, note: null },
     { label: "Koszty z obciążeń bankowych (brutto)", amountMinor: data.bankCostsYtdMinor, note: null },
+    { label: "Amortyzacja podatkowa narastająco", amountMinor: data.depreciationYtdMinor ?? 0, note: null },
     { label: "Dochód narastająco", amountMinor: incomeYtd, note: null },
     { label: "Podstawa opodatkowania (pełne złote)", amountMinor: taxBase, note: null },
   ];
@@ -454,7 +458,8 @@ export function calculateCit(input: {
   }
 
   const incomeYtd =
-    data.revenueYtdMinor - data.documentedCostsYtdMinor - data.bankCostsYtdMinor;
+    data.revenueYtdMinor - data.documentedCostsYtdMinor - data.bankCostsYtdMinor -
+    (data.depreciationYtdMinor ?? 0);
   const taxBase = roundToFullZloty(Math.max(0, incomeYtd));
   const reduced = settings.citSmallTaxpayer;
   const rate = reduced
@@ -498,6 +503,7 @@ export function calculateCit(input: {
       { label: "Przychód narastająco (faktury)", amountMinor: data.revenueYtdMinor, note: null },
       { label: "Koszty udokumentowane (zakupy netto)", amountMinor: data.documentedCostsYtdMinor, note: null },
       { label: "Koszty z obciążeń bankowych (brutto)", amountMinor: data.bankCostsYtdMinor, note: null },
+      { label: "Amortyzacja podatkowa narastająco", amountMinor: data.depreciationYtdMinor ?? 0, note: null },
       { label: "Dochód narastająco", amountMinor: incomeYtd, note: null },
       { label: "Podstawa opodatkowania (pełne złote)", amountMinor: taxBase, note: null },
       { label: `Podatek CIT ${rate / 100}% narastająco`, amountMinor: cumulativeTax, note: null },

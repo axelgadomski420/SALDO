@@ -220,6 +220,19 @@ autoryzujące, np. Klient JPK_WEB) odbywa się poza SALDO, a status
 złożenia jest zapisem użytkownika. Szczegóły i źródła MF:
 [docs/JPK_V7.md](docs/JPK_V7.md).
 
+Działają też **środki trwałe i amortyzacja** (migracja 0013): ewidencja
+z numerami inwentarzowymi, przyjęciem z faktury zakupowej jednym
+kliknięciem i dokumentem OT, deterministyczny plan odpisów podatkowych
+(liniowa, degresywna z przejściem na liniową, indywidualna, jednorazowa
+do 10 000 zł / de minimis 50 000 euro / fabrycznie nowe 100 000 zł)
+i bilansowych jako osobne tory, ulepszenia, zawieszenie, sprzedaż
+i likwidacja z protokołem LT i wynikiem na zbyciu, inwentaryzacja
+z protokołem różnic, propozycje dekretacji (Wn 400 / Ma 070), koszt
+amortyzacji w Tax Engine PIT/CIT i KPiR, środki trwałe netto w bilansie
+raportu i twinie oraz ekran `/assets` PL/EN z eksportem CSV. Stawki KŚT
+to zweryfikowany seed Wykazu — poza seedem ręczna stawka z uzasadnieniem.
+Źródła ISAP/MF i pominięcia: [docs/FIXED_ASSETS.md](docs/FIXED_ASSETS.md).
+
 Działają też **korekty KSeF i faktury korygujące** (migracja 0012):
 korekta sprzedaży KOR z numeracją KOR, różnicami ze znakiem
 (P_13/P_14/P_15), StanPrzed, łańcuchem korekt, wysyłką adapterem KSeF

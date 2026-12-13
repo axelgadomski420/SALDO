@@ -512,6 +512,35 @@ const ORG_AREAS: readonly {
            order by period, correction_no`,
   },
   {
+    file: "data/fixed-assets.json",
+    sql: `select id, inventory_number, name, asset_kind, kst_symbol,
+                 commissioned_date, acquisition_date, initial_value_minor,
+                 source_document_id, source_evidence_id, ot_document_id,
+                 location, responsible_person, factory_new, passenger_car,
+                 tax_method, tax_rate_bps, tax_coefficient_x100,
+                 tax_period_months, one_off_route, rate_justification,
+                 book_method, book_rate_bps, book_period_months,
+                 book_residual_minor, status, disposed_date,
+                 disposal_proceeds_minor, disposal_document_id, created_at
+            from fixed_assets where organization_id = $1
+           order by commissioned_date, inventory_number`,
+  },
+  {
+    file: "data/depreciation-entries.json",
+    sql: `select id, asset_id, track, period, amount_minor,
+                 accumulated_minor, net_book_value_minor, proposal_id,
+                 created_at
+            from depreciation_entries where organization_id = $1
+           order by period, asset_id, track`,
+  },
+  {
+    file: "data/fixed-asset-events.json",
+    sql: `select id, asset_id, kind, event_date, amount_minor,
+                 until_period, description, document_id, created_at
+            from fixed_asset_events where organization_id = $1
+           order by event_date, created_at`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

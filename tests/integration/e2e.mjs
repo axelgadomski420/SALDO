@@ -809,8 +809,8 @@ ok("zweryfikowane doświadczenie prognozy odporne na regenerację briefingu");
 //     trial balance, reversal, period closing
 r = await alice.request(`/api/accounting/accounts?organizationId=${orgId}`);
 expectStatus(r, 200, "chart of accounts");
-assert.equal(r.data.accounts.length, 18, "simplified JDG chart seeded");
-for (const code of ["130", "200", "201", "221", "222", "224", "402", "700"]) {
+assert.equal(r.data.accounts.length, 24, "simplified JDG chart seeded (incl. fixed-asset codes)");
+for (const code of ["010", "070", "130", "200", "201", "221", "222", "224", "400", "402", "700"]) {
   assert.ok(
     r.data.accounts.some((a) => a.code === code && a.isSystem),
     `system account ${code} seeded`,
@@ -4265,6 +4265,218 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   assert.equal(r.data.registers.payables.totalOpenMinor, 98400,
     "payable reduced by correction: 1230 - 246");
   ok("dekretacja i rejestry: odwrócone linie korekt, rozrachunki po korektach");
+}
+
+
+// ---------------------------------------------------------------------------
+// Fixed assets: purchase invoice -> OT acceptance -> monthly depreciation ->
+// posting proposal -> Tax Engine cost -> inventory -> liquidation (LT).
+{
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E Środki Trwałe Sp. z o.o. ${runId}`,
+      nip: randomNip(),
+      taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create fixed-assets organization");
+  const assetOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, assetOrgId);
+  r = await alice.request("/api/tax/settings", {
+    method: "PUT",
+    json: {
+      organizationId: assetOrgId,
+      settings: {
+        incomeTaxForm: "cit", vatPayer: true, vatPeriod: "monthly",
+        incomeTaxPeriod: "monthly", citSmallTaxpayer: true,
+        zusVariant: "not-applicable", zusSicknessInsurance: false,
+        zusEmployer: false, businessStartDate: "2025-01-01",
+      },
+    },
+  });
+  expectStatus(r, 200, "fixed-assets org tax settings");
+
+  const laptopPdf = makeTextPdf([
+    "Faktura VAT nr LAP/2026/1",
+    "Data wystawienia: 10.01.2026",
+    "Data sprzedazy: 10.01.2026",
+    "Sprzedawca: E2E Sprzet Sp. z o.o.",
+    "NIP: 5261040828",
+    "Nabywca: E2E Srodki Trwale",
+    "Laptop 1 szt 12000,00 23% 2760,00 14760,00",
+    "Razem netto: 12000,00",
+    "Razem VAT: 2760,00",
+    "Do zaplaty: 14760,00",
+  ]);
+  const assetForm = new FormData();
+  assetForm.set("organizationId", assetOrgId);
+  assetForm.set("file", laptopPdf, "faktura-laptop.pdf");
+  r = await alice.request("/api/documents", { method: "POST", form: assetForm });
+  expectStatus(r, 201, "upload laptop purchase PDF");
+  const laptopDocId = r.data.document.id;
+  assert.equal(r.data.extraction?.status, "extracted");
+  r = await alice.request(`/api/documents/${laptopDocId}/confirm`, {
+    method: "POST",
+  });
+  expectStatus(r, 200, "confirm laptop extraction");
+
+  r = await alice.request("/api/assets", {
+    method: "POST",
+    json: {
+      organizationId: assetOrgId,
+      action: "create-from-purchase",
+      documentId: laptopDocId,
+      name: "Laptop E2E",
+      kstSymbol: "487",
+      commissionedDate: "2026-01-15",
+      taxMethod: "linear",
+      taxRateBps: 3000,
+      location: "Biuro",
+      responsiblePerson: "Alicja",
+    },
+  });
+  expectStatus(r, 201, "accept laptop as fixed asset");
+  const asset = r.data.asset;
+  assert.equal(asset.initialValueMinor, 1_200_000, "net value from invoice");
+  assert.ok(asset.inventoryNumber.startsWith("ST/2026/"), asset.inventoryNumber);
+  assert.ok(asset.otDocumentId, "OT document generated");
+  assert.ok(asset.sourceEvidenceId, "source Evidence ID kept");
+  ok("środek trwały przyjęty z faktury zakupowej, OT z Evidence ID");
+
+  // Same invoice cannot be accepted twice.
+  r = await alice.request("/api/assets", {
+    method: "POST",
+    json: {
+      organizationId: assetOrgId,
+      action: "create-from-purchase",
+      documentId: laptopDocId,
+      name: "Laptop drugi raz",
+      kstSymbol: "487",
+      commissionedDate: "2026-01-15",
+      taxMethod: "linear",
+      taxRateBps: 3000,
+    },
+  });
+  expectStatus(r, 422, "double acceptance rejected");
+
+  r = await alice.request("/api/assets", {
+    method: "POST",
+    json: {
+      organizationId: assetOrgId,
+      action: "run-depreciation",
+      period: "2026-03",
+    },
+  });
+  expectStatus(r, 200, "run depreciation through March");
+  assert.equal(r.data.run.entriesCreated, 4, "Feb+Mar, tax+book tracks");
+  assert.equal(r.data.run.taxTotalMinor, 60_000, "2 x 300 zl tax write-off");
+  // Idempotent re-run creates nothing.
+  r = await alice.request("/api/assets", {
+    method: "POST",
+    json: {
+      organizationId: assetOrgId,
+      action: "run-depreciation",
+      period: "2026-03",
+    },
+  });
+  assert.equal(r.data.run.entriesCreated, 0, "depreciation run is idempotent");
+  ok("odpisy miesięczne luty–marzec 2026 naliczone idempotentnie (300 zł/mies.)");
+
+  r = await alice.request(
+    `/api/accounting/proposals?organizationId=${assetOrgId}&status=proposed`,
+  );
+  expectStatus(r, 200, "list proposals for asset org");
+  const depreciationProposal = r.data.proposals.find(
+    (p) => p.sourceType === "fixed-asset-depreciation",
+  );
+  assert.ok(depreciationProposal, "depreciation proposal exists");
+  assert.deepEqual(
+    depreciationProposal.lines.map((l) => [l.accountCode, l.debitMinor, l.creditMinor]),
+    [["400", 30_000, 0], ["070", 0, 30_000]],
+  );
+  const acquisitionProposal = r.data.proposals.find(
+    (p) => p.sourceType === "fixed-asset-acquisition",
+  );
+  assert.ok(acquisitionProposal, "acquisition proposal exists");
+  r = await alice.request(
+    `/api/accounting/proposals/${depreciationProposal.id}/approve`,
+    { method: "POST", json: { organizationId: assetOrgId } },
+  );
+  expectStatus(r, 200, "approve depreciation proposal");
+  assert.equal(r.data.proposal.status, "posted");
+  ok("dekretacja odpisu Wn 400 / Ma 070 zatwierdzona i zaksięgowana");
+
+  r = await alice.request(
+    `/api/tax/calculation?organizationId=${assetOrgId}&kind=cit&period=2026-03`,
+  );
+  expectStatus(r, 200, "CIT calculation with depreciation");
+  const depreciationLine = r.data.calculation.breakdown.find((l) =>
+    l.label.includes("Amortyzacja"),
+  );
+  assert.ok(depreciationLine, "CIT breakdown has depreciation line");
+  assert.equal(depreciationLine.amountMinor, 60_000);
+  ok("koszt amortyzacji podatkowej w Tax Engine CIT, faktura nie liczona podwójnie");
+
+  // Inventory: start, mark present, complete with protocol.
+  r = await alice.request("/api/assets", {
+    method: "POST",
+    json: { organizationId: assetOrgId, action: "inventory-start", date: "2026-03-31" },
+  });
+  expectStatus(r, 201, "start inventory");
+  const inventoryId = r.data.inventoryId;
+  r = await alice.request(
+    `/api/assets?organizationId=${assetOrgId}&inventoryId=${inventoryId}`,
+  );
+  expectStatus(r, 200, "inventory items");
+  assert.equal(r.data.items.length, 1);
+  r = await alice.request("/api/assets", {
+    method: "POST",
+    json: {
+      organizationId: assetOrgId,
+      action: "inventory-mark",
+      inventoryId,
+      itemId: r.data.items[0].id,
+      state: "present",
+    },
+  });
+  expectStatus(r, 200, "mark inventory item present");
+  r = await alice.request("/api/assets", {
+    method: "POST",
+    json: { organizationId: assetOrgId, action: "inventory-complete", inventoryId },
+  });
+  expectStatus(r, 200, "complete inventory");
+  assert.equal(r.data.differences, 0);
+  ok("inwentaryzacja zamknięta protokołem bez różnic");
+
+  // Liquidation in April: April write-off included, LT + disposal proposal.
+  r = await alice.request("/api/assets", {
+    method: "POST",
+    json: {
+      organizationId: assetOrgId,
+      action: "liquidate",
+      assetId: asset.id,
+      date: "2026-04-10",
+      description: "Uszkodzona płyta główna (e2e)",
+    },
+  });
+  expectStatus(r, 200, "liquidate asset");
+  assert.equal(r.data.asset.status, "liquidated");
+  assert.equal(r.data.resultTaxMinor, -1_110_000, "net value after Apr write-off");
+  r = await alice.request(
+    `/api/accounting/proposals?organizationId=${assetOrgId}&status=proposed`,
+  );
+  const disposalProposal = r.data.proposals.find(
+    (p) => p.sourceType === "fixed-asset-disposal",
+  );
+  assert.ok(disposalProposal, "disposal proposal exists");
+  ok("likwidacja z protokołem LT i propozycją dekretacji wyniku");
+
+  // Tenant boundary: another user sees nothing.
+  r = await bob.request(`/api/assets?organizationId=${assetOrgId}`);
+  expectStatus(r, 404, "assets tenant boundary");
+  ok("granica tenanta: obcy użytkownik nie widzi ewidencji środków trwałych");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

@@ -41,6 +41,14 @@
       korekt, ścieżka poza KSeF, korekty zakupowe z kolejką
       potwierdzenia, rozliczenie VAT art. 29a/86 w Tax Engine,
       rejestrach, JPK i dekretacji, akcja mandatowa send-correction-ksef
+- [x] Środki trwałe i amortyzacja (migracja 0013, docs/FIXED_ASSETS.md):
+      ewidencja z OT/LT i Evidence ID, przyjęcie z faktury zakupowej,
+      plan podatkowy (Wykaz KŚT seed, liniowa/degresywna/indywidualna/
+      jednorazowa do 10 000 zł, de minimis 50 000 euro, fabrycznie nowe
+      100 000 zł) i bilansowy osobno, ulepszenia, zawieszenie,
+      likwidacja/sprzedaż z wynikiem, inwentaryzacja z protokołem,
+      propozycje dekretacji, zadanie OPERATORA, koszt w Tax Engine
+      PIT/CIT i KPiR, bilans/twin, ustalenia ACCOUNTANT, UI /assets PL/EN
 - [ ] KSeF: sesje wsadowe, korekty zaliczkowe/rozliczające
       (KOR_ZAL/KOR_ROZ), korekta zbiorcza, załączniki, tryb offline24/
       awaryjny, harmonogram synchronizacji

@@ -128,6 +128,8 @@ export interface ReportInput {
     { rateMicro: number; rateDate: string; tableNo: string | null }
   >;
   readonly unvaluedForeignCount?: number;
+  /** Net book value of fixed assets from the register; null = no register data. */
+  readonly fixedAssetsNetMinor?: number | null;
 }
 
 export interface ReportLine {
@@ -666,7 +668,7 @@ function buildBalanceSheet(input: ReportInput): BalanceSheet {
   let otherAssets = 0;
   let otherLiabilities = 0;
   for (const [code, balance] of balances) {
-    if (["100", "130", "200", "201", "221", "222"].includes(code)) continue;
+    if (["100", "130", "200", "201", "221", "222", "010", "020", "070"].includes(code)) continue;
     const account = accountByCode.get(code);
     if (!account) continue;
     if (account.kind === "asset" && balance > 0) otherAssets += balance;
@@ -703,6 +705,12 @@ function buildBalanceSheet(input: ReportInput): BalanceSheet {
       label: "VAT naliczony do odliczenia / nadwyżka VAT",
       amountMinor: input.tax.vatExcessMinor,
       source: "szacunek Tax Engine za okres raportu",
+    },
+    {
+      key: "fixed-assets",
+      label: "Środki trwałe i wartości niematerialne (netto)",
+      amountMinor: input.fixedAssetsNetMinor ?? 0,
+      source: "ewidencja środków trwałych SALDO, wartość bilansowa netto",
     },
     {
       key: "other-assets",

@@ -107,6 +107,14 @@ const FULL_CHART: readonly AccountTemplate[] = [
  * without the full-ledger zespoły a sole trader does not keep.
  */
 const SIMPLIFIED_CHART: readonly AccountTemplate[] = [
+  // Fixed-assets evidence codes shared with the full chart, so JDG
+  // depreciation proposals (Wn 400 / Ma 070) book the same way.
+  { code: "010", name: "Środki trwałe", kind: "asset" },
+  { code: "020", name: "Wartości niematerialne i prawne", kind: "asset" },
+  { code: "070", name: "Umorzenie środków trwałych", kind: "asset" },
+  { code: "400", name: "Amortyzacja", kind: "expense" },
+  { code: "760", name: "Pozostałe przychody operacyjne", kind: "revenue" },
+  { code: "761", name: "Pozostałe koszty operacyjne", kind: "expense" },
   { code: CORE_ACCOUNTS.cash, name: "Kasa", kind: "asset" },
   { code: CORE_ACCOUNTS.bank, name: "Rachunek bankowy", kind: "asset" },
   { code: CORE_ACCOUNTS.receivables, name: "Rozrachunki z odbiorcami", kind: "settlement" },

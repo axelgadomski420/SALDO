@@ -36,6 +36,10 @@ import { appendAudit } from "@/server/audit";
 import { taxOutcomeExperience } from "@/domain/experiences";
 import { recordExperience } from "@/server/agents/experiences";
 import { ensurePurchaseExtractions } from "./extraction.ts";
+import {
+  assetSourceDocumentIds,
+  runDepreciation,
+} from "@/server/assets/service";
 
 /**
  * SALDO TAX ENGINE service layer: settings, obligation persistence and
@@ -342,6 +346,8 @@ export interface TaxData {
   readonly documents: readonly DocumentCandidate[];
   readonly transactions: readonly TransactionRow[];
   readonly nonPlnPurchases: number;
+  /** Tax depreciation write-offs by period (YYYY-MM). */
+  readonly depreciation: readonly { period: string; amountMinor: number }[];
 }
 
 export async function loadTaxData(
@@ -349,7 +355,16 @@ export async function loadTaxData(
   organizationId: string,
 ): Promise<TaxData> {
   await ensurePurchaseExtractions(pool, organizationId);
-  const [sales, purchases, documents, transactions] = await Promise.all([
+  // Materialise tax depreciation through the current month so estimates
+  // include write-offs; idempotent and proposal-only on the book side.
+  await runDepreciation(
+    pool,
+    organizationId,
+    new Date().toISOString().slice(0, 7),
+    "tax-engine",
+  ).catch(() => undefined);
+  const assetDocuments = await assetSourceDocumentIds(pool, organizationId);
+  const [sales, purchases, documents, transactions, depreciation] = await Promise.all([
     pool.query(
       `select id, number,
               (case when document_type = 'correction'
@@ -410,6 +425,13 @@ export async function loadTaxData(
         order by t.booking_date`,
       [organizationId],
     ),
+    pool.query(
+      `select period, sum(amount_minor) as amount_minor
+         from depreciation_entries
+        where organization_id = $1 and track = 'tax'
+        group by period order by period`,
+      [organizationId],
+    ).catch(() => ({ rows: [] as Record<string, unknown>[] })),
   ]);
 
   const purchaseRows = (purchases.rows as Record<string, unknown>[]).map(
@@ -436,9 +458,12 @@ export async function loadTaxData(
     })),
     // Foreign purchases enter VAT/income only with a PLN equivalent
     // converted at the art. 31a NBP rate; unvalued rows stay explicit.
+    // A purchase accepted as a fixed asset is capitalised: its net
+    // leaves documented costs and returns via depreciation write-offs.
     purchases: purchaseRows.filter(
       (p, index) =>
-        (purchases.rows as Record<string, unknown>[])[index]?.gross_minor !== null,
+        (purchases.rows as Record<string, unknown>[])[index]?.gross_minor !== null &&
+        !assetDocuments.has(p.documentId),
     ),
     documents: (documents.rows as Record<string, unknown>[]).map((row) => ({
       id: row.id as string,
@@ -455,6 +480,10 @@ export async function loadTaxData(
         matchedDocumentId: (row.matched_document_id as string | null) ?? null,
       }),
     ),
+    depreciation: (depreciation.rows as Record<string, unknown>[]).map((row) => ({
+      period: row.period as string,
+      amountMinor: Number(row.amount_minor),
+    })),
     nonPlnPurchases: (purchases.rows as Record<string, unknown>[]).filter(
       (row) =>
         row.currency !== null &&
@@ -501,6 +530,9 @@ function incomeData(data: TaxData, range: PeriodRange): IncomeData {
       0,
     ),
     bankCostsYtdMinor: bankCosts.reduce((sum, t) => sum + -t.amountMinor, 0),
+    depreciationYtdMinor: data.depreciation
+      .filter((d) => d.period >= `${range.year}-01` && d.period <= range.endDate.slice(0, 7))
+      .reduce((sum, d) => sum + d.amountMinor, 0),
     unextractedDocuments: data.documents.filter(
       (d) =>
         d.extractionStatus !== "extracted" &&
@@ -557,7 +589,10 @@ function monthIncome(data: TaxData, month: string): number {
         t.matchedDocumentId === null,
     )
     .reduce((sum, t) => sum + -t.amountMinor, 0);
-  return revenue - documented - bank;
+  const depreciation = data.depreciation
+    .filter((d) => d.period === month)
+    .reduce((sum, d) => sum + d.amountMinor, 0);
+  return revenue - documented - bank - depreciation;
 }
 
 function vatFromData(

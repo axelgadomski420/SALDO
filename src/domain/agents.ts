@@ -141,7 +141,8 @@ export interface FindingEvidence {
     | "legal-change"
     | "external-source"
     | "operator-task"
-    | "learning-proposal";
+    | "learning-proposal"
+    | "fixed-asset";
   readonly id: string;
   readonly label: string;
 }
@@ -272,6 +273,20 @@ export interface AccountingAgentContext {
     readonly label: string;
     readonly detail: string;
   }[];
+  /** Fixed-assets register hygiene; absent without a register. */
+  readonly fixedAssets?: {
+    readonly missingDepreciation: readonly {
+      readonly id: string;
+      readonly label: string;
+      readonly period: string;
+    }[];
+    readonly fullyDepreciatedInUse: readonly {
+      readonly id: string;
+      readonly label: string;
+    }[];
+    readonly lastInventoryDate: string | null;
+    readonly activeCount: number;
+  };
 }
 
 export interface TaxAgentContext {
@@ -1010,6 +1025,63 @@ export function accountantFindings(
       recommendation:
         "Porównaj rejestr VAT z obliczeniem na ekranie Podatki i wyjaśnij różnicę przed rozliczeniem.",
       dedupeKey: `accountant:vat-mismatch:${accounting.vatPeriod}`,
+    });
+  }
+
+  const fixedAssets = accounting.fixedAssets;
+  if (fixedAssets && fixedAssets.missingDepreciation.length > 0) {
+    findings.push({
+      agentId: "accountant",
+      type: "depreciation-missing",
+      severity: "warning",
+      title: "Brak odpisów amortyzacyjnych za zamknięte miesiące",
+      description: `${fixedAssets.missingDepreciation.length} środków trwałych nie ma odpisu za okres ${fixedAssets.missingDepreciation[0].period} ani wcześniejsze zamknięte miesiące — koszty podatkowe i bilansowe są zaniżone.`,
+      evidence: fixedAssets.missingDepreciation.slice(0, 10).map((a) => ({
+        kind: "fixed-asset" as const,
+        id: a.id,
+        label: a.label,
+      })),
+      recommendation:
+        "Uruchom miesięczne odpisy na ekranie Środki trwałe albo zadanie depreciation-monthly OPERATORA i zatwierdź propozycje dekretacji.",
+      dedupeKey: "accountant:depreciation-missing",
+    });
+  }
+  if (fixedAssets && fixedAssets.fullyDepreciatedInUse.length > 0) {
+    findings.push({
+      agentId: "accountant",
+      type: "fully-depreciated-in-use",
+      severity: "info",
+      title: "Środki w pełni zamortyzowane nadal w użyciu",
+      description: `${fixedAssets.fullyDepreciatedInUse.length} środków trwałych ma zerową wartość netto i nadal jest w ewidencji jako aktywne — zweryfikuj okres użyteczności bilansowej i plan wymiany.`,
+      evidence: fixedAssets.fullyDepreciatedInUse.slice(0, 10).map((a) => ({
+        kind: "fixed-asset" as const,
+        id: a.id,
+        label: a.label,
+      })),
+      recommendation:
+        "Potwierdź dalsze używanie na inwentaryzacji albo zlikwiduj/sprzedaj środki wycofane z użycia.",
+      dedupeKey: "accountant:fully-depreciated-in-use",
+    });
+  }
+  if (
+    fixedAssets &&
+    fixedAssets.activeCount > 0 &&
+    (fixedAssets.lastInventoryDate === null ||
+      diffDays(fixedAssets.lastInventoryDate, twin.asOf) > 365)
+  ) {
+    findings.push({
+      agentId: "accountant",
+      type: "inventory-due",
+      severity: "warning",
+      title: "Inwentaryzacja środków trwałych do wykonania",
+      description:
+        fixedAssets.lastInventoryDate === null
+          ? "W SALDO nie ma zakończonej inwentaryzacji środków trwałych — spis z natury jest wymagany co najmniej raz na 4 lata dla środków na terenie strzeżonym i corocznie w pozostałych przypadkach (ustawa o rachunkowości art. 26)."
+          : `Ostatnia zakończona inwentaryzacja: ${fixedAssets.lastInventoryDate} — minął ponad rok.`,
+      evidence: [],
+      recommendation:
+        "Rozpocznij inwentaryzację na ekranie Środki trwałe i zamknij ją protokołem różnic.",
+      dedupeKey: "accountant:inventory-due",
     });
   }
 
