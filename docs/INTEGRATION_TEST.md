@@ -67,7 +67,13 @@ odsetkowa z Evidence ID, obietnica zatrzymuje sekwencję — 0 operacji
 PCAFE, wpłata częściowa alokowana koszty/odsetki/kapitał, spłata
 zamyka sprawę, granica tenanta; wysyłka wymaga
 SALDO_EMAIL_TEST_CAPTURE_FILE w aplikacji i
-SALDO_E2E_EMAIL_CAPTURE_FILE w teście, bez tego jawne 503) oraz
+SALDO_E2E_EMAIL_CAPTURE_FILE w teście, bez tego jawne 503), oferty
+i zamówienia sprzedaży (cennik segmentu z progiem ilościowym, oferta
+z rabatem całościowym, link akceptacji: viewed → accepted z dowodem,
+druga odpowiedź 409 i zły token 404, konwersja z rezerwacją stanu,
+częściowe WZ z COGS i faktura częściowa, blokada rezerwacji przy
+braku wolnego stanu, edycja wysłanej oferty = wersja 2 ze snapshotem
+i martwym starym linkiem, analityka konwersji, granica tenanta) oraz
 P0-13 onboarding (świeża organizacja, kreator
 z zapisywanym postępem i pomijaniem, import historycznych faktur CSV:
 podgląd, wszystko-albo-nic z Evidence ID, import częściowy, deduplikacja

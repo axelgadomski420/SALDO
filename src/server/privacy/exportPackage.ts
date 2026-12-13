@@ -788,6 +788,61 @@ const ORG_AREAS: readonly {
            order by promised_date`,
   },
   {
+    file: "data/sales-offers.json",
+    sql: `select id, number, version, counterparty_id, opportunity_id,
+                 buyer_name, buyer_nip, buyer_email, currency, status,
+                 valid_until::text as valid_until, payment_terms_days,
+                 payment_terms, delivery_terms, overall_discount_bps,
+                 net_before_discount_minor, discount_minor, net_minor,
+                 vat_minor, gross_minor, sent_at, viewed_at, accepted_at,
+                 rejected_at, rejection_reason, acceptance_name,
+                 acceptance_email, acceptance_ip, converted_order_id,
+                 created_at
+            from sales_offers where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/sales-offer-lines.json",
+    sql: `select id, offer_id, ordinal, product_id, name, unit,
+                 quantity_milli, unit_net_minor, discount_bps, vat_rate,
+                 net_minor, vat_minor, gross_minor
+            from sales_offer_lines where organization_id = $1
+           order by offer_id, ordinal`,
+  },
+  {
+    file: "data/price-lists.json",
+    sql: `select id, name, segment, currency, active, created_at
+            from price_lists where organization_id = $1 order by name`,
+  },
+  {
+    file: "data/price-list-items.json",
+    sql: `select id, price_list_id, product_id, unit_net_minor,
+                 min_quantity_milli, valid_from::text as valid_from,
+                 valid_to::text as valid_to, created_at
+            from price_list_items where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/stock-reservations.json",
+    sql: `select id, order_id, order_line_id, warehouse_id, product_id,
+                 quantity_milli, status, created_at
+            from stock_reservations where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/sales-order-fulfillments.json",
+    sql: `select id, order_id, order_line_id, kind, quantity_milli,
+                 movement_id, invoice_id, created_at
+            from sales_order_fulfillments where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/sales-settings.json",
+    sql: `select min_margin_bps, margin_mode, offer_validity_days,
+                 reminder_days_before, updated_at
+            from sales_settings where organization_id = $1`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

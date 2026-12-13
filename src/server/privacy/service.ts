@@ -993,6 +993,9 @@ const HELD_TABLE_DELETES: readonly string[] = [
   "stock_layers",
   "stock_movements",
   "stock_balances",
+  "sales_offer_versions",
+  "sales_offer_lines",
+  "sales_offers",
   "sales_order_lines",
   "sales_orders",
   "products",
@@ -1130,6 +1133,16 @@ async function purgeOrganization(
     });
 
     const org = "where organization_id = $1";
+    // Pipeline links point at operational CRM rows deleted below;
+    // retained offers/orders keep their content without the link.
+    await client.query(
+      "update sales_orders set opportunity_id = null where organization_id = $1",
+      [organizationId],
+    );
+    await client.query(
+      "update sales_offers set opportunity_id = null where organization_id = $1",
+      [organizationId],
+    );
     // Non-held operational data always goes.
     for (const table of [
       "ai_response_cache",
@@ -1173,6 +1186,13 @@ async function purgeOrganization(
       "collection_escalations",
       "collection_sequences",
       "collection_settings",
+      // Sales operational data; offers/orders follow the accounting
+      // legal hold below, price lists and reservations never survive.
+      "stock_reservations",
+      "sales_order_fulfillments",
+      "price_list_items",
+      "price_lists",
+      "sales_settings",
       "counterparty_verifications",
       "counterparty_contacts",
       "counterparty_bank_accounts",
@@ -1223,6 +1243,11 @@ async function purgeOrganization(
     deleted.ksef_connections_credentials = await deleteCount(
       client,
       "delete from ksef_connections where organization_id = $1",
+      [organizationId],
+    );
+    // Public offer acceptance tokens never survive purge.
+    await client.query(
+      "update sales_offers set token_hash = null, token_expires_at = null where organization_id = $1",
       [organizationId],
     );
     await client.query(
@@ -1282,6 +1307,8 @@ async function purgeOrganization(
         ["warehouses", "created_by"],
         ["stock_movements", "created_by"],
         ["sales_orders", "created_by"],
+        ["sales_offers", "created_by"],
+        ["sales_offer_versions", "created_by"],
         ["inventory_settings", "updated_by"],
         ["ecommerce_settings", "updated_by"],
       ] as const) {
@@ -1306,6 +1333,15 @@ async function purgeOrganization(
       );
       report.retainedCategories = ["accounting-tax"];
     } else {
+      // Offer/order links are circular; detach before held deletes.
+      await client.query(
+        "update sales_orders set offer_id = null where organization_id = $1",
+        [organizationId],
+      );
+      await client.query(
+        "update sales_invoice_lines set order_line_id = null where organization_id = $1",
+        [organizationId],
+      );
       for (const table of HELD_TABLE_DELETES) {
         if (table === "ksef_connections") continue; // already deleted above
         if (table === "journal_entry_evidence") {

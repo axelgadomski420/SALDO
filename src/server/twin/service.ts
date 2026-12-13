@@ -37,6 +37,7 @@ import {
 } from "@/server/scout-legal/service";
 import { loadCrmAgentContext } from "@/server/crm/service";
 import { loadCollectionsAgentContext } from "@/server/collections/service";
+import { loadSalesAgentContext } from "@/server/sales/service";
 
 /**
  * Loads the organization's confirmed data and builds the Digital Twin,
@@ -393,6 +394,9 @@ export async function loadTwinBundle(
     collections: await loadCollectionsAgentContext(
       pool, organizationId, asOf,
     ).catch(() => undefined),
+    sales: await loadSalesAgentContext(pool, organizationId, asOf).catch(
+      () => undefined,
+    ),
     accounting: accountingContext,
     ngo: ngoContext,
     reports: reportContext,

@@ -138,6 +138,26 @@
       art. 89a (90 dni, dane do korekty JPK), aging/skuteczność/DSO,
       ustalenia CFO/GUARDIAN i briefing, UI /collections PL/EN;
       SMS/push, e-Sąd i natywny PDF poza zakresem
+- [x] Oferty i zamówienia sprzedaży (migracja 0022,
+      docs/SALES_OFFERS.md): oferty OFE z rabatami pozycyjnymi
+      i całościowymi (alokacja największych reszt), waluty PLN/EUR/USD,
+      ważność i warunki płatności/dostawy, statusy
+      draft/sent/viewed/accepted/rejected/expired, HTML do druku
+      z brandingiem, wysyłka e-mail (bez SMTP jawny status) i publiczny
+      link akceptacji z hashem tokenu, wygaśnięciem i dowodem
+      czas/IP/dane, wersjonowanie po wysyłce ze snapshotem
+      i unieważnieniem linku, przypomnienia o wygasaniu; cenniki
+      segmentowe/promocyjne z progami ilościowymi i deterministycznym
+      rozstrzyganiem ceny, strażnik marży warn/block od kosztu
+      magazynowego; zamówienia na istniejących ZAM: konwersja
+      z oferty idempotentna, rezerwacja stanu (dostępne = stan −
+      rezerwacje, brak = 409 albo jawna częściowa), częściowe WZ
+      z COGS, faktura częściowa i ZAL/ROZ, backlog i terminowość,
+      powiązanie pipeline CRM; analityka konwersji/średniej
+      wartości/czasu akceptacji/powodów utraty, ustalenia SCOUT
+      i briefing, UI /sales i /offer PL/EN; natywny PDF, podpis
+      kwalifikowany akceptacji i automatyczny scheduler przypomnień
+      poza zakresem
 - [ ] KSeF: sesje wsadowe, korekta zbiorcza, załączniki, tryb
       offline24/awaryjny, harmonogram synchronizacji
 - [x] Adapter bankowy w trybie odczytu: Salt Edge AIS v6 za interfejsem

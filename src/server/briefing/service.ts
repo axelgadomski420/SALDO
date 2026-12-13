@@ -430,6 +430,15 @@ export async function generateBriefing(
     statementReadiness: bundle.extras.statements ?? null,
     annualTaxReadiness: bundle.extras.annualTax ?? null,
     collections: bundle.extras.collections ?? null,
+    sales: bundle.extras.sales
+      ? {
+          expiringOffers: bundle.extras.sales.expiringOffers.map((o) => ({
+            number: o.number, validUntil: o.validUntil,
+          })),
+          overdueOrders: bundle.extras.sales.overdueOrders.length,
+          backlogNetMinor: bundle.extras.sales.backlogNetMinor,
+        }
+      : null,
     obligations: (bundle.extras.tax?.obligations ?? []).map((o) => ({
       title: o.title,
       period: o.period,

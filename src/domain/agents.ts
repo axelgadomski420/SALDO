@@ -153,7 +153,9 @@ export interface FindingEvidence {
     | "payroll"
     | "financial-statement"
     | "inventory-item"
-    | "counterparty";
+    | "counterparty"
+    | "sales-offer"
+    | "sales-order";
   readonly id: string;
   readonly label: string;
 }
@@ -201,6 +203,8 @@ export interface AgentExtras {
   readonly crm?: CrmAgentContext;
   /** Collections context; absent in pure-domain tests. */
   readonly collections?: CollectionsAgentContext;
+  /** Sales offers/orders context; absent in pure-domain tests. */
+  readonly sales?: SalesAgentContext;
 }
 
 export interface CrmAgentContext {
@@ -225,6 +229,19 @@ export interface CollectionsAgentContext {
   readonly topDebtors: readonly {
     name: string; totalDueMinor: number; daysOverdue: number; number: string;
   }[];
+}
+
+export interface SalesAgentContext {
+  readonly expiringOffers: readonly {
+    id: string; number: string; buyerName: string; grossMinor: number;
+    currency: string; validUntil: string; status: string;
+  }[];
+  readonly openOrders: number;
+  readonly overdueOrders: readonly {
+    id: string; number: string; buyerName: string;
+    expectedDeliveryDate: string; backlogNetMinor: number;
+  }[];
+  readonly backlogNetMinor: number;
 }
 
 export interface AnnualTaxAgentContext {
@@ -1613,6 +1630,40 @@ export function collectionsFindings(extras: AgentExtras): FindingDraft[] {
   return findings;
 }
 
+/** SCOUT: expiring offers and overdue sales-order backlog. */
+export function salesFindings(extras: AgentExtras): FindingDraft[] {
+  const ctx = extras.sales;
+  if (!ctx) return [];
+  const findings: FindingDraft[] = [];
+  for (const offer of ctx.expiringOffers) {
+    findings.push({
+      agentId: "scout",
+      type: "sales-offer-expiring",
+      severity: "warning",
+      title: `Oferta wygasa wkrótce: ${offer.number} (${offer.buyerName})`,
+      description: `Oferta ${offer.number} dla ${offer.buyerName} na ${zl(offer.grossMinor)} brutto jest ważna do ${offer.validUntil} i nie została jeszcze zaakceptowana (status: ${offer.status}).`,
+      evidence: [{ kind: "sales-offer", id: offer.id, label: offer.number }],
+      recommendation:
+        "Wyślij przypomnienie z modułu Oferty i zamówienia albo zadzwoń do klienta przed wygaśnięciem oferty.",
+      dedupeKey: `scout:sales-offer-expiring:${offer.id}:${offer.validUntil}`,
+    });
+  }
+  for (const order of ctx.overdueOrders) {
+    findings.push({
+      agentId: "scout",
+      type: "sales-order-overdue",
+      severity: "warning",
+      title: `Zamówienie po terminie dostawy: ${order.number} (${order.buyerName})`,
+      description: `Zamówienie ${order.number} dla ${order.buyerName} miało planowaną dostawę ${order.expectedDeliveryDate}; backlog netto tego zamówienia to ${zl(order.backlogNetMinor)}, a cały backlog otwartych zamówień ${zl(ctx.backlogNetMinor)} (${ctx.openOrders} zamówień).`,
+      evidence: [{ kind: "sales-order", id: order.id, label: order.number }],
+      recommendation:
+        "Sprawdź rezerwacje i braki magazynowe, zrealizuj częściowe WZ albo uzgodnij nowy termin z klientem.",
+      dedupeKey: `scout:sales-order-overdue:${order.id}:${order.expectedDeliveryDate}`,
+    });
+  }
+  return findings;
+}
+
 export function runAgentRules(
   agentId: AgentId,
   twin: DigitalTwin,
@@ -1636,7 +1687,7 @@ export function runAgentRules(
     case "ngo":
       return ngoFindings(twin, extras);
     case "scout":
-      return [...(extras.scout ? scoutFindings(extras.scout.signals) : []), ...crmFindings(extras).filter((f) => f.agentId === "scout")];
+      return [...(extras.scout ? scoutFindings(extras.scout.signals) : []), ...crmFindings(extras).filter((f) => f.agentId === "scout"), ...salesFindings(extras)];
     case "payroll":
       return payrollFindings(twin, extras);
     case "legal":

@@ -5881,4 +5881,302 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("granica tenanta: obcy użytkownik nie widzi windykacji");
 }
 
+
+// Sales offers and orders: price list tier -> offer with overall
+// discount -> public acceptance link (viewed, accepted with evidence,
+// second decision 409, bad token 404) -> conversion with reservation
+// -> partial WZ + partial invoice -> shortage block -> sent-offer edit
+// bumps version and kills the old token -> tenant boundary.
+{
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E Sprzedaż Sp. z o.o. ${runId}`,
+      nip: randomNip(),
+      taxRegime: "full-accounting",
+      addressLine1: "ul. Sprzedażowa 1",
+      addressLine2: "00-003 Warszawa",
+    },
+  });
+  expectStatus(r, 201, "create sales organization");
+  const salesOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, salesOrgId);
+
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: { organizationId: salesOrgId, action: "warehouse-create", code: "MAG", name: "Magazyn główny" },
+  });
+  expectStatus(r, 201, "sales warehouse");
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: {
+      organizationId: salesOrgId, action: "product-create",
+      sku: "E2E-OFERTA", name: "Towar ofertowy", unit: "szt.",
+      vatRate: "23", salePriceNetMinor: 10000,
+    },
+  });
+  expectStatus(r, 201, "sales product");
+  const salesProduct = r.data.product;
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: {
+      organizationId: salesOrgId, action: "movement", movementType: "PZ",
+      productId: salesProduct.id, occurredOn: "2026-12-01",
+      quantityMilli: 10000, unitCostMinor: 6000,
+    },
+  });
+  expectStatus(r, 201, "sales stock receipt");
+
+  r = await alice.request("/api/crm", {
+    method: "POST",
+    json: {
+      organizationId: salesOrgId, action: "create",
+      name: "E2E Klient Hurtowy Sp. z o.o.", nip: "5261040828",
+      kind: "customer", email: "klient-oferta@example.com",
+      segment: "hurt", paymentTermsDays: 21,
+    },
+  });
+  expectStatus(r, 201, "sales counterparty");
+  const salesCounterpartyId = r.data.counterparty.id;
+  r = await alice.request("/api/crm", {
+    method: "POST",
+    json: {
+      organizationId: salesOrgId, action: "opportunity-create",
+      counterpartyId: salesCounterpartyId, title: `Szansa E2E ${runId}`,
+      stage: "qualified", valueMinor: 100000, currency: "PLN",
+    },
+  });
+  expectStatus(r, 201, "sales opportunity");
+  const salesOpportunityId = r.data.opportunity.id;
+
+  // Segment price list with a quantity tier: 90,00, from 5 units 85,00.
+  r = await alice.request("/api/sales", {
+    method: "POST",
+    json: {
+      organizationId: salesOrgId, action: "price-list",
+      name: "Hurt 2026", segment: "hurt", currency: "PLN",
+    },
+  });
+  expectStatus(r, 201, "create price list");
+  const priceListId = r.data.priceList.id;
+  for (const item of [
+    { unitNetMinor: 9000, minQuantityMilli: 0 },
+    { unitNetMinor: 8500, minQuantityMilli: 5000 },
+  ]) {
+    r = await alice.request("/api/sales", {
+      method: "POST",
+      json: {
+        organizationId: salesOrgId, action: "price-item",
+        priceListId, productId: salesProduct.id, ...item,
+      },
+    });
+    expectStatus(r, 201, "price list item");
+  }
+  r = await alice.request("/api/sales", {
+    method: "POST",
+    json: {
+      organizationId: salesOrgId, action: "settings",
+      minMarginBps: 1000, marginMode: "warn",
+      offerValidityDays: 14, reminderDaysBefore: 3,
+    },
+  });
+  expectStatus(r, 200, "sales settings");
+  ok("sprzedaż: cennik segmentu hurt z progiem ilościowym i strażnik marży 10%");
+
+  // Offer 10 units: tier price 85,00, overall discount 10% ->
+  // net 765,00, VAT 175,95, gross 940,95.
+  const offerValidUntil = new Date(Date.now() + 14 * 86_400_000)
+    .toISOString().slice(0, 10);
+  r = await alice.request("/api/sales", {
+    method: "POST",
+    json: {
+      organizationId: salesOrgId, action: "offer-create",
+      counterpartyId: salesCounterpartyId,
+      opportunityId: salesOpportunityId,
+      currency: "PLN", validUntil: offerValidUntil,
+      overallDiscountBps: 1000, deliveryTerms: "Dostawa 5 dni roboczych",
+      lines: [{ productId: salesProduct.id, quantityMilli: 10000 }],
+    },
+  });
+  expectStatus(r, 201, "create offer");
+  const offer = r.data.offer;
+  assert.ok(offer.number.startsWith("OFE/"), offer.number);
+  assert.equal(offer.status, "draft");
+  assert.equal(offer.lines[0].unitNetMinor, 8500, "quantity tier price");
+  assert.equal(offer.netMinor, 76500);
+  assert.equal(offer.vatMinor, 17595);
+  assert.equal(offer.grossMinor, 94095);
+  assert.equal(offer.discountMinor, 8500);
+  assert.equal(offer.marginWarnings.length, 0, "margin above minimum");
+  assert.equal(offer.paymentTermsDays, 21, "terms from counterparty");
+  ok("oferta OFE: cena z progu cennika, rabat całościowy 10%, brutto 940,95 zł");
+
+  r = await alice.request("/api/sales", {
+    method: "POST",
+    json: { organizationId: salesOrgId, action: "offer-send", offerId: offer.id },
+  });
+  expectStatus(r, 200, "send offer");
+  assert.equal(r.data.result.offer.status, "sent");
+  const acceptanceUrl = r.data.result.acceptanceUrl;
+  const offerToken = new URL(acceptanceUrl).searchParams.get("token");
+  assert.ok(offerToken && offerToken.length > 20, "acceptance token issued");
+  if (process.env.SALDO_E2E_EMAIL_CAPTURE_FILE) {
+    assert.equal(r.data.result.emailStatus, "captured-test");
+    const { readFile } = await import("node:fs/promises");
+    const capture = await readFile(process.env.SALDO_E2E_EMAIL_CAPTURE_FILE, "utf8");
+    assert.ok(capture.includes("klient-oferta@example.com"), "offer email captured");
+    assert.ok(capture.includes(offer.number), "offer number in email");
+  } else {
+    assert.equal(r.data.result.emailStatus, "not_configured",
+      "without SMTP the email status is explicit, link still works");
+  }
+
+  // Public preview marks viewed; acceptance stores evidence once.
+  r = await alice.request("/api/public-offer", {
+    method: "POST", json: { action: "preview", token: offerToken },
+  });
+  expectStatus(r, 200, "public offer preview");
+  assert.equal(r.data.offer.status, "viewed");
+  assert.equal(r.data.offer.grossMinor, 94095);
+  r = await alice.request("/api/public-offer", {
+    method: "POST",
+    json: {
+      action: "decide", token: offerToken, decision: "accepted",
+      name: "Jan Klient", email: "klient-oferta@example.com",
+    },
+  });
+  expectStatus(r, 200, "public offer accept");
+  assert.equal(r.data.offer.status, "accepted");
+  r = await alice.request("/api/public-offer", {
+    method: "POST",
+    json: { action: "decide", token: offerToken, decision: "rejected" },
+  });
+  expectStatus(r, 409, "second decision blocked");
+  r = await alice.request("/api/public-offer", {
+    method: "POST", json: { action: "preview", token: "nieprawidlowy-token" },
+  });
+  expectStatus(r, 404, "bad token generic 404");
+  ok("link akceptacji: viewed → accepted z dowodem, druga odpowiedź 409, zły token 404");
+
+  // Conversion reserves the full stock; pipeline opportunity won.
+  r = await alice.request("/api/sales", {
+    method: "POST",
+    json: {
+      organizationId: salesOrgId, action: "offer-convert",
+      offerId: offer.id, reserve: true,
+      expectedDeliveryDate: offerValidUntil,
+    },
+  });
+  expectStatus(r, 201, "convert offer to order");
+  const salesOrder = r.data.result.order;
+  assert.ok(salesOrder.number.startsWith("ZAM/"), salesOrder.number);
+  assert.equal(salesOrder.grossMinor, 94095);
+  assert.equal(salesOrder.lines[0].reservedQuantityMilli, 10000);
+  assert.equal(r.data.result.alreadyConverted, false);
+  r = await alice.request("/api/sales", {
+    method: "POST",
+    json: { organizationId: salesOrgId, action: "offer-convert", offerId: offer.id },
+  });
+  expectStatus(r, 201, "convert again idempotent");
+  assert.equal(r.data.result.alreadyConverted, true);
+  assert.equal(r.data.result.order.id, salesOrder.id);
+  ok("konwersja oferta → zamówienie ZAM z rezerwacją 10 szt., idempotentna");
+
+  // Partial WZ 4 units consumes reservation; partial invoice 4 units.
+  const orderLineId = salesOrder.lines[0].id;
+  r = await alice.request("/api/sales", {
+    method: "POST",
+    json: {
+      organizationId: salesOrgId, action: "order-wz",
+      orderId: salesOrder.id,
+      lines: [{ orderLineId, quantityMilli: 4000 }],
+    },
+  });
+  expectStatus(r, 201, "partial WZ");
+  assert.equal(r.data.result.order.status, "partially_delivered");
+  assert.equal(r.data.result.order.lines[0].deliveredQuantityMilli, 4000);
+  assert.equal(r.data.result.order.lines[0].reservedQuantityMilli, 6000);
+  assert.equal(r.data.result.totalCogsMinor, 24000, "COGS 4 x 60,00");
+  r = await alice.request("/api/sales", {
+    method: "POST",
+    json: {
+      organizationId: salesOrgId, action: "order-invoice",
+      orderId: salesOrder.id,
+      lines: [{ orderLineId, quantityMilli: 4000 }],
+    },
+  });
+  expectStatus(r, 201, "partial invoice");
+  assert.equal(r.data.result.invoice.netMinor, 30600);
+  assert.equal(r.data.result.invoice.grossMinor, 37638);
+  assert.equal(r.data.result.order.lines[0].invoicedQuantityMilli, 4000);
+  assert.equal(r.data.result.order.backlogNetMinor, 45900);
+  ok("realizacja częściowa: WZ 4 szt. z COGS 240 zł i faktura częściowa 376,38 zł");
+
+  // No free stock left for another reservation (6 on hand, 6 reserved).
+  r = await alice.request("/api/sales", {
+    method: "POST",
+    json: {
+      organizationId: salesOrgId, action: "order-create",
+      buyerName: "E2E Drugi Klient", currency: "PLN",
+      lines: [{ productId: salesProduct.id, quantityMilli: 1000, unitNetMinor: 9000 }],
+    },
+  });
+  expectStatus(r, 201, "second order");
+  const secondOrderId = r.data.result.order.id;
+  r = await alice.request("/api/sales", {
+    method: "POST",
+    json: { organizationId: salesOrgId, action: "order-reserve", orderId: secondOrderId },
+  });
+  expectStatus(r, 409, "reservation shortage blocked");
+  ok("rezerwacja: brak wolnego stanu po rezerwacjach innych zamówień blokuje (409)");
+
+  // Editing a sent offer snapshots version 1 and kills the old token.
+  r = await alice.request("/api/sales", {
+    method: "POST",
+    json: {
+      organizationId: salesOrgId, action: "offer-create",
+      buyerName: "E2E Klient Wersji", buyerEmail: "wersja@example.com",
+      currency: "PLN", validUntil: offerValidUntil,
+      lines: [{ name: "Usługa", quantityMilli: 1000, unitNetMinor: 50000, vatRate: "23" }],
+    },
+  });
+  expectStatus(r, 201, "versioned offer create");
+  const versionedOffer = r.data.offer;
+  r = await alice.request("/api/sales", {
+    method: "POST",
+    json: { organizationId: salesOrgId, action: "offer-send", offerId: versionedOffer.id },
+  });
+  expectStatus(r, 200, "versioned offer send");
+  const oldToken = new URL(r.data.result.acceptanceUrl).searchParams.get("token");
+  r = await alice.request("/api/sales", {
+    method: "POST",
+    json: {
+      organizationId: salesOrgId, action: "offer-update",
+      offerId: versionedOffer.id,
+      buyerName: "E2E Klient Wersji", buyerEmail: "wersja@example.com",
+      currency: "PLN", validUntil: offerValidUntil,
+      lines: [{ name: "Usługa", quantityMilli: 1000, unitNetMinor: 45000, vatRate: "23" }],
+    },
+  });
+  expectStatus(r, 200, "edit sent offer");
+  assert.equal(r.data.offer.version, 2);
+  assert.equal(r.data.offer.status, "draft");
+  assert.equal(r.data.offer.versions.length, 1);
+  assert.equal(r.data.offer.versions[0].version, 1);
+  r = await alice.request("/api/public-offer", {
+    method: "POST", json: { action: "preview", token: oldToken },
+  });
+  expectStatus(r, 404, "old token invalidated by edit");
+  ok("wersjonowanie: edycja wysłanej oferty = wersja 2, snapshot v1, stary link martwy");
+
+  r = await alice.request(`/api/sales?organizationId=${salesOrgId}`);
+  expectStatus(r, 200, "sales aggregate");
+  assert.equal(r.data.analytics.conversionPct, 100);
+  assert.ok(r.data.analytics.backlogNetMinor >= 45900);
+  r = await bob.request(`/api/sales?organizationId=${salesOrgId}`);
+  expectStatus(r, 404, "sales tenant boundary");
+  ok("analityka konwersji 100% i granica tenanta sprzedaży");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

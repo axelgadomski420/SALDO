@@ -135,6 +135,11 @@ export interface BriefingInput {
     readonly badDebtEligibleCount: number;
     readonly badDebtEligibleVatMinor: number;
   } | null;
+  readonly sales?: {
+    readonly expiringOffers: readonly { number: string; validUntil: string }[];
+    readonly overdueOrders: number;
+    readonly backlogNetMinor: number;
+  } | null;
   readonly annualTaxReadiness?: {
     readonly form: string;
     readonly year: number;
@@ -387,6 +392,18 @@ function futureSection(input: BriefingInput): BriefingItem[] {
     items.push({
       text: phraseFor(input.language ?? "pl", "Windykacja: {0} należności ponad 90 dni po terminie — rozważ ostateczne wezwanie albo eskalację.", zl(input.collections.over90Minor)),
       severity: "critical",
+    });
+  }
+  if (input.sales && input.sales.expiringOffers.length > 0) {
+    items.push({
+      text: phraseFor(input.language ?? "pl", "Oferty wygasające wkrótce: {0} ({1}) — wyślij przypomnienie z modułu Oferty i zamówienia.", input.sales.expiringOffers.length, input.sales.expiringOffers.map((o) => `${o.number} do ${o.validUntil}`).join(", ")),
+      severity: "warning",
+    });
+  }
+  if (input.sales && input.sales.overdueOrders > 0) {
+    items.push({
+      text: phraseFor(input.language ?? "pl", "Zamówienia po terminie dostawy: {0}; backlog netto otwartych zamówień {1}.", input.sales.overdueOrders, zl(input.sales.backlogNetMinor)),
+      severity: "warning",
     });
   }
   if (items.length === 0) {

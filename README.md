@@ -226,6 +226,15 @@ obietnice z monitoringiem, spory, plany ratalne, wezwania
 przedsądowe, pakiety eskalacji i ulga na złe długi VAT art. 89a —
 ekran /collections, szczegóły w
 [docs/COLLECTIONS.md](docs/COLLECTIONS.md).
+Oferty i zamówienia sprzedaży: oferty OFE z rabatami pozycyjnymi
+i całościowymi, cenniki segmentowe/promocyjne z progami ilościowymi,
+strażnik marży warn/block od kosztu magazynowego, HTML do druku,
+wysyłka e-mail i publiczny link akceptacji (hash tokenu, dowód
+czas/IP/dane, jednorazowa odpowiedź), wersjonowanie po wysyłce,
+przypomnienia o wygasaniu, konwersja do zamówienia ZAM
+z rezerwacją stanu, częściowe WZ z COGS, faktura częściowa i ZAL,
+backlog i analityka konwersji, ustalenia SCOUT — ekran /sales,
+szczegóły w [docs/SALES_OFFERS.md](docs/SALES_OFFERS.md).
 Kolektyw domykają OPERATOR i LEARNING: OPERATOR wykonuje
 z kolejki wyłącznie bezpieczne operacje wewnętrzne (odświeżanie ustaleń,
 propozycje dekretacji, briefing, raport miesięczny, ocena prognoz, kursy

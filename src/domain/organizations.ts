@@ -64,7 +64,9 @@ export type Permission =
   | "crm:read"
   | "crm:manage"
   | "collections:read"
-  | "collections:manage";
+  | "collections:manage"
+  | "sales:read"
+  | "sales:manage";
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
@@ -117,6 +119,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "crm:manage",
     "collections:read",
     "collections:manage",
+    "sales:read",
+    "sales:manage",
     "hr:read",
     "hr:manage",
     "payroll:run",
@@ -166,6 +170,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "crm:manage",
     "collections:read",
     "collections:manage",
+    "sales:read",
+    "sales:manage",
     "hr:read",
     "hr:manage",
     "payroll:run",
@@ -211,13 +217,15 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "crm:manage",
     "collections:read",
     "collections:manage",
+    "sales:read",
+    "sales:manage",
     "hr:read",
     "payroll:run",
   ],
-  viewer: ["collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "onboarding:read", "autonomy:read"],
+  viewer: ["sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "onboarding:read", "autonomy:read"],
   // Agents never hold standing payment or autonomy rights. Execution requires
   // a short-lived, scoped mandate token issued after Guardian verification.
-  agent: ["collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read", "tax:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "autonomy:read"],
+  agent: ["sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read", "tax:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "autonomy:read"],
 };
 
 export function can(role: Role, permission: Permission): boolean {
