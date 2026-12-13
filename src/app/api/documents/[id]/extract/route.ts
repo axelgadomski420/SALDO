@@ -4,7 +4,7 @@ import {
   ExtractionError,
   processDocumentExtraction,
 } from "@/server/documents/extraction";
-import { jsonError } from "@/server/http";
+import { jsonError, localizePayload } from "@/server/http";
 
 export async function POST(
   _request: Request,
@@ -21,10 +21,10 @@ export async function POST(
       id,
       user.id,
     );
-    return NextResponse.json({ extraction });
+    return NextResponse.json(await localizePayload({ extraction }));
   } catch (error) {
     if (error instanceof ExtractionError) {
-      return jsonError(error.status, error.message);
+      return await jsonError(error.status, error.message);
     }
     throw error;
   }

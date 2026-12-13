@@ -21,7 +21,7 @@ import {
   type DocumentRow,
 } from "@/server/documents/documents";
 import { getDocumentStorage } from "@/server/documents/storage";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { extractPurchaseInvoiceForDocument } from "@/server/tax/extraction";
 import {
   getExtraction,
@@ -44,21 +44,21 @@ async function findByHash(
 
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool);
-  if (!user) return jsonError(401, "Nie jesteś zalogowany.");
+  if (!user) return await jsonError(401, "Nie jesteś zalogowany.");
 
   const url = new URL(request.url);
   const organizationId = url.searchParams.get("organizationId");
   if (!organizationId) {
-    return jsonError(400, "Podaj organizację (organizationId).");
+    return await jsonError(400, "Podaj organizację (organizationId).");
   }
   const role = await membershipRole(pool, user.id, organizationId);
   if (!role || !can(role, "documents:read")) {
-    return jsonError(404, "Nie znaleziono organizacji.");
+    return await jsonError(404, "Nie znaleziono organizacji.");
   }
   const policyBlock = await mfaPolicyBlock(pool, user, organizationId, role);
-  if (policyBlock) return jsonError(403, policyBlock, { mfaEnrollmentRequired: true });
+  if (policyBlock) return await jsonError(403, policyBlock, { mfaEnrollmentRequired: true });
   const requestedLimit = Number(url.searchParams.get("limit") ?? 50);
   const limit = Number.isFinite(requestedLimit)
     ? Math.min(100, Math.max(1, Math.floor(requestedLimit)))
@@ -76,57 +76,57 @@ export async function GET(request: Request) {
       limit $2`,
     [organizationId, limit],
   );
-  return NextResponse.json({
+  return NextResponse.json(await localizePayload({
     documents: (rows as DocumentRow[]).map(documentMetadata),
-  });
+  }));
 }
 
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool);
-  if (!user) return jsonError(401, "Zaloguj się, aby dodać dokument.");
+  if (!user) return await jsonError(401, "Zaloguj się, aby dodać dokument.");
 
   let form: FormData;
   try {
     form = await request.formData();
   } catch {
-    return jsonError(400, "Oczekiwano formularza z plikiem (multipart).");
+    return await jsonError(400, "Oczekiwano formularza z plikiem (multipart).");
   }
   const organizationId = form.get("organizationId");
   const file = form.get("file");
   if (typeof organizationId !== "string" || !organizationId) {
-    return jsonError(400, "Podaj organizację (organizationId).");
+    return await jsonError(400, "Podaj organizację (organizationId).");
   }
   if (!(file instanceof File)) {
-    return jsonError(400, "Dołącz plik dokumentu (file).");
+    return await jsonError(400, "Dołącz plik dokumentu (file).");
   }
 
   const role = await membershipRole(pool, user.id, organizationId);
-  if (!role) return jsonError(404, "Nie znaleziono organizacji.");
+  if (!role) return await jsonError(404, "Nie znaleziono organizacji.");
   if (!can(role, "documents:write")) {
-    return jsonError(403, "Twoja rola nie pozwala dodawać dokumentów.");
+    return await jsonError(403, "Twoja rola nie pozwala dodawać dokumentów.");
   }
   const policyBlock = await mfaPolicyBlock(pool, user, organizationId, role);
-  if (policyBlock) return jsonError(403, policyBlock, { mfaEnrollmentRequired: true });
+  if (policyBlock) return await jsonError(403, policyBlock, { mfaEnrollmentRequired: true });
   const billingAccess = await billingAccessForOrganization(pool, organizationId);
   if (billingAccess && !billingAccess.writable) {
-    return jsonError(402, billingAccess.reasonPl, {
+    return await jsonError(402, billingAccess.reasonPl, {
       billingRequired: true,
       billingState: billingAccess.state,
     });
   }
 
-  if (file.size === 0) return jsonError(400, "Plik jest pusty.");
+  if (file.size === 0) return await jsonError(400, "Plik jest pusty.");
   if (file.size > MAX_DOCUMENT_BYTES) {
-    return jsonError(
+    return await jsonError(
       413,
       `Plik jest za duży. Maksymalny rozmiar dokumentu to ${MAX_DOCUMENT_BYTES / (1024 * 1024)} MB.`,
     );
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   const validation = validateDocumentBytes(bytes);
-  if (!validation.ok) return jsonError(validation.status, validation.error);
+  if (!validation.ok) return await jsonError(validation.status, validation.error);
   const { detected } = validation;
 
   const sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -138,11 +138,11 @@ export async function POST(request: Request) {
     await tryProcessDocumentExtraction(
       pool, organizationId, decision.existing.id, user.id,
     );
-    return NextResponse.json({
+    return NextResponse.json(await localizePayload({
       document: documentMetadata(decision.existing),
       duplicate: true,
       extraction: await getExtraction(pool, organizationId, decision.existing.id),
-    });
+    }));
   }
 
   const storage = getDocumentStorage();
@@ -204,11 +204,11 @@ export async function POST(request: Request) {
         pool, organizationId, document.id, user.id,
       );
       return NextResponse.json(
-        {
+        await localizePayload({
           document: documentMetadata(document),
           duplicate: false,
           extraction: await getExtraction(pool, organizationId, document.id),
-        },
+        }),
         { status: 201 },
       );
     } catch (error) {
@@ -216,10 +216,10 @@ export async function POST(request: Request) {
       if (isUniqueViolation(error)) {
         const existing = await findByHash(organizationId, sha256);
         if (existing) {
-          return NextResponse.json({
+          return NextResponse.json(await localizePayload({
             document: documentMetadata(existing),
             duplicate: true,
-          });
+          }));
         }
         continue; // Evidence ID collision: retry with fresh entropy.
       }
@@ -232,5 +232,5 @@ export async function POST(request: Request) {
     }
   }
   if (createdFile) await storage.delete(storageKey).catch(() => undefined);
-  return jsonError(500, "Nie udało się nadać dokumentowi Evidence ID. Spróbuj ponownie.");
+  return await jsonError(500, "Nie udało się nadać dokumentowi Evidence ID. Spróbuj ponownie.");
 }

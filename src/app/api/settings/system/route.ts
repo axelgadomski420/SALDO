@@ -3,7 +3,7 @@ import { isPlatformAdmin } from "@/domain/scheduler";
 import { currentUser } from "@/server/currentUser";
 import { getPool } from "@/server/db";
 import { checkReadiness } from "@/server/health";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { raiseAlert } from "@/server/monitoring/service";
 import { runJobNow, schedulerStatus } from "@/server/scheduler/service";
 
@@ -15,12 +15,12 @@ import { runJobNow, schedulerStatus } from "@/server/scheduler/service";
  */
 async function requirePlatformAdmin() {
   const pool = getPool();
-  if (!pool) return { error: databaseNotConfigured() };
+  if (!pool) return { error: await databaseNotConfigured() };
   const user = await currentUser(pool);
-  if (!user) return { error: jsonError(401, "Wymagane zalogowanie.") };
+  if (!user) return { error: await jsonError(401, "Wymagane zalogowanie.") };
   if (!isPlatformAdmin(user.email, process.env.PLATFORM_ADMIN_EMAILS)) {
     return {
-      error: jsonError(
+      error: await jsonError(
         403,
         "Brak uprawnień administratora platformy (PLATFORM_ADMIN_EMAILS).",
       ),
@@ -36,14 +36,14 @@ export async function GET() {
     schedulerStatus(guard.pool),
     checkReadiness(guard.pool),
   ]);
-  return NextResponse.json({ ...status, health });
+  return NextResponse.json(await localizePayload({ ...status, health }));
 }
 
 export async function POST(request: Request) {
   const guard = await requirePlatformAdmin();
   if ("error" in guard) return guard.error;
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   if (body.action === "test-alert") {
     const result = await raiseAlert(guard.pool, {
       kind: "test",
@@ -53,18 +53,18 @@ export async function POST(request: Request) {
         "Ręcznie wywołany alert testowy z /settings/system. Jeśli go widzisz, kanał alertów działa.",
       severity: "warning",
     });
-    return NextResponse.json({ ok: true, alert: result });
+    return NextResponse.json(await localizePayload({ ok: true, alert: result }));
   }
   if (body.action === "run-job" && typeof body.jobId === "string") {
     try {
       const outcome = await runJobNow(guard.pool, body.jobId);
-      return NextResponse.json({ ok: outcome.action !== "failed", outcome });
+      return NextResponse.json(await localizePayload({ ok: outcome.action !== "failed", outcome }));
     } catch (error) {
-      return jsonError(
+      return await jsonError(
         400,
         error instanceof Error ? error.message : "Nieznane zadanie.",
       );
     }
   }
-  return jsonError(400, "Nieznana akcja (dozwolone: run-job, test-alert).");
+  return await jsonError(400, "Nieznana akcja (dozwolone: run-job, test-alert).");
 }

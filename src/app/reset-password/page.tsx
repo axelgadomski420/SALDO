@@ -1,5 +1,7 @@
 "use client";
 
+import { ph } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { Suspense, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
@@ -23,9 +25,9 @@ function ResetPasswordForm() {
         body: JSON.stringify({ email }),
       });
       const data = (await response.json().catch(() => ({}))) as { message?: string };
-      setNotice(data.message ?? "Jeśli konto istnieje, wysłaliśmy link do ustawienia nowego hasła.");
+      setNotice(data.message ?? ph("Jeśli konto istnieje, wysłaliśmy link do ustawienia nowego hasła."));
     } catch {
-      setError("Brak połączenia z serwerem SALDO. Spróbuj ponownie.");
+      setError(ph("Brak połączenia z serwerem SALDO. Spróbuj ponownie."));
     } finally {
       setBusy(false);
     }
@@ -42,10 +44,10 @@ function ResetPasswordForm() {
         body: JSON.stringify({ token, password }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
-      if (!response.ok) throw new Error(data.error ?? "Reset hasła nie powiódł się.");
-      setNotice("Hasło zostało zmienione, a wszystkie sesje wylogowane. Zaloguj się nowym hasłem.");
+      if (!response.ok) throw new Error(data.error ?? ph("Reset hasła nie powiódł się."));
+      setNotice(ph("Hasło zostało zmienione, a wszystkie sesje wylogowane. Zaloguj się nowym hasłem."));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Reset hasła nie powiódł się.");
+      setError(e instanceof Error ? e.message : ph("Reset hasła nie powiódł się."));
     } finally {
       setBusy(false);
     }
@@ -57,19 +59,19 @@ function ResetPasswordForm() {
       {notice && <div className="form-ok" role="status">{notice}</div>}
       {token ? (
         <label className="field">
-          <span>Nowe hasło (min. 12 znaków, litera i cyfra)</span>
+          <span>{ph("Nowe hasło (min. 12 znaków, litera i cyfra)")}</span>
           <input type="password" autoComplete="new-password" required
             value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
       ) : (
         <label className="field">
-          <span>Adres email konta</span>
+          <span>{ph("Adres email konta")}</span>
           <input type="email" autoComplete="email" required
             value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
       )}
       <button className="button" type="submit" disabled={busy}>
-        {busy ? "Przetwarzanie…" : token ? "Ustaw nowe hasło" : "Wyślij link resetu hasła"}
+        {busy ? "Przetwarzanie…" : token ? ph("Ustaw nowe hasło") : ph("Wyślij link resetu hasła")}
       </button>
     </form>
   );
@@ -80,17 +82,15 @@ export default function ResetPasswordPage() {
     <main className="auth-shell">
       <header className="topbar">
         <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>SALDO</Link>
-        <span className="stage">Reset hasła</span>
+        <span className="stage">{ph("Reset hasła")}</span>
       </header>
-      <h1>Nie pamiętasz hasła?</h1>
+      <h1>{ph("Nie pamiętasz hasła?")}</h1>
       <p className="lede">
-        Wyślemy link ważny 1 godzinę. Po zmianie hasła wszystkie aktywne sesje
-        zostaną wylogowane.
-      </p>
-      <Suspense fallback={<p className="status-empty">Ładowanie…</p>}>
+        {ph("Wyślemy link ważny 1 godzinę. Po zmianie hasła wszystkie aktywne sesje zostaną wylogowane.")}</p>
+      <Suspense fallback={<p className="status-empty">{ph("Ładowanie…")}</p>}>
         <ResetPasswordForm />
       </Suspense>
-      <p className="auth-alt">Pamiętasz hasło? <Link href="/login">Zaloguj się</Link></p>
+      <p className="auth-alt">{ph("Pamiętasz hasło?")}{" "}<Link href="/login">{ph("Zaloguj się")}</Link></p>
     </main>
   );
 }

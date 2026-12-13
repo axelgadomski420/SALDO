@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { UNVERIFIED_WARNING } from "@/domain/ai";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured } from "@/server/http";
+import { databaseNotConfigured, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { providerConfigs } from "@/server/ai/providers";
 import { aiStatus, catalogMemorySnapshot } from "@/server/ai/service";
@@ -14,7 +14,7 @@ import { aiStatus, catalogMemorySnapshot } from "@/server/ai/service";
 export async function GET(request: Request) {
   const organizationId = new URL(request.url).searchParams.get("organizationId");
   if (!organizationId) {
-    return NextResponse.json({
+    return NextResponse.json(await localizePayload({
       providers: providerConfigs().map((config) => ({
         id: config.id,
         label: config.label,
@@ -25,11 +25,11 @@ export async function GET(request: Request) {
       })),
       catalog: catalogMemorySnapshot(),
       warning: UNVERIFIED_WARNING,
-    });
+    }));
   }
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const guard = await guardOrganization(pool, organizationId, "ai:use");
   if (!guard.ok) return guard.response;
-  return NextResponse.json(await aiStatus(pool, organizationId));
+  return NextResponse.json(await localizePayload(await aiStatus(pool, organizationId)));
 }

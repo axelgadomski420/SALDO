@@ -4,13 +4,13 @@ import { requestMetadata } from "@/server/auth/audit";
 import { authErrorResponse, str } from "@/server/auth/http";
 import { currentUser, startSession } from "@/server/currentUser";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody, setSessionCookie } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, setSessionCookie, localizePayload } from "@/server/http";
 
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Nieprawidłowe dane żądania.");
+  if (!body) return await jsonError(400, "Nieprawidłowe dane żądania.");
   const user = await currentUser(pool);
   const metadata = requestMetadata(request);
   try {
@@ -26,10 +26,10 @@ export async function POST(request: Request) {
           : undefined,
       password: str(body.password),
     }, metadata);
-    const response = NextResponse.json({ ok: true, ...result });
+    const response = NextResponse.json(await localizePayload({ ok: true, ...result }));
     if (result.createdAccount) {
       setSessionCookie(response, await startSession(pool, result.userId, metadata));
     }
     return response;
-  } catch (error) { return authErrorResponse(error); }
+  } catch (error) { return await authErrorResponse(error); }
 }

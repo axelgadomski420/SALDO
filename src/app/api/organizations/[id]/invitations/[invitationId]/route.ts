@@ -3,6 +3,7 @@ import { revokeInvitation } from "@/server/auth/members";
 import { requestMetadata } from "@/server/auth/audit";
 import { authErrorResponse } from "@/server/auth/http";
 import { memberContext } from "../../memberContext";
+import { localizePayload } from "@/server/http";
 
 export async function DELETE(
   request: Request,
@@ -14,6 +15,6 @@ export async function DELETE(
   try {
     await revokeInvitation(ctx.pool, ctx.actor, ctx.organizationId,
       params.invitationId, requestMetadata(request));
-    return NextResponse.json({ ok: true });
-  } catch (error) { return authErrorResponse(error); }
+    return NextResponse.json(await localizePayload({ ok: true }));
+  } catch (error) { return await authErrorResponse(error); }
 }

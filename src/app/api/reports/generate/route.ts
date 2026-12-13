@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { localDateInTimezone } from "@/domain/briefing";
 import { validateReportPeriod } from "@/domain/reports";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { generateAndSaveReport } from "@/server/reports/service";
 
@@ -12,14 +12,14 @@ import { generateAndSaveReport } from "@/server/reports/service";
  */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Nieprawidłowe dane żądania.");
+  if (!body) return await jsonError(400, "Nieprawidłowe dane żądania.");
   const guard = await guardOrganization(pool, body.organizationId, "reports:manage");
   if (!guard.ok) return guard.response;
   const today = localDateInTimezone(new Date(), "Europe/Warsaw");
   const validated = validateReportPeriod(body.from, body.to, today);
-  if (!validated.ok) return jsonError(400, validated.error);
+  if (!validated.ok) return await jsonError(400, validated.error);
   const kind = body.kind === "monthly" ? "monthly" : "summary";
   try {
     const result = await generateAndSaveReport(
@@ -34,15 +34,15 @@ export async function POST(request: Request) {
       },
     );
     return NextResponse.json(
-      {
+      await localizePayload({
         report: result.saved,
         created: result.created,
         organizationName: result.organizationName,
-      },
+      }),
       { status: result.created ? 201 : 200 },
     );
   } catch (error) {
-    return jsonError(
+    return await jsonError(
       500,
       error instanceof Error ? error.message : "Nie udało się wygenerować raportu.",
     );

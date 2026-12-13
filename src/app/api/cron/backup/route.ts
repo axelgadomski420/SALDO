@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { verifyCronSecret } from "@/domain/briefing";
 import { BackupError, runDatabaseBackup } from "@/server/backup/service";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 
 /**
  * Daily database backup entry point (P0-3). Poke it from an external
@@ -17,23 +17,23 @@ export async function POST(request: Request) {
   const provided = auth.startsWith("Bearer ") ? auth.slice(7) : null;
   const verdict = verifyCronSecret(provided, process.env.CRON_SECRET);
   if (verdict === "not-configured") {
-    return jsonError(
+    return await jsonError(
       503,
       "Backup harmonogramowy nie jest skonfigurowany (brak CRON_SECRET).",
     );
   }
   if (verdict === "mismatch") {
-    return jsonError(401, "Nieprawidłowy sekret harmonogramu.");
+    return await jsonError(401, "Nieprawidłowy sekret harmonogramu.");
   }
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   try {
     const result = await runDatabaseBackup({ pool, trigger: "cron" });
-    return NextResponse.json({ ok: true, ...result });
+    return NextResponse.json(await localizePayload({ ok: true, ...result }));
   } catch (error) {
     if (error instanceof BackupError) {
-      return jsonError(error.blocked ? 503 : 500, error.message);
+      return await jsonError(error.blocked ? 503 : 500, error.message);
     }
-    return jsonError(500, "Backup bazy danych nie powiódł się.");
+    return await jsonError(500, "Backup bazy danych nie powiódł się.");
   }
 }

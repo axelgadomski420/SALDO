@@ -10,6 +10,7 @@ import {
   type AlertInput,
   type MetricSample,
 } from "@/domain/monitoring";
+import { phraseFor, translatePhrase } from "@/domain/phrase";
 import { smtpConfig } from "@/server/briefing/email";
 import { logEvent } from "@/server/logger";
 import { registrySnapshot } from "./registry.ts";
@@ -145,6 +146,21 @@ async function sendWebhookAlert(alert: AlertInput): Promise<ChannelStatus> {
   }
 }
 
+/** Platform alert language (SALDO_ALERT_LANGUAGE=en for English alerts). */
+export function alertLanguage(env: NodeJS.ProcessEnv = process.env): "pl" | "en" {
+  return env.SALDO_ALERT_LANGUAGE?.trim().toLowerCase() === "en" ? "en" : "pl";
+}
+
+function localizedAlert(alert: AlertInput): AlertInput {
+  const language = alertLanguage();
+  if (language === "pl") return alert;
+  return {
+    ...alert,
+    title: translatePhrase(language, alert.title),
+    detail: translatePhrase(language, alert.detail),
+  };
+}
+
 async function sendEmailAlert(alert: AlertInput): Promise<ChannelStatus> {
   const to = process.env.ALERT_EMAIL_TO?.trim();
   const config = smtpConfig();
@@ -164,7 +180,7 @@ async function sendEmailAlert(alert: AlertInput): Promise<ChannelStatus> {
       from: config.from,
       to: to.split(",").map((entry) => entry.trim()).filter(Boolean),
       subject: `[SALDO ${alert.severity}] ${alert.title}`,
-      text: `${alert.detail}\n\nRodzaj: ${alert.kind}\nKlucz: ${alert.dedupeKey}\nCzas: ${new Date().toISOString()}`,
+      text: `${alert.detail}\n\n${phraseFor(alertLanguage(), "Rodzaj: {0}", alert.kind)}\n${phraseFor(alertLanguage(), "Klucz: {0}", alert.dedupeKey)}\n${phraseFor(alertLanguage(), "Czas: {0}", new Date().toISOString())}`,
     });
     return "sent";
   } catch {
@@ -182,6 +198,7 @@ export async function raiseAlert(
   alert: AlertInput,
   now: Date = new Date(),
 ): Promise<AlertResult> {
+  alert = localizedAlert(alert);
   let suppressed = false;
   if (alert.kind !== "test") {
     const { rows } = await pool.query(

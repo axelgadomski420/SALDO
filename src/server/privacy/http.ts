@@ -2,9 +2,9 @@ import type { NextResponse } from "next/server";
 import { jsonError } from "../http.ts";
 import { PrivacyError } from "./service.ts";
 
-export function privacyErrorResponse(error: unknown): NextResponse {
+export async function privacyErrorResponse(error: unknown): Promise<NextResponse> {
   if (error instanceof PrivacyError) {
-    return jsonError(error.status, error.message, error.extra);
+    return await jsonError(error.status, error.message, error.extra);
   }
   throw error;
 }

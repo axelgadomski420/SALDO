@@ -15,13 +15,13 @@ export async function GET(request: Request) {
   const provided = auth.startsWith("Bearer ") ? auth.slice(7) : null;
   const verdict = verifyCronSecret(provided, process.env.METRICS_TOKEN);
   if (verdict === "not-configured") {
-    return jsonError(
+    return await jsonError(
       503,
       "Metryki nie są skonfigurowane (brak METRICS_TOKEN).",
     );
   }
   if (verdict === "mismatch") {
-    return jsonError(401, "Nieprawidłowy token metryk.");
+    return await jsonError(401, "Nieprawidłowy token metryk.");
   }
   const body = await collectMetrics(getPool());
   return new Response(body, {

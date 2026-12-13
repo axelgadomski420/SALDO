@@ -1,5 +1,7 @@
 "use client";
 
+import { ph } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { formatMoney } from "@/domain/money";
@@ -60,8 +62,8 @@ interface Calculation {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  upcoming: "nadchodzący",
-  due: "termin w ciągu 7 dni",
+  get upcoming() { return ph("nadchodzący"); },
+  get due() { return ph("termin w ciągu 7 dni"); },
   overdue: "przeterminowany",
   done: "wykonany",
 };
@@ -70,7 +72,7 @@ const RYCZALT_RATES = [1700, 1500, 1400, 1250, 1200, 1000, 850, 550, 300, 200];
 
 function zl(minor: number | null): string {
   return minor === null
-    ? "kwota nieznana"
+    ? ph("kwota nieznana")
     : formatMoney({ minor, currency: "PLN" });
 }
 
@@ -82,7 +84,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   };
   if (!response.ok) {
     const details = data.errors ? ` ${Object.values(data.errors).join(" ")}` : "";
-    throw new Error((data.error ?? "Żądanie nie powiodło się.") + details);
+    throw new Error((data.error ?? ph("Żądanie nie powiodło się.")) + details);
   }
   return data;
 }
@@ -156,7 +158,7 @@ export default function TaxesPage() {
         setError(
           caught instanceof Error
             ? caught.message
-            : "Brak połączenia z serwerem SALDO.",
+            : ph("Brak połączenia z serwerem SALDO."),
         );
       }
     })();
@@ -169,7 +171,7 @@ export default function TaxesPage() {
     try {
       setNotice(await action());
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Operacja nie powiodła się.");
+      setError(caught instanceof Error ? caught.message : ph("Operacja nie powiodła się."));
     } finally {
       setBusy(false);
     }
@@ -188,7 +190,7 @@ export default function TaxesPage() {
       });
       setSettings(result.settings);
       await load(organizationId, organization.kind, period);
-      return `Ustawienia zapisane. Kalendarz obowiązków odświeżony (${result.obligationsGenerated} obowiązków).`;
+      return ph("Ustawienia zapisane. Kalendarz obowiązków odświeżony ({0} obowiązków).", result.obligationsGenerated);
     });
 
   const generate = () =>
@@ -203,7 +205,7 @@ export default function TaxesPage() {
         },
       );
       setObligations(data.obligations);
-      return `Kalendarz wygenerowany na 12 miesięcy w przód (${data.obligations.length} obowiązków).`;
+      return ph("Kalendarz wygenerowany na 12 miesięcy w przód ({0} obowiązków).", data.obligations.length);
     });
 
   const toggleDone = (obligation: Obligation) =>
@@ -217,7 +219,7 @@ export default function TaxesPage() {
         actualAmountMinor !== null &&
         (!Number.isSafeInteger(actualAmountMinor) || actualAmountMinor < 0)
       ) {
-        throw new Error("Kwota faktycznie zapłacona musi być liczbą nieujemną.");
+        throw new Error(ph("Kwota faktycznie zapłacona musi być liczbą nieujemną."));
       }
       await fetchJson("/api/tax/obligations", {
         method: "PATCH",
@@ -234,8 +236,8 @@ export default function TaxesPage() {
       );
       setObligations(data.obligations);
       return obligation.status === "done"
-        ? "Obowiązek otwarty ponownie."
-        : "Obowiązek oznaczony jako wykonany (wpis w audycie).";
+        ? ph("Obowiązek otwarty ponownie.")
+        : ph("Obowiązek oznaczony jako wykonany (wpis w audycie).");
     });
 
   const update = (patch: Partial<TaxSettings>) =>
@@ -245,24 +247,20 @@ export default function TaxesPage() {
     <main className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
-        <nav className="nav-links" aria-label="Nawigacja">
-          <Link href="/">Pulpit</Link>
+        <nav className="nav-links" aria-label={ph("Nawigacja")}>
+          <Link href="/">{ph("Pulpit")}</Link>
           <Link href="/future">Future</Link>
-          <Link href="/agents">Agenci</Link>
-          <Link href="/invoices">Faktury</Link>
-          <Link href="/documents">Dokumenty</Link>
+          <Link href="/agents">{ph("Agenci")}</Link>
+          <Link href="/invoices">{ph("Faktury")}</Link>
+          <Link href="/documents">{ph("Dokumenty")}</Link>
         </nav>
       </header>
 
       <section className="hero">
-        <p className="eyebrow">SALDO TAX ENGINE · Etap II</p>
-        <h1>Podatki policzone regułami, nie zgadywane.</h1>
+        <p className="eyebrow">{ph("SALDO TAX ENGINE · Etap II")}</p>
+        <h1>{ph("Podatki policzone regułami, nie zgadywane.")}</h1>
         <p className="lede">
-          Wersjonowane reguły ze źródłami prawnymi, kalendarz obowiązków
-          z przesunięciami terminów i obliczenia VAT/PIT/CIT/ZUS
-          z rozbiciem, dowodami i ostrzeżeniami o brakach danych.
-          To szacunki do weryfikacji księgowej — nie deklaracje.
-        </p>
+          {ph("Wersjonowane reguły ze źródłami prawnymi, kalendarz obowiązków z przesunięciami terminów i obliczenia VAT/PIT/CIT/ZUS z rozbiciem, dowodami i ostrzeżeniami o brakach danych. To szacunki do weryfikacji księgowej — nie deklaracje.")}</p>
       </section>
 
       {error ? <p className="form-error">{error}</p> : null}
@@ -270,14 +268,14 @@ export default function TaxesPage() {
 
       {organizations.length > 1 ? (
         <label className="field" style={{ maxWidth: 420, marginBottom: 16 }}>
-          <span>Organizacja</span>
+          <span>{ph("Organizacja")}</span>
           <select
             value={organizationId}
             onChange={(e) => {
               const org = organizations.find((o) => o.id === e.target.value);
               setOrganizationId(e.target.value);
               if (org) void load(org.id, org.kind, period).catch((c) =>
-                setError(c instanceof Error ? c.message : "Błąd wczytywania."),
+                setError(c instanceof Error ? c.message : ph("Błąd wczytywania.")),
               );
             }}
           >
@@ -293,24 +291,24 @@ export default function TaxesPage() {
       {organization && settings ? (
         <>
           <section className="panel">
-            <h2>USTAWIENIA PODATKOWE{settings.configured ? "" : " (niepotwierdzone — wartości domyślne)"}</h2>
+            <h2>{ph("USTAWIENIA PODATKOWE")}{settings.configured ? "" : ph("(niepotwierdzone — wartości domyślne)")}</h2>
             <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
               {isJdg ? (
                 <label className="field">
-                  <span>Forma opodatkowania</span>
+                  <span>{ph("Forma opodatkowania")}</span>
                   <select
                     value={settings.incomeTaxForm}
                     onChange={(e) => update({ incomeTaxForm: e.target.value })}
                   >
-                    <option value="pit-scale">Skala podatkowa (12%/32%)</option>
-                    <option value="pit-flat">Podatek liniowy 19%</option>
-                    <option value="ryczalt">Ryczałt od przychodów</option>
+                    <option value="pit-scale">{ph("Skala podatkowa (12%/32%)")}</option>
+                    <option value="pit-flat">{ph("Podatek liniowy 19%")}</option>
+                    <option value="ryczalt">{ph("Ryczałt od przychodów")}</option>
                   </select>
                 </label>
               ) : null}
               {isJdg && settings.incomeTaxForm === "ryczalt" ? (
                 <label className="field">
-                  <span>Stawka ryczałtu (wg rodzaju działalności)</span>
+                  <span>{ph("Stawka ryczałtu (wg rodzaju działalności)")}</span>
                   <select
                     value={settings.ryczaltRateBps ?? ""}
                     onChange={(e) =>
@@ -321,7 +319,7 @@ export default function TaxesPage() {
                       })
                     }
                   >
-                    <option value="">Wybierz stawkę…</option>
+                    <option value="">{ph("Wybierz stawkę…")}</option>
                     {RYCZALT_RATES.map((rate) => (
                       <option key={rate} value={rate}>
                         {String(rate / 100).replace(".", ",")}%
@@ -331,41 +329,41 @@ export default function TaxesPage() {
                 </label>
               ) : null}
               <label className="field">
-                <span>Okres rozliczenia VAT</span>
+                <span>{ph("Okres rozliczenia VAT")}</span>
                 <select
                   value={settings.vatPeriod}
                   onChange={(e) => update({ vatPeriod: e.target.value })}
                   disabled={!settings.vatPayer}
                 >
-                  <option value="monthly">Miesięczny (JPK_V7M)</option>
-                  <option value="quarterly">Kwartalny (JPK_V7K)</option>
+                  <option value="monthly">{ph("Miesięczny (JPK_V7M)")}</option>
+                  <option value="quarterly">{ph("Kwartalny (JPK_V7K)")}</option>
                 </select>
               </label>
               <label className="field">
-                <span>Zaliczki na podatek dochodowy</span>
+                <span>{ph("Zaliczki na podatek dochodowy")}</span>
                 <select
                   value={settings.incomeTaxPeriod}
                   onChange={(e) => update({ incomeTaxPeriod: e.target.value })}
                 >
-                  <option value="monthly">Miesięcznie</option>
-                  <option value="quarterly">Kwartalnie (jeśli uprawniony)</option>
+                  <option value="monthly">{ph("Miesięcznie")}</option>
+                  <option value="quarterly">{ph("Kwartalnie (jeśli uprawniony)")}</option>
                 </select>
               </label>
               {isJdg ? (
                 <label className="field">
-                  <span>Wariant ZUS (składki własne)</span>
+                  <span>{ph("Wariant ZUS (składki własne)")}</span>
                   <select
                     value={settings.zusVariant}
                     onChange={(e) => update({ zusVariant: e.target.value })}
                   >
-                    <option value="full">Pełny ZUS</option>
-                    <option value="preferential">Składki preferencyjne (24 mies.)</option>
-                    <option value="startup-relief">Ulga na start (6 mies.)</option>
+                    <option value="full">{ph("Pełny ZUS")}</option>
+                    <option value="preferential">{ph("Składki preferencyjne (24 mies.)")}</option>
+                    <option value="startup-relief">{ph("Ulga na start (6 mies.)")}</option>
                   </select>
                 </label>
               ) : null}
               <label className="field">
-                <span>Data rozpoczęcia działalności</span>
+                <span>{ph("Data rozpoczęcia działalności")}</span>
                 <input
                   type="date"
                   value={settings.businessStartDate ?? ""}
@@ -382,8 +380,7 @@ export default function TaxesPage() {
                   checked={settings.vatPayer}
                   onChange={(e) => update({ vatPayer: e.target.checked })}
                 />
-                Czynny podatnik VAT
-              </label>
+                {ph("Czynny podatnik VAT")}</label>
               {!isJdg ? (
                 <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <input
@@ -391,8 +388,7 @@ export default function TaxesPage() {
                     checked={settings.citSmallTaxpayer}
                     onChange={(e) => update({ citSmallTaxpayer: e.target.checked })}
                   />
-                  Mały podatnik / start działalności (CIT 9%)
-                </label>
+                  {ph("Mały podatnik / start działalności (CIT 9%)")}</label>
               ) : null}
               {isJdg ? (
                 <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -403,8 +399,7 @@ export default function TaxesPage() {
                       update({ zusSicknessInsurance: e.target.checked })
                     }
                   />
-                  Dobrowolne ubezpieczenie chorobowe
-                </label>
+                  {ph("Dobrowolne ubezpieczenie chorobowe")}</label>
               ) : null}
               <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <input
@@ -412,26 +407,21 @@ export default function TaxesPage() {
                   checked={settings.zusEmployer}
                   onChange={(e) => update({ zusEmployer: e.target.checked })}
                 />
-                Opłacam ZUS za pracowników/zleceniobiorców
-              </label>
+                {ph("Opłacam ZUS za pracowników/zleceniobiorców")}</label>
             </div>
             <div style={{ display: "flex", gap: 12, marginTop: 20, flexWrap: "wrap" }}>
               <button className="button" onClick={() => void saveSettings()} disabled={busy}>
-                Zapisz ustawienia i odśwież kalendarz
-              </button>
+                {ph("Zapisz ustawienia i odśwież kalendarz")}</button>
               <button className="button" onClick={() => void generate()} disabled={busy}>
-                Generuj kalendarz (12 mies.)
-              </button>
+                {ph("Generuj kalendarz (12 mies.)")}</button>
             </div>
           </section>
 
           <section className="panel">
-            <h2>KALENDARZ OBOWIĄZKÓW ({obligations.length})</h2>
+            <h2>{ph("KALENDARZ OBOWIĄZKÓW (")}{obligations.length})</h2>
             {obligations.length === 0 ? (
               <p className="status-empty">
-                Brak wygenerowanych obowiązków. Zapisz ustawienia albo użyj
-                przycisku generowania kalendarza.
-              </p>
+                {ph("Brak wygenerowanych obowiązków. Zapisz ustawienia albo użyj przycisku generowania kalendarza.")}</p>
             ) : (
               <ul className="modules">
                 {obligations.map((obligation) => (
@@ -439,9 +429,9 @@ export default function TaxesPage() {
                     <div style={{ display: "grid", gap: 4 }}>
                       <strong>{obligation.title}</strong>
                       <span>
-                        Termin: {obligation.dueDate}
+                        {ph("Termin:")}{" "}{obligation.dueDate}
                         {obligation.dueDate !== obligation.statutoryDueDate
-                          ? ` (ustawowo ${obligation.statutoryDueDate}, przesunięty na dzień roboczy)`
+                          ? ph("(ustawowo {0}, przesunięty na dzień roboczy)", obligation.statutoryDueDate)
                           : ""}
                         {" · "}
                         {STATUS_LABELS[obligation.status] ?? obligation.status}
@@ -449,23 +439,22 @@ export default function TaxesPage() {
                         {zl(obligation.estimatedAmountMinor)}
                         {obligation.estimatedAmountMinor !== null &&
                         !obligation.amountComplete
-                          ? " (szacunek, dane niekompletne)"
+                          ? ph("(szacunek, dane niekompletne)")
                           : ""}
                       </span>
                       {obligation.note ? <span>{obligation.note}</span> : null}
                       {obligation.actualAmountMinor !== null ? (
                         <span>
-                          Faktycznie zapłacono: {zl(obligation.actualAmountMinor)}{" "}
-                          (doświadczenie agenta TAX)
-                        </span>
+                          {ph("Faktycznie zapłacono:")}{" "}{zl(obligation.actualAmountMinor)}{" "}
+                          {ph("(doświadczenie agenta TAX)")}</span>
                       ) : null}
-                      <span>Reguła: {obligation.ruleId}</span>
+                      <span>{ph("Reguła:")}{" "}{obligation.ruleId}</span>
                       {obligation.status !== "done" ? (
                         <label className="field" style={{ maxWidth: 260 }}>
-                          <span>Kwota faktycznie zapłacona (zł, opcjonalnie)</span>
+                          <span>{ph("Kwota faktycznie zapłacona (zł, opcjonalnie)")}</span>
                           <input
                             inputMode="decimal"
-                            placeholder="np. 1 234,56"
+                            placeholder={ph("np. 1 234,56")}
                             value={actualAmounts[obligation.id] ?? ""}
                             onChange={(event) =>
                               setActualAmounts((current) => ({
@@ -483,7 +472,7 @@ export default function TaxesPage() {
                       onClick={() => void toggleDone(obligation)}
                       disabled={busy}
                     >
-                      {obligation.status === "done" ? "Otwórz" : "Wykonane"}
+                      {obligation.status === "done" ? ph("Otwórz") : ph("Wykonane")}
                     </button>
                   </li>
                 ))}
@@ -495,7 +484,7 @@ export default function TaxesPage() {
             <h2>OBLICZENIA</h2>
             <div style={{ display: "flex", gap: 12, alignItems: "end", flexWrap: "wrap", marginBottom: 16 }}>
               <label className="field" style={{ minWidth: 200 }}>
-                <span>Okres (miesiąc)</span>
+                <span>{ph("Okres (miesiąc)")}</span>
                 <input
                   type="month"
                   value={period}
@@ -508,12 +497,11 @@ export default function TaxesPage() {
                 onClick={() =>
                   void run(async () => {
                     await loadCalculations(organizationId, organization.kind, period);
-                    return `Obliczenia za ${period} odświeżone.`;
+                    return ph("Obliczenia za {0} odświeżone.", period);
                   })
                 }
               >
-                Przelicz
-              </button>
+                {ph("Przelicz")}</button>
             </div>
             <div style={{ display: "grid", gap: 16 }}>
               {calculations.map((calculation) => (
@@ -531,13 +519,13 @@ export default function TaxesPage() {
                     {calculation.kind.toUpperCase()} {calculation.period}:{" "}
                     {zl(calculation.amountMinor)}
                     {calculation.excessMinor
-                      ? ` · nadwyżka do zwrotu/przeniesienia ${zl(calculation.excessMinor)}`
+                      ? ph("· nadwyżka do zwrotu/przeniesienia {0}", zl(calculation.excessMinor))
                       : ""}
                   </strong>
                   <span style={{ color: "var(--muted)", fontSize: 13 }}>
                     {calculation.completeness.complete
-                      ? "Dane kompletne według SALDO."
-                      : "Dane niekompletne — zobacz ostrzeżenia."}{" "}
+                      ? ph("Dane kompletne według SALDO.")
+                      : ph("Dane niekompletne — zobacz ostrzeżenia.")}{" "}
                     {calculation.disclaimer}
                   </span>
                   <ul className="modules">
@@ -561,7 +549,7 @@ export default function TaxesPage() {
                     </div>
                   ) : null}
                   <span style={{ color: "var(--muted)", fontSize: 13 }}>
-                    Dane wejściowe: {calculation.completeness.inputs.join(" · ")}
+                    {ph("Dane wejściowe:")}{" "}{calculation.completeness.inputs.join(" · ")}
                   </span>
                   {calculation.evidence.length > 0 ? (
                     <span style={{ color: "var(--muted)", fontSize: 13 }}>
@@ -572,7 +560,7 @@ export default function TaxesPage() {
                     </span>
                   ) : null}
                   <span style={{ color: "var(--muted)", fontSize: 13 }}>
-                    Reguły:{" "}
+                    {ph("Reguły:")}{" "}
                     {calculation.rules.map((rule, index) => (
                       <span key={rule.id}>
                         {index > 0 ? " · " : ""}
@@ -591,9 +579,7 @@ export default function TaxesPage() {
       ) : (
         <section className="panel">
           <p className="status-empty">
-            Zaloguj się i załóż organizację, aby zobaczyć kalendarz
-            obowiązków i obliczenia podatkowe.
-          </p>
+            {ph("Zaloguj się i załóż organizację, aby zobaczyć kalendarz obowiązków i obliczenia podatkowe.")}</p>
         </section>
       )}
     </main>

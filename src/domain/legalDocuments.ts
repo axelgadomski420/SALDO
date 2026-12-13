@@ -3,6 +3,7 @@ import {
   LEGAL_DRAFT_NOTICE,
   type LegalDocumentKind,
 } from "./privacy.ts";
+import { translatePhrase } from "./phrase.ts";
 
 /**
  * Legal document templates (P0-9). DRAFTS for a lawyer: placeholders in
@@ -209,4 +210,30 @@ export function renderLegalDocumentMarkdown(doc: LegalDocument): string {
     for (const paragraph of section.body) lines.push(paragraph, "");
   }
   return lines.join("\n");
+}
+
+
+/**
+ * English legal pages are an informational translation only. The
+ * Polish version is binding; both remain drafts for a lawyer and the
+ * Polish source text is never changed by translation.
+ */
+export const LEGAL_EN_BINDING_NOTICE =
+  "Informational translation only — the Polish version of this document is binding. Draft for legal review.";
+
+export function legalDocumentLocalized(
+  slug: string,
+  language: "pl" | "en",
+): LegalDocument | null {
+  const doc = legalDocumentBySlug(slug);
+  if (!doc || language === "pl") return doc;
+  return {
+    ...doc,
+    title: translatePhrase(language, doc.title),
+    draftNotice: LEGAL_EN_BINDING_NOTICE,
+    sections: doc.sections.map((section) => ({
+      heading: translatePhrase(language, section.heading),
+      body: section.body.map((paragraph) => translatePhrase(language, paragraph)),
+    })),
+  };
 }

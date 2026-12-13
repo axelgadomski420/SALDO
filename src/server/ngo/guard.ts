@@ -21,7 +21,7 @@ export async function ngoGuard(
   | { ok: false; response: NextResponse }
 > {
   const pool = getPool();
-  if (!pool) return { ok: false, response: databaseNotConfigured() };
+  if (!pool) return { ok: false, response: await databaseNotConfigured() };
   const organizationId = new URL(request.url).searchParams.get(
     "organizationId",
   );
@@ -35,9 +35,9 @@ export async function ngoGuard(
   };
 }
 
-export function ngoErrorResponse(error: unknown): NextResponse {
+export async function ngoErrorResponse(error: unknown): Promise<NextResponse> {
   if (error instanceof NgoError) {
-    return jsonError(error.status, error.message, {
+    return await jsonError(error.status, error.message, {
       ...(error.errors ? { errors: error.errors } : {}),
     });
   }

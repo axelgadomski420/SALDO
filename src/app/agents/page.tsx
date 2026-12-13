@@ -1,5 +1,7 @@
 "use client";
 
+import { ph } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import EmptyState from "../EmptyState";
@@ -34,15 +36,15 @@ interface Finding {
 }
 
 const SEVERITY_LABELS: Record<string, string> = {
-  info: "Informacja",
-  warning: "Ostrzeżenie",
-  critical: "Krytyczne",
+  get info() { return ph("Informacja"); },
+  get warning() { return ph("Ostrzeżenie"); },
+  get critical() { return ph("Krytyczne"); },
 };
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new Error(data.error ?? "Żądanie nie powiodło się.");
+  if (!response.ok) throw new Error(data.error ?? ph("Żądanie nie powiodło się."));
   return data;
 }
 
@@ -81,7 +83,7 @@ export default function AgentsPage() {
         setError(
           caught instanceof Error
             ? caught.message
-            : "Brak połączenia z serwerem SALDO.",
+            : ph("Brak połączenia z serwerem SALDO."),
         );
       }
     })();
@@ -108,13 +110,13 @@ export default function AgentsPage() {
       const summary = data.runs
         .map(
           (run) =>
-            `${run.agentId}: ${run.status === "completed" ? `${run.newFindingsCount} nowych z ${run.findingsCount} ustaleń` : `błąd — ${run.error}`}`,
+            `${run.agentId}: ${run.status === "completed" ? ph("{0} nowych z {1} ustaleń", run.newFindingsCount, run.findingsCount) : ph("błąd — {0}", run.error)}`,
         )
         .join("; ");
-      setNotice(`Agenci zakończyli analizę. ${summary}`);
+      setNotice(ph("Agenci zakończyli analizę. {0}", summary));
       await load(organizationId, statusFilter);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Uruchomienie nie powiodło się.");
+      setError(caught instanceof Error ? caught.message : ph("Uruchomienie nie powiodło się."));
     } finally {
       setBusy(false);
     }
@@ -130,7 +132,7 @@ export default function AgentsPage() {
       });
       await load(organizationId, statusFilter);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Operacja nie powiodła się.");
+      setError(caught instanceof Error ? caught.message : ph("Operacja nie powiodła się."));
     }
   }
 
@@ -138,25 +140,22 @@ export default function AgentsPage() {
     <main className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
-        <nav className="nav-links" aria-label="Nawigacja">
-          <Link href="/">Pulpit</Link>
+        <nav className="nav-links" aria-label={ph("Nawigacja")}>
+          <Link href="/">{ph("Pulpit")}</Link>
           <Link href="/future">Future</Link>
-          <Link href="/taxes">Podatki</Link>
-          <Link href="/banking">Bankowość</Link>
-          <Link href="/invoices">Faktury</Link>
-          <Link href="/agents/memory">Pamięć agentów</Link>
-          <Link href="/strategy">Strategia CEO</Link>
+          <Link href="/taxes">{ph("Podatki")}</Link>
+          <Link href="/banking">{ph("Bankowość")}</Link>
+          <Link href="/invoices">{ph("Faktury")}</Link>
+          <Link href="/agents/memory">{ph("Pamięć agentów")}</Link>
+          <Link href="/strategy">{ph("Strategia CEO")}</Link>
         </nav>
       </header>
 
       <section className="hero">
-        <p className="eyebrow">SALDO COLLECTIVE · Etap II</p>
-        <h1>Agenci, którzy pilnują firmy.</h1>
+        <p className="eyebrow">{ph("SALDO COLLECTIVE · Etap II")}</p>
+        <h1>{ph("Agenci, którzy pilnują firmy.")}</h1>
         <p className="lede">
-          CFO, FUTURE, TAX, GUARDIAN i ACCOUNTANT analizują Digital Twin, Tax Engine i księgi regułami
-          deterministycznymi i zgłaszają ustalenia z dowodami. Nie wykonują
-          operacji finansowych — decyzja zawsze należy do Ciebie.
-        </p>
+          {ph("CFO, FUTURE, TAX, GUARDIAN i ACCOUNTANT analizują Digital Twin, Tax Engine i księgi regułami deterministycznymi i zgłaszają ustalenia z dowodami. Nie wykonują operacji finansowych — decyzja zawsze należy do Ciebie.")}</p>
       </section>
 
       {error ? <p className="form-error">{error}</p> : null}
@@ -164,7 +163,7 @@ export default function AgentsPage() {
 
       {organizations.length > 1 ? (
         <label className="field" style={{ maxWidth: 420, marginBottom: 16 }}>
-          <span>Organizacja</span>
+          <span>{ph("Organizacja")}</span>
           <select
             value={organizationId}
             onChange={(e) => {
@@ -182,23 +181,23 @@ export default function AgentsPage() {
       ) : null}
 
       <section className="panel">
-        <h2>AGENCI</h2>
+        <h2>{ph("AGENCI")}</h2>
         <ul className="modules">
           {agents.map((agent) => (
             <li key={agent.id}>
               <div>
                 <strong>{agent.name}</strong>
                 <span>
-                  {agent.responsibility} · narzędzia: {agent.tools.join(", ")}
+                  {agent.responsibility} {" "}{ph("· narzędzia:")}{" "}{agent.tools.join(", ")}
                 </span>
               </div>
-              <span className="badge badge-foundation">regułowy</span>
+              <span className="badge badge-foundation">{ph("regułowy")}</span>
             </li>
           ))}
         </ul>
         <div style={{ display: "flex", gap: 16, alignItems: "center", marginTop: 20, flexWrap: "wrap" }}>
           <button className="button" onClick={() => void runAgents()} disabled={busy || !organizationId}>
-            {busy ? "Agenci analizują…" : "Uruchom agentów"}
+            {busy ? ph("Agenci analizują…") : ph("Uruchom agentów")}
           </button>
           <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
             <input
@@ -206,10 +205,9 @@ export default function AgentsPage() {
               checked={explainWithAi}
               onChange={(e) => setExplainWithAi(e.target.checked)}
             />
-            Wyjaśnienia AI (tylko agregaty, niezweryfikowane)
-          </label>
+            {ph("Wyjaśnienia AI (tylko agregaty, niezweryfikowane)")}</label>
           <label className="field" style={{ minWidth: 180 }}>
-            <span>Status ustaleń</span>
+            <span>{ph("Status ustaleń")}</span>
             <select
               value={statusFilter}
               onChange={(e) => {
@@ -217,24 +215,24 @@ export default function AgentsPage() {
                 void load(organizationId, e.target.value);
               }}
             >
-              <option value="open">Otwarte</option>
-              <option value="acknowledged">Potwierdzone</option>
-              <option value="dismissed">Odrzucone</option>
+              <option value="open">{ph("Otwarte")}</option>
+              <option value="acknowledged">{ph("Potwierdzone")}</option>
+              <option value="dismissed">{ph("Odrzucone")}</option>
             </select>
           </label>
         </div>
       </section>
 
       <section className="panel">
-        <h2>USTALENIA ({findings.length})</h2>
+        <h2>{ph("USTALENIA (")}{findings.length})</h2>
         {findings.length === 0 ? (
           <EmptyState
-            title="Brak ustaleń o tym statusie"
-            description="Uruchom agentów przyciskiem powyżej, aby przeanalizowali bieżący Digital Twin. Jeśli organizacja nie ma jeszcze danych, agenci uczciwie zgłoszą braki zamiast wniosków — zacznij od onboardingu."
+            title={ph("Brak ustaleń o tym statusie")}
+            description={ph("Uruchom agentów przyciskiem powyżej, aby przeanalizowali bieżący Digital Twin. Jeśli organizacja nie ma jeszcze danych, agenci uczciwie zgłoszą braki zamiast wniosków — zacznij od onboardingu.")}
             actionHref="/onboarding?step=activation"
-            actionLabel="Pierwszy przebieg agentów w onboardingu"
+            actionLabel={ph("Pierwszy przebieg agentów w onboardingu")}
             secondaryHref="/onboarding?step=data"
-            secondaryLabel="Dodaj dane startowe"
+            secondaryLabel={ph("Dodaj dane startowe")}
           />
         ) : (
           <ul className="modules">
@@ -255,13 +253,12 @@ export default function AgentsPage() {
                   ) : null}
                   {finding.priorityNote ? (
                     <span>
-                      {finding.priorityNote} (priorytet {finding.priority},
-                      doświadczeń: {finding.experienceRefs.length})
+                      {finding.priorityNote} (priorytet {finding.priority}{ph(", doświadczeń:")}{" "}{finding.experienceRefs.length})
                     </span>
                   ) : null}
                   {finding.aiExplanation ? (
                     <span>
-                      Wyjaśnienie AI (niezweryfikowane): {finding.aiExplanation}
+                      {ph("Wyjaśnienie AI (niezweryfikowane):")}{" "}{finding.aiExplanation}
                     </span>
                   ) : null}
                   <span>
@@ -274,14 +271,12 @@ export default function AgentsPage() {
                       className="button"
                       onClick={() => void decide(finding.id, "acknowledged")}
                     >
-                      Potwierdź
-                    </button>
+                      {ph("Potwierdź")}</button>
                     <button
                       className="button"
                       onClick={() => void decide(finding.id, "dismissed")}
                     >
-                      Odrzuć
-                    </button>
+                      {ph("Odrzuć")}</button>
                   </div>
                 ) : (
                   <span className="badge">{finding.status}</span>

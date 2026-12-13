@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard, readJsonBody } from "@/server/ngo/guard";
 import { createProject, listProjects } from "@/server/ngo/service";
+import { localizePayload } from "@/server/http";
 
 export async function GET(request: Request) {
   const guard = await ngoGuard(request, "ngo:read");
   if (!guard.ok) return guard.response;
   try {
     const projects = await listProjects(guard.pool, guard.organizationId);
-    return NextResponse.json({ projects });
+    return NextResponse.json(await localizePayload({ projects }));
   } catch (error) {
-    return ngoErrorResponse(error);
+    return await ngoErrorResponse(error);
   }
 }
 
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
   if (!guard.ok) return guard.response;
   const body = await readJsonBody(request);
   if (!body) {
-    return NextResponse.json({ error: "Nieprawidłowe dane JSON." }, { status: 400 });
+    return NextResponse.json(await localizePayload({ error: "Nieprawidłowe dane JSON." }), { status: 400 });
   }
   try {
     const created = await createProject(
@@ -27,8 +28,8 @@ export async function POST(request: Request) {
       guard.userId,
       body,
     );
-    return NextResponse.json({ project: created }, { status: 201 });
+    return NextResponse.json(await localizePayload({ project: created }), { status: 201 });
   } catch (error) {
-    return ngoErrorResponse(error);
+    return await ngoErrorResponse(error);
   }
 }

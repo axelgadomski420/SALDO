@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requestMetadata } from "@/server/auth/audit";
 import { requireUser } from "@/server/auth/http";
-import { jsonError, readJsonBody } from "@/server/http";
+import { jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { enqueueOperatorTask } from "@/server/operator/service";
 import { privacyErrorResponse } from "@/server/privacy/http";
 import { processExportJob, requestExport } from "@/server/privacy/service";
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   const context = await requireUser();
   if (!context.ok) return context.response;
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   try {
     const result = await requestExport(context.pool, {
       userId: context.user.id,
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       status = (await processExportJob(context.pool, result.jobId)).status;
     }
     return NextResponse.json(
-      {
+      await localizePayload({
         export: {
           jobId: result.jobId,
           scope: result.scope,
@@ -47,10 +47,10 @@ export async function POST(request: Request) {
           downloadPath: result.downloadPath,
           note: "Link pobrania jest jednorazowy i ważny 24 h od gotowości pakietu. Zapisz go teraz — serwer przechowuje wyłącznie hash tokenu.",
         },
-      },
+      }),
       { status: 201 },
     );
   } catch (error) {
-    return privacyErrorResponse(error);
+    return await privacyErrorResponse(error);
   }
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard, readJsonBody } from "@/server/ngo/guard";
+import { localizePayload } from "@/server/http";
 import {
   createDonation,
   donationsAnnualSummary,
@@ -16,9 +17,9 @@ export async function GET(request: Request) {
     const annual = Number.isSafeInteger(year)
       ? await donationsAnnualSummary(guard.pool, guard.organizationId, year)
       : null;
-    return NextResponse.json({ donations, annual });
+    return NextResponse.json(await localizePayload({ donations, annual }));
   } catch (error) {
-    return ngoErrorResponse(error);
+    return await ngoErrorResponse(error);
   }
 }
 
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
   if (!guard.ok) return guard.response;
   const body = await readJsonBody(request);
   if (!body) {
-    return NextResponse.json({ error: "Nieprawidłowe dane JSON." }, { status: 400 });
+    return NextResponse.json(await localizePayload({ error: "Nieprawidłowe dane JSON." }), { status: 400 });
   }
   try {
     const donation = await createDonation(
@@ -36,8 +37,8 @@ export async function POST(request: Request) {
       guard.userId,
       body,
     );
-    return NextResponse.json({ donation }, { status: 201 });
+    return NextResponse.json(await localizePayload({ donation }), { status: 201 });
   } catch (error) {
-    return ngoErrorResponse(error);
+    return await ngoErrorResponse(error);
   }
 }

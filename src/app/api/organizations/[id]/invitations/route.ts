@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { inviteMember } from "@/server/auth/members";
 import { requestMetadata } from "@/server/auth/audit";
 import { authErrorResponse, str } from "@/server/auth/http";
-import { jsonError, readJsonBody } from "@/server/http";
+import { jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { memberContext } from "../memberContext";
 
 export async function POST(
@@ -12,7 +12,7 @@ export async function POST(
   const ctx = await memberContext(context.params);
   if (!ctx.ok) return ctx.response;
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Nieprawidłowe dane żądania.");
+  if (!body) return await jsonError(400, "Nieprawidłowe dane żądania.");
   try {
     const result = await inviteMember(
       ctx.pool, ctx.actor, ctx.organizationId,
@@ -20,8 +20,8 @@ export async function POST(
       request, requestMetadata(request),
     );
     return NextResponse.json(
-      { ok: true, invitationId: result.invitationId, deliveryStatus: result.delivery.status },
+      await localizePayload({ ok: true, invitationId: result.invitationId, deliveryStatus: result.delivery.status }),
       { status: 201 },
     );
-  } catch (error) { return authErrorResponse(error); }
+  } catch (error) { return await authErrorResponse(error); }
 }

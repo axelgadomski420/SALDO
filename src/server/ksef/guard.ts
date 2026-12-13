@@ -37,7 +37,7 @@ export async function guardOrganization(
   if (typeof organizationId !== "string" || !organizationId) {
     return {
       ok: false,
-      response: jsonError(400, "Podaj organizację (organizationId)."),
+      response: await jsonError(400, "Podaj organizację (organizationId)."),
     };
   }
   const role = await membershipRole(pool, user.id, organizationId);
@@ -53,7 +53,7 @@ export async function guardOrganization(
   if (legalBlock) {
     return {
       ok: false,
-      response: jsonError(403, legalBlock, { legalAcceptanceRequired: true }),
+      response: await jsonError(403, legalBlock, { legalAcceptanceRequired: true }),
     };
   }
   // Organization in deletion grace: reads, privacy, billing and legal
@@ -68,7 +68,7 @@ export async function guardOrganization(
   if (deletionRow?.deleted_at) {
     return {
       ok: false,
-      response: jsonError(410, "Organizacja została usunięta."),
+      response: await jsonError(410, "Organizacja została usunięta."),
     };
   }
   if (
@@ -79,7 +79,7 @@ export async function guardOrganization(
   ) {
     return {
       ok: false,
-      response: jsonError(
+      response: await jsonError(
         409,
         "Organizacja jest w okresie karencji usunięcia — zapisy są zamrożone. Możesz wyeksportować dane albo cofnąć usunięcie w ustawieniach prywatności.",
         { deletionPending: true },
@@ -90,7 +90,7 @@ export async function guardOrganization(
   if (policyBlock) {
     return {
       ok: false,
-      response: jsonError(403, policyBlock, { mfaEnrollmentRequired: true }),
+      response: await jsonError(403, policyBlock, { mfaEnrollmentRequired: true }),
     };
   }
   if (permissionRequiresBilling(permission)) {
@@ -98,7 +98,7 @@ export async function guardOrganization(
     if (access && !access.writable) {
       return {
         ok: false,
-        response: jsonError(402, access.reasonPl, {
+        response: await jsonError(402, access.reasonPl, {
           billingRequired: true,
           billingState: access.state,
         }),

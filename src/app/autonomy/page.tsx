@@ -1,5 +1,7 @@
 "use client";
 
+import { ph, currentPhraseLocale } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -72,25 +74,25 @@ interface Summary {
 const STATUS_LABELS: Record<string, string> = {
   active: "aktywny",
   paused: "wstrzymany",
-  revoked: "odwołany",
+  get revoked() { return ph("odwołany"); },
   planned: "zaplanowana",
   checked: "sprawdzona",
-  awaiting_approval: "czeka na decyzję człowieka",
+  get awaiting_approval() { return ph("czeka na decyzję człowieka"); },
   approved: "zatwierdzona",
-  executing: "wykonuje się",
-  evaluated: "wykonana i zweryfikowana",
+  get executing() { return ph("wykonuje się"); },
+  get evaluated() { return ph("wykonana i zweryfikowana"); },
   failed: "niepowodzenie",
-  blocked: "zablokowana przez GUARDIAN",
+  get blocked() { return ph("zablokowana przez GUARDIAN"); },
   rejected: "odrzucona",
   needs_reconciliation: "do uzgodnienia",
   cancelled: "anulowana",
-  prepared: "przygotowany — czeka na akceptację",
-  accepted_by_human: "zaakceptowany przez człowieka (przelew poza SALDO)",
-  expired: "wygasły",
+  get prepared() { return ph("przygotowany — czeka na akceptację"); },
+  get accepted_by_human() { return ph("zaakceptowany przez człowieka (przelew poza SALDO)"); },
+  get expired() { return ph("wygasły"); },
 };
 
 function zl(minor: number): string {
-  return new Intl.NumberFormat("pl-PL", {
+  return new Intl.NumberFormat(currentPhraseLocale(), {
     style: "currency",
     currency: "PLN",
   }).format(minor / 100);
@@ -106,7 +108,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
     const details = data.errors
       ? ` ${Object.values(data.errors).join(" ")}`
       : "";
-    throw new Error(`${data.error ?? "Żądanie nie powiodło się."}${details}`);
+    throw new Error(`${data.error ?? ph("Żądanie nie powiodło się.")}${details}`);
   }
   return data;
 }
@@ -128,7 +130,7 @@ export default function AutonomyPage() {
   const [busy, setBusy] = useState(false);
 
   // Mandate form
-  const [name, setName] = useState("Księgowanie rutynowe");
+  const [name, setName] = useState(ph("Księgowanie rutynowe"));
   const [actions, setActions] = useState<string[]>(["post-proposal"]);
   const [singleLimit, setSingleLimit] = useState("5000");
   const [monthlyLimit, setMonthlyLimit] = useState("50000");
@@ -170,7 +172,7 @@ export default function AutonomyPage() {
           await load(data.organizations[0].id);
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Błąd ładowania.");
+        setError(err instanceof Error ? err.message : ph("Błąd ładowania."));
       }
     })();
   }, [load]);
@@ -183,7 +185,7 @@ export default function AutonomyPage() {
       setNotice(await fn());
       await load(organizationId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Operacja nie powiodła się.");
+      setError(err instanceof Error ? err.message : ph("Operacja nie powiodła się."));
     } finally {
       setBusy(false);
     }
@@ -196,34 +198,32 @@ export default function AutonomyPage() {
     <main className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
-        <nav className="nav-links" aria-label="Nawigacja">
-          <span className="stage">Etap IV · Autonomous</span>
-          <Link href="/">Pulpit</Link>
+        <nav className="nav-links" aria-label={ph("Nawigacja")}>
+          <span className="stage">{ph("Etap IV · Autonomous")}</span>
+          <Link href="/">{ph("Pulpit")}</Link>
           <Link href="/operator">OPERATOR</Link>
-          <Link href="/accounting">Księgowość</Link>
+          <Link href="/accounting">{ph("Księgowość")}</Link>
           <Link href="/briefing">Briefing</Link>
         </nav>
       </header>
 
       <section className="hero">
-        <p className="eyebrow">Mandaty i protokół PCAFE</p>
-        <h1>Autonomia w granicach mandatu</h1>
+        <p className="eyebrow">{ph("Mandaty i protokół PCAFE")}</p>
+        <h1>{ph("Autonomia w granicach mandatu")}</h1>
         <p className="lede">
-          Plan → kontrola GUARDIAN z dowodami i symulacją → akceptacja →
-          wykonanie z jednorazowym tokenem → weryfikacja rezultatu w źródle.
-          {summary ? ` ${summary.boundary}` : ""}
+          {ph("Plan → kontrola GUARDIAN z dowodami i symulacją → akceptacja → wykonanie z jednorazowym tokenem → weryfikacja rezultatu w źródle.")}{summary ? ` ${summary.boundary}` : ""}
         </p>
       </section>
 
       {organizations.length > 1 && (
         <label className="field">
-          <span>Organizacja</span>
+          <span>{ph("Organizacja")}</span>
           <select
             value={organizationId}
             onChange={(e) => {
               setOrganizationId(e.target.value);
               void load(e.target.value).catch((err) =>
-                setError(err instanceof Error ? err.message : "Błąd."),
+                setError(err instanceof Error ? err.message : ph("Błąd.")),
               );
             }}
           >
@@ -240,21 +240,18 @@ export default function AutonomyPage() {
       {notice && <p className="form-ok">{notice}</p>}
 
       <section className="panel" aria-labelledby="kill-heading">
-        <h2 id="kill-heading">Kill switch autonomii</h2>
+        <h2 id="kill-heading">{ph("Kill switch autonomii")}</h2>
         <p className="status-empty">
           Stan:{" "}
           <strong>
             {settings?.enabled
               ? settings.pausedUntil &&
                 new Date(settings.pausedUntil) > new Date()
-                ? `wstrzymana do ${new Date(settings.pausedUntil).toLocaleString("pl-PL")}`
-                : "WŁĄCZONA"
-              : "WYŁĄCZONA"}
+                ? ph("wstrzymana do {0}", new Date(settings.pausedUntil).toLocaleString(currentPhraseLocale()))
+                : ph("WŁĄCZONA")
+              : ph("WYŁĄCZONA")}
           </strong>
-          {settings?.pauseReason ? ` — ${settings.pauseReason}` : ""}.
-          Wyłączenie działa natychmiast: zatwierdzone automatycznie operacje
-          nie wykonają się, a nowe nie dostaną automatycznej akceptacji.
-        </p>
+          {settings?.pauseReason ? ` — ${settings.pauseReason}` : ""}{ph(". Wyłączenie działa natychmiast: zatwierdzone automatycznie operacje nie wykonają się, a nowe nie dostaną automatycznej akceptacji.")}</p>
         {isOwner && (
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <button
@@ -267,15 +264,14 @@ export default function AutonomyPage() {
                     post({
                       organizationId,
                       enabled: false,
-                      pauseReason: "Kill switch użyty przez właściciela.",
+                      pauseReason: ph("Kill switch użyty przez właściciela."),
                     }),
                   );
-                  return "Autonomia wyłączona natychmiast (kill switch).";
+                  return ph("Autonomia wyłączona natychmiast (kill switch).");
                 })
               }
             >
-              WYŁĄCZ AUTONOMIĘ TERAZ
-            </button>
+              {ph("WYŁĄCZ AUTONOMIĘ TERAZ")}</button>
             <button
               className="button"
               disabled={busy || settings?.enabled}
@@ -285,12 +281,11 @@ export default function AutonomyPage() {
                     "/api/autonomy/settings",
                     post({ organizationId, enabled: true, pausedUntil: null }),
                   );
-                  return "Autonomia włączona. Automatyczna akceptacja wyłącznie w aktywnych mandatach.";
+                  return ph("Autonomia włączona. Automatyczna akceptacja wyłącznie w aktywnych mandatach.");
                 })
               }
             >
-              Włącz autonomię
-            </button>
+              {ph("Włącz autonomię")}</button>
             <button
               className="button"
               disabled={busy}
@@ -303,26 +298,23 @@ export default function AutonomyPage() {
                       pausedUntil: new Date(
                         Date.now() + 24 * 60 * 60 * 1000,
                       ).toISOString(),
-                      pauseReason: "Pauza 24 h ustawiona przez właściciela.",
+                      pauseReason: ph("Pauza 24 h ustawiona przez właściciela."),
                     }),
                   );
-                  return "Autonomia wstrzymana na 24 godziny.";
+                  return ph("Autonomia wstrzymana na 24 godziny.");
                 })
               }
             >
-              Wstrzymaj na 24 h
-            </button>
+              {ph("Wstrzymaj na 24 h")}</button>
           </div>
         )}
       </section>
 
       <section className="panel" aria-labelledby="mandates-heading">
-        <h2 id="mandates-heading">Mandaty właściciela</h2>
+        <h2 id="mandates-heading">{ph("Mandaty właściciela")}</h2>
         {(summary?.mandates ?? []).length === 0 && (
           <p className="status-empty">
-            Brak mandatów. Bez mandatu każda operacja PCAFE wymaga akceptacji
-            człowieka. Mandat tworzy właściciel z hasłem i kodem MFA.
-          </p>
+            {ph("Brak mandatów. Bez mandatu każda operacja PCAFE wymaga akceptacji człowieka. Mandat tworzy właściciel z hasłem i kodem MFA.")}</p>
         )}
         <ul className="modules">
           {(summary?.mandates ?? []).map((mandate) => (
@@ -332,15 +324,15 @@ export default function AutonomyPage() {
                   {mandate.name} — {STATUS_LABELS[mandate.status] ?? mandate.status}
                 </strong>
                 <span>
-                  Akcje: {mandate.actions.join(", ")}. Limit pojedynczy{" "}
-                  {zl(mandate.singleLimitMinor)}, miesięczny{" "}
-                  {zl(mandate.monthlyLimitMinor)} (zużyto{" "}
-                  {zl(mandate.monthlyUsedMinor)}, zostało{" "}
-                  {zl(mandate.monthlyRemainingMinor)}). Pewność min.{" "}
-                  {mandate.minConfidence.toFixed(2)}, okno{" "}
+                  Akcje: {mandate.actions.join(", ")}{ph(". Limit pojedynczy")}{" "}
+                  {zl(mandate.singleLimitMinor)}{ph(", miesięczny")}{" "}
+                  {zl(mandate.monthlyLimitMinor)} {" "}{ph("(zużyto")}{" "}
+                  {zl(mandate.monthlyUsedMinor)}{ph(", zostało")}{" "}
+                  {zl(mandate.monthlyRemainingMinor)}{ph("). Pewność min.")}{" "}
+                  {mandate.minConfidence.toFixed(2)}{ph(", okno")}{" "}
                   {mandate.window.fromHour}:00–{mandate.window.toHour}:00.
                   {mandate.suspendReason
-                    ? ` Powód wstrzymania: ${mandate.suspendReason}`
+                    ? ph("Powód wstrzymania: {0}", mandate.suspendReason)
                     : ""}
                 </span>
                 {isOwner && mandate.status !== "revoked" && (
@@ -356,15 +348,14 @@ export default function AutonomyPage() {
                               post({
                                 organizationId,
                                 status: "paused",
-                                reason: "Wstrzymany przez właściciela.",
+                                reason: ph("Wstrzymany przez właściciela."),
                               }),
                             );
-                            return `Mandat „${mandate.name}” wstrzymany; oczekujące operacje anulowane.`;
+                            return ph("Mandat „{0}” wstrzymany; oczekujące operacje anulowane.", mandate.name);
                           })
                         }
                       >
-                        Wstrzymaj
-                      </button>
+                        {ph("Wstrzymaj")}</button>
                     ) : (
                       <button
                         className="button"
@@ -375,12 +366,11 @@ export default function AutonomyPage() {
                               `/api/autonomy/mandates/${mandate.id}`,
                               post({ organizationId, status: "active" }),
                             );
-                            return `Mandat „${mandate.name}” ponownie aktywny.`;
+                            return ph("Mandat „{0}” ponownie aktywny.", mandate.name);
                           })
                         }
                       >
-                        Wznów po przeglądzie
-                      </button>
+                        {ph("Wznów po przeglądzie")}</button>
                     )}
                     <button
                       className="button"
@@ -392,15 +382,14 @@ export default function AutonomyPage() {
                             post({
                               organizationId,
                               status: "revoked",
-                              reason: "Odwołany przez właściciela.",
+                              reason: ph("Odwołany przez właściciela."),
                             }),
                           );
-                          return `Mandat „${mandate.name}” odwołany natychmiast i nieodwracalnie.`;
+                          return ph("Mandat „{0}” odwołany natychmiast i nieodwracalnie.", mandate.name);
                         })
                       }
                     >
-                      Odwołaj mandat
-                    </button>
+                      {ph("Odwołaj mandat")}</button>
                   </span>
                 )}
               </div>
@@ -435,17 +424,17 @@ export default function AutonomyPage() {
                 );
                 setPassword("");
                 setCode("");
-                return `Mandat „${name}” utworzony z MFA. Pamiętaj włączyć autonomię kill switchem powyżej.`;
+                return ph("Mandat „{0}” utworzony z MFA. Pamiętaj włączyć autonomię kill switchem powyżej.", name);
               });
             }}
           >
-            <h3>Nowy mandat (właściciel + MFA)</h3>
+            <h3>{ph("Nowy mandat (właściciel + MFA)")}</h3>
             <label className="field">
-              <span>Nazwa</span>
+              <span>{ph("Nazwa")}</span>
               <input value={name} onChange={(e) => setName(e.target.value)} />
             </label>
             <fieldset className="field">
-              <span>Zakres akcji</span>
+              <span>{ph("Zakres akcji")}</span>
               {(summary?.actions ?? []).map(({ action, label }) => (
                 <label key={action} style={{ display: "block" }}>
                   <input
@@ -464,7 +453,7 @@ export default function AutonomyPage() {
               ))}
             </fieldset>
             <label className="field">
-              <span>Limit pojedynczej operacji (zł)</span>
+              <span>{ph("Limit pojedynczej operacji (zł)")}</span>
               <input
                 inputMode="decimal"
                 value={singleLimit}
@@ -472,7 +461,7 @@ export default function AutonomyPage() {
               />
             </label>
             <label className="field">
-              <span>Limit miesięczny (zł)</span>
+              <span>{ph("Limit miesięczny (zł)")}</span>
               <input
                 inputMode="decimal"
                 value={monthlyLimit}
@@ -480,7 +469,7 @@ export default function AutonomyPage() {
               />
             </label>
             <label className="field">
-              <span>Wymagana pewność (0–1)</span>
+              <span>{ph("Wymagana pewność (0–1)")}</span>
               <input
                 inputMode="decimal"
                 value={minConfidence}
@@ -488,7 +477,7 @@ export default function AutonomyPage() {
               />
             </label>
             <label className="field">
-              <span>Okno godzin Europe/Warsaw (od–do)</span>
+              <span>{ph("Okno godzin Europe/Warsaw (od–do)")}</span>
               <span style={{ display: "flex", gap: 8 }}>
                 <input
                   type="number"
@@ -507,21 +496,21 @@ export default function AutonomyPage() {
               </span>
             </label>
             <label className="field">
-              <span>NIP-y dozwolone (opcjonalnie, rozdzielone przecinkami)</span>
+              <span>{ph("NIP-y dozwolone (opcjonalnie, rozdzielone przecinkami)")}</span>
               <input
                 value={allowNips}
                 onChange={(e) => setAllowNips(e.target.value)}
               />
             </label>
             <label className="field">
-              <span>NIP-y zablokowane</span>
+              <span>{ph("NIP-y zablokowane")}</span>
               <input
                 value={denyNips}
                 onChange={(e) => setDenyNips(e.target.value)}
               />
             </label>
             <label className="field">
-              <span>Hasło właściciela</span>
+              <span>{ph("Hasło właściciela")}</span>
               <input
                 type="password"
                 value={password}
@@ -530,7 +519,7 @@ export default function AutonomyPage() {
               />
             </label>
             <label className="field">
-              <span>Kod MFA</span>
+              <span>{ph("Kod MFA")}</span>
               <input
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
@@ -538,14 +527,13 @@ export default function AutonomyPage() {
               />
             </label>
             <button className="button" disabled={busy} type="submit">
-              Utwórz mandat z MFA
-            </button>
+              {ph("Utwórz mandat z MFA")}</button>
           </form>
         )}
       </section>
 
       <section className="panel" aria-labelledby="operations-heading">
-        <h2 id="operations-heading">Kolejka operacji PCAFE</h2>
+        <h2 id="operations-heading">{ph("Kolejka operacji PCAFE")}</h2>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -580,13 +568,13 @@ export default function AutonomyPage() {
                   params,
                 }),
               );
-              return `Operacja ${result.operation.id}: ${STATUS_LABELS[result.operation.status] ?? result.operation.status}. Decyzja mandatu: ${result.mandateDecision}. ${result.mandateReasons.join(" ")}`;
+              return ph("Operacja {0}: {1}. Decyzja mandatu: {2}. {3}", result.operation.id, STATUS_LABELS[result.operation.status] ?? result.operation.status, result.mandateDecision, result.mandateReasons.join(" "));
             });
           }}
         >
-          <h3>Zaplanuj operację (Plan + Check GUARDIAN)</h3>
+          <h3>{ph("Zaplanuj operację (Plan + Check GUARDIAN)")}</h3>
           <label className="field">
-            <span>Akcja</span>
+            <span>{ph("Akcja")}</span>
             <select value={opAction} onChange={(e) => setOpAction(e.target.value)}>
               {(summary?.actions ?? []).map(({ action, label }) => (
                 <option key={action} value={action}>
@@ -597,9 +585,7 @@ export default function AutonomyPage() {
           </label>
           <label className="field">
             <span>
-              ID podmiotu (propozycji dekretacji / faktury / dokumentu; dla
-              pakietu płatności opcjonalnie)
-            </span>
+              {ph("ID podmiotu (propozycji dekretacji / faktury / dokumentu; dla pakietu płatności opcjonalnie)")}</span>
             <input
               value={subjectId}
               onChange={(e) => setSubjectId(e.target.value)}
@@ -607,7 +593,7 @@ export default function AutonomyPage() {
           </label>
           {opAction === "send-receivable-reminder" && (
             <label className="field">
-              <span>E-mail kontrahenta</span>
+              <span>{ph("E-mail kontrahenta")}</span>
               <input
                 type="email"
                 value={recipientEmail}
@@ -618,19 +604,19 @@ export default function AutonomyPage() {
           {opAction === "prepare-payment-package" && (
             <>
               <label className="field">
-                <span>Odbiorca</span>
+                <span>{ph("Odbiorca")}</span>
                 <input value={payName} onChange={(e) => setPayName(e.target.value)} />
               </label>
               <label className="field">
-                <span>NIP odbiorcy (opcjonalnie)</span>
+                <span>{ph("NIP odbiorcy (opcjonalnie)")}</span>
                 <input value={payNip} onChange={(e) => setPayNip(e.target.value)} />
               </label>
               <label className="field">
-                <span>IBAN odbiorcy (szyfrowany, pokazywany tylko po akceptacji)</span>
+                <span>{ph("IBAN odbiorcy (szyfrowany, pokazywany tylko po akceptacji)")}</span>
                 <input value={payIban} onChange={(e) => setPayIban(e.target.value)} />
               </label>
               <label className="field">
-                <span>Kwota (zł)</span>
+                <span>{ph("Kwota (zł)")}</span>
                 <input
                   inputMode="decimal"
                   value={payAmount}
@@ -638,14 +624,13 @@ export default function AutonomyPage() {
                 />
               </label>
               <label className="field">
-                <span>Tytuł przelewu</span>
+                <span>{ph("Tytuł przelewu")}</span>
                 <input value={payTitle} onChange={(e) => setPayTitle(e.target.value)} />
               </label>
             </>
           )}
           <button className="button" disabled={busy} type="submit">
-            Zaplanuj i sprawdź (PCAFE)
-          </button>
+            {ph("Zaplanuj i sprawdź (PCAFE)")}</button>
         </form>
 
         <ul className="modules">
@@ -662,10 +647,10 @@ export default function AutonomyPage() {
                     ? ` · ${operation.counterpartyLabel}`
                     : ""}
                   {operation.mandateName
-                    ? ` · mandat „${operation.mandateName}”`
-                    : " · bez mandatu"}
+                    ? ph("· mandat „{0}”", operation.mandateName)
+                    : ph("· bez mandatu")}
                   {operation.approval?.mode
-                    ? ` · akceptacja: ${operation.approval.mode === "auto" ? "automatyczna w mandacie" : "człowiek"}`
+                    ? ph("· akceptacja: {0}", operation.approval.mode === "auto" ? "automatyczna w mandacie" : ph("człowiek"))
                     : ""}
                 </span>
                 <span>
@@ -692,7 +677,7 @@ export default function AutonomyPage() {
                 {operation.evaluation?.note && (
                   <span>Ewaluacja: {operation.evaluation.note}</span>
                 )}
-                {operation.error && <span>Błąd: {operation.error}</span>}
+                {operation.error && <span>{ph("Błąd:")}{" "}{operation.error}</span>}
                 {operation.status === "awaiting_approval" && (
                   <span style={{ display: "flex", gap: 8, marginTop: 8 }}>
                     <button
@@ -704,12 +689,11 @@ export default function AutonomyPage() {
                             `/api/autonomy/operations/${operation.id}/decide`,
                             post({ organizationId, decision: "approve" }),
                           );
-                          return "Operacja zatwierdzona przez człowieka i zakolejkowana do wykonania z jednorazowym tokenem.";
+                          return ph("Operacja zatwierdzona przez człowieka i zakolejkowana do wykonania z jednorazowym tokenem.");
                         })
                       }
                     >
-                      Zatwierdź i wykonaj
-                    </button>
+                      {ph("Zatwierdź i wykonaj")}</button>
                     <button
                       className="button"
                       disabled={busy}
@@ -720,15 +704,14 @@ export default function AutonomyPage() {
                             post({
                               organizationId,
                               decision: "reject",
-                              reason: "Odrzucone na ekranie Autonomia.",
+                              reason: ph("Odrzucone na ekranie Autonomia."),
                             }),
                           );
-                          return "Operacja odrzucona; decyzja zapisana jako doświadczenie kolektywu.";
+                          return ph("Operacja odrzucona; decyzja zapisana jako doświadczenie kolektywu.");
                         })
                       }
                     >
-                      Odrzuć
-                    </button>
+                      {ph("Odrzuć")}</button>
                   </span>
                 )}
               </div>
@@ -738,17 +721,12 @@ export default function AutonomyPage() {
       </section>
 
       <section className="panel" aria-labelledby="packages-heading">
-        <h2 id="packages-heading">Pakiety płatności do akceptacji</h2>
+        <h2 id="packages-heading">{ph("Pakiety płatności do akceptacji")}</h2>
         <p className="status-empty">
-          SALDO przygotowuje dane przelewu, ale nigdy go nie wykonuje.
-          Akceptacja pokazuje pełny IBAN osobie decydującej, która płaci we
-          własnym banku.
-        </p>
+          {ph("SALDO przygotowuje dane przelewu, ale nigdy go nie wykonuje. Akceptacja pokazuje pełny IBAN osobie decydującej, która płaci we własnym banku.")}</p>
         {revealedIban && (
           <p className="form-ok">
-            IBAN zaakceptowanego pakietu: <strong>{revealedIban}</strong> —
-            wykonaj przelew we własnym banku.
-          </p>
+            {ph("IBAN zaakceptowanego pakietu:")}{" "}<strong>{revealedIban}</strong> {" "}{ph("— wykonaj przelew we własnym banku.")}</p>
         )}
         <ul className="modules">
           {(summary?.paymentPackages ?? []).map((pkg) => (
@@ -759,7 +737,7 @@ export default function AutonomyPage() {
                 </strong>
                 <span>
                   {pkg.ibanMasked} · „{pkg.title}”
-                  {pkg.dueDate ? ` · termin ${pkg.dueDate}` : ""} ·{" "}
+                  {pkg.dueDate ? ph("· termin {0}", pkg.dueDate) : ""} ·{" "}
                   {STATUS_LABELS[pkg.status] ?? pkg.status}
                 </span>
                 {pkg.status === "prepared" && (
@@ -778,12 +756,11 @@ export default function AutonomyPage() {
                             post({ organizationId, decision: "accept" }),
                           );
                           setRevealedIban(result.paymentPackage.iban);
-                          return "Pakiet zaakceptowany. SALDO nie wykonało przelewu — zapłać we własnym banku.";
+                          return ph("Pakiet zaakceptowany. SALDO nie wykonało przelewu — zapłać we własnym banku.");
                         })
                       }
                     >
-                      Akceptuję — pokaż IBAN
-                    </button>
+                      {ph("Akceptuję — pokaż IBAN")}</button>
                     <button
                       className="button"
                       disabled={busy}
@@ -793,12 +770,11 @@ export default function AutonomyPage() {
                             `/api/autonomy/payment-packages/${pkg.id}/decide`,
                             post({ organizationId, decision: "reject" }),
                           );
-                          return "Pakiet płatności odrzucony.";
+                          return ph("Pakiet płatności odrzucony.");
                         })
                       }
                     >
-                      Odrzuć
-                    </button>
+                      {ph("Odrzuć")}</button>
                   </span>
                 )}
               </div>

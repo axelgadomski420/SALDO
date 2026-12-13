@@ -1,5 +1,7 @@
 "use client";
 
+import { ph } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -29,35 +31,35 @@ interface Extraction {
 }
 
 const FIELD_LABELS: Record<string, string> = {
-  invoiceNumber: "Numer faktury",
-  issueDate: "Data wystawienia",
-  saleDate: "Data sprzedaży",
-  paymentDueDate: "Termin płatności",
-  sellerName: "Sprzedawca",
-  sellerNip: "NIP sprzedawcy",
-  buyerName: "Nabywca",
-  buyerNip: "NIP nabywcy",
-  netMinor: "Netto (zł)",
-  vatMinor: "VAT (zł)",
-  grossMinor: "Brutto (zł)",
-  vatRates: "Stawki VAT",
-  bankAccount: "Rachunek bankowy",
-  currency: "Waluta",
+  get invoiceNumber() { return ph("Numer faktury"); },
+  get issueDate() { return ph("Data wystawienia"); },
+  get saleDate() { return ph("Data sprzedaży"); },
+  get paymentDueDate() { return ph("Termin płatności"); },
+  get sellerName() { return ph("Sprzedawca"); },
+  get sellerNip() { return ph("NIP sprzedawcy"); },
+  get buyerName() { return ph("Nabywca"); },
+  get buyerNip() { return ph("NIP nabywcy"); },
+  get netMinor() { return ph("Netto (zł)"); },
+  get vatMinor() { return ph("VAT (zł)"); },
+  get grossMinor() { return ph("Brutto (zł)"); },
+  get vatRates() { return ph("Stawki VAT"); },
+  get bankAccount() { return ph("Rachunek bankowy"); },
+  get currency() { return ph("Waluta"); },
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  pending: "Oczekuje",
-  extracted: "Rozpoznana — do potwierdzenia",
-  needs_review: "Wymaga weryfikacji",
-  needs_ocr_provider: "Brak dostawcy OCR",
-  confirmed: "Potwierdzona",
-  rejected: "Odrzucona",
+  get pending() { return ph("Oczekuje"); },
+  get extracted() { return ph("Rozpoznana — do potwierdzenia"); },
+  get needs_review() { return ph("Wymaga weryfikacji"); },
+  get needs_ocr_provider() { return ph("Brak dostawcy OCR"); },
+  get confirmed() { return ph("Potwierdzona"); },
+  get rejected() { return ph("Odrzucona"); },
 };
 
 const CONFIDENCE_LABELS: Record<string, string> = {
-  high: "pewność wysoka",
-  medium: "pewność średnia",
-  low: "pewność niska",
+  get high() { return ph("pewność wysoka"); },
+  get medium() { return ph("pewność średnia"); },
+  get low() { return ph("pewność niska"); },
 };
 
 const CONFIDENCE_COLORS: Record<string, string> = {
@@ -97,7 +99,7 @@ export default function ReviewQueuePage() {
       error?: string;
     };
     if (!response.ok) {
-      setError(data.error ?? "Nie udało się pobrać kolejki weryfikacji.");
+      setError(data.error ?? ph("Nie udało się pobrać kolejki weryfikacji."));
       return;
     }
     const items = data.queue ?? [];
@@ -123,7 +125,7 @@ export default function ReviewQueuePage() {
           error?: string;
         };
         if (!response.ok) {
-          setError(data.error ?? "Nie udało się pobrać organizacji.");
+          setError(data.error ?? ph("Nie udało się pobrać organizacji."));
           return;
         }
         const orgs = data.organizations ?? [];
@@ -133,7 +135,7 @@ export default function ReviewQueuePage() {
           await loadQueue(orgs[0].id);
         }
       } catch {
-        setError("Brak połączenia z serwerem SALDO.");
+        setError(ph("Brak połączenia z serwerem SALDO."));
       }
     })();
   }, [loadQueue]);
@@ -159,7 +161,7 @@ export default function ReviewQueuePage() {
             value: key === "vatRates" ? value.split(",").map((v) => v.trim()) : value,
           }));
         if (patches.length === 0) {
-          setNotice("Brak zmian do zapisania.");
+          setNotice(ph("Brak zmian do zapisania."));
           return;
         }
         response = await fetch(`/api/documents/${item.documentId}/extraction`, {
@@ -171,7 +173,7 @@ export default function ReviewQueuePage() {
         response = await fetch(`/api/documents/${item.documentId}/reject`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ reason: "Odrzucono w kolejce weryfikacji." }),
+          body: JSON.stringify({ reason: ph("Odrzucono w kolejce weryfikacji.") }),
         });
       } else {
         response = await fetch(
@@ -183,21 +185,21 @@ export default function ReviewQueuePage() {
         error?: string;
       };
       if (!response.ok) {
-        setError(data.error ?? "Operacja nie powiodła się.");
+        setError(data.error ?? ph("Operacja nie powiodła się."));
         return;
       }
       setNotice(
         action === "confirm"
-          ? `Faktura ${item.evidenceId} potwierdzona — VAT naliczony zasila obliczenia podatkowe.`
+          ? ph("Faktura {0} potwierdzona — VAT naliczony zasila obliczenia podatkowe.", item.evidenceId)
           : action === "reject"
-            ? `Dokument ${item.evidenceId} odrzucony.`
+            ? ph("Dokument {0} odrzucony.", item.evidenceId)
             : action === "extract"
               ? `Ekstrakcja dokumentu ${item.evidenceId} uruchomiona ponownie.`
               : `Korekty dokumentu ${item.evidenceId} zapisane.`,
       );
       await loadQueue(organizationId);
     } catch {
-      setError("Brak połączenia z serwerem SALDO. Spróbuj ponownie.");
+      setError(ph("Brak połączenia z serwerem SALDO. Spróbuj ponownie."));
     } finally {
       setBusyId(null);
     }
@@ -209,28 +211,23 @@ export default function ReviewQueuePage() {
         <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>
           SALDO
         </Link>
-        <nav className="nav-links" aria-label="Nawigacja">
-          <Link href="/documents">Dokumenty</Link>
-          <Link href="/taxes">Podatki</Link>
+        <nav className="nav-links" aria-label={ph("Nawigacja")}>
+          <Link href="/documents">{ph("Dokumenty")}</Link>
+          <Link href="/taxes">{ph("Podatki")}</Link>
         </nav>
       </header>
       <section className="hero">
-        <p className="eyebrow">SALDO DOCUMENT INTELLIGENCE · Etap II</p>
-        <h1>Kolejka weryfikacji dokumentów</h1>
+        <p className="eyebrow">{ph("SALDO DOCUMENT INTELLIGENCE · Etap II")}</p>
+        <h1>{ph("Kolejka weryfikacji dokumentów")}</h1>
         <p className="lede">
-          SALDO czyta faktury zakupowe z PDF i zdjęć, ale niczego nie księguje
-          na podstawie zgadywania. Każde pole ma poziom pewności i fragment
-          źródłowy — popraw, co trzeba, i potwierdź. Dopiero potwierdzenie
-          zapisuje dane do obliczeń VAT.
-        </p>
+          {ph("SALDO czyta faktury zakupowe z PDF i zdjęć, ale niczego nie księguje na podstawie zgadywania. Każde pole ma poziom pewności i fragment źródłowy — popraw, co trzeba, i potwierdź. Dopiero potwierdzenie zapisuje dane do obliczeń VAT.")}</p>
       </section>
 
       {error && (
         <div className="form-error" role="alert" style={{ marginTop: 24 }}>
           {error}{" "}
           <Link href="/login" style={{ color: "var(--accent)" }}>
-            Przejdź do logowania
-          </Link>
+            {ph("Przejdź do logowania")}</Link>
         </div>
       )}
       {notice && (
@@ -241,7 +238,7 @@ export default function ReviewQueuePage() {
 
       {organizations.length > 0 && (
         <label className="field" style={{ maxWidth: 420, marginTop: 24 }}>
-          <span>Organizacja</span>
+          <span>{ph("Organizacja")}</span>
           <select
             value={organizationId}
             onChange={(e) => {
@@ -260,24 +257,22 @@ export default function ReviewQueuePage() {
 
       {organizations.length > 0 && queue.length === 0 && !error && (
         <div className="form-ok" role="status" style={{ marginTop: 24 }}>
-          Kolejka jest pusta — żaden dokument nie czeka na weryfikację.{" "}
+          {ph("Kolejka jest pusta — żaden dokument nie czeka na weryfikację.")}{" "}
           <Link href="/documents" style={{ color: "var(--accent)" }}>
-            Dodaj dokument
-          </Link>
-          , a SALDO spróbuje go odczytać.
-        </div>
+            {ph("Dodaj dokument")}</Link>
+          {ph(", a SALDO spróbuje go odczytać.")}</div>
       )}
 
       {queue.map((item) => (
-        <section key={item.id} className="panel" aria-label={`Dokument ${item.evidenceId}`}>
+        <section key={item.id} className="panel" aria-label={ph("Dokument {0}", item.evidenceId)}>
           <h2>
             {item.evidenceId} · {item.originalFilename ?? "dokument"}
           </h2>
           <p className="status-empty">
-            Status: {STATUS_LABELS[item.status] ?? item.status}
+            {ph("Status:")}{" "}{STATUS_LABELS[item.status] ?? item.status}
             {item.method ? ` · metoda: ${item.method}` : ""}
             {item.duplicateOfEvidenceId
-              ? ` · możliwy duplikat dokumentu ${item.duplicateOfEvidenceId}`
+              ? ph("· możliwy duplikat dokumentu {0}", item.duplicateOfEvidenceId)
               : ""}
           </p>
           {item.issues.map((issue, index) => (
@@ -303,11 +298,11 @@ export default function ReviewQueuePage() {
                       <span style={{ color: CONFIDENCE_COLORS[field.confidence] }}>
                         {" "}
                         · {CONFIDENCE_LABELS[field.confidence]}
-                        {field.origin === "ai" ? " · propozycja AI" : ""}
-                        {field.origin === "human" ? " · poprawione" : ""}
+                        {field.origin === "ai" ? ph("· propozycja AI") : ""}
+                        {field.origin === "human" ? ph("· poprawione") : ""}
                       </span>
                     ) : (
-                      <span style={{ color: "#ff6b6b" }}> · nie rozpoznano</span>
+                      <span style={{ color: "#ff6b6b" }}> {" "}{ph("· nie rozpoznano")}</span>
                     )}
                   </span>
                   <input
@@ -321,10 +316,10 @@ export default function ReviewQueuePage() {
                         },
                       }))
                     }
-                    placeholder={key.endsWith("Minor") ? "np. 1 230,00" : ""}
+                    placeholder={key.endsWith("Minor") ? ph("np. 1 230,00") : ""}
                   />
                   {field?.source && (
-                    <span style={{ fontSize: 12 }}>Źródło: {field.source}</span>
+                    <span style={{ fontSize: 12 }}>{ph("Źródło:")}{" "}{field.source}</span>
                   )}
                 </label>
               );
@@ -336,29 +331,25 @@ export default function ReviewQueuePage() {
               disabled={busyId === item.documentId}
               onClick={() => void act(item, "save")}
             >
-              Zapisz korekty
-            </button>
+              {ph("Zapisz korekty")}</button>
             <button
               className="button"
               disabled={busyId === item.documentId}
               onClick={() => void act(item, "confirm")}
             >
-              Potwierdź fakturę zakupową
-            </button>
+              {ph("Potwierdź fakturę zakupową")}</button>
             <button
               className="button"
               disabled={busyId === item.documentId}
               onClick={() => void act(item, "extract")}
             >
-              Uruchom ekstrakcję ponownie
-            </button>
+              {ph("Uruchom ekstrakcję ponownie")}</button>
             <button
               className="button"
               disabled={busyId === item.documentId}
               onClick={() => void act(item, "reject")}
             >
-              Odrzuć dokument
-            </button>
+              {ph("Odrzuć dokument")}</button>
           </div>
         </section>
       ))}

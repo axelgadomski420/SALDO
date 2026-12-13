@@ -1,5 +1,7 @@
 "use client";
 
+import { ph, currentPhraseLocale } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import EmptyState from "../EmptyState";
@@ -22,19 +24,19 @@ interface DocumentMetadata {
 }
 
 const EXTRACTION_LABELS: Record<string, string> = {
-  pending: "Ekstrakcja oczekuje",
-  extracted: "Rozpoznana — do potwierdzenia",
-  needs_review: "Wymaga weryfikacji",
-  needs_ocr_provider: "Brak dostawcy OCR",
-  confirmed: "Potwierdzona",
-  rejected: "Odrzucona",
+  get pending() { return ph("Ekstrakcja oczekuje"); },
+  get extracted() { return ph("Rozpoznana — do potwierdzenia"); },
+  get needs_review() { return ph("Wymaga weryfikacji"); },
+  get needs_ocr_provider() { return ph("Brak dostawcy OCR"); },
+  get confirmed() { return ph("Potwierdzona"); },
+  get rejected() { return ph("Odrzucona"); },
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  received: "Przyjęty",
-  processing: "Przetwarzany",
-  processed: "Przetworzony",
-  rejected: "Odrzucony",
+  get received() { return ph("Przyjęty"); },
+  get processing() { return ph("Przetwarzany"); },
+  get processed() { return ph("Przetworzony"); },
+  get rejected() { return ph("Odrzucony"); },
 };
 
 function formatSize(bytes: number | null): string {
@@ -67,12 +69,12 @@ export default function DocumentsPage() {
         error?: string;
       };
       if (!response.ok) {
-        setError(data.error ?? "Nie udało się pobrać dokumentów.");
+        setError(data.error ?? ph("Nie udało się pobrać dokumentów."));
         return;
       }
       setDocuments(data.documents ?? []);
     } catch {
-      setError("Brak połączenia z serwerem SALDO.");
+      setError(ph("Brak połączenia z serwerem SALDO."));
     }
   }, []);
 
@@ -85,7 +87,7 @@ export default function DocumentsPage() {
           error?: string;
         };
         if (!response.ok) {
-          setError(data.error ?? "Nie udało się pobrać organizacji.");
+          setError(data.error ?? ph("Nie udało się pobrać organizacji."));
           return;
         }
         const orgs = data.organizations ?? [];
@@ -95,7 +97,7 @@ export default function DocumentsPage() {
           await loadDocuments(orgs[0].id);
         }
       } catch {
-        setError("Brak połączenia z serwerem SALDO.");
+        setError(ph("Brak połączenia z serwerem SALDO."));
       }
     })();
   }, [loadDocuments]);
@@ -127,18 +129,18 @@ export default function DocumentsPage() {
         error?: string;
       };
       if (!response.ok || !data.document) {
-        setError(data.error ?? "Nie udało się dodać dokumentu.");
+        setError(data.error ?? ph("Nie udało się dodać dokumentu."));
         return;
       }
       setNotice(
         data.duplicate
-          ? `Ten dokument już istnieje w SALDO jako ${data.document.evidenceId} — nie zapisano drugiej kopii.`
-          : `Dokument przyjęty. Evidence ID: ${data.document.evidenceId}. Jeśli to faktura zakupowa, wynik odczytu czeka w kolejce weryfikacji.`,
+          ? ph("Ten dokument już istnieje w SALDO jako {0} — nie zapisano drugiej kopii.", data.document.evidenceId)
+          : ph("Dokument przyjęty. Evidence ID: {0}. Jeśli to faktura zakupowa, wynik odczytu czeka w kolejce weryfikacji.", data.document.evidenceId),
       );
       setFile(null);
       await loadDocuments(organizationId);
     } catch {
-      setError("Brak połączenia z serwerem SALDO. Spróbuj ponownie.");
+      setError(ph("Brak połączenia z serwerem SALDO. Spróbuj ponownie."));
     } finally {
       setBusy(false);
     }
@@ -154,34 +156,26 @@ export default function DocumentsPage() {
         >
           SALDO
         </Link>
-        <span className="stage">Dokumenty</span>
+        <span className="stage">{ph("Dokumenty")}</span>
       </header>
-      <h1>Dokumenty i dowody</h1>
+      <h1>{ph("Dokumenty i dowody")}</h1>
       <p className="lede">
-        Każdy przyjęty dokument otrzymuje Evidence ID — trwały identyfikator
-        dowodu, do którego odwołują się księgowania i audyt. SALDO przyjmuje
-        pliki PDF, JPEG, PNG, WebP i XML do 25 MB i rozpoznaje typ po
-        zawartości, nie po nazwie. Ten sam plik wgrany ponownie nie tworzy
-        duplikatu.
-      </p>
+        {ph("Każdy przyjęty dokument otrzymuje Evidence ID — trwały identyfikator dowodu, do którego odwołują się księgowania i audyt. SALDO przyjmuje pliki PDF, JPEG, PNG, WebP i XML do 25 MB i rozpoznaje typ po zawartości, nie po nazwie. Ten sam plik wgrany ponownie nie tworzy duplikatu.")}</p>
 
       {error && (
         <div className="form-error" role="alert" style={{ marginTop: 24 }}>
           {error}{" "}
           <Link href="/login" style={{ color: "var(--accent)" }}>
-            Przejdź do logowania
-          </Link>
+            {ph("Przejdź do logowania")}</Link>
         </div>
       )}
 
       {organizations.length === 0 && !error && (
         <div className="form-ok" role="status" style={{ marginTop: 24 }}>
-          Nie masz jeszcze organizacji.{" "}
+          {ph("Nie masz jeszcze organizacji.")}{" "}
           <Link href="/onboarding" style={{ color: "var(--accent)" }}>
-            Dodaj firmę lub organizację
-          </Link>
-          , aby przyjmować dokumenty.
-        </div>
+            {ph("Dodaj firmę lub organizację")}</Link>
+          {ph(", aby przyjmować dokumenty.")}</div>
       )}
 
       {organizations.length > 0 && (
@@ -192,7 +186,7 @@ export default function DocumentsPage() {
             </div>
           )}
           <label className="field">
-            <span>Organizacja</span>
+            <span>{ph("Organizacja")}</span>
             <select
               value={organizationId}
               onChange={(e) => void onOrganizationChange(e.target.value)}
@@ -205,7 +199,7 @@ export default function DocumentsPage() {
             </select>
           </label>
           <label className="field">
-            <span>Plik dokumentu (PDF, JPEG, PNG, WebP, XML; maks. 25 MB)</span>
+            <span>{ph("Plik dokumentu (PDF, JPEG, PNG, WebP, XML; maks. 25 MB)")}</span>
             <input
               type="file"
               accept=".pdf,.jpg,.jpeg,.png,.webp,.xml,application/pdf,image/jpeg,image/png,image/webp,application/xml,text/xml"
@@ -213,7 +207,7 @@ export default function DocumentsPage() {
             />
           </label>
           <button className="button" type="submit" disabled={busy || !file}>
-            {busy ? "Przyjmowanie…" : "Dodaj dokument"}
+            {busy ? "Przyjmowanie…" : ph("Dodaj dokument")}
           </button>
         </form>
       )}
@@ -221,21 +215,20 @@ export default function DocumentsPage() {
       {organizations.length > 0 && documents.length === 0 && !error && (
         <div style={{ marginTop: 28 }}>
           <EmptyState
-            title="Nie ma jeszcze żadnego dokumentu"
-            description="Dodaj pierwszą fakturę zakupową (PDF/XML) formularzem powyżej, połącz KSeF, aby pobierać faktury automatycznie, albo zaimportuj historyczne faktury z pliku CSV w kreatorze onboardingu. Każdy dokument otrzyma Evidence ID."
+            title={ph("Nie ma jeszcze żadnego dokumentu")}
+            description={ph("Dodaj pierwszą fakturę zakupową (PDF/XML) formularzem powyżej, połącz KSeF, aby pobierać faktury automatycznie, albo zaimportuj historyczne faktury z pliku CSV w kreatorze onboardingu. Każdy dokument otrzyma Evidence ID.")}
             actionHref="/onboarding?step=data"
-            actionLabel="Import historycznych faktur CSV"
+            actionLabel={ph("Import historycznych faktur CSV")}
             secondaryHref="/integrations/ksef"
-            secondaryLabel="Połącz KSeF"
+            secondaryLabel={ph("Połącz KSeF")}
           />
         </div>
       )}
 
       {documents.length > 0 && (
-        <section aria-label="Dokumenty organizacji" style={{ marginTop: 28 }}>
+        <section aria-label={ph("Dokumenty organizacji")} style={{ marginTop: 28 }}>
           <h2 className="section-title" style={{ marginTop: 0 }}>
-            Przyjęte dokumenty
-          </h2>
+            {ph("Przyjęte dokumenty")}</h2>
           <ul className="modules">
             {documents.map((doc) => (
               <li key={doc.id}>
@@ -244,7 +237,7 @@ export default function DocumentsPage() {
                   <span>
                     {doc.originalFilename ?? "dokument"} ·{" "}
                     {doc.mimeType ?? "typ nieznany"} · {formatSize(doc.sizeBytes)} ·{" "}
-                    {new Date(doc.receivedAt).toLocaleString("pl-PL")}
+                    {new Date(doc.receivedAt).toLocaleString(currentPhraseLocale())}
                   </span>
                 </div>
                 <span className="badge badge-foundation">

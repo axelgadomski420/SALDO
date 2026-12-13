@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured } from "@/server/http";
+import { databaseNotConfigured, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import {
   listCachedFxRates,
@@ -14,7 +14,7 @@ import { loadTwinBundle } from "@/server/twin/service";
  */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get(
     "organizationId",
   );
@@ -25,10 +25,10 @@ export async function GET(request: Request) {
     listCachedFxRates(pool),
     scoutExternalSources(pool),
   ]);
-  return NextResponse.json({
+  return NextResponse.json(await localizePayload({
     asOf: bundle.twin.asOf,
     signals: bundle.extras.scout?.signals ?? [],
     fxRates,
     sources,
-  });
+  }));
 }

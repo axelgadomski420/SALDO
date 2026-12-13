@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import {
   OnboardingError,
@@ -13,7 +13,7 @@ import {
  */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get(
     "organizationId",
   );
@@ -26,10 +26,10 @@ export async function GET(request: Request) {
       organizationId as string,
       guard.role,
     );
-    return NextResponse.json({ onboarding: state });
+    return NextResponse.json(await localizePayload({ onboarding: state }));
   } catch (error) {
     if (error instanceof OnboardingError) {
-      return jsonError(error.status, error.message, error.extra);
+      return await jsonError(error.status, error.message, error.extra);
     }
     throw error;
   }

@@ -4,7 +4,7 @@ import {
   rejectProposal,
 } from "@/server/accounting/service";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 
 /** Reject a proposal with a reason; the outcome feeds agent memory. */
@@ -13,9 +13,9 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(pool, body.organizationId, "ledger:post");
   if (!guard.ok) return guard.response;
   const { id } = await context.params;
@@ -26,10 +26,10 @@ export async function POST(
       actorUserId: guard.user.id,
       reason: typeof body.reason === "string" ? body.reason : "",
     });
-    return NextResponse.json({ proposal });
+    return NextResponse.json(await localizePayload({ proposal }));
   } catch (error) {
     if (error instanceof AccountingError) {
-      return jsonError(error.status, error.message);
+      return await jsonError(error.status, error.message);
     }
     throw error;
   }

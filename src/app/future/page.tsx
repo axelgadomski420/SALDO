@@ -1,5 +1,7 @@
 "use client";
 
+import { ph } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { formatMoney } from "@/domain/money";
@@ -95,7 +97,7 @@ function zl(minor: number): string {
 async function fetchJson<T>(url: string): Promise<T> {
   const response = await fetch(url);
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new Error(data.error ?? "Żądanie nie powiodło się.");
+  if (!response.ok) throw new Error(data.error ?? ph("Żądanie nie powiodło się."));
   return data;
 }
 
@@ -120,7 +122,7 @@ function ForecastChart({ forecast }: { forecast: Forecast }) {
     <svg
       viewBox={`0 0 ${width} ${height}`}
       role="img"
-      aria-label="Wykres prognozy salda w czterech scenariuszach"
+      aria-label={ph("Wykres prognozy salda w czterech scenariuszach")}
       style={{ width: "100%", height: "auto", display: "block" }}
     >
       <line x1={pad} x2={width - pad} y1={y(0)} y2={y(0)}
@@ -173,7 +175,7 @@ export default function FuturePage() {
         setError(
           caught instanceof Error
             ? caught.message
-            : "Brak połączenia z serwerem SALDO.",
+            : ph("Brak połączenia z serwerem SALDO."),
         );
       }
     })();
@@ -183,35 +185,32 @@ export default function FuturePage() {
     <main className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
-        <nav className="nav-links" aria-label="Nawigacja">
-          <Link href="/">Pulpit</Link>
-          <Link href="/agents">Agenci</Link>
-          <Link href="/banking">Bankowość</Link>
-          <Link href="/invoices">Faktury</Link>
+        <nav className="nav-links" aria-label={ph("Nawigacja")}>
+          <Link href="/">{ph("Pulpit")}</Link>
+          <Link href="/agents">{ph("Agenci")}</Link>
+          <Link href="/banking">{ph("Bankowość")}</Link>
+          <Link href="/invoices">{ph("Faktury")}</Link>
         </nav>
       </header>
 
       <section className="hero">
-        <p className="eyebrow">SALDO FUTURE · Digital Twin</p>
-        <h1>Przyszłość firmy, policzona z jej danych.</h1>
+        <p className="eyebrow">{ph("SALDO FUTURE · Digital Twin")}</p>
+        <h1>{ph("Przyszłość firmy, policzona z jej danych.")}</h1>
         <p className="lede">
-          Prognoza jest deterministyczna: należności w terminach, wykryte
-          obciążenia cykliczne i szacowany VAT. Każdy scenariusz pokazuje
-          swoje założenia — to projekcja, nie obietnica.
-        </p>
+          {ph("Prognoza jest deterministyczna: należności w terminach, wykryte obciążenia cykliczne i szacowany VAT. Każdy scenariusz pokazuje swoje założenia — to projekcja, nie obietnica.")}</p>
       </section>
 
       {error ? <p className="form-error">{error}</p> : null}
 
       {organizations.length > 1 ? (
         <label className="field" style={{ maxWidth: 420, marginBottom: 16 }}>
-          <span>Organizacja</span>
+          <span>{ph("Organizacja")}</span>
           <select
             value={organizationId}
             onChange={(e) => {
               setOrganizationId(e.target.value);
               void load(e.target.value).catch((caught) =>
-                setError(caught instanceof Error ? caught.message : "Błąd."),
+                setError(caught instanceof Error ? caught.message : ph("Błąd.")),
               );
             }}
           >
@@ -226,12 +225,9 @@ export default function FuturePage() {
 
       {twin && !twin.hasData ? (
         <section className="panel">
-          <h2>DIGITAL TWIN</h2>
+          <h2>{ph("DIGITAL TWIN")}</h2>
           <p className="status-empty">
-            Brak danych przedsiębiorstwa. Zaimportuj wyciąg bankowy, wystaw
-            fakturę lub podłącz KSeF — twin zbuduje się z prawdziwych danych,
-            nigdy z przykładowych.
-          </p>
+            {ph("Brak danych przedsiębiorstwa. Zaimportuj wyciąg bankowy, wystaw fakturę lub podłącz KSeF — twin zbuduje się z prawdziwych danych, nigdy z przykładowych.")}</p>
         </section>
       ) : null}
 
@@ -239,8 +235,7 @@ export default function FuturePage() {
         <>
           <section className="panel">
             <h2>
-              COMPANY HEALTH SCORE
-              {twin.health.score !== null ? ` · ${twin.health.score}/100` : ""}
+              {ph("COMPANY HEALTH SCORE")}{twin.health.score !== null ? ` · ${twin.health.score}/100` : ""}
             </h2>
             <ul className="modules">
               {twin.health.components.map((component) => (
@@ -252,7 +247,7 @@ export default function FuturePage() {
                     <span>{component.explanation}</span>
                   </div>
                   <span className="badge">
-                    {component.score === null ? "brak danych" : `${component.score}/100`}
+                    {component.score === null ? ph("brak danych") : `${component.score}/100`}
                   </span>
                 </li>
               ))}
@@ -260,21 +255,21 @@ export default function FuturePage() {
           </section>
 
           <section className="panel">
-            <h2>DIGITAL TWIN</h2>
+            <h2>{ph("DIGITAL TWIN")}</h2>
             <ul className="modules">
               <li>
                 <div>
-                  <strong>Gotówka</strong>
+                  <strong>{ph("Gotówka")}</strong>
                   <span>{twin.cash.provenance.note}</span>
                 </div>
                 <span className="badge">
-                  {twin.cash.totalMinor === null ? "brak salda" : zl(twin.cash.totalMinor)}
+                  {twin.cash.totalMinor === null ? ph("brak salda") : zl(twin.cash.totalMinor)}
                 </span>
               </li>
               <li>
                 <div>
-                  <strong>Przepływy 30 dni</strong>
-                  <span>Wpływy i obciążenia z transakcji</span>
+                  <strong>{ph("Przepływy 30 dni")}</strong>
+                  <span>{ph("Wpływy i obciążenia z transakcji")}</span>
                 </div>
                 <span className="badge">
                   +{zl(twin.flows.inflow30Minor)} / −{zl(twin.flows.outflow30Minor)}
@@ -282,9 +277,9 @@ export default function FuturePage() {
               </li>
               <li>
                 <div>
-                  <strong>Należności otwarte</strong>
+                  <strong>{ph("Należności otwarte")}</strong>
                   <span>
-                    {twin.receivables.openCount} faktur, w tym przeterminowane{" "}
+                    {twin.receivables.openCount} {" "}{ph("faktur, w tym przeterminowane")}{" "}
                     {zl(twin.receivables.overdueMinor)}
                   </span>
                 </div>
@@ -292,31 +287,28 @@ export default function FuturePage() {
               </li>
               <li>
                 <div>
-                  <strong>Szacowany VAT do zapłaty {twin.tax.period}</strong>
+                  <strong>{ph("Szacowany VAT do zapłaty")}{" "}{twin.tax.period}</strong>
                   <span>
-                    Należny {zl(twin.tax.vatOutputCurrentPeriodMinor)} minus
-                    naliczony {zl(twin.tax.vatInputCurrentPeriodMinor)} (Tax
-                    Engine{twin.tax.complete ? "" : ", dane niekompletne"}).
-                    Termin: {twin.tax.vatDueDate}.
+                    {ph("Należny")}{" "}{zl(twin.tax.vatOutputCurrentPeriodMinor)} {" "}{ph("minus naliczony")}{" "}{zl(twin.tax.vatInputCurrentPeriodMinor)} {" "}{ph("(Tax Engine")}{twin.tax.complete ? "" : ph(", dane niekompletne")}{ph("). Termin:")}{" "}{twin.tax.vatDueDate}.
                   </span>
                 </div>
                 <span className="badge">
                   {twin.tax.vatPayableMinor === null
-                    ? "nie dotyczy"
+                    ? ph("nie dotyczy")
                     : zl(twin.tax.vatPayableMinor)}
                 </span>
               </li>
               <li>
                 <div>
-                  <strong>Dokumenty oczekujące</strong>
-                  <span>Z {twin.documents.totalCount} w pipeline</span>
+                  <strong>{ph("Dokumenty oczekujące")}</strong>
+                  <span>Z {twin.documents.totalCount} {" "}{ph("w pipeline")}</span>
                 </div>
                 <span className="badge">{twin.documents.pendingCount}</span>
               </li>
             </ul>
             {twin.receivables.items.length > 0 ? (
               <>
-                <h2 style={{ marginTop: 24 }}>NALEŻNOŚCI</h2>
+                <h2 style={{ marginTop: 24 }}>{ph("NALEŻNOŚCI")}</h2>
                 <ul className="modules">
                   {twin.receivables.items.map((item) => (
                     <li key={item.invoiceId}>
@@ -325,7 +317,7 @@ export default function FuturePage() {
                           {item.number} · {item.buyerName}
                         </strong>
                         <span>
-                          Termin {item.dueDate}
+                          {ph("Termin")}{" "}{item.dueDate}
                           {item.daysOverdue > 0
                             ? ` · ${item.daysOverdue} dni po terminie`
                             : ""}
@@ -343,13 +335,13 @@ export default function FuturePage() {
 
       {forecast ? (
         <section className="panel">
-          <h2>PROGNOZA PŁYNNOŚCI · {forecast.days} DNI</h2>
+          <h2>{ph("PROGNOZA PŁYNNOŚCI ·")}{" "}{forecast.days} DNI</h2>
           <p className="status-empty">
-            Saldo startowe:{" "}
+            {ph("Saldo startowe:")}{" "}
             {forecast.startingKnown
               ? zl(forecast.startingMinor)
-              : "nieznane (brak salda z banku) — wykres pokazuje przepływy od zera"}
-            . Zakres niepewności (optymistyczny–kryzysowy):{" "}
+              : ph("nieznane (brak salda z banku) — wykres pokazuje przepływy od zera")}
+            {ph(". Zakres niepewności (optymistyczny–kryzysowy):")}{" "}
             {zl(forecast.uncertaintyRangeMinor)}. {forecast.note}
           </p>
           <ForecastChart forecast={forecast} />
@@ -361,10 +353,10 @@ export default function FuturePage() {
                     {scenario.assumptions.label}
                   </strong>
                   <span>
-                    {scenario.assumptions.description} Minimum{" "}
+                    {scenario.assumptions.description} {" "}{ph("Minimum")}{" "}
                     {zl(scenario.minBalanceMinor)} ({scenario.minBalanceDate})
                     {scenario.firstNegativeDate
-                      ? ` · poniżej zera od ${scenario.firstNegativeDate}`
+                      ? ph("· poniżej zera od {0}", scenario.firstNegativeDate)
                       : ""}
                     .
                   </span>
@@ -375,14 +367,14 @@ export default function FuturePage() {
           </ul>
           {forecast.recurringCharges.length > 0 ? (
             <>
-              <h2 style={{ marginTop: 24 }}>WYKRYTE OBCIĄŻENIA CYKLICZNE</h2>
+              <h2 style={{ marginTop: 24 }}>{ph("WYKRYTE OBCIĄŻENIA CYKLICZNE")}</h2>
               <ul className="modules">
                 {forecast.recurringCharges.map((charge) => (
                   <li key={`${charge.counterparty}-${charge.category}`}>
                     <div>
                       <strong>{charge.counterparty}</strong>
                       <span>
-                        {charge.occurrences} wystąpień w historii · następne{" "}
+                        {charge.occurrences} {" "}{ph("wystąpień w historii · następne")}{" "}
                         {charge.nextDate}
                       </span>
                     </div>

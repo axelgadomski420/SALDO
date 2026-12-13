@@ -4,9 +4,9 @@ import { SecretBoxError } from "@/server/secretBox";
 import { BankingError } from "./provider.ts";
 
 /** Map banking domain errors to honest HTTP responses; rethrow the rest. */
-export function bankingErrorResponse(error: unknown): NextResponse {
+export async function bankingErrorResponse(error: unknown): Promise<NextResponse> {
   if (error instanceof BankingError || error instanceof SecretBoxError) {
-    return jsonError(error.status, error.message, { code: error.code });
+    return await jsonError(error.status, error.message, { code: error.code });
   }
   throw error;
 }

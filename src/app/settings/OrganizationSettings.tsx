@@ -1,5 +1,7 @@
 "use client";
 
+import { ph } from "@/app/i18n-client";
+
 import { useCallback, useEffect, useState } from "react";
 import LanguageSwitcher from "../LanguageSwitcher";
 import { useT } from "../i18n-client";
@@ -114,7 +116,7 @@ export default function OrganizationSettings() {
           <label className="field">
             <span>{t("settings.organizationLanguage")}</span>
             <select value={language} onChange={(e) => setLanguage(e.target.value)}>
-              <option value="pl">Polski</option>
+              <option value="pl">{ph("Polski")}</option>
               <option value="en">English</option>
             </select>
           </label>

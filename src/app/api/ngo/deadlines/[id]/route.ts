@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard, readJsonBody } from "@/server/ngo/guard";
 import { setDeadlineDone } from "@/server/ngo/service";
+import { localizePayload } from "@/server/http";
 
 export async function PATCH(
   request: Request,
@@ -11,7 +12,7 @@ export async function PATCH(
   const { id } = await context.params;
   const body = await readJsonBody(request);
   if (!body) {
-    return NextResponse.json({ error: "Nieprawidłowe dane JSON." }, { status: 400 });
+    return NextResponse.json(await localizePayload({ error: "Nieprawidłowe dane JSON." }), { status: 400 });
   }
   try {
     const deadline = await setDeadlineDone(
@@ -23,12 +24,12 @@ export async function PATCH(
     );
     if (!deadline) {
       return NextResponse.json(
-        { error: "Nie znaleziono terminu." },
+        await localizePayload({ error: "Nie znaleziono terminu." }),
         { status: 404 },
       );
     }
-    return NextResponse.json({ deadline });
+    return NextResponse.json(await localizePayload({ deadline }));
   } catch (error) {
-    return ngoErrorResponse(error);
+    return await ngoErrorResponse(error);
   }
 }

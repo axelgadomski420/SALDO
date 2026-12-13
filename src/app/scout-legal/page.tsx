@@ -1,5 +1,7 @@
 "use client";
 
+import { ph, currentPhraseLocale } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -65,18 +67,18 @@ interface LegalChange {
 
 const STATUS_LABELS: Record<string, string> = {
   overdue: "przeterminowany",
-  "due-soon": "wkrótce",
-  upcoming: "nadchodzący",
-  standing: "stały (od zdarzenia)",
-  active: "obowiązuje",
+  get "due-soon"() { return ph("wkrótce"); },
+  get upcoming() { return ph("nadchodzący"); },
+  get standing() { return ph("stały (od zdarzenia)"); },
+  get active() { return ph("obowiązuje"); },
 };
 
 function zl(minor: number | null): string {
   if (minor === null) return "niepoliczalna";
-  return `${(minor / 100).toLocaleString("pl-PL", {
+  return ph("{0} zł", (minor / 100).toLocaleString(currentPhraseLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })} zł`;
+  }));
 }
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -84,7 +86,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const data = (await response.json().catch(() => ({}))) as T & {
     error?: string;
   };
-  if (!response.ok) throw new Error(data.error ?? "Żądanie nie powiodło się.");
+  if (!response.ok) throw new Error(data.error ?? ph("Żądanie nie powiodło się."));
   return data;
 }
 
@@ -150,7 +152,7 @@ export default function ScoutLegalPage() {
         setError(
           caught instanceof Error
             ? caught.message
-            : "Brak połączenia z serwerem SALDO.",
+            : ph("Brak połączenia z serwerem SALDO."),
         );
       }
     })();
@@ -171,14 +173,14 @@ export default function ScoutLegalPage() {
         body: JSON.stringify({ organizationId }),
       });
       setNotice(
-        `Pobrano tabelę NBP ${data.tableNo} z ${data.effectiveDate} (${data.ratesCount} kursów).`,
+        ph("Pobrano tabelę NBP {0} z {1} ({2} kursów).", data.tableNo, data.effectiveDate, data.ratesCount),
       );
       await load(organizationId);
     } catch (caught) {
       setError(
         caught instanceof Error
           ? caught.message
-          : "Odświeżenie kursów NBP nie powiodło się.",
+          : ph("Odświeżenie kursów NBP nie powiodło się."),
       );
     } finally {
       setBusy(false);
@@ -199,11 +201,11 @@ export default function ScoutLegalPage() {
           oppStatus,
         }),
       });
-      setNotice("Profil prawny zapisany; kalendarz przeliczony.");
+      setNotice(ph("Profil prawny zapisany; kalendarz przeliczony."));
       await load(organizationId);
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Zapis profilu nie powiódł się.",
+        caught instanceof Error ? caught.message : ph("Zapis profilu nie powiódł się."),
       );
     } finally {
       setBusy(false);
@@ -224,7 +226,7 @@ export default function ScoutLegalPage() {
           appliesTo: ["jdg", "company", "ngo"],
         }),
       });
-      setNotice("Zmiana prawna dodana do rejestru ze źródłem.");
+      setNotice(ph("Zmiana prawna dodana do rejestru ze źródłem."));
       setChangeForm({
         title: "",
         description: "",
@@ -237,7 +239,7 @@ export default function ScoutLegalPage() {
       await load(organizationId);
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Dodanie zmiany nie powiodło się.",
+        caught instanceof Error ? caught.message : ph("Dodanie zmiany nie powiodło się."),
       );
     } finally {
       setBusy(false);
@@ -252,24 +254,20 @@ export default function ScoutLegalPage() {
     <main className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
-        <nav className="nav-links" aria-label="Nawigacja">
-          <Link href="/">Pulpit</Link>
-          <Link href="/agents">Agenci</Link>
-          <Link href="/strategy">Strategia</Link>
-          <Link href="/taxes">Podatki</Link>
+        <nav className="nav-links" aria-label={ph("Nawigacja")}>
+          <Link href="/">{ph("Pulpit")}</Link>
+          <Link href="/agents">{ph("Agenci")}</Link>
+          <Link href="/strategy">{ph("Strategia")}</Link>
+          <Link href="/taxes">{ph("Podatki")}</Link>
           <Link href="/briefing">Briefing</Link>
         </nav>
       </header>
 
       <section className="hero">
-        <p className="eyebrow">SALDO COLLECTIVE · Etap III</p>
-        <h1>SCOUT widzi okazje. LEGAL pilnuje terminów.</h1>
+        <p className="eyebrow">{ph("SALDO COLLECTIVE · Etap III")}</p>
+        <h1>{ph("SCOUT widzi okazje. LEGAL pilnuje terminów.")}</h1>
         <p className="lede">
-          SCOUT wykrywa sygnały z Twoich danych (rosnący i uśpieni
-          kontrahenci, koszty, sezonowość, nadwyżka) i wycenia faktury
-          walutowe kursem średnim NBP z oficjalnego źródła. LEGAL prowadzi
-          kalendarz compliance z podstawą prawną i rejestr zmian prawnych
-          ze źródłami. {disclaimer}
+          {ph("SCOUT wykrywa sygnały z Twoich danych (rosnący i uśpieni kontrahenci, koszty, sezonowość, nadwyżka) i wycenia faktury walutowe kursem średnim NBP z oficjalnego źródła. LEGAL prowadzi kalendarz compliance z podstawą prawną i rejestr zmian prawnych ze źródłami.")}{" "}{disclaimer}
         </p>
       </section>
 
@@ -278,7 +276,7 @@ export default function ScoutLegalPage() {
 
       {organizations.length > 1 ? (
         <label className="field" style={{ maxWidth: 420, marginBottom: 16 }}>
-          <span>Organizacja</span>
+          <span>{ph("Organizacja")}</span>
           <select
             value={organizationId}
             onChange={(e) => {
@@ -296,13 +294,10 @@ export default function ScoutLegalPage() {
       ) : null}
 
       <section className="panel">
-        <h2>SYGNAŁY OKAZJI (SCOUT)</h2>
+        <h2>{ph("SYGNAŁY OKAZJI (SCOUT)")}</h2>
         {signals.length === 0 ? (
           <p className="status-empty">
-            Brak sygnałów na podstawie dostępnych danych. SCOUT nie wymyśla
-            okazji — potrzebuje faktur, transakcji i sald z prawdziwych
-            źródeł.
-          </p>
+            {ph("Brak sygnałów na podstawie dostępnych danych. SCOUT nie wymyśla okazji — potrzebuje faktur, transakcji i sald z prawdziwych źródeł.")}</p>
         ) : (
           <ul className="modules">
             {signals.map((signal) => (
@@ -311,7 +306,7 @@ export default function ScoutLegalPage() {
                   <strong>{signal.title}</strong>
                   <span>{signal.description}</span>
                   <span>
-                    Szacunkowa wartość: {zl(signal.estimatedValueMinor)}
+                    {ph("Szacunkowa wartość:")}{" "}{zl(signal.estimatedValueMinor)}
                     {signal.valueBasis ? ` (${signal.valueBasis})` : ""}
                   </span>
                   <span>Rekomendacja: {signal.recommendation}</span>
@@ -328,19 +323,17 @@ export default function ScoutLegalPage() {
       </section>
 
       <section className="panel">
-        <h2>KURSY NBP (TABELA A) I ŹRÓDŁA ZEWNĘTRZNE</h2>
+        <h2>{ph("KURSY NBP (TABELA A) I ŹRÓDŁA ZEWNĘTRZNE")}</h2>
         {fxRates.length === 0 ? (
           <p className="status-empty">
-            Brak kursów w cache. SALDO pokazuje kursy wyłącznie po pobraniu
-            z oficjalnego API NBP — nigdy kursów zastępczych.
-          </p>
+            {ph("Brak kursów w cache. SALDO pokazuje kursy wyłącznie po pobraniu z oficjalnego API NBP — nigdy kursów zastępczych.")}</p>
         ) : (
           <ul className="modules">
             {mainRates.map((rate) => (
               <li key={rate.code}>
                 <span>
-                  {rate.code} ({rate.currency}): {rate.mid} zł — tabela{" "}
-                  {rate.tableNo} z {rate.effectiveDate}, pobrano{" "}
+                  {rate.code} ({rate.currency}): {rate.mid} {" "}{ph("zł — tabela")}{" "}
+                  {rate.tableNo} z {rate.effectiveDate}{ph(", pobrano")}{" "}
                   {rate.fetchedAt.slice(0, 10)}
                 </span>
               </li>
@@ -352,7 +345,7 @@ export default function ScoutLegalPage() {
           onClick={() => void refreshFx()}
           disabled={busy || !organizationId}
         >
-          {busy ? "Pobieram z NBP…" : "Odśwież kursy NBP"}
+          {busy ? ph("Pobieram z NBP…") : ph("Odśwież kursy NBP")}
         </button>
         <ul className="modules" style={{ marginTop: 16 }}>
           {sources.map((source) => (
@@ -365,7 +358,7 @@ export default function ScoutLegalPage() {
                   · {source.status === "active" ? "aktywne" : "zarejestrowane"}
                 </strong>
                 <span>{source.purpose}</span>
-                <span>Dostęp: {source.access}</span>
+                <span>{ph("Dostęp:")}{" "}{source.access}</span>
                 <span>{source.statusNote}</span>
               </div>
             </li>
@@ -374,10 +367,10 @@ export default function ScoutLegalPage() {
       </section>
 
       <section className="panel">
-        <h2>KALENDARZ COMPLIANCE (LEGAL)</h2>
+        <h2>{ph("KALENDARZ COMPLIANCE (LEGAL)")}</h2>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 16 }}>
           <label className="field" style={{ minWidth: 220 }}>
-            <span>Miesiąc końca roku obrotowego</span>
+            <span>{ph("Miesiąc końca roku obrotowego")}</span>
             <select
               value={fiscalMonth}
               onChange={(e) => setFiscalMonth(Number(e.target.value))}
@@ -390,7 +383,7 @@ export default function ScoutLegalPage() {
             </select>
           </label>
           <label className="field" style={{ minWidth: 220 }}>
-            <span>Status OPP (tylko NGO)</span>
+            <span>{ph("Status OPP (tylko NGO)")}</span>
             <select
               value={oppStatus ? "yes" : "no"}
               onChange={(e) => setOppStatus(e.target.value === "yes")}
@@ -404,8 +397,7 @@ export default function ScoutLegalPage() {
             onClick={() => void saveProfile()}
             disabled={busy || !organizationId}
           >
-            Zapisz profil prawny
-          </button>
+            {ph("Zapisz profil prawny")}</button>
         </div>
         <ul className="modules">
           {obligations.map((obligation) => (
@@ -419,13 +411,12 @@ export default function ScoutLegalPage() {
                   {obligation.dueDate ? ` — ${obligation.dueDate}` : ""} ·{" "}
                   {STATUS_LABELS[obligation.status] ?? obligation.status}
                 </strong>
-                <span>Podstawa prawna: {obligation.legalBasis}</span>
-                <span>Kogo dotyczy: {obligation.appliesTo}</span>
+                <span>{ph("Podstawa prawna:")}{" "}{obligation.legalBasis}</span>
+                <span>{ph("Kogo dotyczy:")}{" "}{obligation.appliesTo}</span>
                 <span>{obligation.note}</span>
                 {obligation.sourceUrl ? (
                   <a href={obligation.sourceUrl} target="_blank" rel="noreferrer">
-                    Źródło oficjalne
-                  </a>
+                    {ph("Źródło oficjalne")}</a>
                 ) : null}
               </div>
             </li>
@@ -434,19 +425,19 @@ export default function ScoutLegalPage() {
       </section>
 
       <section className="panel">
-        <h2>REJESTR ZMIAN PRAWNYCH</h2>
+        <h2>{ph("REJESTR ZMIAN PRAWNYCH")}</h2>
         <ul className="modules">
           {changes.map((change) => (
             <li key={change.id} style={{ alignItems: "flex-start" }}>
               <div style={{ display: "grid", gap: 4 }}>
                 <strong>
                   {change.effectiveDate}: {change.title} (
-                  {change.origin === "seed" ? "zweryfikowane źródło" : "wpis organizacji"})
+                  {change.origin === "seed" ? ph("zweryfikowane źródło") : ph("wpis organizacji")})
                 </strong>
                 <span>{change.description}</span>
-                <span>Wpływ: {change.impact}</span>
+                <span>{ph("Wpływ:")}{" "}{change.impact}</span>
                 <span>
-                  Podstawa: {change.legalBasis} · Źródło:{" "}
+                  Podstawa: {change.legalBasis} {" "}{ph("· Źródło:")}{" "}
                   <a href={change.sourceUrl} target="_blank" rel="noreferrer">
                     {change.sourceName}
                   </a>
@@ -455,17 +446,17 @@ export default function ScoutLegalPage() {
             </li>
           ))}
         </ul>
-        <h3>Dodaj zmianę (wymagane źródło)</h3>
+        <h3>{ph("Dodaj zmianę (wymagane źródło)")}</h3>
         <div style={{ display: "grid", gap: 12, maxWidth: 640 }}>
           {(
             [
-              ["title", "Tytuł zmiany"],
-              ["description", "Opis"],
-              ["legalBasis", "Podstawa prawna"],
-              ["sourceName", "Nazwa źródła"],
-              ["sourceUrl", "Link https do źródła"],
-              ["effectiveDate", "Data wejścia w życie (RRRR-MM-DD)"],
-              ["impact", "Wpływ na organizację"],
+              ["title", ph("Tytuł zmiany")],
+              ["description", ph("Opis")],
+              ["legalBasis", ph("Podstawa prawna")],
+              ["sourceName", ph("Nazwa źródła")],
+              ["sourceUrl", ph("Link https do źródła")],
+              ["effectiveDate", ph("Data wejścia w życie (RRRR-MM-DD)")],
+              ["impact", ph("Wpływ na organizację")],
             ] as const
           ).map(([field, label]) => (
             <label key={field} className="field">
@@ -483,8 +474,7 @@ export default function ScoutLegalPage() {
             onClick={() => void addChange()}
             disabled={busy || !organizationId}
           >
-            Dodaj do rejestru
-          </button>
+            {ph("Dodaj do rejestru")}</button>
         </div>
       </section>
     </main>

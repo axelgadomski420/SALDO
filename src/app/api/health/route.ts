@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
 import { checkReadiness } from "@/server/health";
 import { logEvent, resolveRequestId } from "@/server/logger";
+import { localizePayload } from "@/server/http";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
     });
   }
   return NextResponse.json(
-    { service: "saldo", ...report },
+    await localizePayload({ service: "saldo", ...report }),
     { status: report.status === "down" ? 503 : 200 },
   );
 }

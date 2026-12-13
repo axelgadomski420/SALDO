@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requestMetadata } from "@/server/auth/audit";
 import { requireUser } from "@/server/auth/http";
-import { jsonError, readJsonBody } from "@/server/http";
+import { jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { enqueueOperatorTask } from "@/server/operator/service";
 import { privacyErrorResponse } from "@/server/privacy/http";
 import {
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   const context = await requireUser();
   if (!context.ok) return context.response;
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const metadata = requestMetadata(request);
   try {
     const result =
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
             })
           : null;
     if (!result) {
-      return jsonError(400, "Zakres usunięcia musi być organization albo user.");
+      return await jsonError(400, "Zakres usunięcia musi być organization albo user.");
     }
     if (result.anchorOrganizationId) {
       await enqueueOperatorTask(context.pool, {
@@ -53,8 +53,8 @@ export async function POST(request: Request) {
         actorUserId: context.user.id,
       });
     }
-    return NextResponse.json({ deletion: result }, { status: 201 });
+    return NextResponse.json(await localizePayload({ deletion: result }), { status: 201 });
   } catch (error) {
-    return privacyErrorResponse(error);
+    return await privacyErrorResponse(error);
   }
 }

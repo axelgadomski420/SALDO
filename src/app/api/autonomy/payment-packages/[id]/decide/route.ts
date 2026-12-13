@@ -5,7 +5,7 @@ import {
 } from "@/server/autonomy/service";
 import { getPool } from "@/server/db";
 import { UUID_PATTERN } from "@/server/documents/documents";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 
 /**
@@ -18,10 +18,10 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const { id } = await params;
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(
     pool,
     body.organizationId,
@@ -29,10 +29,10 @@ export async function POST(
   );
   if (!guard.ok) return guard.response;
   if (!UUID_PATTERN.test(id)) {
-    return jsonError(404, "Nie znaleziono pakietu płatności.");
+    return await jsonError(404, "Nie znaleziono pakietu płatności.");
   }
   if (body.decision !== "accept" && body.decision !== "reject") {
-    return jsonError(400, "Decyzja: accept albo reject.");
+    return await jsonError(400, "Decyzja: accept albo reject.");
   }
   try {
     const paymentPackage = await decidePaymentPackage(pool, {
@@ -42,12 +42,12 @@ export async function POST(
       decision: body.decision,
     });
     if (!paymentPackage) {
-      return jsonError(404, "Nie znaleziono pakietu płatności.");
+      return await jsonError(404, "Nie znaleziono pakietu płatności.");
     }
-    return NextResponse.json({ paymentPackage });
+    return NextResponse.json(await localizePayload({ paymentPackage }));
   } catch (error) {
     if (error instanceof AutonomyError) {
-      return jsonError(error.status, error.message, error.extra);
+      return await jsonError(error.status, error.message, error.extra);
     }
     throw error;
   }

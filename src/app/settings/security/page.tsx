@@ -1,5 +1,7 @@
 "use client";
 
+import { ph, currentPhraseLocale } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import LanguageSwitcher from "../../LanguageSwitcher";
@@ -48,7 +50,7 @@ async function api(path: string, init?: RequestInit) {
   });
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (!response.ok) {
-    throw new Error(typeof data.error === "string" ? data.error : "Operacja nie powiodła się.");
+    throw new Error(typeof data.error === "string" ? data.error : ph("Operacja nie powiodła się."));
   }
   return data;
 }
@@ -93,7 +95,7 @@ export default function SecuritySettingsPage() {
       setNotice(await action());
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Operacja nie powiodła się.");
+      setError(e instanceof Error ? e.message : ph("Operacja nie powiodła się."));
     } finally {
       setBusy(false);
     }
@@ -108,7 +110,7 @@ export default function SecuritySettingsPage() {
       });
       setEnrollment(data.enrollment as Enrollment);
       setCode("");
-      return "Zeskanuj kod QR aplikacją uwierzytelniającą i potwierdź kodem. Konfiguracja jest ważna 15 minut.";
+      return ph("Zeskanuj kod QR aplikacją uwierzytelniającą i potwierdź kodem. Konfiguracja jest ważna 15 minut.");
     });
   }
 
@@ -124,7 +126,7 @@ export default function SecuritySettingsPage() {
       setEnrollment(null);
       setPassword("");
       setCode("");
-      return "MFA włączone. Zapisz kody odzyskiwania — pokażemy je tylko raz. Pozostałe sesje zostały wylogowane.";
+      return ph("MFA włączone. Zapisz kody odzyskiwania — pokażemy je tylko raz. Pozostałe sesje zostały wylogowane.");
     });
   }
 
@@ -138,7 +140,7 @@ export default function SecuritySettingsPage() {
       setPassword("");
       setCode("");
       setRecoveryCodes([]);
-      return "MFA wyłączone. Pozostałe sesje zostały wylogowane.";
+      return ph("MFA wyłączone. Pozostałe sesje zostały wylogowane.");
     });
   }
 
@@ -153,7 +155,7 @@ export default function SecuritySettingsPage() {
       setRecoveryCodes(result.recoveryCodes);
       setPassword("");
       setCode("");
-      return "Wygenerowano nowe kody odzyskiwania. Poprzednie przestały działać.";
+      return ph("Wygenerowano nowe kody odzyskiwania. Poprzednie przestały działać.");
     });
   }
 
@@ -169,7 +171,7 @@ export default function SecuritySettingsPage() {
         </nav>
       </header>
       <h1>{t("nav.security")}</h1>
-      <p className="lede">MFA, weryfikacja adresu email, hasło i aktywne sesje.</p>
+      <p className="lede">{ph("MFA, weryfikacja adresu email, hasło i aktywne sesje.")}</p>
       {error && <div className="form-error" role="alert">{error}</div>}
       {notice && <div className="form-ok" role="status">{notice}</div>}
       {!security && !error && <p className="status-empty">{t("common.loading")}</p>}
@@ -177,59 +179,56 @@ export default function SecuritySettingsPage() {
       {security && (
         <div className="settings-grid">
           <section className="settings-card" aria-labelledby="email-heading">
-            <h2 id="email-heading">Adres email</h2>
+            <h2 id="email-heading">{ph("Adres email")}</h2>
             <p>
               {security.email} — {security.emailVerified
-                ? "adres zweryfikowany."
-                : "adres niezweryfikowany."}
+                ? ph("adres zweryfikowany.")
+                : ph("adres niezweryfikowany.")}
             </p>
             {!security.emailVerified && (
               <>
                 {!security.emailDeliveryConfigured && (
-                  <p>Wysyłka email nie jest skonfigurowana na serwerze (brak SMTP), więc linku nie da się teraz wysłać.</p>
+                  <p>{ph("Wysyłka email nie jest skonfigurowana na serwerze (brak SMTP), więc linku nie da się teraz wysłać.")}</p>
                 )}
                 <div>
                   <button className="button-secondary" disabled={busy} onClick={() => void run(async () => {
                     await api("/api/auth/email-verification/resend", { method: "POST", body: "{}" });
-                    return "Wysłaliśmy link weryfikacyjny. Jest ważny 24 godziny.";
+                    return ph("Wysłaliśmy link weryfikacyjny. Jest ważny 24 godziny.");
                   })}>
-                    Wyślij link weryfikacyjny ponownie
-                  </button>
+                    {ph("Wyślij link weryfikacyjny ponownie")}</button>
                 </div>
               </>
             )}
             {security.policies.filter((p) => p.requireVerifiedEmail).map((policy) => (
               <p key={policy.organizationId}>
-                Organizacja {policy.organizationName} wymaga zweryfikowanego adresu dla ról uprzywilejowanych.
-              </p>
+                {ph("Organizacja")}{" "}{policy.organizationName} {" "}{ph("wymaga zweryfikowanego adresu dla ról uprzywilejowanych.")}</p>
             ))}
           </section>
 
           <section className="settings-card" aria-labelledby="mfa-heading">
-            <h2 id="mfa-heading">Uwierzytelnianie dwuskładnikowe (MFA)</h2>
+            <h2 id="mfa-heading">{ph("Uwierzytelnianie dwuskładnikowe (MFA)")}</h2>
             <p>
               {security.mfaEnabled
-                ? `MFA jest włączone. Pozostało kodów odzyskiwania: ${security.recoveryCodesRemaining}.`
-                : "MFA jest wyłączone. Włącz je, aby logowanie wymagało kodu z aplikacji uwierzytelniającej."}
+                ? ph("MFA jest włączone. Pozostało kodów odzyskiwania: {0}.", security.recoveryCodesRemaining)
+                : ph("MFA jest wyłączone. Włącz je, aby logowanie wymagało kodu z aplikacji uwierzytelniającej.")}
             </p>
             {security.policies.filter((p) => p.mfaPolicy === "grace" || p.mfaPolicy === "blocked").map((policy) => (
               <p key={policy.organizationId}>
-                Organizacja {policy.organizationName} wymaga MFA dla Twojej roli
-                {policy.mfaDeadline ? ` (termin: ${new Date(policy.mfaDeadline).toLocaleDateString("pl-PL")})` : ""}.
+                {ph("Organizacja")}{" "}{policy.organizationName} {" "}{ph("wymaga MFA dla Twojej roli")}{policy.mfaDeadline ? ph("(termin: {0})", new Date(policy.mfaDeadline).toLocaleDateString(currentPhraseLocale())) : ""}.
               </p>
             ))}
             {enrollment && (
               <>
                 {/* QR generated locally on the server; the secret never
                     leaves SALDO for an external QR service. */}
-                <img className="qr-image" src={enrollment.qrDataUrl} alt="Kod QR do konfiguracji MFA" />
-                <p>Nie możesz zeskanować? Wpisz kod ręcznie:</p>
+                <img className="qr-image" src={enrollment.qrDataUrl} alt={ph("Kod QR do konfiguracji MFA")} />
+                <p>{ph("Nie możesz zeskanować? Wpisz kod ręcznie:")}</p>
                 <div className="mono">{enrollment.manualCode}</div>
               </>
             )}
             {recoveryCodes.length > 0 && (
               <>
-                <p><strong>Kody odzyskiwania — zapisz je teraz, każdy działa tylko raz:</strong></p>
+                <p><strong>{ph("Kody odzyskiwania — zapisz je teraz, każdy działa tylko raz:")}</strong></p>
                 <ul className="code-list">
                   {recoveryCodes.map((recoveryCode) => <li key={recoveryCode}>{recoveryCode}</li>)}
                 </ul>
@@ -238,32 +237,30 @@ export default function SecuritySettingsPage() {
             <form onSubmit={enrollment ? confirmEnrollment : startEnrollment} className="settings-grid" style={{ marginTop: 0 }}>
               {!enrollment && (
                 <label className="field">
-                  <span>Hasło konta</span>
+                  <span>{ph("Hasło konta")}</span>
                   <input type="password" autoComplete="current-password" required
                     value={password} onChange={(e) => setPassword(e.target.value)} />
                 </label>
               )}
               {(enrollment || security.mfaEnabled) && (
                 <label className="field">
-                  <span>{enrollment ? "Kod z aplikacji uwierzytelniającej" : "Bieżący kod MFA albo kod odzyskiwania"}</span>
+                  <span>{enrollment ? ph("Kod z aplikacji uwierzytelniającej") : ph("Bieżący kod MFA albo kod odzyskiwania")}</span>
                   <input autoComplete="one-time-code" required
                     value={code} onChange={(e) => setCode(e.target.value)} />
                 </label>
               )}
               <div className="settings-row">
                 <button className="button" type="submit" disabled={busy}>
-                  {enrollment ? "Potwierdź i włącz MFA" : security.mfaEnabled ? "Skonfiguruj MFA ponownie" : "Rozpocznij konfigurację MFA"}
+                  {enrollment ? ph("Potwierdź i włącz MFA") : security.mfaEnabled ? ph("Skonfiguruj MFA ponownie") : ph("Rozpocznij konfigurację MFA")}
                 </button>
                 {security.mfaEnabled && !enrollment && (
                   <>
                     <button className="button-secondary" type="button" disabled={busy}
                       onClick={(event) => regenerateCodes(event as unknown as FormEvent)}>
-                      Nowe kody odzyskiwania
-                    </button>
+                      {ph("Nowe kody odzyskiwania")}</button>
                     <button className="button-danger" type="button" disabled={busy}
                       onClick={(event) => disableMfa(event as unknown as FormEvent)}>
-                      Wyłącz MFA
-                    </button>
+                      {ph("Wyłącz MFA")}</button>
                   </>
                 )}
               </div>
@@ -271,8 +268,8 @@ export default function SecuritySettingsPage() {
           </section>
 
           <section className="settings-card" aria-labelledby="password-heading">
-            <h2 id="password-heading">Hasło</h2>
-            <p>Zmiana hasła wyloguje wszystkie pozostałe sesje.</p>
+            <h2 id="password-heading">{ph("Hasło")}</h2>
+            <p>{ph("Zmiana hasła wyloguje wszystkie pozostałe sesje.")}</p>
             <form className="settings-grid" style={{ marginTop: 0 }} onSubmit={(event) => {
               event.preventDefault();
               void run(async () => {
@@ -282,26 +279,26 @@ export default function SecuritySettingsPage() {
                 });
                 setCurrentPassword("");
                 setNewPassword("");
-                return "Hasło zmienione. Pozostałe sesje zostały wylogowane.";
+                return ph("Hasło zmienione. Pozostałe sesje zostały wylogowane.");
               });
             }}>
               <label className="field">
-                <span>Bieżące hasło</span>
+                <span>{ph("Bieżące hasło")}</span>
                 <input type="password" autoComplete="current-password" required
                   value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
               </label>
               <label className="field">
-                <span>Nowe hasło (min. 12 znaków, litera i cyfra)</span>
+                <span>{ph("Nowe hasło (min. 12 znaków, litera i cyfra)")}</span>
                 <input type="password" autoComplete="new-password" required
                   value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
               </label>
-              <div><button className="button" type="submit" disabled={busy}>Zmień hasło</button></div>
+              <div><button className="button" type="submit" disabled={busy}>{ph("Zmień hasło")}</button></div>
             </form>
           </section>
 
           <section className="settings-card" aria-labelledby="sessions-heading">
-            <h2 id="sessions-heading">Aktywne sesje</h2>
-            <p>Sesja wygasa po 30 dniach. Możesz dodatkowo ustawić limit bezczynności.</p>
+            <h2 id="sessions-heading">{ph("Aktywne sesje")}</h2>
+            <p>{ph("Sesja wygasa po 30 dniach. Możesz dodatkowo ustawić limit bezczynności.")}</p>
             <form className="settings-row" onSubmit={(event) => {
               event.preventDefault();
               void run(async () => {
@@ -312,44 +309,42 @@ export default function SecuritySettingsPage() {
                   }),
                 });
                 return idleMinutes === ""
-                  ? "Limit bezczynności sesji wyłączony."
-                  : `Limit bezczynności sesji: ${idleMinutes} minut.`;
+                  ? ph("Limit bezczynności sesji wyłączony.")
+                  : ph("Limit bezczynności sesji: {0} minut.", idleMinutes);
               });
             }}>
               <label className="field">
-                <span>Limit bezczynności (minuty, puste = wyłączony)</span>
+                <span>{ph("Limit bezczynności (minuty, puste = wyłączony)")}</span>
                 <input type="number" min={15} max={10080} value={idleMinutes}
                   onChange={(e) => setIdleMinutes(e.target.value)} />
               </label>
-              <button className="button-secondary" type="submit" disabled={busy}>Zapisz limit</button>
+              <button className="button-secondary" type="submit" disabled={busy}>{ph("Zapisz limit")}</button>
               <button className="button-secondary" type="button" disabled={busy} onClick={() => void run(async () => {
                 const data = await api("/api/auth/sessions/revoke-others", { method: "POST", body: "{}" });
-                return `Wylogowano pozostałe sesje: ${String(data.revoked)}.`;
+                return ph("Wylogowano pozostałe sesje: {0}.", String(data.revoked));
               })}>
-                Wyloguj pozostałe sesje
-              </button>
+                {ph("Wyloguj pozostałe sesje")}</button>
             </form>
             <ul className="member-list">
               {sessions.map((session) => (
                 <li key={session.id}>
                   <div>
-                    <strong>{session.current ? "Ta sesja" : "Sesja"}</strong>
+                    <strong>{session.current ? ph("Ta sesja") : ph("Sesja")}</strong>
                     <span>
-                      {session.userAgent ?? "Nieznane urządzenie"}
+                      {session.userAgent ?? ph("Nieznane urządzenie")}
                       {session.ipAddress ? ` · IP ${session.ipAddress}` : ""}
-                      {" · ostatnia aktywność "}
+                      {ph("· ostatnia aktywność")}
                       {session.lastSeenAt
-                        ? new Date(session.lastSeenAt).toLocaleString("pl-PL")
-                        : new Date(session.createdAt).toLocaleString("pl-PL")}
+                        ? new Date(session.lastSeenAt).toLocaleString(currentPhraseLocale())
+                        : new Date(session.createdAt).toLocaleString(currentPhraseLocale())}
                     </span>
                   </div>
                   {!session.current && (
                     <button className="button-danger" disabled={busy} onClick={() => void run(async () => {
                       await api(`/api/auth/sessions/${session.id}`, { method: "DELETE" });
-                      return "Sesja wylogowana.";
+                      return ph("Sesja wylogowana.");
                     })}>
-                      Wyloguj
-                    </button>
+                      {ph("Wyloguj")}</button>
                   )}
                 </li>
               ))}

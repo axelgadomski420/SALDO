@@ -1,5 +1,7 @@
 "use client";
 
+import { ph, currentPhraseLocale } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -80,7 +82,7 @@ async function api(path: string, init?: RequestInit) {
   });
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (!response.ok) {
-    throw new Error(typeof data.error === "string" ? data.error : "Operacja nie powiodła się.");
+    throw new Error(typeof data.error === "string" ? data.error : ph("Operacja nie powiodła się."));
   }
   return data;
 }
@@ -124,7 +126,7 @@ export default function PrivacySettingsPage() {
       setNotice(await action());
       await load(organizationId || undefined);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Operacja nie powiodła się.");
+      setError(e instanceof Error ? e.message : ph("Operacja nie powiodła się."));
     } finally {
       setBusy(false);
     }
@@ -147,8 +149,8 @@ export default function PrivacySettingsPage() {
       const exported = data.export as { downloadPath: string; status: string };
       setDownloadPath(exported.downloadPath);
       return exported.status === "ready"
-        ? "Pakiet eksportu jest gotowy. Pobierz go linkiem poniżej — link jest jednorazowy i ważny 24 godziny."
-        : "Eksport zlecony do OPERATORA. Zapisz link pobrania poniżej — jest jednorazowy, ważny 24 godziny od gotowości pakietu. Status zobaczysz na liście eksportów po odświeżeniu.";
+        ? ph("Pakiet eksportu jest gotowy. Pobierz go linkiem poniżej — link jest jednorazowy i ważny 24 godziny.")
+        : ph("Eksport zlecony do OPERATORA. Zapisz link pobrania poniżej — jest jednorazowy, ważny 24 godziny od gotowości pakietu. Status zobaczysz na liście eksportów po odświeżeniu.");
     });
   }
 
@@ -173,7 +175,7 @@ export default function PrivacySettingsPage() {
       setPassword("");
       setCode("");
       setConfirmationName("");
-      return `Usunięcie organizacji zaplanowane na ${new Date(deletion.scheduledFor).toLocaleString("pl-PL")} (karencja ${deletion.graceDays} dni, możesz cofnąć). Przed usunięciem wyeksportuj dane. Kategorie objęte legal hold: ${deletion.legalHolds.length}.`;
+      return ph("Usunięcie organizacji zaplanowane na {0} (karencja {1} dni, możesz cofnąć). Przed usunięciem wyeksportuj dane. Kategorie objęte legal hold: {2}.", new Date(deletion.scheduledFor).toLocaleString(currentPhraseLocale()), deletion.graceDays, deletion.legalHolds.length);
     });
   }
 
@@ -187,7 +189,7 @@ export default function PrivacySettingsPage() {
       const deletion = data.deletion as { scheduledFor: string; graceDays: number };
       setPassword("");
       setCode("");
-      return `Usunięcie konta zaplanowane na ${new Date(deletion.scheduledFor).toLocaleString("pl-PL")} (karencja ${deletion.graceDays} dni, możesz cofnąć).`;
+      return ph("Usunięcie konta zaplanowane na {0} (karencja {1} dni, możesz cofnąć).", new Date(deletion.scheduledFor).toLocaleString(currentPhraseLocale()), deletion.graceDays);
     });
   }
 
@@ -195,79 +197,68 @@ export default function PrivacySettingsPage() {
     <main className="shell">
       <header className="topbar">
         <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>SALDO</Link>
-        <nav className="nav-links" aria-label="Ustawienia">
-          <Link href="/settings/security">Bezpieczeństwo</Link>
-          <Link href="/settings/members">Członkowie</Link>
-          <Link href="/billing">Rozliczenia</Link>
-          <Link href="/">Pulpit</Link>
+        <nav className="nav-links" aria-label={ph("Ustawienia")}>
+          <Link href="/settings/security">{ph("Bezpieczeństwo")}</Link>
+          <Link href="/settings/members">{ph("Członkowie")}</Link>
+          <Link href="/billing">{ph("Rozliczenia")}</Link>
+          <Link href="/">{ph("Pulpit")}</Link>
         </nav>
       </header>
-      <h1>Prywatność i dane (RODO)</h1>
+      <h1>{ph("Prywatność i dane (RODO)")}</h1>
       <p className="lede">
-        Eksport danych, zgody, retencja, podprocesorzy oraz usuwanie konta
-        i organizacji. Dokumenty prawne są szkicami do weryfikacji prawnika.
-      </p>
+        {ph("Eksport danych, zgody, retencja, podprocesorzy oraz usuwanie konta i organizacji. Dokumenty prawne są szkicami do weryfikacji prawnika.")}</p>
       {error && <div className="form-error" role="alert">{error}</div>}
       {notice && <div className="form-ok" role="status">{notice}</div>}
-      {!privacy && !error && <p className="status-empty">Ładowanie…</p>}
+      {!privacy && !error && <p className="status-empty">{ph("Ładowanie…")}</p>}
       {privacy && (
         <div className="settings-grid">
           <section className="settings-card" aria-labelledby="consents-heading">
-            <h2 id="consents-heading">Dokumenty i zgody</h2>
+            <h2 id="consents-heading">{ph("Dokumenty i zgody")}</h2>
             {privacy.consents.acceptanceRequired && (
               <p className="form-error">
-                Obowiązuje nowa wersja dokumentów. Zaakceptuj regulamin
-                i politykę prywatności, aby kontynuować pracę w organizacji.
-                Eksport i rozliczenia działają bez akceptacji.
-              </p>
+                {ph("Obowiązuje nowa wersja dokumentów. Zaakceptuj regulamin i politykę prywatności, aby kontynuować pracę w organizacji. Eksport i rozliczenia działają bez akceptacji.")}</p>
             )}
             <ul>
               {privacy.legalDocuments.map((doc) => (
                 <li key={doc.kind}>
-                  <Link href={doc.path}>{doc.title}</Link> — wersja {doc.version}
-                  {doc.draft ? " (szkic do weryfikacji prawnika)" : ""}
+                  <Link href={doc.path}>{doc.title}</Link> {" "}{ph("— wersja")}{" "}{doc.version}
+                  {doc.draft ? ph("(szkic do weryfikacji prawnika)") : ""}
                 </li>
               ))}
             </ul>
             <p>
-              Regulamin: {privacy.consents.terms.accepted ? "zaakceptowany" : "niezaakceptowany (aktualna wersja)"};
-              polityka prywatności: {privacy.consents.privacy.accepted ? "zaakceptowana" : "niezaakceptowana (aktualna wersja)"};
-              marketing: {privacy.consents.marketing.granted ? "zgoda udzielona" : "brak zgody"}.
+              Regulamin: {privacy.consents.terms.accepted ? "zaakceptowany" : ph("niezaakceptowany (aktualna wersja)")}{ph("; polityka prywatności:")}{" "}{privacy.consents.privacy.accepted ? "zaakceptowana" : ph("niezaakceptowana (aktualna wersja)")}{ph("; marketing:")}{" "}{privacy.consents.marketing.granted ? ph("zgoda udzielona") : ph("brak zgody")}.
             </p>
             <div>
               {!privacy.consents.terms.accepted && (
                 <button className="button-secondary" disabled={busy} onClick={() => void run(async () => {
                   await api("/api/privacy/consents", { method: "POST", body: JSON.stringify({ kind: "terms", granted: true }) });
-                  return "Regulamin zaakceptowany.";
-                })}>Akceptuję regulamin</button>
+                  return ph("Regulamin zaakceptowany.");
+                })}>{ph("Akceptuję regulamin")}</button>
               )}{" "}
               {!privacy.consents.privacy.accepted && (
                 <button className="button-secondary" disabled={busy} onClick={() => void run(async () => {
                   await api("/api/privacy/consents", { method: "POST", body: JSON.stringify({ kind: "privacy", granted: true }) });
-                  return "Polityka prywatności zaakceptowana.";
-                })}>Akceptuję politykę prywatności</button>
+                  return ph("Polityka prywatności zaakceptowana.");
+                })}>{ph("Akceptuję politykę prywatności")}</button>
               )}{" "}
               <button className="button-secondary" disabled={busy} onClick={() => void run(async () => {
                 const granted = !privacy.consents.marketing.granted;
                 await api("/api/privacy/consents", { method: "POST", body: JSON.stringify({ kind: "marketing", granted }) });
-                return granted ? "Zgoda marketingowa udzielona." : "Zgoda marketingowa wycofana.";
+                return granted ? ph("Zgoda marketingowa udzielona.") : ph("Zgoda marketingowa wycofana.");
               })}>
-                {privacy.consents.marketing.granted ? "Wycofaj zgodę marketingową" : "Udziel zgody marketingowej"}
+                {privacy.consents.marketing.granted ? ph("Wycofaj zgodę marketingową") : ph("Udziel zgody marketingowej")}
               </button>
             </div>
           </section>
 
           <section className="settings-card" aria-labelledby="export-heading">
-            <h2 id="export-heading">Eksport danych</h2>
+            <h2 id="export-heading">{ph("Eksport danych")}</h2>
             <p>
-              Pakiet ZIP: JSON per obszar, rejestry CSV, pliki dokumentów
-              z manifestem Evidence ID i sumami SHA-256. Bez haseł, tokenów
-              i pełnych numerów IBAN (SALDO przechowuje wyłącznie maskowane).
-              Eksport działa także w trybie read-only po zaległości płatniczej.
-            </p>
+              {ph("Pakiet ZIP: JSON per obszar, rejestry CSV, pliki dokumentów z manifestem Evidence ID i sumami SHA-256. Bez haseł, tokenów i pełnych numerów IBAN (SALDO przechowuje wyłącznie maskowane). Eksport działa także w trybie read-only po zaległości płatniczej.")}</p>
             {privacy.organizations.length > 0 && (
               <label className="field">
-                <span>Organizacja</span>
+                <span>{ph("Organizacja")}</span>
                 <select value={organizationId} onChange={(e) => setOrganizationId(e.target.value)}>
                   {privacy.organizations.map((org) => (
                     <option key={org.id} value={org.id}>
@@ -280,27 +271,24 @@ export default function PrivacySettingsPage() {
             <div>
               <button className="button-secondary" disabled={busy || !organizationId || organization?.role !== "owner"}
                 onClick={() => requestExport("organization")}>
-                Eksportuj dane organizacji (właściciel)
-              </button>{" "}
+                {ph("Eksportuj dane organizacji (właściciel)")}</button>{" "}
               <button className="button-secondary" disabled={busy}
                 onClick={() => requestExport("user")}>
-                Eksportuj dane mojego konta
-              </button>
+                {ph("Eksportuj dane mojego konta")}</button>
             </div>
             {downloadPath && (
               <p>
-                Link pobrania (jednorazowy, zapisz teraz):{" "}
-                <a href={downloadPath}>pobierz pakiet ZIP</a>
+                {ph("Link pobrania (jednorazowy, zapisz teraz):")}{" "}
+                <a href={downloadPath}>{ph("pobierz pakiet ZIP")}</a>
               </p>
             )}
             {privacy.exports.length > 0 && (
               <ul>
                 {privacy.exports.map((job) => (
                   <li key={job.id}>
-                    {new Date(job.created_at).toLocaleString("pl-PL")} — {job.scope},
-                    status {job.status}
+                    {new Date(job.created_at).toLocaleString(currentPhraseLocale())} — {job.scope}{ph(", status")}{" "}{job.status}
                     {job.size_bytes ? `, ${job.size_bytes} B` : ""}
-                    {job.error ? `, błąd: ${job.error}` : ""}
+                    {job.error ? ph(", błąd: {0}", job.error) : ""}
                   </li>
                 ))}
               </ul>
@@ -308,7 +296,7 @@ export default function PrivacySettingsPage() {
           </section>
 
           <section className="settings-card" aria-labelledby="retention-heading">
-            <h2 id="retention-heading">Retencja</h2>
+            <h2 id="retention-heading">{ph("Retencja")}</h2>
             <ul>
               {privacy.retentionPolicy.map((rule) => (
                 <li key={rule.category}>
@@ -318,7 +306,7 @@ export default function PrivacySettingsPage() {
             </ul>
             {privacy.legalHolds.length > 0 && (
               <>
-                <h3>Legal hold tej organizacji</h3>
+                <h3>{ph("Legal hold tej organizacji")}</h3>
                 <ul>
                   {privacy.legalHolds.map((hold) => (
                     <li key={hold.id}>
@@ -331,14 +319,13 @@ export default function PrivacySettingsPage() {
           </section>
 
           <section className="settings-card" aria-labelledby="subprocessors-heading">
-            <h2 id="subprocessors-heading">Podprocesorzy</h2>
-            <p>Rejestr do uzupełnienia przez właściciela przed produkcją (dostawca, kraj, DPA).</p>
+            <h2 id="subprocessors-heading">{ph("Podprocesorzy")}</h2>
+            <p>{ph("Rejestr do uzupełnienia przez właściciela przed produkcją (dostawca, kraj, DPA).")}</p>
             <ul>
               {privacy.subprocessors.map((sub) => (
                 <li key={sub.id}>
                   <strong>{sub.name}</strong> ({sub.category}
-                  {sub.optional ? ", opcjonalny" : ""}) — {sub.purpose}.
-                  Kraj: {sub.country}; DPA: {sub.dpa_status}.
+                  {sub.optional ? ph(", opcjonalny") : ""}) — {sub.purpose}{ph(". Kraj:")}{" "}{sub.country}{ph("; DPA:")}{" "}{sub.dpa_status}.
                   {sub.notes ? ` ${sub.notes}` : ""}
                 </li>
               ))}
@@ -346,65 +333,55 @@ export default function PrivacySettingsPage() {
           </section>
 
           <section className="settings-card" aria-labelledby="deletion-heading">
-            <h2 id="deletion-heading">Usuwanie danych</h2>
+            <h2 id="deletion-heading">{ph("Usuwanie danych")}</h2>
             <p>
-              Usunięcie ma {privacy.deletionGraceDays}-dniowy okres karencji
-              z możliwością cofnięcia. Przed usunięciem wyeksportuj dane.
-              Kategorie objęte obowiązkiem przechowywania (księgowość/podatki)
-              pozostaną pod legal hold do daty końca retencji, a dziennik
-              audytu zostanie zanonimizowany z zachowanym łańcuchem hashy.
-            </p>
+              {ph("Usunięcie ma")}{" "}{privacy.deletionGraceDays}{ph("-dniowy okres karencji z możliwością cofnięcia. Przed usunięciem wyeksportuj dane. Kategorie objęte obowiązkiem przechowywania (księgowość/podatki) pozostaną pod legal hold do daty końca retencji, a dziennik audytu zostanie zanonimizowany z zachowanym łańcuchem hashy.")}</p>
             {pendingDeletion && (
               <p className="form-error">
-                Zaplanowane usunięcie ({pendingDeletion.scope}) na{" "}
-                {new Date(pendingDeletion.scheduled_for).toLocaleString("pl-PL")}.{" "}
+                {ph("Zaplanowane usunięcie (")}{pendingDeletion.scope}{ph(") na")}{" "}
+                {new Date(pendingDeletion.scheduled_for).toLocaleString(currentPhraseLocale())}.{" "}
                 <button className="button-secondary" disabled={busy} onClick={() => void run(async () => {
                   await api(`/api/privacy/deletion/${pendingDeletion.id}/cancel`, { method: "POST", body: "{}" });
-                  return "Usunięcie cofnięte.";
-                })}>Cofnij usunięcie</button>
+                  return ph("Usunięcie cofnięte.");
+                })}>{ph("Cofnij usunięcie")}</button>
               </p>
             )}
             {privacy.deletionRequests.length > 0 && (
               <ul>
                 {privacy.deletionRequests.map((req) => (
                   <li key={req.id}>
-                    {new Date(req.created_at).toLocaleString("pl-PL")} — {req.scope},
-                    status {req.status}, termin {new Date(req.scheduled_for).toLocaleString("pl-PL")}
-                    {req.error ? `, błąd: ${req.error}` : ""}
+                    {new Date(req.created_at).toLocaleString(currentPhraseLocale())} — {req.scope}{ph(", status")}{" "}{req.status}{ph(", termin")}{" "}{new Date(req.scheduled_for).toLocaleString(currentPhraseLocale())}
+                    {req.error ? ph(", błąd: {0}", req.error) : ""}
                   </li>
                 ))}
               </ul>
             )}
             <form onSubmit={deleteOrganization}>
-              <h3>Usuń organizację (właściciel)</h3>
+              <h3>{ph("Usuń organizację (właściciel)")}</h3>
               <label className="field">
-                <span>Wpisz dokładnie nazwę organizacji{organization ? `: ${organization.legalName}` : ""}</span>
+                <span>{ph("Wpisz dokładnie nazwę organizacji")}{organization ? `: ${organization.legalName}` : ""}</span>
                 <input value={confirmationName} onChange={(e) => setConfirmationName(e.target.value)} />
               </label>
               <label className="field">
-                <span>Hasło</span>
+                <span>{ph("Hasło")}</span>
                 <input type="password" autoComplete="current-password" value={password}
                   onChange={(e) => setPassword(e.target.value)} />
               </label>
               <label className="field">
-                <span>Kod MFA (jeśli włączone)</span>
+                <span>{ph("Kod MFA (jeśli włączone)")}</span>
                 <input autoComplete="one-time-code" value={code}
                   onChange={(e) => setCode(e.target.value)} />
               </label>
               <button className="button-secondary" type="submit"
                 disabled={busy || !organizationId || organization?.role !== "owner"}>
-                Zaplanuj usunięcie organizacji
-              </button>
+                {ph("Zaplanuj usunięcie organizacji")}</button>
             </form>
             <form onSubmit={deleteAccount}>
-              <h3>Usuń moje konto</h3>
+              <h3>{ph("Usuń moje konto")}</h3>
               <p>
-                Jeśli jesteś jedynym właścicielem organizacji, najpierw przekaż
-                własność albo usuń organizację.
-              </p>
+                {ph("Jeśli jesteś jedynym właścicielem organizacji, najpierw przekaż własność albo usuń organizację.")}</p>
               <button className="button-secondary" type="submit" disabled={busy}>
-                Zaplanuj usunięcie konta (hasło i kod MFA powyżej)
-              </button>
+                {ph("Zaplanuj usunięcie konta (hasło i kod MFA powyżej)")}</button>
             </form>
           </section>
         </div>

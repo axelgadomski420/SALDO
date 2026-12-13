@@ -2,13 +2,13 @@ import { NextResponse } from "next/server";
 import { appBaseUrl } from "@/server/auth/email";
 import { createPortalSession } from "@/server/billing/service";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { billingErrorResponse } from "@/server/billing/http";
 
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
   const guard = await guardOrganization(pool, body?.organizationId, "billing:manage");
   if (!guard.ok) return guard.response;
@@ -17,8 +17,8 @@ export async function POST(request: Request) {
       organizationId: body?.organizationId as string,
       baseUrl: appBaseUrl(request),
     });
-    return NextResponse.json(result);
+    return NextResponse.json(await localizePayload(result));
   } catch (error) {
-    return billingErrorResponse(error);
+    return await billingErrorResponse(error);
   }
 }

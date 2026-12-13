@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
+import { localizePayload } from "@/server/http";
 
 export const dynamic = "force-dynamic";
 
 /** Liveness only: the process serves HTTP. No database check. */
-export function GET() {
-  return NextResponse.json({ service: "saldo", status: "ok" });
+export async function GET() {
+  return NextResponse.json(await localizePayload({ service: "saldo", status: "ok" }));
 }

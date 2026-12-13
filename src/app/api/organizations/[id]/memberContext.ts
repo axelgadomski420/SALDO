@@ -16,7 +16,7 @@ export async function memberContext(
   const { id } = await params;
   const actor = await actorInOrganization(ctx.pool, ctx.user.id, id);
   if (!actor) {
-    return { ok: false, response: jsonError(404, "Nie znaleziono organizacji.") };
+    return { ok: false, response: await jsonError(404, "Nie znaleziono organizacji.") };
   }
   return { ok: true, pool: ctx.pool, actor, organizationId: id };
 }

@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
 import { appBaseUrl } from "@/server/auth/email";
 import { getPool } from "@/server/db";
-import {
-  databaseNotConfigured,
-  jsonError,
-  readJsonBody,
-} from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import {
   OnboardingError,
@@ -24,9 +20,9 @@ import {
  */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Nieprawidłowe dane żądania.");
+  if (!body) return await jsonError(400, "Nieprawidłowe dane żądania.");
   const organizationId = body.organizationId;
   const guard = await guardOrganization(
     pool,
@@ -65,13 +61,13 @@ export async function POST(request: Request) {
         );
         break;
       default:
-        return jsonError(400, "Nieznana akcja kreatora onboardingu.");
+        return await jsonError(400, "Nieznana akcja kreatora onboardingu.");
     }
     const state = await getOnboardingState(pool, guard.user, orgId, guard.role);
-    return NextResponse.json({ onboarding: state, result });
+    return NextResponse.json(await localizePayload({ onboarding: state, result }));
   } catch (error) {
     if (error instanceof OnboardingError) {
-      return jsonError(error.status, error.message, error.extra);
+      return await jsonError(error.status, error.message, error.extra);
     }
     throw error;
   }

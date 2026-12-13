@@ -1,5 +1,7 @@
 "use client";
 
+import { ph } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatMoney } from "@/domain/money";
@@ -122,8 +124,8 @@ export default function IntelligenceStatus() {
             (o) => o.status === "awaiting_approval",
           ).length;
           autonomyLine = autonomy.settings.enabled
-            ? `Autonomia WŁĄCZONA: ${activeMandates} aktywnych mandatów${awaiting > 0 ? `, ${awaiting} operacji PCAFE czeka na Twoją decyzję` : ""}.`
-            : "Autonomia wyłączona (kill switch) — operacje wymagają akceptacji człowieka.";
+            ? ph("Autonomia WŁĄCZONA: {0} aktywnych mandatów{1}.", activeMandates, awaiting > 0 ? ph(", {0} operacji PCAFE czeka na Twoją decyzję", awaiting) : "")
+            : ph("Autonomia wyłączona (kill switch) — operacje wymagają akceptacji człowieka.");
         }
         setState({
           kind: "ready",
@@ -141,17 +143,17 @@ export default function IntelligenceStatus() {
   }, []);
 
   if (state.kind === "loading") {
-    return <p className="status-empty">Wczytuję obraz przedsiębiorstwa…</p>;
+    return <p className="status-empty">{ph("Wczytuję obraz przedsiębiorstwa…")}</p>;
   }
   if (state.kind !== "ready") {
     return (
       <EmptyState
-        title="Brak danych przedsiębiorstwa"
-        description="Zaloguj się, załóż organizację i przejdź kreator onboardingu: profil firmy, KSeF lub import wyciągu, dane startowe i pierwszy przebieg agentów. Wtedy zobaczysz tu kondycję firmy, prognozę płynności i ustalenia agentów. Do tego czasu nie pokazujemy żadnych liczb — SALDO nie zgaduje finansów Twojej firmy."
+        title={ph("Brak danych przedsiębiorstwa")}
+        description={ph("Zaloguj się, załóż organizację i przejdź kreator onboardingu: profil firmy, KSeF lub import wyciągu, dane startowe i pierwszy przebieg agentów. Wtedy zobaczysz tu kondycję firmy, prognozę płynności i ustalenia agentów. Do tego czasu nie pokazujemy żadnych liczb — SALDO nie zgaduje finansów Twojej firmy.")}
         actionHref="/onboarding"
-        actionLabel="Rozpocznij onboarding"
+        actionLabel={ph("Rozpocznij onboarding")}
         secondaryHref="/register"
-        secondaryLabel="Załóż konto"
+        secondaryLabel={ph("Załóż konto")}
       />
     );
   }
@@ -162,48 +164,48 @@ export default function IntelligenceStatus() {
     <div style={{ display: "grid", gap: 12 }}>
       <p className="status-empty">
         {twin.health.score !== null
-          ? `Kondycja firmy: ${twin.health.score}/100 (formuła jawna, rozbicie na ekranie Future). `
-          : "Za mało danych na ocenę kondycji. "}
+          ? ph("Kondycja firmy: {0}/100 (formuła jawna, rozbicie na ekranie Future).", twin.health.score)
+          : ph("Za mało danych na ocenę kondycji.")}
         {twin.cash.totalMinor !== null
-          ? `Gotówka na rachunkach: ${zl(twin.cash.totalMinor)}. `
-          : "Brak salda z banku. "}
+          ? ph("Gotówka na rachunkach: {0}.", zl(twin.cash.totalMinor))
+          : ph("Brak salda z banku.")}
         {twin.grantFirewall && twin.grantFirewall.projects.length > 0
-          ? `Grant Firewall: zastrzeżone projektowo ${zl(twin.grantFirewall.restrictedMinor)}, swobodne ${twin.cash.freeMinor !== null && twin.cash.freeMinor !== undefined ? zl(twin.cash.freeMinor) : "nieznane bez salda"}. `
+          ? ph("Grant Firewall: zastrzeżone projektowo {0}, swobodne {1}.", zl(twin.grantFirewall.restrictedMinor), twin.cash.freeMinor !== null && twin.cash.freeMinor !== undefined ? zl(twin.cash.freeMinor) : ph("nieznane bez salda"))
           : ""}
         {twin.receivables.overdueMinor > 0
-          ? `Przeterminowane należności: ${zl(twin.receivables.overdueMinor)} (${twin.receivables.overdueCount} faktur). `
-          : "Brak przeterminowanych należności. "}
+          ? ph("Przeterminowane należności: {0} ({1} faktur).", zl(twin.receivables.overdueMinor), twin.receivables.overdueCount)
+          : ph("Brak przeterminowanych należności.")}
         {risk
-          ? `Prognoza bazowa: saldo poniżej zera od ${base.firstNegativeDate}. `
+          ? ph("Prognoza bazowa: saldo poniżej zera od {0}.", base.firstNegativeDate)
           : base && startingKnown
-            ? `Prognoza 90 dni: najniższe saldo ${zl(base.minBalanceMinor)} (${base.minBalanceDate}). `
+            ? ph("Prognoza 90 dni: najniższe saldo {0} ({1}).", zl(base.minBalanceMinor), base.minBalanceDate)
             : ""}
         {twin.tax.nextObligation
-          ? `Najbliższy obowiązek podatkowy: ${twin.tax.nextObligation.title} (${twin.tax.nextObligation.dueDate}). `
+          ? ph("Najbliższy obowiązek podatkowy: {0} ({1}).", twin.tax.nextObligation.title, twin.tax.nextObligation.dueDate)
           : ""}
         {openFindings > 0
-          ? `Agenci mają ${openFindings} otwartych ustaleń.`
-          : "Brak otwartych ustaleń agentów."}
+          ? ph("Agenci mają {0} otwartych ustaleń.", openFindings)
+          : ph("Brak otwartych ustaleń agentów.")}
       </p>
       {autonomyLine ? (
         <p className="status-empty">
-          {autonomyLine} <Link href="/autonomy">Mandaty i operacje PCAFE</Link>
+          {autonomyLine} <Link href="/autonomy">{ph("Mandaty i operacje PCAFE")}</Link>
         </p>
       ) : null}
       {briefingHeadline ? (
         <p className="status-empty">
-          Dzisiejszy briefing: {briefingHeadline}{" "}
-          <Link href="/briefing">Czytaj całość</Link>
+          {ph("Dzisiejszy briefing:")}{" "}{briefingHeadline}{" "}
+          <Link href="/briefing">{ph("Czytaj całość")}</Link>
         </p>
       ) : null}
       <p className="status-empty">
-        <Link href="/future">Prognoza płynności i Digital Twin</Link>
+        <Link href="/future">{ph("Prognoza płynności i Digital Twin")}</Link>
         {" · "}
-        <Link href="/agents">Ustalenia agentów</Link>
+        <Link href="/agents">{ph("Ustalenia agentów")}</Link>
         {" · "}
-        <Link href="/taxes">Podatki i terminy</Link>
+        <Link href="/taxes">{ph("Podatki i terminy")}</Link>
         {" · "}
-        <Link href="/ngo">NGO PRO i Grant Firewall</Link>
+        <Link href="/ngo">{ph("NGO PRO i Grant Firewall")}</Link>
       </p>
     </div>
   );

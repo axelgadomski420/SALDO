@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import {
   calculateTax,
@@ -18,21 +18,21 @@ const KINDS: readonly string[] = ["vat", "pit", "cit", "zus"];
  */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
   const organizationId = params.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "tax:read");
   if (!guard.ok) return guard.response;
   const kind = params.get("kind") ?? "";
   if (!KINDS.includes(kind)) {
-    return jsonError(400, "Rodzaj obliczenia musi być: vat, pit, cit albo zus.");
+    return await jsonError(400, "Rodzaj obliczenia musi być: vat, pit, cit albo zus.");
   }
   const period = params.get("period") ?? "";
   if (!/^\d{4}-(\d{2}|Q[1-4])$/.test(period)) {
-    return jsonError(400, "Okres musi mieć format RRRR-MM albo RRRR-Qn.");
+    return await jsonError(400, "Okres musi mieć format RRRR-MM albo RRRR-Qn.");
   }
   const context = await organizationContext(pool, organizationId as string);
-  if (!context) return jsonError(404, "Nie znaleziono organizacji.");
+  if (!context) return await jsonError(404, "Nie znaleziono organizacji.");
   try {
     const calculation = await calculateTax(
       pool,
@@ -40,9 +40,9 @@ export async function GET(request: Request) {
       kind as TaxCalculationKind,
       period,
     );
-    return NextResponse.json({ calculation });
+    return NextResponse.json(await localizePayload({ calculation }));
   } catch (error) {
-    return jsonError(
+    return await jsonError(
       400,
       error instanceof Error ? error.message : "Nie można wykonać obliczenia.",
     );

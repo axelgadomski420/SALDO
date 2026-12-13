@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isValidNip } from "@/domain/organizations";
 import { appendAudit } from "@/server/audit";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { KsefClient, KsefError, isKsefEnvironment } from "@/server/ksef/client";
 import {
   connectionStatus,
@@ -19,9 +19,9 @@ import { guardOrganization } from "@/server/ksef/guard";
  */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(
     pool,
     body.organizationId,
@@ -31,16 +31,16 @@ export async function POST(request: Request) {
   const organizationId = body.organizationId as string;
 
   const token = typeof body.token === "string" ? body.token.trim() : "";
-  if (!token) return jsonError(400, "Podaj token KSeF.");
+  if (!token) return await jsonError(400, "Podaj token KSeF.");
   const environment = isKsefEnvironment(body.environment)
     ? body.environment
     : null;
   if (!environment) {
-    return jsonError(400, "Wybierz środowisko KSeF: test, demo albo prod.");
+    return await jsonError(400, "Wybierz środowisko KSeF: test, demo albo prod.");
   }
   const nip = await organizationNip(pool, organizationId);
   if (!nip || !isValidNip(nip)) {
-    return jsonError(
+    return await jsonError(
       400,
       "Organizacja nie ma poprawnego NIP — KSeF uwierzytelnia w kontekście NIP. Uzupełnij NIP organizacji.",
     );
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   try {
     encryptedToken = encryptCredential(token, credentialKey());
   } catch (error) {
-    if (error instanceof KsefError) return jsonError(error.status, error.message);
+    if (error instanceof KsefError) return await jsonError(error.status, error.message);
     throw error;
   }
 
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     await new KsefClient({ environment }).authenticate(nip, token);
   } catch (error) {
     if (error instanceof KsefError) {
-      return jsonError(error.status, error.message);
+      return await jsonError(error.status, error.message);
     }
     throw error;
   }
@@ -97,7 +97,7 @@ export async function POST(request: Request) {
     client.release();
   }
 
-  return NextResponse.json({
+  return NextResponse.json(await localizePayload({
     connection: connectionStatus(await getConnection(pool, organizationId)),
-  });
+  }));
 }

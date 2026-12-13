@@ -5,7 +5,7 @@ import {
 } from "@/server/autonomy/service";
 import { getPool } from "@/server/db";
 import { UUID_PATTERN } from "@/server/documents/documents";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 
 /** Human decision on a PCAFE operation waiting for approval. */
@@ -14,10 +14,10 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const { id } = await params;
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(
     pool,
     body.organizationId,
@@ -25,16 +25,16 @@ export async function POST(
   );
   if (!guard.ok) return guard.response;
   if (!["owner", "admin", "accountant"].includes(guard.role)) {
-    return jsonError(
+    return await jsonError(
       403,
       "Twoja rola nie pozwala decydować o operacjach PCAFE w tej organizacji.",
     );
   }
   if (!UUID_PATTERN.test(id)) {
-    return jsonError(404, "Nie znaleziono operacji PCAFE.");
+    return await jsonError(404, "Nie znaleziono operacji PCAFE.");
   }
   if (body.decision !== "approve" && body.decision !== "reject") {
-    return jsonError(400, "Decyzja: approve albo reject.");
+    return await jsonError(400, "Decyzja: approve albo reject.");
   }
   try {
     const operation = await decideOperation(pool, {
@@ -44,11 +44,11 @@ export async function POST(
       decision: body.decision,
       reason: typeof body.reason === "string" ? body.reason : undefined,
     });
-    if (!operation) return jsonError(404, "Nie znaleziono operacji PCAFE.");
-    return NextResponse.json({ operation });
+    if (!operation) return await jsonError(404, "Nie znaleziono operacji PCAFE.");
+    return NextResponse.json(await localizePayload({ operation }));
   } catch (error) {
     if (error instanceof AutonomyError) {
-      return jsonError(error.status, error.message, error.extra);
+      return await jsonError(error.status, error.message, error.extra);
     }
     throw error;
   }

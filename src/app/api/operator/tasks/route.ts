@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { OPERATOR_TASK_KINDS, OPERATOR_TASK_LABELS } from "@/domain/operator";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import {
   OperatorError,
@@ -14,17 +14,17 @@ const STATUSES = ["queued", "running", "done", "failed", "blocked", "cancelled"]
 /** OPERATOR queue: safe internal tasks only, with PCAFE-lite trails. */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
   const organizationId = params.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "operator:read");
   if (!guard.ok) return guard.response;
   const status = params.get("status");
   if (status !== null && !STATUSES.includes(status)) {
-    return jsonError(400, "Nieznany status zadania.");
+    return await jsonError(400, "Nieznany status zadania.");
   }
   const tasks = await listOperatorTasks(pool, organizationId as string, status);
-  return NextResponse.json({
+  return NextResponse.json(await localizePayload({
     tasks,
     kinds: OPERATOR_TASK_KINDS.map((kind) => ({
       kind,
@@ -32,14 +32,14 @@ export async function GET(request: Request) {
     })),
     boundary:
       "OPERATOR wykonuje bezpieczne operacje wewnętrzne oraz zatwierdzone operacje PCAFE z jednorazowym tokenem (mandat Etapu IV albo akceptacja człowieka). Bezpośrednie płatności, wysyłka faktur i księgowanie poza PCAFE są odrzucane; przelewów SALDO nie wykonuje wcale.",
-  });
+  }));
 }
 
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(
     pool,
     body.organizationId,
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
         ? new Date(body.scheduledFor)
         : undefined;
     if (scheduledFor && Number.isNaN(scheduledFor.getTime())) {
-      return jsonError(400, "Nieprawidłowa data scheduledFor.");
+      return await jsonError(400, "Nieprawidłowa data scheduledFor.");
     }
     const { task, created } = await enqueueOperatorTask(pool, {
       organizationId: body.organizationId as string,
@@ -69,10 +69,10 @@ export async function POST(request: Request) {
       createdByKind: "human",
       actorUserId: guard.user.id,
     });
-    return NextResponse.json({ task, created }, { status: created ? 201 : 200 });
+    return NextResponse.json(await localizePayload({ task, created }), { status: created ? 201 : 200 });
   } catch (error) {
     if (error instanceof OperatorError) {
-      return jsonError(error.status, error.message);
+      return await jsonError(error.status, error.message);
     }
     throw error;
   }

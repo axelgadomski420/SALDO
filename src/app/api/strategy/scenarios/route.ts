@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { validateScenarioParams } from "@/domain/strategy";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import {
   simulateForOrganization,
@@ -15,7 +15,7 @@ import {
  */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
   const organizationId = params.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "twin:read");
@@ -28,19 +28,19 @@ export async function GET(request: Request) {
     dsoReductionDays: params.get("dsoReductionDays") ?? undefined,
     bufferMonths: params.get("bufferMonths") ?? undefined,
   });
-  if (!validated.ok) return jsonError(400, validated.error);
+  if (!validated.ok) return await jsonError(400, validated.error);
   try {
     const result = await simulateForOrganization(
       pool,
       organizationId as string,
       validated.value,
     );
-    return NextResponse.json(result);
+    return NextResponse.json(await localizePayload(result));
   } catch (error) {
     if (error instanceof StrategyError) {
-      return jsonError(error.status, error.message);
+      return await jsonError(error.status, error.message);
     }
-    return jsonError(
+    return await jsonError(
       500,
       error instanceof Error ? error.message : "Symulacja nie powiodła się.",
     );

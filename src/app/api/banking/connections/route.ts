@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { appBaseUrl, bankingErrorResponse } from "@/server/banking/http";
 import {
@@ -18,22 +18,22 @@ import {
  */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "documents:read");
   if (!guard.ok) return guard.response;
   const connections = await listConnections(pool, organizationId as string);
-  return NextResponse.json({
+  return NextResponse.json(await localizePayload({
     providerConfigured: bankingProviderConfigured(),
     connections: connections.map(connectionView),
-  });
+  }));
 }
 
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(
     pool,
     body.organizationId,
@@ -46,8 +46,8 @@ export async function POST(request: Request) {
       actorUserId: guard.user.id,
       returnToBase: appBaseUrl(request),
     });
-    return NextResponse.json(result, { status: 201 });
+    return NextResponse.json(await localizePayload(result), { status: 201 });
   } catch (error) {
-    return bankingErrorResponse(error);
+    return await bankingErrorResponse(error);
   }
 }

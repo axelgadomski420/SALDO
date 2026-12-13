@@ -7,7 +7,7 @@ import {
   type TaskClass,
 } from "@/domain/ai";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { AiServiceError, complete } from "@/server/ai/service";
 
@@ -72,9 +72,9 @@ function validateMessages(raw: unknown): ChatMessage[] | null {
  */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(pool, body.organizationId, "ai:use");
   if (!guard.ok) return guard.response;
 
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     typeof taskClass !== "string" ||
     !TASK_CLASSES.includes(taskClass as TaskClass)
   ) {
-    return jsonError(400, "Nieznana klasa zadania AI.", {
+    return await jsonError(400, "Nieznana klasa zadania AI.", {
       taskClasses: TASK_CLASSES,
     });
   }
@@ -92,13 +92,13 @@ export async function POST(request: Request) {
     typeof sensitivity !== "string" ||
     !SENSITIVITIES.includes(sensitivity as Sensitivity)
   ) {
-    return jsonError(400, "Nieznana klasyfikacja wrażliwości danych.", {
+    return await jsonError(400, "Nieznana klasyfikacja wrażliwości danych.", {
       sensitivities: SENSITIVITIES,
     });
   }
   const messages = validateMessages(body.messages);
   if (!messages) {
-    return jsonError(
+    return await jsonError(
       400,
       `Wiadomości muszą być listą 1–${MAX_MESSAGES} pozycji (system/user/assistant) o łącznej długości do ${MAX_TOTAL_CHARS} znaków.`,
     );
@@ -112,7 +112,7 @@ export async function POST(request: Request) {
       value < 1 ||
       value > 8_192
     ) {
-      return jsonError(400, "maxCompletionTokens musi być liczbą 1–8192.");
+      return await jsonError(400, "maxCompletionTokens musi być liczbą 1–8192.");
     }
     maxCompletionTokens = value;
   }
@@ -126,12 +126,12 @@ export async function POST(request: Request) {
       messages,
       maxCompletionTokens,
     });
-    return NextResponse.json(result);
+    return NextResponse.json(await localizePayload(result));
   } catch (error) {
     if (error instanceof AiServiceError) {
-      return jsonError(error.status, error.message);
+      return await jsonError(error.status, error.message);
     }
-    return jsonError(
+    return await jsonError(
       502,
       error instanceof Error ? error.message : "Zadanie AI nie powiodło się.",
     );

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyCronSecret } from "@/domain/briefing";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { processOperatorTasks } from "@/server/operator/service";
 import { purgeDueDeletions } from "@/server/privacy/service";
 
@@ -18,19 +18,19 @@ export async function POST(request: Request) {
   const provided = auth.startsWith("Bearer ") ? auth.slice(7) : null;
   const verdict = verifyCronSecret(provided, process.env.CRON_SECRET);
   if (verdict === "not-configured") {
-    return jsonError(
+    return await jsonError(
       503,
       "Kolejka OPERATORA nie jest skonfigurowana (brak CRON_SECRET).",
     );
   }
   if (verdict === "mismatch") {
-    return jsonError(401, "Nieprawidłowy sekret harmonogramu.");
+    return await jsonError(401, "Nieprawidłowy sekret harmonogramu.");
   }
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const result = await processOperatorTasks(pool, { limit: 50 });
   // Privacy purge sweep also covers accounts without an organization
   // anchor for an OPERATOR task; claims make double runs harmless.
   const privacyPurge = await purgeDueDeletions(pool, {});
-  return NextResponse.json({ ...result, privacyPurge });
+  return NextResponse.json(await localizePayload({ ...result, privacyPurge }));
 }

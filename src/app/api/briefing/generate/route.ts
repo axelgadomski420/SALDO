@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { generateBriefing } from "@/server/briefing/service";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 
 /**
@@ -10,7 +10,7 @@ import { guardOrganization } from "@/server/ksef/guard";
  */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = (await readJsonBody(request)) ?? {};
   const guard = await guardOrganization(
     pool,
@@ -24,5 +24,5 @@ export async function POST(request: Request) {
     force: body.force === true,
     explainWithAi: body.explainWithAi === true,
   });
-  return NextResponse.json(result, { status: result.created ? 201 : 200 });
+  return NextResponse.json(await localizePayload(result), { status: result.created ? 201 : 200 });
 }

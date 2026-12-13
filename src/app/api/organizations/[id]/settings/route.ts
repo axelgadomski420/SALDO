@@ -3,7 +3,7 @@ import { normalizeCurrency } from "@/domain/currencies";
 import { localizedError, normalizeLocale } from "@/domain/i18n";
 import { appendAudit } from "@/server/audit";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, readJsonBody, localizePayload } from "@/server/http";
 import { localeFromRequest } from "@/server/i18n";
 import { guardOrganization } from "@/server/ksef/guard";
 
@@ -18,7 +18,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const { id } = await context.params;
   const guard = await guardOrganization(pool, id, "twin:read");
   if (!guard.ok) return guard.response;
@@ -31,14 +31,14 @@ export async function GET(
     locale: string;
     language: string;
   };
-  return NextResponse.json({
+  return NextResponse.json(await localizePayload({
     settings: {
       organizationId: id,
       baseCurrency: row.base_currency,
       locale: row.locale,
       language: row.language,
     },
-  });
+  }));
 }
 
 export async function PUT(
@@ -46,7 +46,7 @@ export async function PUT(
   context: { params: Promise<{ id: string }> },
 ) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const { id } = await context.params;
   const guard = await guardOrganization(pool, id, "organization:manage");
   if (!guard.ok) return guard.response;
@@ -137,14 +137,14 @@ export async function PUT(
       },
     });
     await client.query("commit");
-    return NextResponse.json({
+    return NextResponse.json(await localizePayload({
       settings: {
         organizationId: id,
         baseCurrency: nextCurrency,
         locale: nextLocale,
         language: nextLanguage,
       },
-    });
+    }));
   } catch (error) {
     await client.query("rollback").catch(() => undefined);
     throw error;

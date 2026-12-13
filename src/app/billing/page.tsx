@@ -1,5 +1,7 @@
 "use client";
 
+import { ph } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { formatDate, formatMoneyMinor } from "@/domain/i18n";
@@ -51,28 +53,28 @@ interface Billing {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  trialing: "Okres próbny",
-  active: "Aktywna",
-  past_due: "Zaległa płatność",
-  canceled: "Anulowana",
-  incomplete: "Niedokończona płatność",
-  incomplete_expired: "Wygasła niedokończona płatność",
-  unpaid: "Nieopłacona",
-  paused: "Wstrzymana",
-  paid: "Opłacona",
-  payment_failed: "Płatność nieudana",
-  open: "Otwarta",
-  draft: "Szkic",
-  void: "Unieważniona",
-  uncollectible: "Nieściągalna",
+  get trialing() { return ph("Okres próbny"); },
+  get active() { return ph("Aktywna"); },
+  get past_due() { return ph("Zaległa płatność"); },
+  get canceled() { return ph("Anulowana"); },
+  get incomplete() { return ph("Niedokończona płatność"); },
+  get incomplete_expired() { return ph("Wygasła niedokończona płatność"); },
+  get unpaid() { return ph("Nieopłacona"); },
+  get paused() { return ph("Wstrzymana"); },
+  get paid() { return ph("Opłacona"); },
+  get payment_failed() { return ph("Płatność nieudana"); },
+  get open() { return ph("Otwarta"); },
+  get draft() { return ph("Szkic"); },
+  get void() { return ph("Unieważniona"); },
+  get uncollectible() { return ph("Nieściągalna"); },
 };
 
 const STATUS_LABELS_EN: Record<string, string> = {
-  trialing: "Trial", active: "Active", past_due: "Past due",
-  canceled: "Canceled", incomplete: "Incomplete payment",
-  incomplete_expired: "Expired incomplete payment", unpaid: "Unpaid",
-  paused: "Paused", paid: "Paid", payment_failed: "Payment failed",
-  open: "Open", draft: "Draft", void: "Void", uncollectible: "Uncollectible",
+  get trialing() { return ph("Trial"); }, get active() { return ph("Active"); }, get past_due() { return ph("Past due"); },
+  get canceled() { return ph("Canceled"); }, get incomplete() { return ph("Incomplete payment"); },
+  get incomplete_expired() { return ph("Expired incomplete payment"); }, get unpaid() { return ph("Unpaid"); },
+  get paused() { return ph("Paused"); }, get paid() { return ph("Paid"); }, get payment_failed() { return ph("Payment failed"); },
+  get open() { return ph("Open"); }, get draft() { return ph("Draft"); }, get void() { return ph("Void"); }, get uncollectible() { return ph("Uncollectible"); },
 };
 
 async function api(path: string, init?: RequestInit) {
@@ -83,7 +85,7 @@ async function api(path: string, init?: RequestInit) {
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (!response.ok) {
     throw new Error(
-      typeof data.error === "string" ? data.error : "Operacja nie powiodła się.",
+      typeof data.error === "string" ? data.error : ph("Operacja nie powiodła się."),
     );
   }
   return data;
@@ -111,10 +113,10 @@ export default function BillingPage() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("checkout") === "success") {
       setNotice(
-        "Wróciłeś z płatności Stripe. Status subskrypcji aktualizuje webhook — odśwież stronę za chwilę, jeśli jeszcze się nie zmienił.",
+        ph("Wróciłeś z płatności Stripe. Status subskrypcji aktualizuje webhook — odśwież stronę za chwilę, jeśli jeszcze się nie zmienił."),
       );
     } else if (params.get("checkout") === "cancelled") {
-      setNotice("Płatność została przerwana. Nic nie zostało pobrane.");
+      setNotice(ph("Płatność została przerwana. Nic nie zostało pobrane."));
     }
     api("/api/organizations")
       .then(async (data) => {
@@ -135,7 +137,7 @@ export default function BillingPage() {
       if (message) setNotice(message);
       await load(organizationId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Operacja nie powiodła się.");
+      setError(e instanceof Error ? e.message : ph("Operacja nie powiodła się."));
     } finally {
       setBusy(false);
     }
@@ -150,7 +152,7 @@ export default function BillingPage() {
       window.location.href = data.url;
       return null;
     }
-    throw new Error("Stripe nie zwrócił adresu przekierowania.");
+    throw new Error(ph("Stripe nie zwrócił adresu przekierowania."));
   }
 
   const myRole = organizations.find((o) => o.id === organizationId)?.role;
@@ -198,54 +200,44 @@ export default function BillingPage() {
             <h2>{billing.plan.name}</h2>
             <p>
               <strong>{zl(billing.plan.netMinor)} {t("billing.netMonthly")}</strong>
-              {" · VAT "}{zl(billing.plan.vatMinor)}
+              {ph("· VAT")}{zl(billing.plan.vatMinor)}
               {" · "}{t("billing.totalGross", { amount: zl(billing.plan.grossMinor) })}
             </p>
             <p>{billing.plan.vatNote}</p>
 
             {!billing.configured && (
               <div className="form-error" role="alert">
-                Płatności Stripe nie są jeszcze skonfigurowane na serwerze
-                (brak STRIPE_SECRET_KEY). Subskrypcji nie da się aktywować —
-                SALDO nie udaje płatności.
-              </div>
+                {ph("Płatności Stripe nie są jeszcze skonfigurowane na serwerze (brak STRIPE_SECRET_KEY). Subskrypcji nie da się aktywować — SALDO nie udaje płatności.")}</div>
             )}
             {billing.configured && !billing.webhookConfigured && (
               <div className="form-error" role="alert">
-                Brak STRIPE_WEBHOOK_SECRET: statusy subskrypcji nie będą się
-                aktualizować po płatności. Skonfiguruj webhook Stripe.
-              </div>
+                {ph("Brak STRIPE_WEBHOOK_SECRET: statusy subskrypcji nie będą się aktualizować po płatności. Skonfiguruj webhook Stripe.")}</div>
             )}
             {billing.enforcementBypassed && (
               <div className="form-error" role="alert">
-                Bramkowanie płatności jest wyłączone
-                (BILLING_ENFORCEMENT=off, tylko poza produkcją).
-              </div>
+                {ph("Bramkowanie płatności jest wyłączone (BILLING_ENFORCEMENT=off, tylko poza produkcją).")}</div>
             )}
 
             <p>
               <strong>{t("billing.accessStatus")}</strong> {billing.access.reason}
             </p>
             {billing.access.trialEnd && (
-              <p>Okres próbny do: {datePl(billing.access.trialEnd)} ({billing.trialDays} dni od utworzenia organizacji{billing.trialRequiresPaymentMethod ? ", karta wymagana przy aktywacji" : ", bez karty na start"}).</p>
+              <p>{ph("Okres próbny do:")}{" "}{datePl(billing.access.trialEnd)} ({billing.trialDays} {" "}{ph("dni od utworzenia organizacji")}{billing.trialRequiresPaymentMethod ? ph(", karta wymagana przy aktywacji") : ph(", bez karty na start")}).</p>
             )}
             {billing.access.graceEnd && (
-              <p>Okres łaski po nieudanej płatności do: {datePl(billing.access.graceEnd)}.</p>
+              <p>{ph("Okres łaski po nieudanej płatności do:")}{" "}{datePl(billing.access.graceEnd)}.</p>
             )}
             {sub ? (
               <p>
                 Subskrypcja: {statusLabel(sub.status)}
-                {" · bieżący okres do "}{datePl(sub.currentPeriodEnd)}
-                {sub.cancelAtPeriodEnd ? " · anulowanie na koniec okresu" : ""}
+                {ph("· bieżący okres do")}{datePl(sub.currentPeriodEnd)}
+                {sub.cancelAtPeriodEnd ? ph("· anulowanie na koniec okresu") : ""}
               </p>
             ) : (
-              <p>Brak subskrypcji Stripe dla tej organizacji.</p>
+              <p>{ph("Brak subskrypcji Stripe dla tej organizacji.")}</p>
             )}
             <p>
-              Po zaległości i okresie łaski ({billing.graceDays} dni) dostęp
-              jest tylko do odczytu i eksportu danych. Dane nigdy nie są
-              kasowane za brak płatności.
-              {billing.blikEnabled ? " Dostępna płatność BLIK." : ""}
+              {ph("Po zaległości i okresie łaski (")}{billing.graceDays} {" "}{ph("dni) dostęp jest tylko do odczytu i eksportu danych. Dane nigdy nie są kasowane za brak płatności.")}{billing.blikEnabled ? ph("Dostępna płatność BLIK.") : ""}
             </p>
 
             {canManage && (
@@ -277,7 +269,7 @@ export default function BillingPage() {
                         method: "POST",
                         body: JSON.stringify({ organizationId }),
                       });
-                      return "Anulowanie zaplanowane na koniec bieżącego okresu.";
+                      return ph("Anulowanie zaplanowane na koniec bieżącego okresu.");
                     })}
                   >
                     {t("billing.cancel")}
@@ -292,7 +284,7 @@ export default function BillingPage() {
                         method: "POST",
                         body: JSON.stringify({ organizationId }),
                       });
-                      return "Anulowanie cofnięte — subskrypcja trwa dalej.";
+                      return ph("Anulowanie cofnięte — subskrypcja trwa dalej.");
                     })}
                   >
                     {t("billing.undoCancel")}
@@ -315,9 +307,9 @@ export default function BillingPage() {
                       <span>
                         {statusLabel(invoice.status)}
                         {" · "}{datePl(invoice.issuedAt)}
-                        {" · netto "}{zl(invoice.netMinor)}
-                        {" · VAT "}{zl(invoice.vatMinor)}
-                        {" · brutto "}{zl(invoice.grossMinor)}
+                        {ph("· netto")}{zl(invoice.netMinor)}
+                        {ph("· VAT")}{zl(invoice.vatMinor)}
+                        {ph("· brutto")}{zl(invoice.grossMinor)}
                       </span>
                     </div>
                     <div className="member-actions">

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard, readJsonBody } from "@/server/ngo/guard";
 import { createTranche } from "@/server/ngo/service";
+import { localizePayload } from "@/server/http";
 
 export async function POST(
   request: Request,
@@ -11,7 +12,7 @@ export async function POST(
   const { id } = await context.params;
   const body = await readJsonBody(request);
   if (!body) {
-    return NextResponse.json({ error: "Nieprawidłowe dane JSON." }, { status: 400 });
+    return NextResponse.json(await localizePayload({ error: "Nieprawidłowe dane JSON." }), { status: 400 });
   }
   try {
     const tranche = await createTranche(
@@ -21,8 +22,8 @@ export async function POST(
       guard.userId,
       body,
     );
-    return NextResponse.json({ tranche }, { status: 201 });
+    return NextResponse.json(await localizePayload({ tranche }), { status: 201 });
   } catch (error) {
-    return ngoErrorResponse(error);
+    return await ngoErrorResponse(error);
   }
 }

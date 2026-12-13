@@ -6,7 +6,7 @@ import {
   type ImportKind,
 } from "@/domain/onboarding";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import {
   importInvoicesCsv,
@@ -22,12 +22,12 @@ import { OnboardingError } from "@/server/onboarding/service";
  */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   let form: FormData;
   try {
     form = await request.formData();
   } catch {
-    return jsonError(400, "Oczekiwano formularza z plikiem (multipart).");
+    return await jsonError(400, "Oczekiwano formularza z plikiem (multipart).");
   }
   const organizationId = form.get("organizationId");
   const file = form.get("file");
@@ -35,13 +35,13 @@ export async function POST(request: Request) {
   const modeRaw = form.get("mode");
   const preview = form.get("preview") === "1" || form.get("preview") === "true";
   if (typeof organizationId !== "string" || !organizationId) {
-    return jsonError(400, "Podaj organizację (organizationId).");
+    return await jsonError(400, "Podaj organizację (organizationId).");
   }
   if (!(file instanceof File)) {
-    return jsonError(400, "Dołącz plik CSV z fakturami (file).");
+    return await jsonError(400, "Dołącz plik CSV z fakturami (file).");
   }
   if (kindRaw !== "sales" && kindRaw !== "purchase") {
-    return jsonError(400, "Podaj rodzaj importu: sales (sprzedażowe) albo purchase (zakupowe).");
+    return await jsonError(400, "Podaj rodzaj importu: sales (sprzedażowe) albo purchase (zakupowe).");
   }
   const kind = kindRaw as ImportKind;
   const mode = modeRaw === "partial" ? "partial" : "all-or-nothing";
@@ -57,20 +57,20 @@ export async function POST(request: Request) {
         }
       }
     } catch {
-      return jsonError(400, "Mapowanie kolumn musi być poprawnym JSON-em.");
+      return await jsonError(400, "Mapowanie kolumn musi być poprawnym JSON-em.");
     }
   }
 
   const guard = await guardOrganization(pool, organizationId, "import:write");
   if (!guard.ok) return guard.response;
-  if (file.size === 0) return jsonError(400, "Plik jest pusty.");
+  if (file.size === 0) return await jsonError(400, "Plik jest pusty.");
   if (file.size > MAX_DOCUMENT_BYTES) {
-    return jsonError(413, "Plik importu jest za duży (maks. 25 MB).");
+    return await jsonError(413, "Plik importu jest za duży (maks. 25 MB).");
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   const validation = validateDocumentBytes(bytes);
   if (!validation.ok || validation.detected.type !== "csv") {
-    return jsonError(
+    return await jsonError(
       415,
       "Import historyczny przyjmuje plik CSV z nagłówkiem (np. numer;data wystawienia;kontrahent;nip;netto;vat;brutto).",
     );
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
         bytes,
         mapping,
       });
-      return NextResponse.json({ preview: report });
+      return NextResponse.json(await localizePayload({ preview: report }));
     }
     const report = await importInvoicesCsv(pool, {
       organizationId,
@@ -95,10 +95,10 @@ export async function POST(request: Request) {
       bytes,
       mapping,
     });
-    return NextResponse.json({ report }, { status: 201 });
+    return NextResponse.json(await localizePayload({ report }), { status: 201 });
   } catch (error) {
     if (error instanceof OnboardingError) {
-      return jsonError(error.status, error.message, error.extra);
+      return await jsonError(error.status, error.message, error.extra);
     }
     throw error;
   }

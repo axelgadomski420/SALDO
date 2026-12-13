@@ -30,13 +30,13 @@ export async function guardDocument(
   permission: Permission,
 ): Promise<GuardResult> {
   const pool = getPool();
-  if (!pool) return { ok: false, response: databaseNotConfigured() };
+  if (!pool) return { ok: false, response: await databaseNotConfigured() };
   const user = await currentUser(pool);
   if (!user) {
-    return { ok: false, response: jsonError(401, "Nie jesteś zalogowany.") };
+    return { ok: false, response: await jsonError(401, "Nie jesteś zalogowany.") };
   }
   if (!UUID_PATTERN.test(documentId)) {
-    return { ok: false, response: jsonError(404, "Nie znaleziono dokumentu.") };
+    return { ok: false, response: await jsonError(404, "Nie znaleziono dokumentu.") };
   }
   const { rows } = await pool.query(
     `select d.organization_id, m.role
@@ -48,20 +48,20 @@ export async function guardDocument(
   );
   const row = rows[0] as { organization_id: string; role: Role } | undefined;
   if (!row) {
-    return { ok: false, response: jsonError(404, "Nie znaleziono dokumentu.") };
+    return { ok: false, response: await jsonError(404, "Nie znaleziono dokumentu.") };
   }
   const legalBlock = await legalAcceptanceBlock(pool, user.id, permission);
   if (legalBlock) {
     return {
       ok: false,
-      response: jsonError(403, legalBlock, { legalAcceptanceRequired: true }),
+      response: await jsonError(403, legalBlock, { legalAcceptanceRequired: true }),
     };
   }
   const policyBlock = await mfaPolicyBlock(pool, user, row.organization_id, row.role);
   if (policyBlock) {
     return {
       ok: false,
-      response: jsonError(403, policyBlock, { mfaEnrollmentRequired: true }),
+      response: await jsonError(403, policyBlock, { mfaEnrollmentRequired: true }),
     };
   }
   if (permissionRequiresBilling(permission)) {
@@ -69,7 +69,7 @@ export async function guardDocument(
     if (access && !access.writable) {
       return {
         ok: false,
-        response: jsonError(402, access.reasonPl, {
+        response: await jsonError(402, access.reasonPl, {
           billingRequired: true,
           billingState: access.state,
         }),
@@ -79,7 +79,7 @@ export async function guardDocument(
   if (!can(row.role, permission)) {
     return {
       ok: false,
-      response: jsonError(403, "Twoja rola nie pozwala na tę operację na dokumentach."),
+      response: await jsonError(403, "Twoja rola nie pozwala na tę operację na dokumentach."),
     };
   }
   return {

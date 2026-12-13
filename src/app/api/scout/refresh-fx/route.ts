@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import {
-  databaseNotConfigured,
-  jsonError,
-  readJsonBody,
-} from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import {
   ScoutLegalError,
@@ -18,7 +14,7 @@ import {
  */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
   const organizationId = body?.organizationId;
   const guard = await guardOrganization(pool, organizationId, "agents:run");
@@ -28,13 +24,13 @@ export async function POST(request: Request) {
       organizationId: organizationId as string,
       actorUserId: guard.user.id,
     });
-    return NextResponse.json({
+    return NextResponse.json(await localizePayload({
       ...result,
       fxRates: await listCachedFxRates(pool),
-    });
+    }));
   } catch (error) {
     if (error instanceof ScoutLegalError) {
-      return jsonError(error.status, error.message);
+      return await jsonError(error.status, error.message);
     }
     throw error;
   }

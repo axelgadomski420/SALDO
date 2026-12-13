@@ -1,4 +1,5 @@
-import { t } from "@/domain/i18n";
+import { languageOf, t } from "@/domain/i18n";
+import { translatePhrase } from "@/domain/phrase";
 import { formatMoney } from "@/domain/money";
 import { getPool } from "@/server/db";
 import { requestLocale } from "@/server/i18n";
@@ -36,7 +37,7 @@ export default async function HomePage() {
           <a href="/ngo">NGO PRO</a>
           <a href="/agents">{tr("nav.agents")}</a>
           <a href="/strategy">{tr("nav.strategy")}</a>
-          <a href="/scout-legal">SCOUT i LEGAL</a>
+          <a href="/scout-legal">{translatePhrase(languageOf(locale), "SCOUT i LEGAL")}</a>
           <a href="/operator">OPERATOR</a>
           <a href="/autonomy">{tr("nav.autonomy")}</a>
           <a href="/learning">LEARNING</a>
@@ -75,9 +76,9 @@ export default async function HomePage() {
           {PLANS.map((plan) => (
             <article key={plan.id} className="plan">
               <h3>{plan.name}</h3>
-              <p className="audience">{plan.audience}</p>
+              <p className="audience">{translatePhrase(languageOf(locale), plan.audience)}</p>
               <p className="price">
-                {formatMoney(plan.monthlyNet)}
+                {formatMoney(plan.monthlyNet, locale)}
                 <span> {tr("home.netMonthly")}</span>
               </p>
             </article>
@@ -93,8 +94,8 @@ export default async function HomePage() {
           {MODULES.map((mod) => (
             <li key={mod.id}>
               <div>
-                <strong>{mod.name}</strong>
-                <span>{mod.responsibility}</span>
+                <strong>{translatePhrase(languageOf(locale), mod.name)}</strong>
+                <span>{translatePhrase(languageOf(locale), mod.responsibility)}</span>
               </div>
               <span className={`badge badge-${mod.status}`}>
                 {mod.status === "foundation"

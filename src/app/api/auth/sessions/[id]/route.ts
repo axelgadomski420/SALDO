@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { revokeSession } from "@/server/auth/account";
 import { requestMetadata } from "@/server/auth/audit";
 import { requireUser } from "@/server/auth/http";
-import { clearSessionCookie, jsonError } from "@/server/http";
+import { clearSessionCookie, jsonError, localizePayload } from "@/server/http";
 
 export async function DELETE(
   request: Request,
@@ -12,8 +12,8 @@ export async function DELETE(
   if (!ctx.ok) return ctx.response;
   const { id } = await context.params;
   const revoked = await revokeSession(ctx.pool, ctx.user.id, id, requestMetadata(request));
-  if (!revoked) return jsonError(404, "Nie znaleziono sesji.");
-  const response = NextResponse.json({ ok: true });
+  if (!revoked) return await jsonError(404, "Nie znaleziono sesji.");
+  const response = NextResponse.json(await localizePayload({ ok: true }));
   if (id === ctx.user.sessionId) clearSessionCookie(response);
   return response;
 }

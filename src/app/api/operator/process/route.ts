@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { processOperatorTasks } from "@/server/operator/service";
 
@@ -11,9 +11,9 @@ import { processOperatorTasks } from "@/server/operator/service";
  */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(
     pool,
     body.organizationId,
@@ -24,5 +24,5 @@ export async function POST(request: Request) {
     organizationId: body.organizationId as string,
     limit: typeof body.limit === "number" ? body.limit : 20,
   });
-  return NextResponse.json(result);
+  return NextResponse.json(await localizePayload(result));
 }

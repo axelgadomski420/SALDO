@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { AGENTS } from "@/domain/agents";
 import { listExperiences } from "@/server/agents/experiences";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 
 const KINDS = [
@@ -22,7 +22,7 @@ const OUTCOMES = ["pending", "confirmed", "refuted", "partial"];
 /** Collective-learning experiences of the organization, with filters. */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
   const organizationId = params.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "twin:read");
@@ -32,13 +32,13 @@ export async function GET(request: Request) {
   const kind = params.get("kind");
   const outcome = params.get("outcome");
   if (agentId !== null && !AGENTS.some((a) => a.id === agentId)) {
-    return jsonError(400, "Nieznany agent.");
+    return await jsonError(400, "Nieznany agent.");
   }
   if (kind !== null && !KINDS.includes(kind)) {
-    return jsonError(400, "Nieznany rodzaj doświadczenia.");
+    return await jsonError(400, "Nieznany rodzaj doświadczenia.");
   }
   if (outcome !== null && !OUTCOMES.includes(outcome)) {
-    return jsonError(400, "Nieznany wynik doświadczenia.");
+    return await jsonError(400, "Nieznany wynik doświadczenia.");
   }
 
   const experiences = await listExperiences(pool, organizationId as string, {
@@ -46,5 +46,5 @@ export async function GET(request: Request) {
     kind,
     outcome,
   });
-  return NextResponse.json({ experiences });
+  return NextResponse.json(await localizePayload({ experiences }));
 }

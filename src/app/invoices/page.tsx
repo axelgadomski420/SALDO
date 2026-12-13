@@ -1,5 +1,7 @@
 "use client";
 
+import { ph } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
@@ -46,14 +48,14 @@ interface LineDraft {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  draft: "Szkic",
-  sending: "Wysyłanie…",
-  sent: "Wysłana, oczekuje na KSeF",
-  accepted: "Przyjęta przez KSeF",
-  rejected: "Odrzucona przez KSeF",
-  error: "Błąd wysyłki",
-  needs_reconciliation: "Wymaga uzgodnienia",
-  imported: "Historyczna (import CSV, poza KSeF)",
+  get draft() { return ph("Szkic"); },
+  get sending() { return ph("Wysyłanie…"); },
+  get sent() { return ph("Wysłana, oczekuje na KSeF"); },
+  get accepted() { return ph("Przyjęta przez KSeF"); },
+  get rejected() { return ph("Odrzucona przez KSeF"); },
+  get error() { return ph("Błąd wysyłki"); },
+  get needs_reconciliation() { return ph("Wymaga uzgodnienia"); },
+  get imported() { return ph("Historyczna (import CSV, poza KSeF)"); },
 };
 
 const emptyLine = (): LineDraft => ({
@@ -122,12 +124,12 @@ export default function InvoicesPage() {
         error?: string;
       };
       if (!response.ok) {
-        setError(data.error ?? "Nie udało się pobrać faktur.");
+        setError(data.error ?? ph("Nie udało się pobrać faktur."));
         return;
       }
       setInvoices(data.invoices ?? []);
     } catch {
-      setError("Brak połączenia z serwerem SALDO.");
+      setError(ph("Brak połączenia z serwerem SALDO."));
     }
   }, []);
 
@@ -140,7 +142,7 @@ export default function InvoicesPage() {
           error?: string;
         };
         if (!response.ok) {
-          setError(data.error ?? "Nie udało się pobrać organizacji.");
+          setError(data.error ?? ph("Nie udało się pobrać organizacji."));
           return;
         }
         const orgs = data.organizations ?? [];
@@ -150,7 +152,7 @@ export default function InvoicesPage() {
           await loadInvoices(orgs[0].id);
         }
       } catch {
-        setError("Brak połączenia z serwerem SALDO.");
+        setError(ph("Brak połączenia z serwerem SALDO."));
       }
     })();
   }, [loadInvoices]);
@@ -195,13 +197,13 @@ export default function InvoicesPage() {
         setError([data.error, fieldErrors].filter(Boolean).join(" "));
         return;
       }
-      setNotice(`Faktura ${data.invoice.number} zapisana jako szkic.`);
+      setNotice(ph("Faktura {0} zapisana jako szkic.", data.invoice.number));
       setBuyerName("");
       setBuyerNip("");
       setLines([emptyLine()]);
       await loadInvoices(organizationId);
     } catch {
-      setError("Brak połączenia z serwerem SALDO. Spróbuj ponownie.");
+      setError(ph("Brak połączenia z serwerem SALDO. Spróbuj ponownie."));
     } finally {
       setBusy(null);
     }
@@ -211,7 +213,7 @@ export default function InvoicesPage() {
     if (
       action === "send" &&
       !window.confirm(
-        `Wysłać fakturę ${invoice.number} (${formatMinor(invoice.grossMinor)} zł brutto) do KSeF? Po przyjęciu przez KSeF faktury nie da się wycofać — tylko skorygować.`,
+        ph("Wysłać fakturę {0} ({1} zł brutto) do KSeF? Po przyjęciu przez KSeF faktury nie da się wycofać — tylko skorygować.", invoice.number, formatMinor(invoice.grossMinor)),
       )
     ) {
       return;
@@ -233,18 +235,16 @@ export default function InvoicesPage() {
         error?: string;
       };
       if (!response.ok || !data.invoice) {
-        setError(data.error ?? "Operacja nie powiodła się.");
+        setError(data.error ?? ph("Operacja nie powiodła się."));
       } else {
         setNotice(
-          `Faktura ${data.invoice.number}: ${STATUS_LABELS[data.invoice.status] ?? data.invoice.status}${
-            data.invoice.ksefNumber ? `, numer KSeF ${data.invoice.ksefNumber}` : ""
-          }.`,
+          ph("Faktura {0}: {1}{2}.", data.invoice.number, STATUS_LABELS[data.invoice.status] ?? data.invoice.status, data.invoice.ksefNumber ? `, numer KSeF ${data.invoice.ksefNumber}` : ""),
         );
       }
       await loadInvoices(organizationId);
     } catch {
       setError(
-        "Brak połączenia z serwerem SALDO. Jeśli wysyłka trwała, odśwież status zamiast wysyłać ponownie.",
+        ph("Brak połączenia z serwerem SALDO. Jeśli wysyłka trwała, odśwież status zamiast wysyłać ponownie."),
       );
       await loadInvoices(organizationId);
     } finally {
@@ -268,22 +268,17 @@ export default function InvoicesPage() {
         >
           SALDO
         </Link>
-        <span className="stage">Faktury sprzedażowe</span>
+        <span className="stage">{ph("Faktury sprzedażowe")}</span>
       </header>
-      <h1>Faktury i KSeF</h1>
+      <h1>{ph("Faktury i KSeF")}</h1>
       <p className="lede">
-        Wystaw fakturę w strukturze FA(3) i wyślij ją do KSeF w sesji
-        interaktywnej. SALDO zapisuje status przed wysyłką i nigdy nie wysyła
-        tej samej faktury dwa razy — przy niejednoznacznym wyniku uzgadnia ją
-        z KSeF po referencji. Po przyjęciu pobiera UPO do dokumentów.
-      </p>
+        {ph("Wystaw fakturę w strukturze FA(3) i wyślij ją do KSeF w sesji interaktywnej. SALDO zapisuje status przed wysyłką i nigdy nie wysyła tej samej faktury dwa razy — przy niejednoznacznym wyniku uzgadnia ją z KSeF po referencji. Po przyjęciu pobiera UPO do dokumentów.")}</p>
 
       {error && (
         <div className="form-error" role="alert" style={{ marginTop: 24 }}>
           {error}{" "}
           <Link href="/login" style={{ color: "var(--accent)" }}>
-            Przejdź do logowania
-          </Link>
+            {ph("Przejdź do logowania")}</Link>
         </div>
       )}
       {notice && (
@@ -294,18 +289,16 @@ export default function InvoicesPage() {
 
       {organizations.length === 0 && !error && (
         <div className="form-ok" role="status" style={{ marginTop: 24 }}>
-          Nie masz jeszcze organizacji.{" "}
+          {ph("Nie masz jeszcze organizacji.")}{" "}
           <Link href="/onboarding" style={{ color: "var(--accent)" }}>
-            Dodaj firmę lub organizację
-          </Link>
-          , aby wystawiać faktury.
-        </div>
+            {ph("Dodaj firmę lub organizację")}</Link>
+          {ph(", aby wystawiać faktury.")}</div>
       )}
 
       {organizations.length > 0 && (
         <form className="card" onSubmit={onCreate}>
           <label className="field">
-            <span>Organizacja (sprzedawca)</span>
+            <span>{ph("Organizacja (sprzedawca)")}</span>
             <select
               value={organizationId}
               onChange={(e) => {
@@ -316,19 +309,17 @@ export default function InvoicesPage() {
               {organizations.map((org) => (
                 <option key={org.id} value={org.id}>
                   {org.legalName}
-                  {org.nip ? ` · NIP ${org.nip}` : " · brak NIP"}
+                  {org.nip ? ` · NIP ${org.nip}` : ph("· brak NIP")}
                 </option>
               ))}
             </select>
           </label>
           {organization && !organization.nip && (
             <div className="form-error" role="alert">
-              Ta organizacja nie ma zapisanego NIP — faktura FA(3) wymaga NIP
-              sprzedawcy. Uzupełnij go w danych organizacji.
-            </div>
+              {ph("Ta organizacja nie ma zapisanego NIP — faktura FA(3) wymaga NIP sprzedawcy. Uzupełnij go w danych organizacji.")}</div>
           )}
           <label className="field">
-            <span>Adres sprzedawcy (ulica i numer)</span>
+            <span>{ph("Adres sprzedawcy (ulica i numer)")}</span>
             <input
               value={sellerAddressLine1}
               onChange={(e) => setSellerAddressLine1(e.target.value)}
@@ -336,14 +327,14 @@ export default function InvoicesPage() {
             />
           </label>
           <label className="field">
-            <span>Kod pocztowy i miejscowość sprzedawcy</span>
+            <span>{ph("Kod pocztowy i miejscowość sprzedawcy")}</span>
             <input
               value={sellerAddressLine2}
               onChange={(e) => setSellerAddressLine2(e.target.value)}
             />
           </label>
           <label className="field">
-            <span>Nabywca (nazwa albo imię i nazwisko)</span>
+            <span>{ph("Nabywca (nazwa albo imię i nazwisko)")}</span>
             <input
               value={buyerName}
               onChange={(e) => setBuyerName(e.target.value)}
@@ -351,7 +342,7 @@ export default function InvoicesPage() {
             />
           </label>
           <label className="field">
-            <span>NIP nabywcy (puste dla konsumenta bez NIP)</span>
+            <span>{ph("NIP nabywcy (puste dla konsumenta bez NIP)")}</span>
             <input
               value={buyerNip}
               onChange={(e) => setBuyerNip(e.target.value)}
@@ -359,21 +350,21 @@ export default function InvoicesPage() {
             />
           </label>
           <label className="field">
-            <span>Adres nabywcy (opcjonalnie)</span>
+            <span>{ph("Adres nabywcy (opcjonalnie)")}</span>
             <input
               value={buyerAddressLine1}
               onChange={(e) => setBuyerAddressLine1(e.target.value)}
             />
           </label>
           <label className="field">
-            <span>Kod pocztowy i miejscowość nabywcy (opcjonalnie)</span>
+            <span>{ph("Kod pocztowy i miejscowość nabywcy (opcjonalnie)")}</span>
             <input
               value={buyerAddressLine2}
               onChange={(e) => setBuyerAddressLine2(e.target.value)}
             />
           </label>
           <label className="field">
-            <span>Waluta faktury</span>
+            <span>{ph("Waluta faktury")}</span>
             <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
               <option value="PLN">PLN</option>
               <option value="EUR">EUR</option>
@@ -382,14 +373,10 @@ export default function InvoicesPage() {
           </label>
           {currency !== "PLN" && (
             <p className="status-empty">
-              Kwoty pozycji podaj w {currency}. VAT i księgowość przeliczymy na PLN
-              kursem NBP (tabela A) z ostatniego dnia roboczego przed wcześniejszą
-              z dat: wystawienia i sprzedaży (art. 31a ustawy o VAT). Brak kursu
-              w cache = jawny błąd, bez zgadywania.
-            </p>
+              {ph("Kwoty pozycji podaj w")}{" "}{currency}{ph(". VAT i księgowość przeliczymy na PLN kursem NBP (tabela A) z ostatniego dnia roboczego przed wcześniejszą z dat: wystawienia i sprzedaży (art. 31a ustawy o VAT). Brak kursu w cache = jawny błąd, bez zgadywania.")}</p>
           )}
           <label className="field">
-            <span>Data wystawienia</span>
+            <span>{ph("Data wystawienia")}</span>
             <input
               type="date"
               value={issueDate}
@@ -398,7 +385,7 @@ export default function InvoicesPage() {
             />
           </label>
           <label className="field">
-            <span>Data sprzedaży (puste, gdy równa dacie wystawienia)</span>
+            <span>{ph("Data sprzedaży (puste, gdy równa dacie wystawienia)")}</span>
             <input
               type="date"
               value={saleDate}
@@ -406,7 +393,7 @@ export default function InvoicesPage() {
             />
           </label>
           <label className="field">
-            <span>Termin płatności (do prognozy płynności)</span>
+            <span>{ph("Termin płatności (do prognozy płynności)")}</span>
             <input
               type="date"
               value={paymentDueDate}
@@ -415,8 +402,7 @@ export default function InvoicesPage() {
           </label>
 
           <h2 className="section-title" style={{ margin: 0 }}>
-            Pozycje
-          </h2>
+            {ph("Pozycje")}</h2>
           {lines.map((line, index) => (
             <div
               key={index}
@@ -429,7 +415,7 @@ export default function InvoicesPage() {
               }}
             >
               <label className="field">
-                <span>Nazwa towaru lub usługi</span>
+                <span>{ph("Nazwa towaru lub usługi")}</span>
                 <input
                   value={line.name}
                   onChange={(e) => updateLine(index, { name: e.target.value })}
@@ -444,14 +430,14 @@ export default function InvoicesPage() {
                 }}
               >
                 <label className="field">
-                  <span>Jednostka</span>
+                  <span>{ph("Jednostka")}</span>
                   <input
                     value={line.unit}
                     onChange={(e) => updateLine(index, { unit: e.target.value })}
                   />
                 </label>
                 <label className="field">
-                  <span>Ilość</span>
+                  <span>{ph("Ilość")}</span>
                   <input
                     value={line.quantity}
                     onChange={(e) =>
@@ -462,7 +448,7 @@ export default function InvoicesPage() {
                   />
                 </label>
                 <label className="field">
-                  <span>Cena netto (zł)</span>
+                  <span>{ph("Cena netto (zł)")}</span>
                   <input
                     value={line.unitNet}
                     onChange={(e) =>
@@ -473,7 +459,7 @@ export default function InvoicesPage() {
                   />
                 </label>
                 <label className="field">
-                  <span>Stawka VAT</span>
+                  <span>{ph("Stawka VAT")}</span>
                   <select
                     value={line.vatRate}
                     onChange={(e) =>
@@ -483,8 +469,8 @@ export default function InvoicesPage() {
                     <option value="23">23%</option>
                     <option value="8">8%</option>
                     <option value="5">5%</option>
-                    <option value="0">0% (krajowa)</option>
-                    <option value="zw">zw (zwolniona)</option>
+                    <option value="0">{ph("0% (krajowa)")}</option>
+                    <option value="zw">{ph("zw (zwolniona)")}</option>
                   </select>
                 </label>
               </div>
@@ -497,8 +483,7 @@ export default function InvoicesPage() {
                     setLines((current) => current.filter((_, i) => i !== index))
                   }
                 >
-                  Usuń pozycję
-                </button>
+                  {ph("Usuń pozycję")}</button>
               )}
             </div>
           ))}
@@ -508,16 +493,15 @@ export default function InvoicesPage() {
             style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--panel-border)" }}
             onClick={() => setLines((current) => [...current, emptyLine()])}
           >
-            Dodaj pozycję
-          </button>
+            {ph("Dodaj pozycję")}</button>
 
           {hasExemptLine && (
             <label className="field">
-              <span>Podstawa zwolnienia z VAT (wymagana dla stawki zw)</span>
+              <span>{ph("Podstawa zwolnienia z VAT (wymagana dla stawki zw)")}</span>
               <input
                 value={exemptionBasis}
                 onChange={(e) => setExemptionBasis(e.target.value)}
-                placeholder="np. art. 113 ust. 1 ustawy o VAT"
+                placeholder={ph("np. art. 113 ust. 1 ustawy o VAT")}
                 required
               />
             </label>
@@ -525,13 +509,12 @@ export default function InvoicesPage() {
 
           {totals && (
             <div className="form-ok" role="status">
-              Netto {formatMinor(totals.netMinor)} {currency} · VAT{" "}
+              {ph("Netto")}{" "}{formatMinor(totals.netMinor)} {currency} {" "}{ph("· VAT")}{" "}
               {formatMinor(totals.vatMinor)} {currency} ·{" "}
-              <strong>Brutto {formatMinor(totals.grossMinor)} {currency}</strong>
+              <strong>{ph("Brutto")}{" "}{formatMinor(totals.grossMinor)} {currency}</strong>
               {totals.summaries.map((summary) => (
                 <div key={summary.vatRate}>
-                  Stawka {summary.vatRate === "zw" ? "zw" : `${summary.vatRate}%`}:
-                  netto {formatMinor(summary.netMinor)} {currency}, VAT{" "}
+                  {ph("Stawka")}{" "}{summary.vatRate === "zw" ? "zw" : `${summary.vatRate}%`}{ph(": netto")}{" "}{formatMinor(summary.netMinor)} {currency}{ph(", VAT")}{" "}
                   {formatMinor(summary.vatMinor)} {currency}
                 </div>
               ))}
@@ -543,16 +526,15 @@ export default function InvoicesPage() {
             type="submit"
             disabled={busy !== null || !totals || !organization?.nip}
           >
-            {busy === "create" ? "Zapisywanie…" : "Zapisz fakturę jako szkic"}
+            {busy === "create" ? "Zapisywanie…" : ph("Zapisz fakturę jako szkic")}
           </button>
         </form>
       )}
 
       {invoices.length > 0 && (
-        <section aria-label="Faktury organizacji" style={{ marginTop: 28 }}>
+        <section aria-label={ph("Faktury organizacji")} style={{ marginTop: 28 }}>
           <h2 className="section-title" style={{ marginTop: 0 }}>
-            Faktury
-          </h2>
+            {ph("Faktury")}</h2>
           <ul className="modules">
             {invoices.map((invoice) => (
               <li key={invoice.id} style={{ alignItems: "flex-start" }}>
@@ -567,11 +549,11 @@ export default function InvoicesPage() {
                     {invoice.ksefNumber
                       ? ` · numer KSeF ${invoice.ksefNumber}`
                       : ""}
-                    {invoice.upoDocumentId ? " · UPO zapisane w dokumentach" : ""}
+                    {invoice.upoDocumentId ? ph("· UPO zapisane w dokumentach") : ""}
                     {invoice.currency && invoice.currency !== "PLN"
                       ? invoice.baseGrossMinor !== null && invoice.baseGrossMinor !== undefined
-                        ? ` · brutto ${formatMinor(invoice.baseGrossMinor)} zł, VAT ${formatMinor(invoice.baseVatMinor ?? 0)} zł (kurs NBP ${invoice.fxRate ?? "—"} z ${invoice.fxRateDate ?? "—"}${invoice.fxTableNo ? `, tabela ${invoice.fxTableNo}` : ""})`
-                        : " · brak wyceny PLN (brak kursu NBP)"
+                        ? ph("· brutto {0} zł, VAT {1} zł (kurs NBP {2} z {3}{4})", formatMinor(invoice.baseGrossMinor), formatMinor(invoice.baseVatMinor ?? 0), invoice.fxRate ?? "—", invoice.fxRateDate ?? "—", invoice.fxTableNo ? `, tabela ${invoice.fxTableNo}` : "")
+                        : ph("· brak wyceny PLN (brak kursu NBP)")
                       : ""}
                   </span>
                   {invoice.lastError && (
@@ -588,8 +570,8 @@ export default function InvoicesPage() {
                         onClick={() => void onInvoiceAction(invoice, "send")}
                       >
                         {busy === `send:${invoice.id}`
-                          ? "Wysyłanie do KSeF…"
-                          : "Wyślij do KSeF"}
+                          ? ph("Wysyłanie do KSeF…")
+                          : ph("Wyślij do KSeF")}
                       </button>
                     )}
                     {(invoice.status === "sent" ||
@@ -604,7 +586,7 @@ export default function InvoicesPage() {
                       >
                         {busy === `refresh:${invoice.id}`
                           ? "Sprawdzanie…"
-                          : "Odśwież status i UPO"}
+                          : ph("Odśwież status i UPO")}
                       </button>
                     )}
                     {invoice.upoDocumentId && (
@@ -612,8 +594,7 @@ export default function InvoicesPage() {
                         href="/documents"
                         style={{ color: "var(--accent)", alignSelf: "center" }}
                       >
-                        Zobacz UPO w dokumentach
-                      </Link>
+                        {ph("Zobacz UPO w dokumentach")}</Link>
                     )}
                   </div>
                 </div>

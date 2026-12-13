@@ -1,5 +1,7 @@
 "use client";
 
+import { ph } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -37,9 +39,9 @@ interface Schedule {
 
 const STATUS_LABELS: Record<string, string> = {
   queued: "oczekuje",
-  running: "wykonuje się",
+  get running() { return ph("wykonuje się"); },
   done: "wykonane",
-  failed: "dead-letter (błąd po wszystkich próbach)",
+  get failed() { return ph("dead-letter (błąd po wszystkich próbach)"); },
   blocked: "zablokowane",
   cancelled: "anulowane",
 };
@@ -49,7 +51,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const data = (await response.json().catch(() => ({}))) as T & {
     error?: string;
   };
-  if (!response.ok) throw new Error(data.error ?? "Żądanie nie powiodło się.");
+  if (!response.ok) throw new Error(data.error ?? ph("Żądanie nie powiodło się."));
   return data;
 }
 
@@ -98,7 +100,7 @@ export default function OperatorPage() {
         setError(
           caught instanceof Error
             ? caught.message
-            : "Brak połączenia z serwerem SALDO.",
+            : ph("Brak połączenia z serwerem SALDO."),
         );
       }
     })();
@@ -113,7 +115,7 @@ export default function OperatorPage() {
       await load(organizationId);
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Operacja nie powiodła się.",
+        caught instanceof Error ? caught.message : ph("Operacja nie powiodła się."),
       );
     } finally {
       setBusy(false);
@@ -131,22 +133,20 @@ export default function OperatorPage() {
     <main className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
-        <nav className="nav-links" aria-label="Nawigacja">
-          <Link href="/">Pulpit</Link>
-          <Link href="/agents">Agenci</Link>
+        <nav className="nav-links" aria-label={ph("Nawigacja")}>
+          <Link href="/">{ph("Pulpit")}</Link>
+          <Link href="/agents">{ph("Agenci")}</Link>
           <Link href="/learning">LEARNING</Link>
-          <Link href="/strategy">Strategia</Link>
+          <Link href="/strategy">{ph("Strategia")}</Link>
           <Link href="/briefing">Briefing</Link>
         </nav>
       </header>
 
       <section className="hero">
-        <p className="eyebrow">SALDO COLLECTIVE · Etap III</p>
-        <h1>OPERATOR robi bezpieczną robotę w tle.</h1>
+        <p className="eyebrow">{ph("SALDO COLLECTIVE · Etap III")}</p>
+        <h1>{ph("OPERATOR robi bezpieczną robotę w tle.")}</h1>
         <p className="lede">
-          Kolejka zadań wewnętrznych z harmonogramami, ponownymi próbami i
-          śladem PCAFE-lite (plan, kontrola, działanie, weryfikacja, dowód).
-          {boundary ? ` ${boundary}` : ""}
+          {ph("Kolejka zadań wewnętrznych z harmonogramami, ponownymi próbami i śladem PCAFE-lite (plan, kontrola, działanie, weryfikacja, dowód).")}{boundary ? ` ${boundary}` : ""}
         </p>
       </section>
 
@@ -155,7 +155,7 @@ export default function OperatorPage() {
 
       {organizations.length > 1 ? (
         <label className="field" style={{ maxWidth: 420, marginBottom: 16 }}>
-          <span>Organizacja</span>
+          <span>{ph("Organizacja")}</span>
           <select
             value={organizationId}
             onChange={(e) => {
@@ -173,10 +173,10 @@ export default function OperatorPage() {
       ) : null}
 
       <section className="panel">
-        <h2>ZAKOLEJKUJ ZADANIE</h2>
+        <h2>{ph("ZAKOLEJKUJ ZADANIE")}</h2>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
           <label className="field" style={{ minWidth: 320 }}>
-            <span>Rodzaj zadania (tylko bezpieczne, wewnętrzne)</span>
+            <span>{ph("Rodzaj zadania (tylko bezpieczne, wewnętrzne)")}</span>
             <select value={kind} onChange={(e) => setKind(e.target.value)}>
               {kinds.map((item) => (
                 <option key={item.kind} value={item.kind}>
@@ -195,41 +195,39 @@ export default function OperatorPage() {
                   idempotencyKey: `${kind}:manual:${Date.now()}`,
                 });
                 return data.created
-                  ? "Zadanie zakolejkowane."
-                  : "Zadanie o tym kluczu idempotencji już istnieje.";
+                  ? ph("Zadanie zakolejkowane.")
+                  : ph("Zadanie o tym kluczu idempotencji już istnieje.");
               })
             }
           >
-            Zakolejkuj
-          </button>
+            {ph("Zakolejkuj")}</button>
           <button
             className="button"
             disabled={busy || !organizationId}
             onClick={() =>
               void act(async () => {
                 const data = await post("/api/operator/process", { limit: 20 });
-                return `Przetworzono kolejkę: wykonane ${String(data.done)}, do ponowienia ${String(data.retried)}, dead-letter ${String(data.failed)}, zablokowane ${String(data.blocked)}.`;
+                return ph("Przetworzono kolejkę: wykonane {0}, do ponowienia {1}, dead-letter {2}, zablokowane {3}.", String(data.done), String(data.retried), String(data.failed), String(data.blocked));
               })
             }
           >
-            Przetwórz kolejkę teraz
-          </button>
+            {ph("Przetwórz kolejkę teraz")}</button>
         </div>
       </section>
 
       <section className="panel">
-        <h2>HARMONOGRAMY CYKLICZNE</h2>
+        <h2>{ph("HARMONOGRAMY CYKLICZNE")}</h2>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 16 }}>
           <label className="field" style={{ minWidth: 200 }}>
-            <span>Częstotliwość</span>
+            <span>{ph("Częstotliwość")}</span>
             <select value={cadence} onChange={(e) => setCadence(e.target.value)}>
               <option value="daily">codziennie</option>
-              <option value="weekly">co tydzień</option>
-              <option value="monthly">co miesiąc</option>
+              <option value="weekly">{ph("co tydzień")}</option>
+              <option value="monthly">{ph("co miesiąc")}</option>
             </select>
           </label>
           <label className="field" style={{ minWidth: 140 }}>
-            <span>Godzina (Europe/Warsaw)</span>
+            <span>{ph("Godzina (Europe/Warsaw)")}</span>
             <input
               type="number"
               min={0}
@@ -254,15 +252,14 @@ export default function OperatorPage() {
                     enabled: true,
                   }),
                 });
-                return "Harmonogram zapisany; cron OPERATORA materializuje zadania w terminie.";
+                return ph("Harmonogram zapisany; cron OPERATORA materializuje zadania w terminie.");
               })
             }
           >
-            Zapisz harmonogram dla wybranego zadania
-          </button>
+            {ph("Zapisz harmonogram dla wybranego zadania")}</button>
         </div>
         {schedules.length === 0 ? (
-          <p className="status-empty">Brak harmonogramów cyklicznych.</p>
+          <p className="status-empty">{ph("Brak harmonogramów cyklicznych.")}</p>
         ) : (
           <ul className="modules">
             {schedules.map((schedule) => (
@@ -271,10 +268,10 @@ export default function OperatorPage() {
                   <strong>{schedule.label}</strong>
                   <span>
                     {schedule.cadence} o {schedule.hour}:00 ·{" "}
-                    {schedule.enabled ? "włączony" : "wyłączony"} · następny:{" "}
+                    {schedule.enabled ? ph("włączony") : ph("wyłączony")} {" "}{ph("· następny:")}{" "}
                     {schedule.nextRunAt.slice(0, 16).replace("T", " ")} UTC
                     {schedule.lastRunAt
-                      ? ` · ostatni: ${schedule.lastRunAt.slice(0, 10)}`
+                      ? ph("· ostatni: {0}", schedule.lastRunAt.slice(0, 10))
                       : ""}
                   </span>
                 </div>
@@ -295,12 +292,12 @@ export default function OperatorPage() {
                         }),
                       });
                       return schedule.enabled
-                        ? "Harmonogram wyłączony."
-                        : "Harmonogram włączony.";
+                        ? ph("Harmonogram wyłączony.")
+                        : ph("Harmonogram włączony.");
                     })
                   }
                 >
-                  {schedule.enabled ? "Wyłącz" : "Włącz"}
+                  {schedule.enabled ? ph("Wyłącz") : ph("Włącz")}
                 </button>
               </li>
             ))}
@@ -309,12 +306,10 @@ export default function OperatorPage() {
       </section>
 
       <section className="panel">
-        <h2>KOLEJKA I HISTORIA ZADAŃ</h2>
+        <h2>{ph("KOLEJKA I HISTORIA ZADAŃ")}</h2>
         {tasks.length === 0 ? (
           <p className="status-empty">
-            Brak zadań. Zakolejkuj pierwsze bezpieczne zadanie wewnętrzne albo
-            ustaw harmonogram.
-          </p>
+            {ph("Brak zadań. Zakolejkuj pierwsze bezpieczne zadanie wewnętrzne albo ustaw harmonogram.")}</p>
         ) : (
           <ul className="modules">
             {tasks.map((task) => (
@@ -324,11 +319,11 @@ export default function OperatorPage() {
                     {task.label} · {STATUS_LABELS[task.status] ?? task.status}
                   </strong>
                   <span>
-                    Próby: {task.attempts}/{task.maxAttempts} · źródło:{" "}
-                    {task.createdByKind} · termin:{" "}
+                    {ph("Próby:")}{" "}{task.attempts}/{task.maxAttempts} {" "}{ph("· źródło:")}{" "}
+                    {task.createdByKind} {" "}{ph("· termin:")}{" "}
                     {task.scheduledFor.slice(0, 16).replace("T", " ")} UTC
                   </span>
-                  {task.error ? <span>Błąd: {task.error}</span> : null}
+                  {task.error ? <span>{ph("Błąd:")}{" "}{task.error}</span> : null}
                   {task.steps.length > 0 ? (
                     <span>
                       PCAFE-lite:{" "}
@@ -350,12 +345,11 @@ export default function OperatorPage() {
                     onClick={() =>
                       void act(async () => {
                         await post(`/api/operator/tasks/${task.id}/cancel`, {});
-                        return "Zadanie anulowane.";
+                        return ph("Zadanie anulowane.");
                       })
                     }
                   >
-                    Anuluj
-                  </button>
+                    {ph("Anuluj")}</button>
                 ) : null}
               </li>
             ))}

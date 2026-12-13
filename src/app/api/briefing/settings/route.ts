@@ -4,7 +4,7 @@ import {
   saveBriefingSettings,
 } from "@/server/briefing/service";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 
 /**
@@ -14,17 +14,17 @@ import { guardOrganization } from "@/server/ksef/guard";
  */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "briefing:read");
   if (!guard.ok) return guard.response;
   const settings = await getBriefingSettings(pool, organizationId as string);
-  return NextResponse.json({ settings });
+  return NextResponse.json(await localizePayload({ settings }));
 }
 
 export async function PUT(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = (await readJsonBody(request)) ?? {};
   const guard = await guardOrganization(
     pool,
@@ -39,9 +39,9 @@ export async function PUT(request: Request) {
     body,
   );
   if (!result.ok) {
-    return jsonError(400, "Nieprawidłowe ustawienia briefingu.", {
+    return await jsonError(400, "Nieprawidłowe ustawienia briefingu.", {
       errors: result.errors,
     });
   }
-  return NextResponse.json({ settings: result.settings });
+  return NextResponse.json(await localizePayload({ settings: result.settings }));
 }

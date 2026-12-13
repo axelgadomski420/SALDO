@@ -13,6 +13,7 @@
  * Money is integer grosze; dates are YYYY-MM-DD.
  */
 import { timingSafeEqual } from "node:crypto";
+import { phraseFor, translatePhrase } from "./phrase.ts";
 import type { CashflowForecast } from "./forecast.ts";
 import { formatMoney } from "./money.ts";
 import { diffDays, type DigitalTwin } from "./twin.ts";
@@ -163,15 +164,19 @@ export function signedZl(minor: number): string {
   return minor > 0 ? `+${zl(minor)}` : zl(minor);
 }
 
-export function formatDatePl(date: string): string {
+export function formatDateFor(language: "pl" | "en", date: string): string {
   const parsed = new Date(`${date}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return date;
-  return new Intl.DateTimeFormat("pl-PL", {
+  return new Intl.DateTimeFormat(language === "en" ? "en-GB" : "pl-PL", {
     day: "numeric",
     month: "long",
     year: "numeric",
     timeZone: "UTC",
   }).format(parsed);
+}
+
+export function formatDatePl(date: string): string {
+  return formatDateFor("pl", date);
 }
 
 function headline(input: BriefingInput): string {
@@ -180,7 +185,7 @@ function headline(input: BriefingInput): string {
   if (!twin.hasData) {
     return en
       ? "No company data yet — connect KSeF, your bank or upload documents and SALDO will start daily monitoring."
-      : "Brak danych o firmie — podłącz KSeF, bank albo wgraj dokumenty, a SALDO zacznie codzienny monitoring.";
+      : phraseFor(input.language ?? "pl", "Brak danych o firmie — podłącz KSeF, bank albo wgraj dokumenty, a SALDO zacznie codzienny monitoring.");
   }
   const base = forecast.scenarios.find((s) => s.assumptions.id === "base");
   const critical = input.findings.filter(
@@ -189,38 +194,38 @@ function headline(input: BriefingInput): string {
   if (base?.firstNegativeDate) {
     return en
       ? `Liquidity risk: in the base scenario the balance falls below zero on ${base.firstNegativeDate} (minimum ${zl(base.minBalanceMinor)}).`
-      : `Ryzyko płynności: w scenariuszu bazowym saldo spada poniżej zera ${formatDatePl(base.firstNegativeDate)} (minimum ${zl(base.minBalanceMinor)}).`;
+      : phraseFor(input.language ?? "pl", "Ryzyko płynności: w scenariuszu bazowym saldo spada poniżej zera {0} (minimum {1}).", formatDateFor(input.language ?? "pl", base.firstNegativeDate), zl(base.minBalanceMinor));
   }
   if (critical > 0) {
     return en
       ? `The company is operating, but ${critical} critical finding${critical === 1 ? "" : "s"} need attention.`
-      : `Firma działa, ale ${critical} ${critical === 1 ? "ustalenie krytyczne wymaga" : "ustaleń krytycznych wymaga"} uwagi.`;
+      : phraseFor(input.language ?? "pl", "Firma działa, ale {0} {1} uwagi.", critical, critical === 1 ? phraseFor(input.language ?? "pl", "ustalenie krytyczne wymaga") : phraseFor(input.language ?? "pl", "ustaleń krytycznych wymaga"));
   }
   if (twin.receivables.overdueMinor > 0) {
     return en
       ? `Stable, but ${zl(twin.receivables.overdueMinor)} of receivables is overdue.`
-      : `Stabilnie, lecz ${zl(twin.receivables.overdueMinor)} należności jest po terminie płatności.`;
+      : phraseFor(input.language ?? "pl", "Stabilnie, lecz {0} należności jest po terminie płatności.", zl(twin.receivables.overdueMinor));
   }
   const health =
     twin.health.score !== null
       ? en
         ? ` Company health: ${twin.health.score}/100.`
-        : ` Kondycja firmy: ${twin.health.score}/100.`
+        : ` ${phraseFor(input.language ?? "pl", "Kondycja firmy: {0}/100.", twin.health.score)}`
       : "";
   return en
     ? `The company is stable — no critical risks in the 90-day forecast.${health}`
-    : `Firma jest stabilna — brak krytycznych ryzyk w prognozie 90 dni.${health}`;
+    : phraseFor(input.language ?? "pl", "Firma jest stabilna — brak krytycznych ryzyk w prognozie 90 dni.{0}", health);
 }
 
 function changesSection(input: BriefingInput): BriefingItem[] {
   const { twin, previous, activity } = input;
   const items: BriefingItem[] = [];
   if (!twin.hasData) {
-    return [{ text: "Brak danych: organizacja nie ma jeszcze rachunków, transakcji, faktur ani dokumentów." }];
+    return [{ text: phraseFor(input.language ?? "pl", "Brak danych: organizacja nie ma jeszcze rachunków, transakcji, faktur ani dokumentów.") }];
   }
   if (previous === null) {
     items.push({
-      text: "To pierwszy briefing tej organizacji — od jutra sekcja pokaże zmiany względem poprzedniego dnia.",
+      text: phraseFor(input.language ?? "pl", "To pierwszy briefing tej organizacji — od jutra sekcja pokaże zmiany względem poprzedniego dnia."),
     });
   } else {
     if (twin.cash.totalMinor !== null && previous.cashMinor !== null) {
@@ -228,17 +233,17 @@ function changesSection(input: BriefingInput): BriefingItem[] {
       items.push({
         text:
           delta === 0
-            ? `Saldo gotówki bez zmian: ${zl(twin.cash.totalMinor)}.`
-            : `Saldo gotówki ${signedZl(delta)} względem poprzedniego briefingu (obecnie ${zl(twin.cash.totalMinor)}).`,
+            ? phraseFor(input.language ?? "pl", "Saldo gotówki bez zmian: {0}.", zl(twin.cash.totalMinor))
+            : phraseFor(input.language ?? "pl", "Saldo gotówki {0} względem poprzedniego briefingu (obecnie {1}).", signedZl(delta), zl(twin.cash.totalMinor)),
       });
     } else {
-      items.push({ text: "Brak danych o saldzie gotówki do porównania dzień do dnia." });
+      items.push({ text: phraseFor(input.language ?? "pl", "Brak danych o saldzie gotówki do porównania dzień do dnia.") });
     }
     const receivablesDelta =
       twin.receivables.openMinor - previous.openReceivablesMinor;
     if (receivablesDelta !== 0) {
       items.push({
-        text: `Otwarte należności ${signedZl(receivablesDelta)} (obecnie ${zl(twin.receivables.openMinor)}, w tym przeterminowane ${zl(twin.receivables.overdueMinor)}).`,
+        text: phraseFor(input.language ?? "pl", "Otwarte należności {0} (obecnie {1}, w tym przeterminowane {2}).", signedZl(receivablesDelta), zl(twin.receivables.openMinor), zl(twin.receivables.overdueMinor)),
       });
     }
     if (twin.health.score !== null && previous.healthScore !== null) {
@@ -251,14 +256,14 @@ function changesSection(input: BriefingInput): BriefingItem[] {
     }
   }
   const fresh: string[] = [];
-  if (activity.newDocuments > 0) fresh.push(`${activity.newDocuments} nowych dokumentów`);
-  if (activity.newInvoices > 0) fresh.push(`${activity.newInvoices} nowych faktur sprzedażowych`);
-  if (activity.newTransactions > 0) fresh.push(`${activity.newTransactions} nowych transakcji`);
+  if (activity.newDocuments > 0) fresh.push(phraseFor(input.language ?? "pl", "{0} nowych dokumentów", activity.newDocuments));
+  if (activity.newInvoices > 0) fresh.push(phraseFor(input.language ?? "pl", "{0} nowych faktur sprzedażowych", activity.newInvoices));
+  if (activity.newTransactions > 0) fresh.push(phraseFor(input.language ?? "pl", "{0} nowych transakcji", activity.newTransactions));
   items.push({
     text:
       fresh.length > 0
-        ? `W ostatnich 24 h przybyło: ${fresh.join(", ")}.`
-        : "W ostatnich 24 h nie przybyło nowych dokumentów, faktur ani transakcji.",
+        ? phraseFor(input.language ?? "pl", "W ostatnich 24 h przybyło: {0}.", fresh.join(", "))
+        : phraseFor(input.language ?? "pl", "W ostatnich 24 h nie przybyło nowych dokumentów, faktur ani transakcji."),
   });
   return items;
 }
@@ -266,7 +271,7 @@ function changesSection(input: BriefingInput): BriefingItem[] {
 function futureSection(input: BriefingInput): BriefingItem[] {
   const { twin, forecast, date } = input;
   if (!twin.hasData) {
-    return [{ text: "Brak danych do prognozy — SALDO nie zgaduje przyszłości bez historii firmy." }];
+    return [{ text: phraseFor(input.language ?? "pl", "Brak danych do prognozy — SALDO nie zgaduje przyszłości bez historii firmy.") }];
   }
   const items: BriefingItem[] = [];
   const base = forecast.scenarios.find((s) => s.assumptions.id === "base");
@@ -274,18 +279,18 @@ function futureSection(input: BriefingInput): BriefingItem[] {
   if (base) {
     items.push({
       text: forecast.startingKnown
-        ? `Prognoza płynności (scenariusz bazowy, założenia jawne w SALDO FUTURE): najniższe saldo ${zl(base.minBalanceMinor)} dnia ${formatDatePl(base.minBalanceDate)}, na koniec 90 dni ${zl(base.endingMinor)}.`
-        : `Prognoza przepływów bez salda startowego (brak danych z banku): minimum przepływów ${zl(base.minBalanceMinor)} dnia ${formatDatePl(base.minBalanceDate)}.`,
+        ? phraseFor(input.language ?? "pl", "Prognoza płynności (scenariusz bazowy, założenia jawne w SALDO FUTURE): najniższe saldo {0} dnia {1}, na koniec 90 dni {2}.", zl(base.minBalanceMinor), formatDateFor(input.language ?? "pl", base.minBalanceDate), zl(base.endingMinor))
+        : phraseFor(input.language ?? "pl", "Prognoza przepływów bez salda startowego (brak danych z banku): minimum przepływów {0} dnia {1}.", zl(base.minBalanceMinor), formatDateFor(input.language ?? "pl", base.minBalanceDate)),
       severity: base.firstNegativeDate ? "critical" : undefined,
     });
     if (base.firstNegativeDate) {
       items.push({
-        text: `W scenariuszu bazowym saldo spada poniżej zera ${formatDatePl(base.firstNegativeDate)} — przygotuj działania zapobiegawcze (przypomnienia, przesunięcie płatności).`,
+        text: phraseFor(input.language ?? "pl", "W scenariuszu bazowym saldo spada poniżej zera {0} — przygotuj działania zapobiegawcze (przypomnienia, przesunięcie płatności).", formatDateFor(input.language ?? "pl", base.firstNegativeDate)),
         severity: "critical",
       });
     } else if (crisis?.firstNegativeDate) {
       items.push({
-        text: `Scenariusz bazowy jest bezpieczny, ale kryzysowy (wpływy −30%, +30 dni) schodzi poniżej zera ${formatDatePl(crisis.firstNegativeDate)}.`,
+        text: phraseFor(input.language ?? "pl", "Scenariusz bazowy jest bezpieczny, ale kryzysowy (wpływy −30%, +30 dni) schodzi poniżej zera {0}.", formatDateFor(input.language ?? "pl", crisis.firstNegativeDate)),
         severity: "warning",
       });
     }
@@ -300,11 +305,9 @@ function futureSection(input: BriefingInput): BriefingItem[] {
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   for (const obligation of upcoming) {
     items.push({
-      text: `Termin podatkowy: ${obligation.title} (${obligation.period}) do ${formatDatePl(obligation.dueDate)}${
-        obligation.estimatedAmountMinor !== null
-          ? `, szacunkowo ${zl(obligation.estimatedAmountMinor)} (szacunek Tax Engine, nie deklaracja)`
-          : ", kwota jeszcze nieoszacowana (brak danych)"
-      }.`,
+      text: phraseFor(input.language ?? "pl", "Termin podatkowy: {0} ({1}) do {2}{3}.", translatePhrase(input.language ?? "pl", obligation.title), obligation.period, formatDateFor(input.language ?? "pl", obligation.dueDate), obligation.estimatedAmountMinor !== null
+          ? phraseFor(input.language ?? "pl", ", szacunkowo {0} (szacunek Tax Engine, nie deklaracja)", zl(obligation.estimatedAmountMinor))
+          : phraseFor(input.language ?? "pl", ", kwota jeszcze nieoszacowana (brak danych)")),
       severity: diffDays(date, obligation.dueDate) <= 3 ? "warning" : undefined,
     });
   }
@@ -314,12 +317,12 @@ function futureSection(input: BriefingInput): BriefingItem[] {
     const days = diffDays(date, deadline.dueDate);
     if (days < 0) {
       items.push({
-        text: `Przeterminowane sprawozdanie grantowe: ${deadline.title} (projekt ${deadline.projectName}), termin ${formatDatePl(deadline.dueDate)}.`,
+        text: phraseFor(input.language ?? "pl", "Przeterminowane sprawozdanie grantowe: {0} (projekt {1}), termin {2}.", translatePhrase(input.language ?? "pl", deadline.title), deadline.projectName, formatDateFor(input.language ?? "pl", deadline.dueDate)),
         severity: "critical",
       });
     } else if (days <= 14) {
       items.push({
-        text: `Termin sprawozdania grantowego: ${deadline.title} (projekt ${deadline.projectName}) do ${formatDatePl(deadline.dueDate)}.`,
+        text: phraseFor(input.language ?? "pl", "Termin sprawozdania grantowego: {0} (projekt {1}) do {2}.", translatePhrase(input.language ?? "pl", deadline.title), deadline.projectName, formatDateFor(input.language ?? "pl", deadline.dueDate)),
         severity: days <= 3 ? "warning" : undefined,
       });
     }
@@ -329,44 +332,47 @@ function futureSection(input: BriefingInput): BriefingItem[] {
   );
   for (const obligation of overdueObligations) {
     items.push({
-      text: `Przeterminowany obowiązek: ${obligation.title} (${obligation.period}), termin ${formatDatePl(obligation.dueDate)}.`,
+      text: phraseFor(input.language ?? "pl", "Przeterminowany obowiązek: {0} ({1}), termin {2}.", translatePhrase(input.language ?? "pl", obligation.title), obligation.period, formatDateFor(input.language ?? "pl", obligation.dueDate)),
       severity: "critical",
     });
   }
   if (twin.receivables.overdueCount > 0) {
     items.push({
-      text: `Przeterminowane należności: ${twin.receivables.overdueCount} faktur na ${zl(twin.receivables.overdueMinor)}; najstarsza ${Math.max(...twin.receivables.items.map((i) => i.daysOverdue))} dni po terminie.`,
+      text: phraseFor(input.language ?? "pl", "Przeterminowane należności: {0} faktur na {1}; najstarsza {2} dni po terminie.", twin.receivables.overdueCount, zl(twin.receivables.overdueMinor), Math.max(...twin.receivables.items.map((i) => i.daysOverdue))),
       severity: "warning",
     });
   }
   if (items.length === 0) {
-    items.push({ text: "Brak wykrytych ryzyk w horyzoncie 90 dni na podstawie dostępnych danych." });
+    items.push({ text: phraseFor(input.language ?? "pl", "Brak wykrytych ryzyk w horyzoncie 90 dni na podstawie dostępnych danych.") });
   }
   return items;
 }
 
 function actionsSection(input: BriefingInput): BriefingItem[] {
+  const language = input.language ?? "pl";
   const learningItems: BriefingItem[] = (input.learningWeekly ?? []).map(
-    (line) => ({ text: `[LEARNING] ${line}` }),
+    (line) => ({ text: `[LEARNING] ${translatePhrase(language, line)}` }),
   );
   const items: BriefingItem[] = [
     ...learningItems,
-    ...(input.autonomy?.executedLines ?? []).map((text) => ({ text })),
+    ...(input.autonomy?.executedLines ?? []).map((text) => ({
+      text: translatePhrase(language, text),
+    })),
     ...(input.autonomy?.usageLines ?? []).map((text) => ({
-      text: `[AUTONOMIA] ${text}`,
+      text: `[${phraseFor(language, "AUTONOMIA")}] ${translatePhrase(language, text)}`,
     })),
     ...(input.monthlyReports ?? []).map((report) => ({
-      text: `Wygenerowano miesięczny raport finansowy za ${report.periodLabel} — rachunek wyników, bilans uproszczony, przepływy i struktura kosztów czekają w zakładce Raporty.`,
+      text: phraseFor(input.language ?? "pl", "Wygenerowano miesięczny raport finansowy za {0} — rachunek wyników, bilans uproszczony, przepływy i struktura kosztów czekają w zakładce Raporty.", report.periodLabel),
     })),
   ];
   if (input.activity.lines.length === 0 && items.length === 0) {
     return [
       {
-        text: "W ostatnich 24 h SALDO nie wykonało zarejestrowanych działań (synchronizacje, ekstrakcje, przebiegi agentów).",
+        text: phraseFor(input.language ?? "pl", "W ostatnich 24 h SALDO nie wykonało zarejestrowanych działań (synchronizacje, ekstrakcje, przebiegi agentów)."),
       },
     ];
   }
-  return [...items, ...input.activity.lines.map((text) => ({ text }))];
+  return [...items, ...input.activity.lines.map((text) => ({ text: translatePhrase(language, text) }))];
 }
 
 function attentionSection(input: BriefingInput): BriefingItem[] {
@@ -374,32 +380,32 @@ function attentionSection(input: BriefingInput): BriefingItem[] {
   const open = input.findings.filter((f) => f.status === "open");
   for (const finding of open.filter((f) => f.severity === "critical")) {
     items.push({
-      text: `[${finding.agentId.toUpperCase()}] ${finding.title} — ${finding.recommendation}`,
+      text: `[${finding.agentId.toUpperCase()}] ${translatePhrase(input.language ?? "pl", finding.title)} — ${translatePhrase(input.language ?? "pl", finding.recommendation)}`,
       severity: "critical",
     });
   }
   for (const finding of open.filter((f) => f.severity === "warning").slice(0, 5)) {
     items.push({
-      text: `[${finding.agentId.toUpperCase()}] ${finding.title} — ${finding.recommendation}`,
+      text: `[${finding.agentId.toUpperCase()}] ${translatePhrase(input.language ?? "pl", finding.title)} — ${translatePhrase(input.language ?? "pl", finding.recommendation)}`,
       severity: "warning",
     });
   }
   if (input.reviewQueueCount > 0) {
     items.push({
-      text: `Kolejka weryfikacji dokumentów: ${input.reviewQueueCount} ekstrakcji czeka na potwierdzenie człowieka.`,
+      text: phraseFor(input.language ?? "pl", "Kolejka weryfikacji dokumentów: {0} ekstrakcji czeka na potwierdzenie człowieka.", input.reviewQueueCount),
       severity: "warning",
     });
   }
   if (input.needsReconciliationCount > 0) {
     items.push({
-      text: `${input.needsReconciliationCount} faktur w stanie „do uzgodnienia” po niejednoznacznej wysyłce do KSeF — sprawdź status, nie wysyłaj ponownie w ciemno.`,
+      text: phraseFor(input.language ?? "pl", "{0} faktur w stanie „do uzgodnienia” po niejednoznacznej wysyłce do KSeF — sprawdź status, nie wysyłaj ponownie w ciemno.", input.needsReconciliationCount),
       severity: "critical",
     });
   }
   const firewall = input.twin.grantFirewall;
   if (firewall && firewall.restrictedMinor > 0) {
     items.push({
-      text: `Grant Firewall: ${zl(firewall.restrictedMinor)} gotówki jest zastrzeżone na projekty grantowe i darowizny celowe; gotówka swobodna to ${firewall.freeMinor !== null ? zl(firewall.freeMinor) : "nieznana (brak salda)"}. Środki projektowe nie finansują bieżących wydatków organizacji.`,
+      text: phraseFor(input.language ?? "pl", "Grant Firewall: {0} gotówki jest zastrzeżone na projekty grantowe i darowizny celowe; gotówka swobodna to {1}. Środki projektowe nie finansują bieżących wydatków organizacji.", zl(firewall.restrictedMinor), firewall.freeMinor !== null ? zl(firewall.freeMinor) : phraseFor(input.language ?? "pl", "nieznana (brak salda)")),
       severity:
         firewall.freeMinor !== null && firewall.freeMinor < 0
           ? "critical"
@@ -409,14 +415,14 @@ function attentionSection(input: BriefingInput): BriefingItem[] {
   for (const project of firewall?.projects ?? []) {
     if (project.preFinancingMinor > 0) {
       items.push({
-        text: `Projekt „${project.name}” jest prefinansowany ze środków własnych: koszty finansowane z dotacji przekraczają otrzymane transze o ${zl(project.preFinancingMinor)}.`,
+        text: phraseFor(input.language ?? "pl", "Projekt „{0}” jest prefinansowany ze środków własnych: koszty finansowane z dotacji przekraczają otrzymane transze o {1}.", project.name, zl(project.preFinancingMinor)),
         severity: "warning",
       });
     }
   }
   for (const alert of (input.operatorAlerts ?? []).slice(0, 3)) {
     items.push({
-      text: `[OPERATOR] Zadanie wewnętrzne „${alert.kind}” ${alert.status === "failed" ? "nie powiodło się po wszystkich próbach (dead-letter)" : "jest zablokowane"}${alert.error ? `: ${alert.error}` : ""} Sprawdź kolejkę na ekranie OPERATOR.`,
+      text: phraseFor(input.language ?? "pl", "[OPERATOR] Zadanie wewnętrzne „{0}” {1}{2} Sprawdź kolejkę na ekranie OPERATOR.", alert.kind, alert.status === "failed" ? phraseFor(input.language ?? "pl", "nie powiodło się po wszystkich próbach (dead-letter)") : phraseFor(input.language ?? "pl", "jest zablokowane"), alert.error ? `: ${alert.error}` : ""),
       severity: alert.status === "failed" ? "warning" : "info",
     });
   }
@@ -431,43 +437,43 @@ function attentionSection(input: BriefingInput): BriefingItem[] {
   }
   if (input.backupAlert) {
     items.push({
-      text: input.backupAlert.text,
+      text: translatePhrase(input.language ?? "pl", input.backupAlert.text),
       severity: input.backupAlert.severity,
     });
   }
   for (const deadline of (input.legalDeadlines ?? []).slice(0, 3)) {
     items.push({
-      text: `[LEGAL] ${deadline.title} — termin ${formatDatePl(deadline.dueDate)}${deadline.status === "overdue" ? " (przeterminowany)" : ""}. Informacja compliance, nie porada prawna; szczegóły na ekranie SCOUT i LEGAL.`,
+      text: phraseFor(input.language ?? "pl", "[LEGAL] {0} — termin {1}{2}. Informacja compliance, nie porada prawna; szczegóły na ekranie SCOUT i LEGAL.", translatePhrase(input.language ?? "pl", deadline.title), formatDateFor(input.language ?? "pl", deadline.dueDate), deadline.status === "overdue" ? phraseFor(input.language ?? "pl", "(przeterminowany)") : ""),
       severity: deadline.status === "overdue" ? "critical" : "warning",
     });
   }
   const { integrations } = input.twin;
   if (!integrations.ksefConnected) {
-    items.push({ text: "KSeF nie jest połączony — faktury zakupowe nie pobierają się automatycznie." });
+    items.push({ text: phraseFor(input.language ?? "pl", "KSeF nie jest połączony — faktury zakupowe nie pobierają się automatycznie.") });
   } else if (
     integrations.ksefLastSyncAt &&
     diffDays(integrations.ksefLastSyncAt.slice(0, 10), input.date) > 7
   ) {
     items.push({
-      text: `Ostatnia synchronizacja KSeF: ${formatDatePl(integrations.ksefLastSyncAt.slice(0, 10))} (ponad 7 dni temu).`,
+      text: phraseFor(input.language ?? "pl", "Ostatnia synchronizacja KSeF: {0} (ponad 7 dni temu).", formatDateFor(input.language ?? "pl", integrations.ksefLastSyncAt.slice(0, 10))),
       severity: "warning",
     });
   }
   if (integrations.bankingActiveConnections === 0) {
     items.push({
-      text: "Brak aktywnego połączenia bankowego — salda i transakcje pochodzą wyłącznie z importów wyciągów.",
+      text: phraseFor(input.language ?? "pl", "Brak aktywnego połączenia bankowego — salda i transakcje pochodzą wyłącznie z importów wyciągów."),
     });
   } else if (
     integrations.bankingLastSyncAt &&
     diffDays(integrations.bankingLastSyncAt.slice(0, 10), input.date) > 7
   ) {
     items.push({
-      text: `Ostatnia synchronizacja banku: ${formatDatePl(integrations.bankingLastSyncAt.slice(0, 10))} (ponad 7 dni temu).`,
+      text: phraseFor(input.language ?? "pl", "Ostatnia synchronizacja banku: {0} (ponad 7 dni temu).", formatDateFor(input.language ?? "pl", integrations.bankingLastSyncAt.slice(0, 10))),
       severity: "warning",
     });
   }
   if (items.length === 0) {
-    items.push({ text: "Nic nie wymaga uwagi na podstawie dostępnych danych." });
+    items.push({ text: phraseFor(input.language ?? "pl", "Nic nie wymaga uwagi na podstawie dostępnych danych.") });
   }
   return items;
 }
@@ -477,7 +483,7 @@ function opportunitiesSection(input: BriefingInput): BriefingItem[] {
   const items: BriefingItem[] = [];
   if (twin.receivables.overdueMinor > 0) {
     items.push({
-      text: `Przypomnienia o płatności mogą uwolnić ${zl(twin.receivables.overdueMinor)} przeterminowanych należności (${twin.receivables.overdueCount} faktur).`,
+      text: phraseFor(input.language ?? "pl", "Przypomnienia o płatności mogą uwolnić {0} przeterminowanych należności ({1} faktur).", zl(twin.receivables.overdueMinor), twin.receivables.overdueCount),
     });
   }
   for (const cost of input.risingCosts.slice(0, 3)) {
@@ -486,12 +492,12 @@ function opportunitiesSection(input: BriefingInput): BriefingItem[] {
         ? Math.round(((cost.currentMinor - cost.previousMinor) / cost.previousMinor) * 100)
         : null;
     items.push({
-      text: `Koszty kategorii „${cost.category}” wzrosły w ostatnich 30 dniach do ${zl(cost.currentMinor)}${growth !== null ? ` (+${growth}% względem poprzednich 30 dni)` : ""} — sprawdź umowy i alternatywnych dostawców.`,
+      text: phraseFor(input.language ?? "pl", "Koszty kategorii „{0}” wzrosły w ostatnich 30 dniach do {1}{2} — sprawdź umowy i alternatywnych dostawców.", cost.category, zl(cost.currentMinor), growth !== null ? phraseFor(input.language ?? "pl", "(+{0}% względem poprzednich 30 dni)", growth) : ""),
     });
   }
   if (twin.tax.vatExcessMinor > 0) {
     items.push({
-      text: `Nadwyżka VAT naliczonego ${zl(twin.tax.vatExcessMinor)} (szacunek Tax Engine) — do zwrotu albo przeniesienia na następny okres, decyzja po weryfikacji księgowej.`,
+      text: phraseFor(input.language ?? "pl", "Nadwyżka VAT naliczonego {0} (szacunek Tax Engine) — do zwrotu albo przeniesienia na następny okres, decyzja po weryfikacji księgowej.", zl(twin.tax.vatExcessMinor)),
     });
   }
   if (twin.cash.freeMinor !== null && twin.flows.outflow90Minor > 0) {
@@ -500,20 +506,20 @@ function opportunitiesSection(input: BriefingInput): BriefingItem[] {
     const surplus = twin.cash.freeMinor - targetBuffer;
     if (surplus > 0) {
       items.push({
-        text: `Gotówka przekracza bufor 3 miesięcy obciążeń o ${zl(surplus)} — rozważ lokatę, wcześniejszą spłatę zobowiązań albo inwestycję; SALDO nie dysponuje środkami samodzielnie.`,
+        text: phraseFor(input.language ?? "pl", "Gotówka przekracza bufor 3 miesięcy obciążeń o {0} — rozważ lokatę, wcześniejszą spłatę zobowiązań albo inwestycję; SALDO nie dysponuje środkami samodzielnie.", zl(surplus)),
       });
     }
   }
   for (const signal of (input.scoutSignals ?? []).slice(0, 3)) {
     items.push({
-      text: `[SCOUT] ${signal.title}${signal.estimatedValueMinor !== null ? ` — szacunkowa wartość okazji ${zl(signal.estimatedValueMinor)}` : ""}. Szczegóły i dowody na ekranie SCOUT i LEGAL.`,
+      text: phraseFor(input.language ?? "pl", "[SCOUT] {0}{1}. Szczegóły i dowody na ekranie SCOUT i LEGAL.", translatePhrase(input.language ?? "pl", signal.title), signal.estimatedValueMinor !== null ? phraseFor(input.language ?? "pl", "— szacunkowa wartość okazji {0}", zl(signal.estimatedValueMinor)) : ""),
     });
   }
   if (items.length === 0) {
     items.push({
       text: twin.hasData
-        ? "Brak wykrytych możliwości na podstawie dostępnych danych."
-        : "Brak danych do wykrywania możliwości.",
+        ? phraseFor(input.language ?? "pl", "Brak wykrytych możliwości na podstawie dostępnych danych.")
+        : phraseFor(input.language ?? "pl", "Brak danych do wykrywania możliwości."),
     });
   }
   return items;
@@ -524,10 +530,10 @@ function ceoPrioritiesSection(input: BriefingInput): BriefingItem[] {
   if (priorities.length === 0) return [];
   return [
     ...priorities.map((priority) => ({
-      text: `${priority.rank}. ${priority.title} — ${priority.justification}`,
+      text: `${priority.rank}. ${translatePhrase(input.language ?? "pl", priority.title)} — ${translatePhrase(input.language ?? "pl", priority.justification)}`,
     })),
     {
-      text: "Pakiety decyzyjne kolektywu (opcje STRATEGIST, krytyka RED TEAM, weryfikacja GUARDIAN) czekają na decyzję człowieka na ekranie Strategia.",
+      text: phraseFor(input.language ?? "pl", "Pakiety decyzyjne kolektywu (opcje STRATEGIST, krytyka RED TEAM, weryfikacja GUARDIAN) czekają na decyzję człowieka na ekranie Strategia."),
     },
   ];
 }
@@ -542,20 +548,20 @@ export function buildBriefing(input: BriefingInput): Briefing {
     timezone: input.timezone,
     headline: headline(input),
     sections: [
-      { id: "changes", title: en ? "What changed" : "Co się zmieniło", items: changesSection(input) },
-      { id: "future", title: en ? "What may happen" : "Co może się wydarzyć", items: futureSection(input) },
+      { id: "changes", title: en ? phraseFor(input.language ?? "pl", "What changed") : phraseFor(input.language ?? "pl", "Co się zmieniło"), items: changesSection(input) },
+      { id: "future", title: en ? phraseFor(input.language ?? "pl", "What may happen") : phraseFor(input.language ?? "pl", "Co może się wydarzyć"), items: futureSection(input) },
       ...(ceoItems.length > 0
         ? [
             {
               id: "ceo-priorities" as const,
-              title: en ? "CEO priorities (agent collective)" : "Priorytety CEO (kolektyw agentów)",
+              title: en ? phraseFor(input.language ?? "pl", "CEO priorities (agent collective)") : phraseFor(input.language ?? "pl", "Priorytety CEO (kolektyw agentów)"),
               items: ceoItems,
             },
           ]
         : []),
-      { id: "actions", title: en ? "Actions taken by SALDO" : "Działania wykonane przez SALDO", items: actionsSection(input) },
-      { id: "attention", title: en ? "Needs attention" : "Wymaga uwagi", items: attentionSection(input) },
-      { id: "opportunities", title: en ? "Opportunities" : "Możliwości", items: opportunitiesSection(input) },
+      { id: "actions", title: en ? phraseFor(input.language ?? "pl", "Actions taken by SALDO") : phraseFor(input.language ?? "pl", "Działania wykonane przez SALDO"), items: actionsSection(input) },
+      { id: "attention", title: en ? phraseFor(input.language ?? "pl", "Needs attention") : phraseFor(input.language ?? "pl", "Wymaga uwagi"), items: attentionSection(input) },
+      { id: "opportunities", title: en ? phraseFor(input.language ?? "pl", "Opportunities") : phraseFor(input.language ?? "pl", "Możliwości"), items: opportunitiesSection(input) },
     ],
     summary: {
       cashMinor: input.twin.cash.totalMinor,
@@ -570,18 +576,18 @@ export function renderBriefingMarkdown(briefing: Briefing): string {
   const lines: string[] = [
     `# SALDO Daily Briefing — ${briefing.organizationName}`,
     "",
-    `${formatDatePl(briefing.date)} (${briefing.timezone})`,
+    `${formatDateFor(briefing.language ?? "pl", briefing.date)} (${briefing.timezone})`,
     "",
     `**${briefing.headline}**`,
     "",
   ];
   if (briefing.aiSummary) {
     lines.push(
-      "## Podsumowanie AI (niezweryfikowane)",
+      phraseFor(briefing.language ?? "pl", "## Podsumowanie AI (niezweryfikowane)"),
       "",
       briefing.aiSummary.text,
       "",
-      "_Wygenerowane przez model AI na agregatach; liczby źródłowe są w sekcjach poniżej._",
+      phraseFor(briefing.language ?? "pl", "_Wygenerowane przez model AI na agregatach; liczby źródłowe są w sekcjach poniżej._"),
       "",
     );
   }
@@ -595,7 +601,7 @@ export function renderBriefingMarkdown(briefing: Briefing): string {
     lines.push("");
   }
   lines.push(
-    "_Briefing wygenerowany deterministycznie z danych organizacji. Prognozy i kwoty podatkowe są szacunkami z jawnymi założeniami, nie deklaracjami._",
+    phraseFor(briefing.language ?? "pl", "_Briefing wygenerowany deterministycznie z danych organizacji. Prognozy i kwoty podatkowe są szacunkami z jawnymi założeniami, nie deklaracjami._"),
   );
   return lines.join("\n");
 }
@@ -627,17 +633,17 @@ export function renderBriefingHtml(briefing: Briefing): string {
     })
     .join("");
   const ai = briefing.aiSummary
-    ? `<h2 style="font-size:16px;margin:24px 0 8px">Podsumowanie AI (niezweryfikowane)</h2><p>${escapeHtml(briefing.aiSummary.text)}</p>`
+    ? `<h2 style="font-size:16px;margin:24px 0 8px">${escapeHtml(phraseFor(briefing.language ?? "pl", "Podsumowanie AI (niezweryfikowane)"))}</h2><p>${escapeHtml(briefing.aiSummary.text)}</p>`
     : "";
   return `<!doctype html>
-<html lang="pl"><body style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111827;max-width:640px;margin:0 auto;padding:24px">
+<html lang="${briefing.language ?? "pl"}"><body style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111827;max-width:640px;margin:0 auto;padding:24px">
 <p style="letter-spacing:.3em;font-weight:700;margin:0">SALDO</p>
 <h1 style="font-size:22px;margin:8px 0 4px">Daily Briefing — ${escapeHtml(briefing.organizationName)}</h1>
-<p style="color:#6b7280;margin:0 0 16px">${escapeHtml(formatDatePl(briefing.date))} (${escapeHtml(briefing.timezone)})</p>
+<p style="color:#6b7280;margin:0 0 16px">${escapeHtml(formatDateFor(briefing.language ?? "pl", briefing.date))} (${escapeHtml(briefing.timezone)})</p>
 <p style="font-size:17px;line-height:1.5"><strong>${escapeHtml(briefing.headline)}</strong></p>
 ${ai}
 ${sections}
-<p style="color:#6b7280;font-size:12px;margin-top:32px">Briefing wygenerowany deterministycznie z danych organizacji. Prognozy i kwoty podatkowe są szacunkami z jawnymi założeniami, nie deklaracjami.</p>
+<p style="color:#6b7280;font-size:12px;margin-top:32px">${escapeHtml(phraseFor(briefing.language ?? "pl", "Briefing wygenerowany deterministycznie z danych organizacji. Prognozy i kwoty podatkowe są szacunkami z jawnymi założeniami, nie deklaracjami."))}</p>
 </body></html>`;
 }
 

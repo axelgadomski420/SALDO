@@ -5,7 +5,7 @@ import {
   registerCsv,
 } from "@/server/accounting/service";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 
 const CSV_KINDS = ["vat-sales", "vat-purchases", "kpir", "trial-balance"] as const;
@@ -17,7 +17,7 @@ const CSV_KINDS = ["vat-sales", "vat-purchases", "kpir", "trial-balance"] as con
  */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
   const organizationId = params.get("organizationId");
   const period =
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     if (params.get("format") === "csv") {
       const kind = params.get("kind") ?? "";
       if (!CSV_KINDS.includes(kind as (typeof CSV_KINDS)[number])) {
-        return jsonError(
+        return await jsonError(
           400,
           `Eksport CSV wymaga kind: ${CSV_KINDS.join(", ")}.`,
         );
@@ -49,10 +49,10 @@ export async function GET(request: Request) {
         },
       });
     }
-    return NextResponse.json({ registers });
+    return NextResponse.json(await localizePayload({ registers }));
   } catch (error) {
     if (error instanceof AccountingError) {
-      return jsonError(error.status, error.message);
+      return await jsonError(error.status, error.message);
     }
     throw error;
   }

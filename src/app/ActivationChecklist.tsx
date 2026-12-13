@@ -1,5 +1,7 @@
 "use client";
 
+import { ph } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -25,9 +27,9 @@ interface OnboardingState {
 }
 
 const STATUS_LABELS: Record<ChecklistItem["status"], string> = {
-  done: "Zrobione",
-  skipped: "Pominięte",
-  todo: "Do zrobienia",
+  get done() { return ph("Zrobione"); },
+  get skipped() { return ph("Pominięte"); },
+  get todo() { return ph("Do zrobienia"); },
 };
 
 /**
@@ -90,7 +92,7 @@ export default function ActivationChecklist() {
   return (
     <section className="panel" aria-labelledby="activation-heading">
       <h2 id="activation-heading">
-        AKTYWACJA SALDO — {checklist.doneCount}/{checklist.totalCount} (
+        {ph("AKTYWACJA SALDO —")}{" "}{checklist.doneCount}/{checklist.totalCount} (
         {checklist.percentComplete}%)
       </h2>
       <div
@@ -99,7 +101,7 @@ export default function ActivationChecklist() {
         aria-valuenow={checklist.percentComplete}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label="Postęp aktywacji"
+        aria-label={ph("Postęp aktywacji")}
       >
         <div
           className="progress-fill"
@@ -107,18 +109,17 @@ export default function ActivationChecklist() {
         />
       </div>
       <p className="status-empty" style={{ marginTop: 12 }}>
-        Pozycje wykrywamy z prawdziwego stanu systemu — nie da się ich
-        odhaczyć ręcznie.{" "}
+        {ph("Pozycje wykrywamy z prawdziwego stanu systemu — nie da się ich odhaczyć ręcznie.")}{" "}
         {checklist.nextRecommended ? (
           <>
-            Następny zalecany krok:{" "}
+            {ph("Następny zalecany krok:")}{" "}
             <Link href={checklist.nextRecommended.href}>
               {checklist.nextRecommended.title}
             </Link>
             .{" "}
           </>
         ) : null}
-        <Link href="/onboarding">Otwórz kreator onboardingu</Link>
+        <Link href="/onboarding">{ph("Otwórz kreator onboardingu")}</Link>
         {organization.role === "owner" ? (
           <>
             {" · "}
@@ -128,8 +129,7 @@ export default function ActivationChecklist() {
               disabled={busy}
               onClick={() => void act({ action: "hide-checklist" })}
             >
-              Ukryj checklistę
-            </button>
+              {ph("Ukryj checklistę")}</button>
           </>
         ) : null}
       </p>
@@ -151,7 +151,7 @@ export default function ActivationChecklist() {
               </span>
               {item.status === "todo" ? (
                 <>
-                  <Link href={item.href}>Wykonaj</Link>
+                  <Link href={item.href}>{ph("Wykonaj")}</Link>
                   <button
                     type="button"
                     className="link-button"
@@ -160,8 +160,7 @@ export default function ActivationChecklist() {
                       void act({ action: "skip", target: item.id })
                     }
                   >
-                    Pomiń
-                  </button>
+                    {ph("Pomiń")}</button>
                 </>
               ) : item.status === "skipped" ? (
                 <button
@@ -172,8 +171,7 @@ export default function ActivationChecklist() {
                     void act({ action: "unskip", target: item.id })
                   }
                 >
-                  Przywróć
-                </button>
+                  {ph("Przywróć")}</button>
               ) : null}
             </span>
           </li>

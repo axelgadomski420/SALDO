@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { loadTwinBundle, saveTwinSnapshot } from "@/server/twin/service";
 import { recordForecastPrediction } from "@/server/agents/experiences";
@@ -8,9 +8,9 @@ import { recordForecastPrediction } from "@/server/agents/experiences";
 /** Persist a Digital Twin snapshot (payload with provenance + health). */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(pool, body.organizationId, "agents:run");
   if (!guard.ok) return guard.response;
   const { twin, forecast } = await loadTwinBundle(pool, body.organizationId as string);
@@ -23,5 +23,5 @@ export async function POST(request: Request) {
   // Collective learning: snapshot also records the forecast prediction
   // for later calibration scoring (idempotent per date).
   await recordForecastPrediction(pool, body.organizationId as string, forecast);
-  return NextResponse.json({ snapshot, healthScore: twin.health.score }, { status: 201 });
+  return NextResponse.json(await localizePayload({ snapshot, healthScore: twin.health.score }), { status: 201 });
 }

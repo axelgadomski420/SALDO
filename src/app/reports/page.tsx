@@ -1,5 +1,7 @@
 "use client";
 
+import { ph } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { formatMoney } from "@/domain/money";
@@ -23,7 +25,7 @@ interface SavedReport {
 
 function zl(minor: number | null): string {
   return minor === null
-    ? "brak danych"
+    ? ph("brak danych")
     : formatMoney({ minor, currency: "PLN" });
 }
 
@@ -32,7 +34,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const data = (await response.json().catch(() => ({}))) as T & {
     error?: string;
   };
-  if (!response.ok) throw new Error(data.error ?? "Żądanie nie powiodło się.");
+  if (!response.ok) throw new Error(data.error ?? ph("Żądanie nie powiodło się."));
   return data;
 }
 
@@ -48,15 +50,15 @@ function presets(): { id: string; label: string; from: string; to: string }[] {
   const monthEnd = (offset: number) => new Date(Date.UTC(year, month + offset + 1, 0));
   const quarterStartMonth = Math.floor(month / 3) * 3;
   return [
-    { id: "current-month", label: "Bieżący miesiąc", from: iso(monthStart(0)), to: iso(now) },
-    { id: "previous-month", label: "Poprzedni miesiąc", from: iso(monthStart(-1)), to: iso(monthEnd(-1)) },
+    { id: "current-month", label: ph("Bieżący miesiąc"), from: iso(monthStart(0)), to: iso(now) },
+    { id: "previous-month", label: ph("Poprzedni miesiąc"), from: iso(monthStart(-1)), to: iso(monthEnd(-1)) },
     {
       id: "quarter",
-      label: "Bieżący kwartał",
+      label: ph("Bieżący kwartał"),
       from: iso(new Date(Date.UTC(year, quarterStartMonth, 1))),
       to: iso(now),
     },
-    { id: "year", label: "Bieżący rok", from: `${year}-01-01`, to: iso(now) },
+    { id: "year", label: ph("Bieżący rok"), from: `${year}-01-01`, to: iso(now) },
   ];
 }
 
@@ -73,7 +75,7 @@ function MonthlyChart({ report }: { report: FinancialReport }) {
     <svg
       viewBox={`0 0 ${width} ${height}`}
       role="img"
-      aria-label="Wykres przychodów i kosztów miesięcznie za ostatnie 12 miesięcy"
+      aria-label={ph("Wykres przychodów i kosztów miesięcznie za ostatnie 12 miesięcy")}
       style={{ width: "100%", height: "auto", display: "block" }}
     >
       {points.map((point, index) => {
@@ -113,7 +115,7 @@ function MonthlyChart({ report }: { report: FinancialReport }) {
 function CostBars({ report }: { report: FinancialReport }) {
   const lines = report.costStructure.byCostLine.slice(0, 8);
   const max = Math.max(1, ...lines.map((l) => Math.abs(l.amountMinor)));
-  if (lines.length === 0) return <p>Brak kosztów w okresie.</p>;
+  if (lines.length === 0) return <p>{ph("Brak kosztów w okresie.")}</p>;
   return (
     <div>
       {lines.map((line) => (
@@ -130,7 +132,7 @@ function CostBars({ report }: { report: FinancialReport }) {
               {line.label}
               {line.sharePercent !== null ? ` · ${line.sharePercent}%` : ""}
               {line.classification !== "unclassified"
-                ? ` · ${line.classification === "fixed" ? "stały" : "zmienny"}`
+                ? ` · ${line.classification === "fixed" ? ph("stały") : "zmienny"}`
                 : ""}
             </span>
             <strong>{zl(line.amountMinor)}</strong>
@@ -159,10 +161,10 @@ function CostBars({ report }: { report: FinancialReport }) {
 
 function deltaArrow(delta: number | null, goodWhenUp: boolean): string {
   if (delta === null) return "";
-  if (delta === 0) return " → bez zmian";
+  if (delta === 0) return ph("→ bez zmian");
   const up = delta > 0;
   const good = up === goodWhenUp;
-  return ` ${up ? "▲" : "▼"} ${zl(Math.abs(delta))}${good ? "" : " (niekorzystna zmiana)"}`;
+  return ` ${up ? "▲" : "▼"} ${zl(Math.abs(delta))}${good ? "" : ph("(niekorzystna zmiana)")}`;
 }
 
 export default function ReportsPage() {
@@ -207,7 +209,7 @@ export default function ReportsPage() {
         setError(
           caught instanceof Error
             ? caught.message
-            : "Brak połączenia z serwerem SALDO.",
+            : ph("Brak połączenia z serwerem SALDO."),
         );
       }
     })();
@@ -221,7 +223,7 @@ export default function ReportsPage() {
     try {
       await load(orgId, nextFrom, nextTo);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Błąd raportu.");
+      setError(caught instanceof Error ? caught.message : ph("Błąd raportu."));
     } finally {
       setBusy(false);
     }
@@ -242,12 +244,12 @@ export default function ReportsPage() {
       );
       setNotice(
         result.created
-          ? "Raport zapisany — znajdziesz go w historii poniżej, z eksportem CSV/HTML."
-          : "Raport za ten okres już istnieje (idempotencja). Użyj „Przelicz i nadpisz”, aby odświeżyć dane.",
+          ? ph("Raport zapisany — znajdziesz go w historii poniżej, z eksportem CSV/HTML.")
+          : ph("Raport za ten okres już istnieje (idempotencja). Użyj „Przelicz i nadpisz”, aby odświeżyć dane."),
       );
       await load(organizationId, from, to);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Błąd generowania.");
+      setError(caught instanceof Error ? caught.message : ph("Błąd generowania."));
     } finally {
       setBusy(false);
     }
@@ -262,29 +264,26 @@ export default function ReportsPage() {
     <main className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
-        <nav className="nav-links" aria-label="Nawigacja">
-          <Link href="/">Pulpit</Link>
-          <Link href="/accounting">Księgowość</Link>
+        <nav className="nav-links" aria-label={ph("Nawigacja")}>
+          <Link href="/">{ph("Pulpit")}</Link>
+          <Link href="/accounting">{ph("Księgowość")}</Link>
           <Link href="/future">Future</Link>
           <Link href="/briefing">Briefing</Link>
         </nav>
       </header>
 
       <section className="hero">
-        <p className="eyebrow">SALDO REPORTING · Autonomous Reporting</p>
-        <h1>Raporty finansowe, policzone z ksiąg i dokumentów.</h1>
+        <p className="eyebrow">{ph("SALDO REPORTING · Autonomous Reporting")}</p>
+        <h1>{ph("Raporty finansowe, policzone z ksiąg i dokumentów.")}</h1>
         <p className="lede">
-          Rachunek wyników, bilans uproszczony, przepływy i struktura kosztów —
-          każda pozycja ze źródłem i kompletnością. Raport miesięczny generuje
-          się autonomicznie pierwszego dnia miesiąca za miesiąc poprzedni.
-        </p>
+          {ph("Rachunek wyników, bilans uproszczony, przepływy i struktura kosztów — każda pozycja ze źródłem i kompletnością. Raport miesięczny generuje się autonomicznie pierwszego dnia miesiąca za miesiąc poprzedni.")}</p>
       </section>
 
       {error ? (
         <section className="card">
           <p role="alert">{error}</p>
           <p>
-            Jeśli nie jesteś zalogowany, <Link href="/login">zaloguj się</Link>.
+            {ph("Jeśli nie jesteś zalogowany,")}{" "}<Link href="/login">{ph("zaloguj się")}</Link>.
           </p>
         </section>
       ) : null}
@@ -295,10 +294,10 @@ export default function ReportsPage() {
       ) : null}
 
       <section className="card">
-        <h2>Okres raportu</h2>
+        <h2>{ph("Okres raportu")}</h2>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
           <label>
-            Organizacja{" "}
+            {ph("Organizacja")}{" "}
             <select
               value={organizationId}
               onChange={(event) => {
@@ -328,7 +327,7 @@ export default function ReportsPage() {
             </button>
           ))}
           <label>
-            Od{" "}
+            {ph("Od")}{" "}
             <input
               type="date"
               value={from}
@@ -336,7 +335,7 @@ export default function ReportsPage() {
             />
           </label>
           <label>
-            Do{" "}
+            {ph("Do")}{" "}
             <input
               type="date"
               value={to}
@@ -344,29 +343,25 @@ export default function ReportsPage() {
             />
           </label>
           <button type="button" disabled={busy} onClick={() => void reload()}>
-            Pokaż raport
-          </button>
+            {ph("Pokaż raport")}</button>
           <button
             type="button"
             disabled={busy}
             onClick={() => void generate(false)}
           >
-            Zapisz raport
-          </button>
+            {ph("Zapisz raport")}</button>
           <button
             type="button"
             disabled={busy}
             onClick={() => void generate(true)}
           >
-            Przelicz i nadpisz
-          </button>
+            {ph("Przelicz i nadpisz")}</button>
         </div>
         {report ? (
           <p>
-            Okres <strong>{report.period.label}</strong> ({report.period.from} –{" "}
-            {report.period.to}), waluta {report.currency}. Źródło rachunku
-            wyników: {pl?.sourceLabel}. Kompletność:{" "}
-            {report.completeness.complete ? "pełna" : "niepełna"}.
+            {ph("Okres")}{" "}<strong>{report.period.label}</strong> ({report.period.from} –{" "}
+            {report.period.to}{ph("), waluta")}{" "}{report.currency}{ph(". Źródło rachunku wyników:")}{" "}{pl?.sourceLabel}{ph(". Kompletność:")}{" "}
+            {report.completeness.complete ? ph("pełna") : ph("niepełna")}.
           </p>
         ) : null}
       </section>
@@ -374,7 +369,7 @@ export default function ReportsPage() {
       {report && pl && bs && cf && cmp ? (
         <>
           <section className="card">
-            <h2>Wynik, bilans i przepływy</h2>
+            <h2>{ph("Wynik, bilans i przepływy")}</h2>
             <div
               style={{
                 display: "grid",
@@ -383,48 +378,46 @@ export default function ReportsPage() {
               }}
             >
               <div>
-                <p>Przychody</p>
+                <p>{ph("Przychody")}</p>
                 <strong>{zl(pl.totalRevenueMinor)}</strong>
-                <p>{deltaArrow(cmp.revenueDeltaMinor, true)} vs poprzedni okres</p>
+                <p>{deltaArrow(cmp.revenueDeltaMinor, true)} {" "}{ph("vs poprzedni okres")}</p>
               </div>
               <div>
-                <p>Koszty</p>
+                <p>{ph("Koszty")}</p>
                 <strong>{zl(pl.totalCostsMinor)}</strong>
-                <p>{deltaArrow(cmp.costsDeltaMinor, false)} vs poprzedni okres</p>
+                <p>{deltaArrow(cmp.costsDeltaMinor, false)} {" "}{ph("vs poprzedni okres")}</p>
               </div>
               <div>
-                <p>Wynik operacyjny (przed podatkiem dochodowym)</p>
+                <p>{ph("Wynik operacyjny (przed podatkiem dochodowym)")}</p>
                 <strong>{zl(pl.operatingResultMinor)}</strong>
                 <p>
-                  marża {pl.marginPercent === null ? "brak danych" : `${pl.marginPercent}%`}
+                  {ph("marża")}{" "}{pl.marginPercent === null ? ph("brak danych") : `${pl.marginPercent}%`}
                   {cmp.marginDeltaPp !== null
                     ? ` (${cmp.marginDeltaPp > 0 ? "+" : ""}${cmp.marginDeltaPp} pp)`
                     : ""}
                 </p>
               </div>
               <div>
-                <p>Aktywa / pasywa (bilans uproszczony)</p>
+                <p>{ph("Aktywa / pasywa (bilans uproszczony)")}</p>
                 <strong>
                   {zl(bs.totalAssetsMinor)} / {zl(bs.totalLiabilitiesAndEquityMinor)}
                 </strong>
                 <p>
-                  kapitał/wyrównanie {zl(bs.equityBalancingMinor)} — pozycja
-                  wyrównująca, nie sprawozdanie finansowe
-                </p>
+                  {ph("kapitał/wyrównanie")}{" "}{zl(bs.equityBalancingMinor)} {" "}{ph("— pozycja wyrównująca, nie sprawozdanie finansowe")}</p>
               </div>
               <div>
-                <p>Przepływ netto</p>
+                <p>{ph("Przepływ netto")}</p>
                 <strong>{zl(cf.netMinor)}</strong>
                 <p>
-                  wpływy {zl(cf.inflowMinor)}, obciążenia {zl(cf.outflowMinor)}
+                  {ph("wpływy")}{" "}{zl(cf.inflowMinor)}{ph(", obciążenia")}{" "}{zl(cf.outflowMinor)}
                 </p>
               </div>
               <div>
-                <p>Gotówka</p>
+                <p>{ph("Gotówka")}</p>
                 <strong>{zl(bs.cash.totalMinor)}</strong>
                 <p>
                   {bs.cash.restrictedMinor > 0
-                    ? `w tym zastrzeżona ${zl(bs.cash.restrictedMinor)}, swobodna ${zl(bs.cash.freeMinor)}`
+                    ? ph("w tym zastrzeżona {0}, swobodna {1}", zl(bs.cash.restrictedMinor), zl(bs.cash.freeMinor))
                     : bs.cash.source}
                 </p>
               </div>
@@ -432,7 +425,7 @@ export default function ReportsPage() {
           </section>
 
           <section className="card">
-            <h2>Przychody vs koszty — 12 miesięcy</h2>
+            <h2>{ph("Przychody vs koszty — 12 miesięcy")}</h2>
             <MonthlyChart report={report} />
             <p>
               <span style={{ color: "#4fd8c8" }}>■</span> przychody{" "}
@@ -441,7 +434,7 @@ export default function ReportsPage() {
           </section>
 
           <section className="card">
-            <h2>Rachunek wyników (uproszczony)</h2>
+            <h2>{ph("Rachunek wyników (uproszczony)")}</h2>
             <table>
               <tbody>
                 {pl.revenueLines.map((line) => (
@@ -453,7 +446,7 @@ export default function ReportsPage() {
                 ))}
                 <tr>
                   <td>
-                    <strong>Przychody razem</strong>
+                    <strong>{ph("Przychody razem")}</strong>
                   </td>
                   <td>
                     <strong>{zl(pl.totalRevenueMinor)}</strong>
@@ -469,7 +462,7 @@ export default function ReportsPage() {
                 ))}
                 <tr>
                   <td>
-                    <strong>Koszty razem</strong>
+                    <strong>{ph("Koszty razem")}</strong>
                   </td>
                   <td>
                     <strong>{zl(pl.totalCostsMinor)}</strong>
@@ -478,28 +471,28 @@ export default function ReportsPage() {
                 </tr>
                 <tr>
                   <td>
-                    <strong>Wynik operacyjny</strong>
+                    <strong>{ph("Wynik operacyjny")}</strong>
                   </td>
                   <td>
                     <strong>{zl(pl.operatingResultMinor)}</strong>
                   </td>
                   <td>
-                    poprzedni okres {zl(cmp.previous.operatingResultMinor)}
+                    {ph("poprzedni okres")}{" "}{zl(cmp.previous.operatingResultMinor)}
                   </td>
                 </tr>
               </tbody>
             </table>
             {pl.kpir ? (
               <p>
-                KPiR: przychody {zl(pl.kpir.revenueMinor)}, koszty{" "}
-                {zl(pl.kpir.costsMinor)}, dochód {zl(pl.kpir.incomeMinor)} (
+                {ph("KPiR: przychody")}{" "}{zl(pl.kpir.revenueMinor)}{ph(", koszty")}{" "}
+                {zl(pl.kpir.costsMinor)}{ph(", dochód")}{" "}{zl(pl.kpir.incomeMinor)} (
                 {pl.kpir.sourceLabel}).
               </p>
             ) : null}
           </section>
 
           <section className="card">
-            <h2>Bilans uproszczony na {bs.asOf}</h2>
+            <h2>{ph("Bilans uproszczony na")}{" "}{bs.asOf}</h2>
             <table>
               <tbody>
                 {bs.assets.map((line) => (
@@ -511,7 +504,7 @@ export default function ReportsPage() {
                 ))}
                 <tr>
                   <td>
-                    <strong>Aktywa razem</strong>
+                    <strong>{ph("Aktywa razem")}</strong>
                   </td>
                   <td>
                     <strong>{zl(bs.totalAssetsMinor)}</strong>
@@ -527,42 +520,38 @@ export default function ReportsPage() {
                 ))}
                 <tr>
                   <td>
-                    Kapitał / wynik skumulowany (pozycja wyrównująca — nie
-                    sprawozdanie finansowe)
-                  </td>
+                    {ph("Kapitał / wynik skumulowany (pozycja wyrównująca — nie sprawozdanie finansowe)")}</td>
                   <td>{zl(bs.equityBalancingMinor)}</td>
-                  <td>różnica aktywów i zobowiązań</td>
+                  <td>{ph("różnica aktywów i zobowiązań")}</td>
                 </tr>
                 <tr>
                   <td>
-                    <strong>Pasywa razem</strong>
+                    <strong>{ph("Pasywa razem")}</strong>
                   </td>
                   <td>
                     <strong>{zl(bs.totalLiabilitiesAndEquityMinor)}</strong>
                   </td>
-                  <td>{bs.balanced ? "bilans się równoważy" : ""}</td>
+                  <td>{bs.balanced ? ph("bilans się równoważy") : ""}</td>
                 </tr>
               </tbody>
             </table>
           </section>
 
           <section className="card">
-            <h2>Struktura kosztów i rentowność</h2>
+            <h2>{ph("Struktura kosztów i rentowność")}</h2>
             <CostBars report={report} />
             <p>
-              Koszty stałe {zl(report.costStructure.fixedMinor)}, zmienne{" "}
-              {zl(report.costStructure.variableMinor)}, nieklasyfikowane{" "}
-              {zl(report.costStructure.unclassifiedMinor)} (klasyfikacja wg kont:
-              stałe 403/404/405/406/550, zmienne 330/401/500/711/731).
-            </p>
+              {ph("Koszty stałe")}{" "}{zl(report.costStructure.fixedMinor)}{ph(", zmienne")}{" "}
+              {zl(report.costStructure.variableMinor)}{ph(", nieklasyfikowane")}{" "}
+              {zl(report.costStructure.unclassifiedMinor)} {" "}{ph("(klasyfikacja wg kont: stałe 403/404/405/406/550, zmienne 330/401/500/711/731).")}</p>
             <p>
-              Koncentracja: największy dostawca{" "}
+              {ph("Koncentracja: największy dostawca")}{" "}
               {report.costStructure.concentrationTop1Percent === null
-                ? "brak danych"
+                ? ph("brak danych")
                 : `${report.costStructure.concentrationTop1Percent}%`}
-              , top 3{" "}
+              {ph(", top 3")}{" "}
               {report.costStructure.concentrationTop3Percent === null
-                ? "brak danych"
+                ? ph("brak danych")
                 : `${report.costStructure.concentrationTop3Percent}%`}
               .
             </p>
@@ -577,7 +566,7 @@ export default function ReportsPage() {
               </ul>
             ) : null}
             <p>
-              Szacunkowy próg rentowności (przychody):{" "}
+              {ph("Szacunkowy próg rentowności (przychody):")}{" "}
               <strong>{zl(report.costStructure.breakEven.revenueMinor)}</strong>
             </p>
             <ul>
@@ -588,33 +577,31 @@ export default function ReportsPage() {
           </section>
 
           <section className="card">
-            <h2>Należności i zobowiązania</h2>
+            <h2>{ph("Należności i zobowiązania")}</h2>
             <p>
-              Należności otwarte{" "}
-              {zl(report.receivablesPayables.receivables.totalOpenMinor)}, w tym
-              przeterminowane{" "}
-              {zl(report.receivablesPayables.receivables.overdueMinor)}. DSO:{" "}
+              {ph("Należności otwarte")}{" "}
+              {zl(report.receivablesPayables.receivables.totalOpenMinor)}{ph(", w tym przeterminowane")}{" "}
+              {zl(report.receivablesPayables.receivables.overdueMinor)}{ph(". DSO:")}{" "}
               {report.receivablesPayables.receivables.dsoDays === null
-                ? "brak danych"
+                ? ph("brak danych")
                 : `${report.receivablesPayables.receivables.dsoDays} dni`}
               .
             </p>
             <p>
-              Zobowiązania otwarte{" "}
-              {zl(report.receivablesPayables.payables.totalOpenMinor)}, w tym
-              przeterminowane{" "}
-              {zl(report.receivablesPayables.payables.overdueMinor)}. DPO:{" "}
+              {ph("Zobowiązania otwarte")}{" "}
+              {zl(report.receivablesPayables.payables.totalOpenMinor)}{ph(", w tym przeterminowane")}{" "}
+              {zl(report.receivablesPayables.payables.overdueMinor)}{ph(". DPO:")}{" "}
               {report.receivablesPayables.payables.dpoDays === null
-                ? "brak danych"
+                ? ph("brak danych")
                 : `${report.receivablesPayables.payables.dpoDays} dni`}
               .
             </p>
             <table>
               <thead>
                 <tr>
-                  <th>Wiekowanie</th>
-                  <th>Należności</th>
-                  <th>Zobowiązania</th>
+                  <th>{ph("Wiekowanie")}</th>
+                  <th>{ph("Należności")}</th>
+                  <th>{ph("Zobowiązania")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -643,7 +630,7 @@ export default function ReportsPage() {
           </section>
 
           <section className="card">
-            <h2>Kompletność danych</h2>
+            <h2>{ph("Kompletność danych")}</h2>
             <ul>
               {report.completeness.notes.map((note) => (
                 <li key={note}>{note}</li>
@@ -655,38 +642,38 @@ export default function ReportsPage() {
       ) : null}
 
       <section className="card">
-        <h2>Historia zapisanych raportów</h2>
+        <h2>{ph("Historia zapisanych raportów")}</h2>
         {saved.length === 0 ? (
           <EmptyState
-            title="Brak zapisanych raportów"
-            description="Raport miesięczny pojawi się automatycznie po zamknięciu miesiąca (harmonogram cron), a raport za wybrany okres zapiszesz przyciskiem powyżej. Raport liczy się z ksiąg i dokumentów — jeśli są puste, najpierw dodaj dane startowe."
+            title={ph("Brak zapisanych raportów")}
+            description={ph("Raport miesięczny pojawi się automatycznie po zamknięciu miesiąca (harmonogram cron), a raport za wybrany okres zapiszesz przyciskiem powyżej. Raport liczy się z ksiąg i dokumentów — jeśli są puste, najpierw dodaj dane startowe.")}
             actionHref="/onboarding?step=data"
-            actionLabel="Dodaj dane startowe"
+            actionLabel={ph("Dodaj dane startowe")}
             secondaryHref="/accounting"
-            secondaryLabel="Przejdź do księgowości"
+            secondaryLabel={ph("Przejdź do księgowości")}
           />
         ) : (
           <table>
             <thead>
               <tr>
-                <th>Rodzaj</th>
-                <th>Okres</th>
-                <th>Źródło</th>
-                <th>Wygenerowano</th>
-                <th>Eksport</th>
+                <th>{ph("Rodzaj")}</th>
+                <th>{ph("Okres")}</th>
+                <th>{ph("Źródło")}</th>
+                <th>{ph("Wygenerowano")}</th>
+                <th>{ph("Eksport")}</th>
               </tr>
             </thead>
             <tbody>
               {saved.map((item) => (
                 <tr key={item.id}>
-                  <td>{item.kind === "monthly" ? "miesięczny" : "na żądanie"}</td>
+                  <td>{item.kind === "monthly" ? ph("miesięczny") : ph("na żądanie")}</td>
                   <td>
                     {item.periodStart} – {item.periodEnd}
                   </td>
                   <td>
                     {item.generationSource === "cron"
-                      ? "autonomiczny (cron)"
-                      : "ręczny"}
+                      ? ph("autonomiczny (cron)")
+                      : ph("ręczny")}
                   </td>
                   <td>{item.generatedAt.slice(0, 10)}</td>
                   <td>
@@ -699,8 +686,7 @@ export default function ReportsPage() {
                     <a
                       href={`/api/reports/${item.id}/export?organizationId=${encodeURIComponent(organizationId)}&format=html`}
                     >
-                      HTML (druk do PDF)
-                    </a>
+                      {ph("HTML (druk do PDF)")}</a>
                   </td>
                 </tr>
               ))}

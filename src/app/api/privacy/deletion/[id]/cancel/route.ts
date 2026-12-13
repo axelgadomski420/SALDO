@@ -4,6 +4,7 @@ import { requireUser } from "@/server/auth/http";
 import { cancelOperatorTask } from "@/server/operator/service";
 import { privacyErrorResponse } from "@/server/privacy/http";
 import { cancelDeletion } from "@/server/privacy/service";
+import { localizePayload } from "@/server/http";
 
 /** Cancel a deletion request during the grace period. */
 export async function POST(
@@ -34,8 +35,8 @@ export async function POST(
         actorUserId: context.user.id,
       }).catch(() => undefined);
     }
-    return NextResponse.json({ deletion: result });
+    return NextResponse.json(await localizePayload({ deletion: result }));
   } catch (error) {
-    return privacyErrorResponse(error);
+    return await privacyErrorResponse(error);
   }
 }

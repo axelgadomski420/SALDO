@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard } from "@/server/ngo/guard";
 import { ngoSummary } from "@/server/ngo/service";
 import { loadTwinBundle } from "@/server/twin/service";
+import { localizePayload } from "@/server/http";
 
 /** NGO PRO overview: Grant Firewall, projects, donations, deadlines. */
 export async function GET(request: Request) {
@@ -14,12 +15,12 @@ export async function GET(request: Request) {
       guard.organizationId,
       bundle.twin.cash.totalMinor,
     );
-    return NextResponse.json({
+    return NextResponse.json(await localizePayload({
       ...summary,
       cash: bundle.twin.cash,
       health: bundle.twin.health,
-    });
+    }));
   } catch (error) {
-    return ngoErrorResponse(error);
+    return await ngoErrorResponse(error);
   }
 }

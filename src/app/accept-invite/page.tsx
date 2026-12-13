@@ -1,5 +1,7 @@
 "use client";
 
+import { ph, currentPhraseLocale } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
@@ -27,7 +29,7 @@ function AcceptInviteForm() {
 
   useEffect(() => {
     if (!token) {
-      setError("Brak tokenu zaproszenia w linku.");
+      setError(ph("Brak tokenu zaproszenia w linku."));
       return;
     }
     fetch("/api/auth/invitations/preview", {
@@ -42,7 +44,7 @@ function AcceptInviteForm() {
           loggedInAsInvited?: boolean;
         };
         if (!response.ok || !data.invitation) {
-          throw new Error(data.error ?? "Zaproszenie jest nieprawidłowe albo wygasło.");
+          throw new Error(data.error ?? ph("Zaproszenie jest nieprawidłowe albo wygasło."));
         }
         setInvitation(data.invitation);
         setLoggedInAsInvited(data.loggedInAsInvited === true);
@@ -64,11 +66,11 @@ function AcceptInviteForm() {
         error?: string;
         loginRequired?: boolean;
       };
-      if (!response.ok) throw new Error(data.error ?? "Nie udało się przyjąć zaproszenia.");
-      setNotice("Zaproszenie przyjęte. Witaj w organizacji!");
+      if (!response.ok) throw new Error(data.error ?? ph("Nie udało się przyjąć zaproszenia."));
+      setNotice(ph("Zaproszenie przyjęte. Witaj w organizacji!"));
       window.setTimeout(() => { window.location.href = "/"; }, 800);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Nie udało się przyjąć zaproszenia.");
+      setError(e instanceof Error ? e.message : ph("Nie udało się przyjąć zaproszenia."));
     } finally {
       setBusy(false);
     }
@@ -79,7 +81,7 @@ function AcceptInviteForm() {
       <div className="card">
         {error
           ? <div className="form-error" role="alert">{error}</div>
-          : <p style={{ margin: 0, color: "var(--muted)" }}>Sprawdzanie zaproszenia…</p>}
+          : <p style={{ margin: 0, color: "var(--muted)" }}>{ph("Sprawdzanie zaproszenia…")}</p>}
       </div>
     );
   }
@@ -89,24 +91,21 @@ function AcceptInviteForm() {
       {error && <div className="form-error" role="alert">{error}</div>}
       {notice && <div className="form-ok" role="status">{notice}</div>}
       <p style={{ margin: 0, lineHeight: 1.55 }}>
-        Zaproszenie do organizacji <strong>{invitation.organizationName}</strong>
-        {" "}dla adresu {invitation.email} (rola: {invitation.role}),
-        ważne do {new Date(invitation.expiresAt).toLocaleDateString("pl-PL")}.
+        {ph("Zaproszenie do organizacji")}{" "}<strong>{invitation.organizationName}</strong>
+        {" "}{ph("dla adresu")}{" "}{invitation.email} (rola: {invitation.role}{ph("), ważne do")}{" "}{new Date(invitation.expiresAt).toLocaleDateString(currentPhraseLocale())}.
       </p>
       {invitation.accountExists && !loggedInAsInvited && (
         <p className="form-error">
-          Konto z tym adresem już istnieje. <Link href="/login">Zaloguj się</Link>,
-          a potem otwórz link zaproszenia ponownie.
-        </p>
+          {ph("Konto z tym adresem już istnieje.")}{" "}<Link href="/login">{ph("Zaloguj się")}</Link>{ph(", a potem otwórz link zaproszenia ponownie.")}</p>
       )}
       {!invitation.accountExists && (
         <>
           <label className="field">
-            <span>Imię i nazwisko lub nazwa</span>
+            <span>{ph("Imię i nazwisko lub nazwa")}</span>
             <input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
           </label>
           <label className="field">
-            <span>Hasło (min. 12 znaków, litera i cyfra)</span>
+            <span>{ph("Hasło (min. 12 znaków, litera i cyfra)")}</span>
             <input type="password" autoComplete="new-password" required
               value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
@@ -118,28 +117,27 @@ function AcceptInviteForm() {
             <span>
               <input type="checkbox" required checked={acceptTerms}
                 onChange={(e) => setAcceptTerms(e.target.checked)} />{" "}
-              Akceptuję <Link href="/legal/regulamin">regulamin SALDO</Link>
+              {ph("Akceptuję")}{" "}<Link href="/legal/regulamin">{ph("regulamin SALDO")}</Link>
             </span>
           </label>
           <label className="field">
             <span>
               <input type="checkbox" required checked={acceptPrivacy}
                 onChange={(e) => setAcceptPrivacy(e.target.checked)} />{" "}
-              Akceptuję <Link href="/legal/prywatnosc">politykę prywatności</Link>
+              {ph("Akceptuję")}{" "}<Link href="/legal/prywatnosc">{ph("politykę prywatności")}</Link>
             </span>
           </label>
           <label className="field">
             <span>
               <input type="checkbox" checked={marketingConsent}
                 onChange={(e) => setMarketingConsent(e.target.checked)} />{" "}
-              Zgoda marketingowa (opcjonalnie)
-            </span>
+              {ph("Zgoda marketingowa (opcjonalnie)")}</span>
           </label>
         </>
       )}
       <button className="button" type="submit"
         disabled={busy || (invitation.accountExists && !loggedInAsInvited)}>
-        {busy ? "Przyjmowanie…" : "Przyjmij zaproszenie"}
+        {busy ? "Przyjmowanie…" : ph("Przyjmij zaproszenie")}
       </button>
     </form>
   );
@@ -150,10 +148,10 @@ export default function AcceptInvitePage() {
     <main className="auth-shell">
       <header className="topbar">
         <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>SALDO</Link>
-        <span className="stage">Zaproszenie</span>
+        <span className="stage">{ph("Zaproszenie")}</span>
       </header>
-      <h1>Dołącz do organizacji</h1>
-      <Suspense fallback={<p className="status-empty">Ładowanie…</p>}>
+      <h1>{ph("Dołącz do organizacji")}</h1>
+      <Suspense fallback={<p className="status-empty">{ph("Ładowanie…")}</p>}>
         <AcceptInviteForm />
       </Suspense>
     </main>

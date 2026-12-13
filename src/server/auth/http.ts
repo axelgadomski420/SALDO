@@ -12,18 +12,18 @@ export type AuthContext =
 
 export async function requireUser(): Promise<AuthContext> {
   const pool = getPool();
-  if (!pool) return { ok: false, response: databaseNotConfigured() };
+  if (!pool) return { ok: false, response: await databaseNotConfigured() };
   const user = await currentUser(pool);
-  if (!user) return { ok: false, response: jsonError(401, "Nie jesteś zalogowany.") };
+  if (!user) return { ok: false, response: await jsonError(401, "Nie jesteś zalogowany.") };
   return { ok: true, pool, user };
 }
 
-export function authErrorResponse(error: unknown): NextResponse {
+export async function authErrorResponse(error: unknown): Promise<NextResponse> {
   if (error instanceof AuthFlowError) {
-    return jsonError(error.status, error.message, error.extra);
+    return await jsonError(error.status, error.message, error.extra);
   }
   if (error instanceof SecretBoxError) {
-    return jsonError(error.status, error.message);
+    return await jsonError(error.status, error.message);
   }
   throw error;
 }

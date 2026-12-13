@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/server/auth/http";
 import { getPrivacyOverview } from "@/server/privacy/service";
+import { localizePayload } from "@/server/http";
 
 /** Privacy overview: consents, exports, deletions, subprocessors, retention. */
 export async function GET(request: Request) {
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
     );
     if (!rows[0]) {
       return NextResponse.json(
-        { error: "Nie znaleziono organizacji." },
+        await localizePayload({ error: "Nie znaleziono organizacji." }),
         { status: 404 },
       );
     }
@@ -25,5 +26,5 @@ export async function GET(request: Request) {
     context.user.id,
     organizationId,
   );
-  return NextResponse.json({ privacy: overview });
+  return NextResponse.json(await localizePayload({ privacy: overview }));
 }

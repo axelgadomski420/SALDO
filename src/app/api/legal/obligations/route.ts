@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { LEGAL_DISCLAIMER } from "@/domain/legal";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured } from "@/server/http";
+import { databaseNotConfigured, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { loadLegalObligations } from "@/server/scout-legal/service";
 
 /** LEGAL compliance calendar (informational, not legal advice). */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get(
     "organizationId",
   );
@@ -20,5 +20,5 @@ export async function GET(request: Request) {
     organizationId as string,
     asOf,
   );
-  return NextResponse.json({ asOf, disclaimer: LEGAL_DISCLAIMER, ...result });
+  return NextResponse.json(await localizePayload({ asOf, disclaimer: LEGAL_DISCLAIMER, ...result }));
 }

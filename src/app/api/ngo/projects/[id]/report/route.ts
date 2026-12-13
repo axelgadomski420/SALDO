@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard } from "@/server/ngo/guard";
+import { localizePayload } from "@/server/http";
 import {
   projectReport,
   renderGrantReportCsv,
@@ -22,7 +23,7 @@ export async function GET(
     });
     if (!report) {
       return NextResponse.json(
-        { error: "Nie znaleziono projektu." },
+        await localizePayload({ error: "Nie znaleziono projektu." }),
         { status: 404 },
       );
     }
@@ -40,8 +41,8 @@ export async function GET(
         headers: { "content-type": "text/html; charset=utf-8" },
       });
     }
-    return NextResponse.json({ report });
+    return NextResponse.json(await localizePayload({ report }));
   } catch (error) {
-    return ngoErrorResponse(error);
+    return await ngoErrorResponse(error);
   }
 }

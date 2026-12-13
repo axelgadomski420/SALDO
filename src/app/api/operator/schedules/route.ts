@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import {
   OperatorError,
@@ -11,7 +11,7 @@ import {
 /** Recurring OPERATOR schedules per organization (Europe/Warsaw hour). */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "operator:read");
   if (!guard.ok) return guard.response;
@@ -19,14 +19,14 @@ export async function GET(request: Request) {
     pool,
     organizationId as string,
   );
-  return NextResponse.json({ schedules });
+  return NextResponse.json(await localizePayload({ schedules }));
 }
 
 export async function PUT(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(
     pool,
     body.organizationId,
@@ -42,10 +42,10 @@ export async function PUT(request: Request) {
       enabled: body.enabled,
       actorUserId: guard.user.id,
     });
-    return NextResponse.json({ schedule });
+    return NextResponse.json(await localizePayload({ schedule }));
   } catch (error) {
     if (error instanceof OperatorError) {
-      return jsonError(error.status, error.message);
+      return await jsonError(error.status, error.message);
     }
     throw error;
   }

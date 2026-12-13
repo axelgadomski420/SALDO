@@ -5,7 +5,7 @@ import {
   listOperations,
 } from "@/server/autonomy/service";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 
 const STATUSES = [
@@ -24,18 +24,18 @@ const STATUSES = [
 
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
   const organizationId = params.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "autonomy:read");
   if (!guard.ok) return guard.response;
   const status = params.get("status");
   if (status !== null && !STATUSES.includes(status)) {
-    return jsonError(400, "Nieznany status operacji PCAFE.");
+    return await jsonError(400, "Nieznany status operacji PCAFE.");
   }
-  return NextResponse.json({
+  return NextResponse.json(await localizePayload({
     operations: await listOperations(pool, organizationId as string, status),
-  });
+  }));
 }
 
 /**
@@ -44,9 +44,9 @@ export async function GET(request: Request) {
  */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(
     pool,
     body.organizationId,
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
   );
   if (!guard.ok) return guard.response;
   if (!["owner", "admin", "accountant"].includes(guard.role)) {
-    return jsonError(
+    return await jsonError(
       403,
       "Twoja rola nie pozwala proponować operacji PCAFE w tej organizacji.",
     );
@@ -77,10 +77,10 @@ export async function POST(request: Request) {
           ? body.idempotencyKey
           : undefined,
     });
-    return NextResponse.json(result, { status: result.created ? 201 : 200 });
+    return NextResponse.json(await localizePayload(result), { status: result.created ? 201 : 200 });
   } catch (error) {
     if (error instanceof AutonomyError) {
-      return jsonError(error.status, error.message, error.extra);
+      return await jsonError(error.status, error.message, error.extra);
     }
     throw error;
   }

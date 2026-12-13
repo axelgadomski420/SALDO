@@ -1,5 +1,7 @@
 "use client";
 
+import { ph, currentPhraseLocale } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -30,9 +32,9 @@ interface SyncReport {
 }
 
 const ENVIRONMENT_LABELS: Record<string, string> = {
-  test: "Testowe",
-  demo: "Demo (przedprodukcyjne)",
-  prod: "Produkcyjne",
+  get test() { return ph("Testowe"); },
+  get demo() { return ph("Demo (przedprodukcyjne)"); },
+  get prod() { return ph("Produkcyjne"); },
 };
 
 export default function KsefIntegrationPage() {
@@ -58,12 +60,12 @@ export default function KsefIntegrationPage() {
         error?: string;
       };
       if (!response.ok) {
-        setError(data.error ?? "Nie udało się pobrać statusu KSeF.");
+        setError(data.error ?? ph("Nie udało się pobrać statusu KSeF."));
         return;
       }
       setConnection(data.connection ?? { connected: false });
     } catch {
-      setError("Brak połączenia z serwerem SALDO.");
+      setError(ph("Brak połączenia z serwerem SALDO."));
     }
   }, []);
 
@@ -76,7 +78,7 @@ export default function KsefIntegrationPage() {
           error?: string;
         };
         if (!response.ok) {
-          setError(data.error ?? "Nie udało się pobrać organizacji.");
+          setError(data.error ?? ph("Nie udało się pobrać organizacji."));
           return;
         }
         const orgs = data.organizations ?? [];
@@ -86,7 +88,7 @@ export default function KsefIntegrationPage() {
           await loadStatus(orgs[0].id);
         }
       } catch {
-        setError("Brak połączenia z serwerem SALDO.");
+        setError(ph("Brak połączenia z serwerem SALDO."));
       }
     })();
   }, [loadStatus]);
@@ -110,7 +112,7 @@ export default function KsefIntegrationPage() {
       }
       return data;
     } catch {
-      setError("Brak połączenia z serwerem SALDO. Spróbuj ponownie.");
+      setError(ph("Brak połączenia z serwerem SALDO. Spróbuj ponownie."));
       return null;
     } finally {
       setBusy(false);
@@ -126,13 +128,13 @@ export default function KsefIntegrationPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizationId, token, environment }),
       },
-      "Nie udało się połączyć z KSeF.",
+      ph("Nie udało się połączyć z KSeF."),
     );
     if (data) {
       setConnection(data.connection);
       setToken("");
       setNotice(
-        "Połączono z KSeF. Token został zweryfikowany w KSeF i zapisany w postaci zaszyfrowanej.",
+        ph("Połączono z KSeF. Token został zweryfikowany w KSeF i zapisany w postaci zaszyfrowanej."),
       );
     }
   }
@@ -145,7 +147,7 @@ export default function KsefIntegrationPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizationId, days }),
       },
-      "Synchronizacja z KSeF nie powiodła się.",
+      ph("Synchronizacja z KSeF nie powiodła się."),
     );
     if (data) {
       setReport(data.report);
@@ -157,12 +159,12 @@ export default function KsefIntegrationPage() {
     const data = await call<{ connection: Connection }>(
       `/api/integrations/ksef?organizationId=${encodeURIComponent(organizationId)}`,
       { method: "DELETE" },
-      "Nie udało się rozłączyć KSeF.",
+      ph("Nie udało się rozłączyć KSeF."),
     );
     if (data) {
       setConnection(data.connection);
       setReport(null);
-      setNotice("Rozłączono KSeF. Zapisany token został usunięty.");
+      setNotice(ph("Rozłączono KSeF. Zapisany token został usunięty."));
     }
   }
 
@@ -176,22 +178,17 @@ export default function KsefIntegrationPage() {
         >
           SALDO
         </Link>
-        <span className="stage">Integracja KSeF</span>
+        <span className="stage">{ph("Integracja KSeF")}</span>
       </header>
-      <h1>KSeF 2.0</h1>
+      <h1>{ph("KSeF 2.0")}</h1>
       <p className="lede">
-        Połącz token KSeF swojej organizacji, a SALDO pobierze faktury
-        zakupowe jako dokumenty z Evidence ID. Token weryfikujemy prawdziwym
-        uwierzytelnieniem w KSeF i przechowujemy wyłącznie zaszyfrowany —
-        nigdy nie pokazujemy go ponownie.
-      </p>
+        {ph("Połącz token KSeF swojej organizacji, a SALDO pobierze faktury zakupowe jako dokumenty z Evidence ID. Token weryfikujemy prawdziwym uwierzytelnieniem w KSeF i przechowujemy wyłącznie zaszyfrowany — nigdy nie pokazujemy go ponownie.")}</p>
 
       {error && (
         <div className="form-error" role="alert" style={{ marginTop: 24 }}>
           {error}{" "}
           <Link href="/login" style={{ color: "var(--accent)" }}>
-            Przejdź do logowania
-          </Link>
+            {ph("Przejdź do logowania")}</Link>
         </div>
       )}
       {notice && (
@@ -202,19 +199,17 @@ export default function KsefIntegrationPage() {
 
       {organizations.length === 0 && !error && (
         <div className="form-ok" role="status" style={{ marginTop: 24 }}>
-          Nie masz jeszcze organizacji.{" "}
+          {ph("Nie masz jeszcze organizacji.")}{" "}
           <Link href="/onboarding" style={{ color: "var(--accent)" }}>
-            Dodaj firmę lub organizację
-          </Link>
-          , aby połączyć KSeF.
-        </div>
+            {ph("Dodaj firmę lub organizację")}</Link>
+          {ph(", aby połączyć KSeF.")}</div>
       )}
 
       {organizations.length > 0 && (
         <>
           <form className="card" onSubmit={onConnect}>
             <label className="field">
-              <span>Organizacja</span>
+              <span>{ph("Organizacja")}</span>
               <select
                 value={organizationId}
                 onChange={(e) => {
@@ -233,50 +228,46 @@ export default function KsefIntegrationPage() {
 
             {connection?.connected ? (
               <div className="form-ok" role="status">
-                Połączono z KSeF ({ENVIRONMENT_LABELS[connection.environment ?? ""] ?? connection.environment}),
-                NIP {connection.nip}.
+                {ph("Połączono z KSeF (")}{ENVIRONMENT_LABELS[connection.environment ?? ""] ?? connection.environment}{ph("), NIP")}{" "}{connection.nip}.
                 {connection.lastSyncAt
-                  ? ` Ostatnia synchronizacja: ${new Date(connection.lastSyncAt).toLocaleString("pl-PL")}.`
-                  : " Synchronizacji jeszcze nie było."}
+                  ? ph("Ostatnia synchronizacja: {0}.", new Date(connection.lastSyncAt).toLocaleString(currentPhraseLocale()))
+                  : ph("Synchronizacji jeszcze nie było.")}
                 {connection.lastError
-                  ? ` Ostatni błąd: ${connection.lastError}`
+                  ? ph("Ostatni błąd: {0}", connection.lastError)
                   : ""}
               </div>
             ) : (
               <div className="form-error" role="status">
-                KSeF nie jest połączony dla tej organizacji.
-                {connection?.lastError
-                  ? ` Ostatni błąd: ${connection.lastError}`
+                {ph("KSeF nie jest połączony dla tej organizacji.")}{connection?.lastError
+                  ? ph("Ostatni błąd: {0}", connection.lastError)
                   : ""}
               </div>
             )}
 
             <label className="field">
-              <span>Środowisko KSeF</span>
+              <span>{ph("Środowisko KSeF")}</span>
               <select
                 value={environment}
                 onChange={(e) => setEnvironment(e.target.value)}
               >
-                <option value="test">Testowe</option>
-                <option value="demo">Demo (przedprodukcyjne)</option>
-                <option value="prod">Produkcyjne</option>
+                <option value="test">{ph("Testowe")}</option>
+                <option value="demo">{ph("Demo (przedprodukcyjne)")}</option>
+                <option value="prod">{ph("Produkcyjne")}</option>
               </select>
             </label>
             <label className="field">
               <span>
-                Token KSeF (z uprawnieniem odczytu faktur; wygenerujesz go w
-                Aplikacji Podatnika KSeF)
-              </span>
+                {ph("Token KSeF (z uprawnieniem odczytu faktur; wygenerujesz go w Aplikacji Podatnika KSeF)")}</span>
               <input
                 type="password"
                 autoComplete="off"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder="Wklej token KSeF"
+                placeholder={ph("Wklej token KSeF")}
               />
             </label>
             <button className="button" type="submit" disabled={busy || !token}>
-              {busy ? "Weryfikacja w KSeF…" : "Połącz i zweryfikuj token"}
+              {busy ? ph("Weryfikacja w KSeF…") : ph("Połącz i zweryfikuj token")}
             </button>
             {connection?.connected && (
               <button
@@ -285,15 +276,14 @@ export default function KsefIntegrationPage() {
                 disabled={busy}
                 onClick={() => void onDisconnect()}
               >
-                Rozłącz KSeF
-              </button>
+                {ph("Rozłącz KSeF")}</button>
             )}
           </form>
 
           {connection?.connected && (
-            <section className="card" aria-label="Synchronizacja faktur">
+            <section className="card" aria-label={ph("Synchronizacja faktur")}>
               <label className="field">
-                <span>Faktury zakupowe z ostatnich dni (1–90)</span>
+                <span>{ph("Faktury zakupowe z ostatnich dni (1–90)")}</span>
                 <input
                   type="number"
                   min={1}
@@ -308,19 +298,18 @@ export default function KsefIntegrationPage() {
                 disabled={busy}
                 onClick={() => void onSync()}
               >
-                {busy ? "Synchronizacja…" : "Pobierz faktury zakupowe z KSeF"}
+                {busy ? "Synchronizacja…" : ph("Pobierz faktury zakupowe z KSeF")}
               </button>
               {report && (
                 <div className="form-ok" role="status">
-                  Znaleziono {report.found} faktur z ostatnich {report.days}{" "}
-                  dni: zapisano {report.stored} nowych, duplikatów{" "}
-                  {report.duplicates}, błędów {report.errors.length}.
+                  {ph("Znaleziono")}{" "}{report.found} {" "}{ph("faktur z ostatnich")}{" "}{report.days}{" "}
+                  {ph("dni: zapisano")}{" "}{report.stored} {" "}{ph("nowych, duplikatów")}{" "}
+                  {report.duplicates}{ph(", błędów")}{" "}{report.errors.length}.
                   {report.truncated
-                    ? " Wynik został przycięty limitem — zawęź zakres dni lub powtórz synchronizację."
+                    ? ph("Wynik został przycięty limitem — zawęź zakres dni lub powtórz synchronizację.")
                     : ""}{" "}
                   <Link href="/documents" style={{ color: "var(--accent)" }}>
-                    Zobacz dokumenty
-                  </Link>
+                    {ph("Zobacz dokumenty")}</Link>
                   {report.errors.length > 0 && (
                     <ul>
                       {report.errors.map((item) => (

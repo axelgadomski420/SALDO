@@ -1,5 +1,7 @@
 "use client";
 
+import { ph, currentPhraseLocale } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -53,37 +55,37 @@ interface Metrics {
 }
 
 const KIND_LABELS: Record<string, string> = {
-  finding_outcome: "Wynik ustalenia",
-  forecast_outcome: "Kalibracja prognozy",
-  match_outcome: "Dopasowanie transakcji",
-  extraction_correction: "Korekta ekstrakcji",
-  tax_outcome: "Wynik podatkowy",
+  get finding_outcome() { return ph("Wynik ustalenia"); },
+  get forecast_outcome() { return ph("Kalibracja prognozy"); },
+  get match_outcome() { return ph("Dopasowanie transakcji"); },
+  get extraction_correction() { return ph("Korekta ekstrakcji"); },
+  get tax_outcome() { return ph("Wynik podatkowy"); },
 };
 
 const OUTCOME_LABELS: Record<string, string> = {
-  pending: "Oczekuje na wynik",
-  confirmed: "Potwierdzone",
-  refuted: "Obalone",
-  partial: "Częściowe",
+  get pending() { return ph("Oczekuje na wynik"); },
+  get confirmed() { return ph("Potwierdzone"); },
+  get refuted() { return ph("Obalone"); },
+  get partial() { return ph("Częściowe"); },
 };
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new Error(data.error ?? "Żądanie nie powiodło się.");
+  if (!response.ok) throw new Error(data.error ?? ph("Żądanie nie powiodło się."));
   return data;
 }
 
 function percent(value: number | null): string {
-  return value === null ? "brak danych" : `${Math.round(value * 100)}%`;
+  return value === null ? ph("brak danych") : `${Math.round(value * 100)}%`;
 }
 
 function zl(minor: number | null): string {
-  if (minor === null) return "brak danych";
-  return `${(minor / 100).toLocaleString("pl-PL", {
+  if (minor === null) return ph("brak danych");
+  return ph("{0} zł", (minor / 100).toLocaleString(currentPhraseLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })} zł`;
+  }));
 }
 
 export default function AgentMemoryPage() {
@@ -126,7 +128,7 @@ export default function AgentMemoryPage() {
         setError(
           caught instanceof Error
             ? caught.message
-            : "Brak połączenia z serwerem SALDO.",
+            : ph("Brak połączenia z serwerem SALDO."),
         );
       }
     })();
@@ -146,11 +148,11 @@ export default function AgentMemoryPage() {
         },
       );
       setNotice(
-        `Oceniono prognoz: ${data.evaluated}. Nadal oczekuje na horyzont: ${data.stillPending}.`,
+        ph("Oceniono prognoz: {0}. Nadal oczekuje na horyzont: {1}.", data.evaluated, data.stillPending),
       );
       await load(organizationId, kindFilter);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Ocena nie powiodła się.");
+      setError(caught instanceof Error ? caught.message : ph("Ocena nie powiodła się."));
     } finally {
       setBusy(false);
     }
@@ -160,25 +162,19 @@ export default function AgentMemoryPage() {
     <main className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
-        <nav className="nav-links" aria-label="Nawigacja">
-          <Link href="/">Pulpit</Link>
-          <Link href="/agents">Agenci</Link>
+        <nav className="nav-links" aria-label={ph("Nawigacja")}>
+          <Link href="/">{ph("Pulpit")}</Link>
+          <Link href="/agents">{ph("Agenci")}</Link>
           <Link href="/future">Future</Link>
           <Link href="/briefing">Briefing</Link>
         </nav>
       </header>
 
       <section className="hero">
-        <p className="eyebrow">SALDO COLLECTIVE LEARNING</p>
-        <h1>Pamięć doświadczeń agentów.</h1>
+        <p className="eyebrow">{ph("SALDO COLLECTIVE LEARNING")}</p>
+        <h1>{ph("Pamięć doświadczeń agentów.")}</h1>
         <p className="lede">
-          Agenci wymieniają wyłącznie zweryfikowane doświadczenia: Twoje decyzje
-          o ustaleniach i dopasowaniach, korekty ekstrakcji, kalibrację prognoz
-          i kwoty podatków faktycznie zapłacone. Uczenie zmienia tylko
-          priorytet rekomendacji w jawnych granicach (±15 pkt, zawsze z
-          adnotacją) — nigdy reguł podatkowych, uprawnień ani kodu, a ustaleń
-          krytycznych nie ukrywa ani nie obniża.
-        </p>
+          {ph("Agenci wymieniają wyłącznie zweryfikowane doświadczenia: Twoje decyzje o ustaleniach i dopasowaniach, korekty ekstrakcji, kalibrację prognoz i kwoty podatków faktycznie zapłacone. Uczenie zmienia tylko priorytet rekomendacji w jawnych granicach (±15 pkt, zawsze z adnotacją) — nigdy reguł podatkowych, uprawnień ani kodu, a ustaleń krytycznych nie ukrywa ani nie obniża.")}</p>
       </section>
 
       {error ? <p className="form-error">{error}</p> : null}
@@ -186,7 +182,7 @@ export default function AgentMemoryPage() {
 
       {organizations.length > 1 ? (
         <label className="field" style={{ maxWidth: 420, marginBottom: 16 }}>
-          <span>Organizacja</span>
+          <span>{ph("Organizacja")}</span>
           <select
             value={organizationId}
             onChange={(e) => {
@@ -204,9 +200,9 @@ export default function AgentMemoryPage() {
       ) : null}
 
       <section className="panel">
-        <h2>MIERNIKI SKUTECZNOŚCI</h2>
+        <h2>{ph("MIERNIKI SKUTECZNOŚCI")}</h2>
         {!metrics ? (
-          <p className="status-empty">Brak danych — wybierz organizację.</p>
+          <p className="status-empty">{ph("Brak danych — wybierz organizację.")}</p>
         ) : (
           <>
             <ul className="modules">
@@ -215,34 +211,29 @@ export default function AgentMemoryPage() {
                   <div style={{ display: "grid", gap: 4 }}>
                     <strong>{agent.agentId.toUpperCase()}</strong>
                     <span>
-                      Ustaleń: {agent.findingsTotal} (potwierdzone{" "}
-                      {agent.acknowledged}, odrzucone {agent.dismissed}) ·
-                      fałszywe interwencje: {percent(agent.falseInterventionRate)}{" "}
-                      · trafność: {percent(agent.confirmedRate)}
+                      {ph("Ustaleń:")}{" "}{agent.findingsTotal} {" "}{ph("(potwierdzone")}{" "}
+                      {agent.acknowledged}{ph(", odrzucone")}{" "}{agent.dismissed}{ph(") · fałszywe interwencje:")}{" "}{percent(agent.falseInterventionRate)}{" "}
+                      {ph("· trafność:")}{" "}{percent(agent.confirmedRate)}
                     </span>
                     <span>
-                      Powtarzalność błędów: {percent(agent.errorRecurrenceRate)} ·
-                      doświadczeń: {agent.experiencesVerified} zweryfikowanych
-                      z {agent.experiencesTotal}
+                      {ph("Powtarzalność błędów:")}{" "}{percent(agent.errorRecurrenceRate)} {" "}{ph("· doświadczeń:")}{" "}{agent.experiencesVerified} {" "}{ph("zweryfikowanych z")}{" "}{agent.experiencesTotal}
                     </span>
                   </div>
                 </li>
               ))}
             </ul>
             <p style={{ marginTop: 16 }}>
-              Kalibracja prognoz: ocenionych{" "}
-              {metrics.forecastCalibration.evaluated}, średni błąd bezwzględny{" "}
-              {zl(metrics.forecastCalibration.meanAbsoluteErrorMinor)}, błąd ze
-              znakiem {zl(metrics.forecastCalibration.meanSignedErrorMinor)}.
+              {ph("Kalibracja prognoz: ocenionych")}{" "}
+              {metrics.forecastCalibration.evaluated}{ph(", średni błąd bezwzględny")}{" "}
+              {zl(metrics.forecastCalibration.meanAbsoluteErrorMinor)}{ph(", błąd ze znakiem")}{" "}{zl(metrics.forecastCalibration.meanSignedErrorMinor)}.
             </p>
             <p>
-              Zysk z uczenia zbiorowego: trafność ustaleń z odwołaniem do
-              doświadczeń {percent(metrics.collectiveLearningGain.withExperiencesRate)}{" "}
-              ({metrics.collectiveLearningGain.withExperiencesCount}) vs bez{" "}
+              {ph("Zysk z uczenia zbiorowego: trafność ustaleń z odwołaniem do doświadczeń")}{" "}{percent(metrics.collectiveLearningGain.withExperiencesRate)}{" "}
+              ({metrics.collectiveLearningGain.withExperiencesCount}{ph(") vs bez")}{" "}
               {percent(metrics.collectiveLearningGain.withoutExperiencesRate)} (
               {metrics.collectiveLearningGain.withoutExperiencesCount})
               {metrics.collectiveLearningGain.smallSample
-                ? " — próba zbyt mała, aby wyciągać wnioski."
+                ? ph("— próba zbyt mała, aby wyciągać wnioski.")
                 : "."}
             </p>
             <button
@@ -250,16 +241,16 @@ export default function AgentMemoryPage() {
               onClick={() => void evaluateForecasts()}
               disabled={busy || !organizationId}
             >
-              {busy ? "Oceniam…" : "Oceń dojrzałe prognozy"}
+              {busy ? "Oceniam…" : ph("Oceń dojrzałe prognozy")}
             </button>
           </>
         )}
       </section>
 
       <section className="panel">
-        <h2>DOŚWIADCZENIA ({experiences.length})</h2>
+        <h2>{ph("DOŚWIADCZENIA (")}{experiences.length})</h2>
         <label className="field" style={{ minWidth: 220, marginBottom: 16 }}>
-          <span>Rodzaj</span>
+          <span>{ph("Rodzaj")}</span>
           <select
             value={kindFilter}
             onChange={(e) => {
@@ -267,7 +258,7 @@ export default function AgentMemoryPage() {
               void load(organizationId, e.target.value);
             }}
           >
-            <option value="">Wszystkie</option>
+            <option value="">{ph("Wszystkie")}</option>
             {Object.entries(KIND_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -277,11 +268,7 @@ export default function AgentMemoryPage() {
         </label>
         {experiences.length === 0 ? (
           <p className="status-empty">
-            Brak doświadczeń. Powstaną automatycznie, gdy potwierdzisz lub
-            odrzucisz ustalenie agenta, rozstrzygniesz dopasowanie transakcji,
-            poprawisz pole ekstrakcji albo oznaczysz obowiązek podatkowy jako
-            wykonany.
-          </p>
+            {ph("Brak doświadczeń. Powstaną automatycznie, gdy potwierdzisz lub odrzucisz ustalenie agenta, rozstrzygniesz dopasowanie transakcji, poprawisz pole ekstrakcji albo oznaczysz obowiązek podatkowy jako wykonany.")}</p>
         ) : (
           <ul className="modules">
             {experiences.map((exp) => (
@@ -292,15 +279,15 @@ export default function AgentMemoryPage() {
                   </strong>
                   <span>{exp.action}</span>
                   <span>
-                    {exp.agentId} · wynik: {OUTCOME_LABELS[exp.outcome] ?? exp.outcome}{" "}
-                    · weryfikacja:{" "}
+                    {exp.agentId} {" "}{ph("· wynik:")}{" "}{OUTCOME_LABELS[exp.outcome] ?? exp.outcome}{" "}
+                    {ph("· weryfikacja:")}{" "}
                     {exp.verificationStatus === "verified"
                       ? "zweryfikowane"
                       : "oczekuje"}
                     {exp.effectiveness !== null
-                      ? ` · skuteczność ${Math.round(exp.effectiveness * 100)}%`
+                      ? ph("· skuteczność {0}%", Math.round(exp.effectiveness * 100))
                       : ""}{" "}
-                    · wiarygodność {Math.round(exp.reliability * 100)}% ·{" "}
+                    {ph("· wiarygodność")}{" "}{Math.round(exp.reliability * 100)}% ·{" "}
                     {exp.createdAt.slice(0, 10)}
                   </span>
                 </div>

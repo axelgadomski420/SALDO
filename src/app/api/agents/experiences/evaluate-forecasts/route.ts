@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { evaluateForecasts } from "@/server/agents/experiences";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 
 /**
@@ -12,16 +12,16 @@ import { guardOrganization } from "@/server/ksef/guard";
  */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(pool, body.organizationId, "agents:run");
   if (!guard.ok) return guard.response;
 
   let asOf: string | undefined;
   if (body.asOf !== undefined && body.asOf !== null) {
     if (typeof body.asOf !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.asOf)) {
-      return jsonError(400, "asOf musi mieć format RRRR-MM-DD.");
+      return await jsonError(400, "asOf musi mieć format RRRR-MM-DD.");
     }
     asOf = body.asOf;
   }
@@ -31,5 +31,5 @@ export async function POST(request: Request) {
     actorUserId: guard.user.id,
     asOf,
   });
-  return NextResponse.json(result);
+  return NextResponse.json(await localizePayload(result));
 }

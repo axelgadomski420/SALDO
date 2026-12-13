@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import {
   decideDecisionPackage,
@@ -18,9 +18,9 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(pool, body.organizationId, "agents:run");
   if (!guard.ok) return guard.response;
   const decision = body.decision;
@@ -28,7 +28,7 @@ export async function POST(
     typeof decision !== "string" ||
     !(DECISIONS as readonly string[]).includes(decision)
   ) {
-    return jsonError(
+    return await jsonError(
       400,
       "Decyzja musi być jedną z: accepted, rejected, deferred.",
     );
@@ -46,13 +46,13 @@ export async function POST(
       decision: decision as (typeof DECISIONS)[number],
       reason,
     });
-    if (!pkg) return jsonError(404, "Nie znaleziono pakietu decyzyjnego.");
-    return NextResponse.json({ package: pkg });
+    if (!pkg) return await jsonError(404, "Nie znaleziono pakietu decyzyjnego.");
+    return NextResponse.json(await localizePayload({ package: pkg }));
   } catch (error) {
     if (error instanceof StrategyError) {
-      return jsonError(error.status, error.message);
+      return await jsonError(error.status, error.message);
     }
-    return jsonError(
+    return await jsonError(
       500,
       error instanceof Error ? error.message : "Decyzja nie została zapisana.",
     );

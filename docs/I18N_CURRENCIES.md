@@ -1,8 +1,9 @@
 # SALDO Etap V — i18n EN i wielowalutowość
 
-Stan: **rozpoczęty** (migracja `0010`). Rdzeń UI i przepływ walutowy są
-wdrożone; pełne tłumaczenie wszystkich ekranów nie jest jeszcze zrobione
-i jest raportowane poniżej wprost, bez udawania kompletności.
+Stan: **tłumaczenia EN ukończone** (2026-12-13). Wszystkie 32 ekrany UI,
+treści generowane (briefing, ustalenia agentów, pakiety decyzyjne,
+alerty), błędy API i strony prawne działają po angielsku; świadome
+wyjątki są wypisane na końcu sekcji i18n.
 
 ## i18n
 
@@ -21,34 +22,130 @@ i jest raportowane poniżej wprost, bez udawania kompletności.
 - Formatowanie liczb, dat i walut przez `Intl` per locale
   (`formatNumber`, `formatDate`, `formatMoneyMinor`), pluralizacja przez
   `Intl.PluralRules` (np. 1 dokument / 3 dokumenty / 5 dokumentów).
-- Błędy API rdzenia zwracają `{ error, code, locale }`, gdzie `code` jest
-  kluczem słownika (np. `error.fxRateMissing`,
-  `error.baseCurrencyLocked`, `error.unauthorized`, `error.forbidden`,
-  `error.notFound`, `error.databaseNotConfigured`), a `error` komunikatem
-  w języku użytkownika. Starsze endpointy spoza rdzenia nadal zwracają
-  sam polski komunikat w polu `error` (kompatybilność wsteczna).
+- Błędy API zwracają `{ error, code, locale }`; `code` to klucz
+  słownika (np. `error.fxRateMissing`, `error.baseCurrencyLocked`) albo
+  `error.localized` dla komunikatów tłumaczonych słownikiem fraz.
 - E-maile transakcyjne PL/EN: weryfikacja adresu, reset hasła, zmiana
   hasła i powitalny według preferencji użytkownika; zaproszenie według
-  języka organizacji. Briefing: nagłówek i tytuły sekcji według języka
-  organizacji; treść pozycji briefingu pozostaje polska (patrz pokrycie).
+  języka organizacji. Briefing w całości według języka organizacji.
 
-### Pokrycie tłumaczeń (uczciwie)
+### Pokrycie tłumaczeń
 
-- Słownik rdzenia: **100% kluczy PL = EN** (pilnowane typami i testem).
-- Ekrany w pełni przetłumaczone w rdzeniu: pulpit/nawigacja, logowanie,
-  rejestracja — **3 z 32 ekranów (9%)**.
-- Ekrany częściowo przetłumaczone (nagłówki, akcje, statusy, formatowanie
-  Intl; część treści nadal PL): billing, onboarding, ustawienia
-  bezpieczeństwa (w tym nowy panel ustawień organizacji) —
-  łącznie **6 z 32 ekranów (19%)** dotkniętych i18n.
-- Pozostałe ekrany nadal po polsku: księgowość, agenci (+ pamięć), AI
-  Router, autonomia, bankowość, briefing, dokumenty (+ weryfikacja),
-  Future, KSeF, faktury (poza wyborem waluty), LEARNING, strony prawne,
-  NGO, OPERATOR, raporty, reset hasła, SCOUT/LEGAL, członkowie,
-  prywatność, system, strategia, podatki, weryfikacja email,
-  przyjmowanie zaproszenia.
-- Mechanizm jest gotowy na kolejne ekrany: dodanie klucza PL bez EN
-  przerywa kompilację, więc pokrycie może tylko rosnąć.
+- Przed: **3 z 32 ekranów w pełni, 6 z 32 dotkniętych i18n (19%)**.
+- Po: **32 z 32 ekranów** — pulpit/nawigacja, logowanie, rejestracja,
+  reset i weryfikacja e-mail, onboarding, billing, dokumenty i kolejka
+  weryfikacji ekstrakcji, faktury, KSeF, bankowość, Digital Twin/Future,
+  agenci i pamięć doświadczeń, podatki, księgowość, NGO, raporty,
+  strategia (CEO/STRATEGIST/RED TEAM/GUARDIAN), SCOUT/LEGAL, OPERATOR,
+  LEARNING, autonomia/mandaty/PCAFE, briefing, AI Router, ustawienia
+  (bezpieczeństwo, członkowie, prywatność, system), strony prawne,
+  stany puste i komunikaty sukcesu/błędu w UI.
+- Mechanizm: słownik fraz, w którym **polski tekst źródłowy jest
+  kluczem** (`src/domain/i18n-phrases-ui.ts` dla klienta,
+  `src/domain/i18n-phrases.ts` pełny, serwerowy). Angielski jest
+  typowanym `Record<PhraseKey, string>` — brak tłumaczenia to błąd
+  kompilacji. Szablony używają placeholderów `{0}`, `{1}`, …
+- UI: `ph("Polski tekst", ...wartości)` z `src/app/i18n-client.ts`.
+  `LocaleProvider` dostaje locale rozwiązane na serwerze; pierwszy
+  render klienta odpowiada polskiemu SSR, dla angielskiego poddrzewo
+  remountuje się raz z ustawionym locale (bez błędów hydracji).
+  Mapy etykiet na poziomie modułu używają getterów, żeby ewaluowały
+  się po ustawieniu locale, nie przy imporcie.
+- Treści generowane i zapisane wcześniej po polsku (ustalenia agentów,
+  pakiety decyzyjne, pozycje briefingu, etykiety w odpowiedziach API)
+  tłumaczy `translatePhrase`/`localizeDeep`
+  (`src/domain/phrase.ts`): dokładne dopasowanie, potem wzorzec
+  szablonu z wartościami osadzonymi w tekście. Identyfikatory, statusy,
+  kody, NIP/IBAN, nazwy prawne i dane użytkownika nie są tłumaczone.
+- Briefing generowany jest w języku organizacji: nagłówek, sekcje
+  i pozycje (w tym linie aktywności, autonomii i LEARNING).
+- Błędy API zwracają `{ error, code, locale }` we wszystkich
+  endpointach rdzenia biznesowego; komunikat jest w języku użytkownika
+  (cookie > Accept-Language > PL), a sukcesy API są lokalizowane
+  głęboko (`localizePayload`).
+- Alerty operatorskie: `SALDO_ALERT_LANGUAGE=en` przełącza alerty
+  (webhook/e-mail/panel) na angielski.
+- Dokumenty prawne `/legal/*`: wersja EN to tłumaczenie informacyjne
+  z jawną klauzulą, że **wersja polska jest wiążąca**; treść PL bez
+  zmian, nadal szkic do prawnika.
+- Test pokrycia `tests/i18n-coverage.test.ts` + skaner
+  `scripts/i18n-scan.mjs` (`node scripts/i18n-scan.mjs .`) wykrywają
+  twarde polskie stringi w komponentach UI poza `ph()`/`t()`
+  (allow-lista: marki i akronimy — SALDO, KSeF, NGO, VAT, NIP, ZUS,
+  PIT, CIT, BLIK, Stripe itd.). Wynik: **0** twardych stringów.
+  Test pilnuje też kompletności słowników, zgodności placeholderów,
+  angielskiego briefingu i klauzuli prawnej.
+
+### Glosariusz terminologii finansowej EN
+
+| PL | EN |
+|---|---|
+| należności | receivables |
+| zobowiązania | payables / liabilities |
+| rozrachunki | settlements |
+| dekretacja | posting |
+| plan kont | chart of accounts |
+| zestawienie obrotów i sald | trial balance |
+| zapis księgowy | journal entry |
+| Wn / Ma | Dr / Cr |
+| faktura sprzedażowa / zakupowa | sales / purchase invoice |
+| kontrahent | counterparty |
+| płynność | liquidity |
+| gotówka / środki pieniężne | cash |
+| marża | margin |
+| przychody / koszty | revenue / costs |
+| dotacja | grant |
+| wkład własny | own contribution |
+| koszty kwalifikowalne | eligible costs |
+| mandat | mandate |
+| pakiet dowodowy / decyzyjny | evidence package / decision package |
+| ustalenie (agenta) | finding |
+| okres karencji | grace period |
+| okres próbny | trial period |
+| tylko do odczytu | read-only |
+| wyciąg bankowy | bank statement |
+| przelew | bank transfer |
+| termin płatności | payment due date |
+| przeterminowane | overdue |
+| obowiązek (podatkowy) | (tax) obligation |
+| regulamin | terms and conditions |
+| polityka prywatności | privacy policy |
+| zgoda | consent |
+| podprocesor | sub-processor |
+| retencja | retention |
+| właściciel | owner |
+| księgowość | accounting |
+| rola podgląd | viewer role |
+| spółka / fundacja / stowarzyszenie | company / foundation / association |
+| ryczałt | lump-sum tax |
+| składki | contributions |
+| środki trwałe / amortyzacja | fixed assets / depreciation |
+| różnice kursowe | exchange differences |
+| waluta bazowa | base currency |
+| bufor | buffer |
+| próg rentowności | break-even point |
+| wiekowanie | ageing |
+| szansa | opportunity |
+| scenariusz | scenario |
+| krytyczne / ostrzeżenie | critical / warning |
+| rekomendacja | recommendation |
+| kolejka / harmonogram / przebieg | queue / schedule / run |
+| skuteczność / dryf / strojenie | effectiveness / drift / tuning |
+| odwołanie / wstrzymanie | revocation / pause (suspension) |
+
+### Świadome wyjątki
+
+- Dane użytkownika i nazwy własne (nazwy firm, kontrahentów, tytuły
+  przelewów, nazwy dokumentów) nie są tłumaczone.
+- Symbol waluty `zł` i akronimy polskie (KSeF, ZUS, NIP, VAT, CIT,
+  PIT, JPK, CRBR, OPP, NGO, JDG, BLIK, IBAN, MFA, PCAFE) zostają.
+- Nazwy elementów schematu FA(3) XML są polskie z definicji KSeF.
+- Wewnętrzne kody audytu/logów i statusy maszynowe bez tłumaczenia.
+- Pakiet eksportu RODO (CSV/README) i drukowalne eksporty HTML
+  raportów/NGO generowane są po polsku (dane, nie UI).
+- Podsumowanie AI w briefingu: język zależy od dostawcy/modelu;
+  nagłówek i oznaczenie „niezweryfikowane” są lokalizowane.
+- Wersja polska dokumentów prawnych jest wiążąca (patrz wyżej).
 
 ## Wielowalutowość
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { bankingErrorResponse } from "@/server/banking/http";
 import {
@@ -17,24 +17,24 @@ import {
  */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const url = new URL(request.url);
   const organizationId = url.searchParams.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "documents:read");
   if (!guard.ok) return guard.response;
   const status = url.searchParams.get("status") ?? "proposed";
   if (!["proposed", "confirmed", "rejected"].includes(status)) {
-    return jsonError(400, "Nieznany status dopasowań.");
+    return await jsonError(400, "Nieznany status dopasowań.");
   }
   const matches = await listMatches(pool, organizationId as string, status);
-  return NextResponse.json({ matches });
+  return NextResponse.json(await localizePayload({ matches }));
 }
 
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(
     pool,
     body.organizationId,
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
       const proposed = await proposeMatches(pool, {
         organizationId: body.organizationId as string,
       });
-      return NextResponse.json({ proposed });
+      return NextResponse.json(await localizePayload({ proposed }));
     }
     if (
       typeof body.matchId === "string" &&
@@ -58,13 +58,13 @@ export async function POST(request: Request) {
         matchId: body.matchId,
         decision: body.decision,
       });
-      return NextResponse.json({ ok: true });
+      return NextResponse.json(await localizePayload({ ok: true }));
     }
-    return jsonError(
+    return await jsonError(
       400,
       "Podaj action=propose albo matchId i decision (confirmed/rejected).",
     );
   } catch (error) {
-    return bankingErrorResponse(error);
+    return await bankingErrorResponse(error);
   }
 }

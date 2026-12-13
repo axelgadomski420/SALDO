@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { TRANSACTION_CATEGORIES } from "@/domain/banking";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { listTransactions, transactionView } from "@/server/banking/service";
 
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const url = new URL(request.url);
   const organizationId = url.searchParams.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "documents:read");
@@ -17,13 +17,13 @@ export async function GET(request: Request) {
     category &&
     !(TRANSACTION_CATEGORIES as readonly string[]).includes(category)
   ) {
-    return jsonError(400, "Nieznana kategoria transakcji.");
+    return await jsonError(400, "Nieznana kategoria transakcji.");
   }
   const datePattern = /^\d{4}-\d{2}-\d{2}$/;
   const from = url.searchParams.get("from");
   const to = url.searchParams.get("to");
   if ((from && !datePattern.test(from)) || (to && !datePattern.test(to))) {
-    return jsonError(400, "Daty podaj w formacie RRRR-MM-DD.");
+    return await jsonError(400, "Daty podaj w formacie RRRR-MM-DD.");
   }
   const requestedLimit = Number(url.searchParams.get("limit") ?? 100);
   const limit = Number.isFinite(requestedLimit)
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     to,
     limit,
   });
-  return NextResponse.json({
+  return NextResponse.json(await localizePayload({
     transactions: transactions.map(transactionView),
-  });
+  }));
 }

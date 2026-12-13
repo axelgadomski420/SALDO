@@ -6,7 +6,7 @@ import {
   getExtraction,
   patchExtractionFields,
 } from "@/server/documents/extraction";
-import { jsonError, readJsonBody } from "@/server/http";
+import { jsonError, readJsonBody, localizePayload } from "@/server/http";
 
 export async function GET(
   _request: Request,
@@ -18,9 +18,9 @@ export async function GET(
   const { pool, organizationId } = guarded.guard;
   const extraction = await getExtraction(pool, organizationId, id);
   if (!extraction) {
-    return jsonError(404, "Dokument nie ma jeszcze ekstrakcji. Uruchom ją przyciskiem ekstrakcji.");
+    return await jsonError(404, "Dokument nie ma jeszcze ekstrakcji. Uruchom ją przyciskiem ekstrakcji.");
   }
-  return NextResponse.json({ extraction });
+  return NextResponse.json(await localizePayload({ extraction }));
 }
 
 export async function PATCH(
@@ -34,7 +34,7 @@ export async function PATCH(
   const body = await readJsonBody(request);
   const patches = body?.patches;
   if (!Array.isArray(patches) || patches.length === 0) {
-    return jsonError(400, "Podaj listę korekt pól (patches).");
+    return await jsonError(400, "Podaj listę korekt pól (patches).");
   }
   try {
     const extraction = await patchExtractionFields(
@@ -44,10 +44,10 @@ export async function PATCH(
       user.id,
       patches as FieldPatch[],
     );
-    return NextResponse.json({ extraction });
+    return NextResponse.json(await localizePayload({ extraction }));
   } catch (error) {
     if (error instanceof ExtractionError) {
-      return jsonError(error.status, error.message);
+      return await jsonError(error.status, error.message);
     }
     throw error;
   }

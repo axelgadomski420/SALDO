@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthSettings, updateAuthSettings } from "@/server/auth/members";
 import { requestMetadata } from "@/server/auth/audit";
 import { authErrorResponse } from "@/server/auth/http";
-import { jsonError, readJsonBody } from "@/server/http";
+import { jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { memberContext } from "../memberContext";
 
 export async function GET(
@@ -11,7 +11,7 @@ export async function GET(
 ) {
   const ctx = await memberContext(context.params);
   if (!ctx.ok) return ctx.response;
-  return NextResponse.json({ settings: await getAuthSettings(ctx.pool, ctx.organizationId) });
+  return NextResponse.json(await localizePayload({ settings: await getAuthSettings(ctx.pool, ctx.organizationId) }));
 }
 
 export async function PUT(
@@ -21,10 +21,10 @@ export async function PUT(
   const ctx = await memberContext(context.params);
   if (!ctx.ok) return ctx.response;
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Nieprawidłowe dane żądania.");
+  if (!body) return await jsonError(400, "Nieprawidłowe dane żądania.");
   try {
     const settings = await updateAuthSettings(
       ctx.pool, ctx.actor, ctx.organizationId, body, requestMetadata(request));
-    return NextResponse.json({ settings });
-  } catch (error) { return authErrorResponse(error); }
+    return NextResponse.json(await localizePayload({ settings }));
+  } catch (error) { return await authErrorResponse(error); }
 }

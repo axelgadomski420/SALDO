@@ -1,5 +1,7 @@
 "use client";
 
+import { ph, currentPhraseLocale } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -54,22 +56,22 @@ interface CompleteResult {
 }
 
 const TASK_LABELS: Record<string, string> = {
-  classification: "Klasyfikacja",
-  extraction: "Ekstrakcja danych",
-  reasoning: "Rozumowanie",
-  "document-vision": "Dokument (wizja)",
-  "legal-research": "Research prawny",
-  "high-risk-verification": "Weryfikacja wysokiego ryzyka",
+  get classification() { return ph("Klasyfikacja"); },
+  get extraction() { return ph("Ekstrakcja danych"); },
+  get reasoning() { return ph("Rozumowanie"); },
+  get "document-vision"() { return ph("Dokument (wizja)"); },
+  get "legal-research"() { return ph("Research prawny"); },
+  get "high-risk-verification"() { return ph("Weryfikacja wysokiego ryzyka"); },
 };
 
 const SENSITIVITY_LABELS: Record<string, string> = {
-  public: "Publiczne",
-  internal: "Wewnętrzne",
-  "confidential-financial": "Poufne finansowe",
+  get public() { return ph("Publiczne"); },
+  get internal() { return ph("Wewnętrzne"); },
+  get "confidential-financial"() { return ph("Poufne finansowe"); },
 };
 
 function usd(micro: number | null): string {
-  if (micro === null) return "cena nieznana";
+  if (micro === null) return ph("cena nieznana");
   return `$${(micro / 1_000_000).toFixed(micro < 10_000 ? 6 : 4)}`;
 }
 
@@ -83,7 +85,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const data = (await response.json().catch(() => ({}))) as T & {
     error?: string;
   };
-  if (!response.ok) throw new Error(data.error ?? "Żądanie nie powiodło się.");
+  if (!response.ok) throw new Error(data.error ?? ph("Żądanie nie powiodło się."));
   return data;
 }
 
@@ -122,7 +124,7 @@ export default function AiPage() {
         setError(
           loadError instanceof Error
             ? loadError.message
-            : "Nie udało się wczytać organizacji.",
+            : ph("Nie udało się wczytać organizacji."),
         );
       }
     })();
@@ -135,7 +137,7 @@ export default function AiPage() {
       await loadStatus(orgId);
     } catch (loadError) {
       setError(
-        loadError instanceof Error ? loadError.message : "Błąd wczytywania statusu AI.",
+        loadError instanceof Error ? loadError.message : ph("Błąd wczytywania statusu AI."),
       );
     }
   }
@@ -150,13 +152,13 @@ export default function AiPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizationId }),
       });
-      setNotice(`Katalog odświeżony: ${data.models} modeli.`);
+      setNotice(ph("Katalog odświeżony: {0} modeli.", data.models));
       await loadStatus(organizationId);
     } catch (refreshError) {
       setError(
         refreshError instanceof Error
           ? refreshError.message
-          : "Odświeżenie katalogu nie powiodło się.",
+          : ph("Odświeżenie katalogu nie powiodło się."),
       );
     } finally {
       setBusy(null);
@@ -185,7 +187,7 @@ export default function AiPage() {
       setError(
         completeError instanceof Error
           ? completeError.message
-          : "Zadanie AI nie powiodło się.",
+          : ph("Zadanie AI nie powiodło się."),
       );
     } finally {
       setBusy(null);
@@ -198,38 +200,31 @@ export default function AiPage() {
     <main className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
-        <nav className="nav-links" aria-label="Nawigacja">
-          <Link href="/">Pulpit</Link>
-          <Link href="/documents">Dokumenty</Link>
-          <Link href="/banking">Bankowość</Link>
+        <nav className="nav-links" aria-label={ph("Nawigacja")}>
+          <Link href="/">{ph("Pulpit")}</Link>
+          <Link href="/documents">{ph("Dokumenty")}</Link>
+          <Link href="/banking">{ph("Bankowość")}</Link>
         </nav>
       </header>
 
       <section className="hero">
         <p className="eyebrow">AI Router</p>
-        <h1>Wiele modeli. Jedna polityka danych i kosztów.</h1>
+        <h1>{ph("Wiele modeli. Jedna polityka danych i kosztów.")}</h1>
         <p className="lede">
-          Router wybiera najtańszy model spełniający wymagania zadania.
-          Dane poufne finansowe nigdy nie trafiają do modeli darmowych ani
-          dostawców bez zatwierdzonej polityki przetwarzania. Odpowiedzi
-          modelu są niezweryfikowane — obliczenia finansowe wykonuje
-          deterministyczny silnik SALDO, nie LLM.
-        </p>
+          {ph("Router wybiera najtańszy model spełniający wymagania zadania. Dane poufne finansowe nigdy nie trafiają do modeli darmowych ani dostawców bez zatwierdzonej polityki przetwarzania. Odpowiedzi modelu są niezweryfikowane — obliczenia finansowe wykonuje deterministyczny silnik SALDO, nie LLM.")}</p>
       </section>
 
       {error ? <p className="form-error">{error}</p> : null}
       {notice ? <p className="form-ok">{notice}</p> : null}
 
       <section className="panel">
-        <h2>Organizacja</h2>
+        <h2>{ph("Organizacja")}</h2>
         {organizations.length === 0 ? (
           <p className="status-empty">
-            Brak organizacji albo baza danych nie jest skonfigurowana.
-            Zaloguj się i utwórz organizację w onboardingu.
-          </p>
+            {ph("Brak organizacji albo baza danych nie jest skonfigurowana. Zaloguj się i utwórz organizację w onboardingu.")}</p>
         ) : (
           <label className="field">
-            <span>Organizacja</span>
+            <span>{ph("Organizacja")}</span>
             <select
               value={organizationId}
               onChange={(event) => void onOrganizationChange(event.target.value)}
@@ -247,13 +242,10 @@ export default function AiPage() {
       {status ? (
         <>
           <section className="panel">
-            <h2>Dostawcy</h2>
+            <h2>{ph("Dostawcy")}</h2>
             {!anyConfigured ? (
               <p className="status-empty">
-                Żaden dostawca AI nie jest skonfigurowany. Ustaw na serwerze
-                klucz API, np. OPENROUTER_API_KEY, albo GEMINI_API_KEY wraz z
-                AI_GEMINI_MODELS. SALDO nie udaje połączenia z modelem.
-              </p>
+                {ph("Żaden dostawca AI nie jest skonfigurowany. Ustaw na serwerze klucz API, np. OPENROUTER_API_KEY, albo GEMINI_API_KEY wraz z AI_GEMINI_MODELS. SALDO nie udaje połączenia z modelem.")}</p>
             ) : null}
             <ul className="modules">
               {status.providers.map((provider) => (
@@ -262,17 +254,17 @@ export default function AiPage() {
                     <strong>{provider.label}</strong>
                     <span>
                       {provider.configured
-                        ? "Skonfigurowany"
+                        ? ph("Skonfigurowany")
                         : `Nieskonfigurowany (${provider.envHint})`}
                       {provider.dataPolicyApproved
-                        ? " · polityka danych zatwierdzona"
-                        : " · polityka danych niezatwierdzona"}
+                        ? ph("· polityka danych zatwierdzona")
+                        : ph("· polityka danych niezatwierdzona")}
                     </span>
                   </div>
                   <span
                     className={`badge ${provider.configured ? "badge-foundation" : ""}`}
                   >
-                    {provider.configured ? "Aktywny" : "Brak klucza"}
+                    {provider.configured ? ph("Aktywny") : ph("Brak klucza")}
                   </span>
                 </li>
               ))}
@@ -280,23 +272,23 @@ export default function AiPage() {
           </section>
 
           <section className="panel">
-            <h2>Budżet i zużycie</h2>
+            <h2>{ph("Budżet i zużycie")}</h2>
             <p className="status-empty">
-              Zużycie w tym miesiącu: {usd(status.budget.monthSpentMicroUsd)} (
-              {status.budget.monthRequests} zadań) · limit miesięczny:{" "}
+              {ph("Zużycie w tym miesiącu:")}{" "}{usd(status.budget.monthSpentMicroUsd)} (
+              {status.budget.monthRequests} {" "}{ph("zadań) · limit miesięczny:")}{" "}
               {status.budget.monthlyLimitMicroUsd === null
-                ? "bez limitu"
+                ? ph("bez limitu")
                 : usd(status.budget.monthlyLimitMicroUsd)}{" "}
-              · limit zadania:{" "}
+              {ph("· limit zadania:")}{" "}
               {status.budget.perTaskLimitMicroUsd === null
-                ? "bez limitu"
+                ? ph("bez limitu")
                 : usd(status.budget.perTaskLimitMicroUsd)}
             </p>
             <p className="status-empty">
-              Katalog modeli: {status.catalog.models}
+              {ph("Katalog modeli:")}{" "}{status.catalog.models}
               {status.catalog.fetchedAt
-                ? ` · odświeżony ${new Date(status.catalog.fetchedAt).toLocaleString("pl-PL")}`
-                : " · jeszcze niepobrany"}
+                ? ph("· odświeżony {0}", new Date(status.catalog.fetchedAt).toLocaleString(currentPhraseLocale()))
+                : ph("· jeszcze niepobrany")}
             </p>
             <button
               className="button"
@@ -304,16 +296,15 @@ export default function AiPage() {
               disabled={busy !== null || !organizationId}
               onClick={() => void onRefreshCatalog()}
             >
-              {busy === "catalog" ? "Odświeżam…" : "Odśwież katalog OpenRouter"}
+              {busy === "catalog" ? ph("Odświeżam…") : ph("Odśwież katalog OpenRouter")}
             </button>
           </section>
 
           <section>
-            <h2 className="section-title">Najtańsze modele w katalogu</h2>
+            <h2 className="section-title">{ph("Najtańsze modele w katalogu")}</h2>
             {status.catalog.cheapest.length === 0 ? (
               <p className="status-empty">
-                Katalog jest pusty. Odśwież go, aby router mógł wybierać modele.
-              </p>
+                {ph("Katalog jest pusty. Odśwież go, aby router mógł wybierać modele.")}</p>
             ) : (
               <ul className="modules">
                 {status.catalog.cheapest.slice(0, 25).map((model) => (
@@ -321,15 +312,14 @@ export default function AiPage() {
                     <div>
                       <strong>{model.name}</strong>
                       <span>
-                        {model.provider} · kontekst{" "}
-                        {model.contextTokens.toLocaleString("pl-PL")} ·{" "}
-                        {model.inputModalities.join("+")} · prompt{" "}
-                        {pricePerMillion(model.promptMicroUsdPerMillion)} ·
-                        odpowiedź {pricePerMillion(model.completionMicroUsdPerMillion)}
+                        {model.provider} {" "}{ph("· kontekst")}{" "}
+                        {model.contextTokens.toLocaleString(currentPhraseLocale())} ·{" "}
+                        {model.inputModalities.join("+")} {" "}{ph("· prompt")}{" "}
+                        {pricePerMillion(model.promptMicroUsdPerMillion)} {" "}{ph("· odpowiedź")}{" "}{pricePerMillion(model.completionMicroUsdPerMillion)}
                       </span>
                     </div>
                     <span className={`badge ${model.isFree ? "" : "badge-foundation"}`}>
-                      {model.isFree ? "Darmowy" : "Płatny"}
+                      {model.isFree ? ph("Darmowy") : ph("Płatny")}
                     </span>
                   </li>
                 ))}
@@ -338,10 +328,10 @@ export default function AiPage() {
           </section>
 
           <section className="panel">
-            <h2>Zadanie testowe</h2>
+            <h2>{ph("Zadanie testowe")}</h2>
             <form onSubmit={onComplete} className="card">
               <label className="field">
-                <span>Klasa zadania</span>
+                <span>{ph("Klasa zadania")}</span>
                 <select
                   value={taskClass}
                   onChange={(event) => setTaskClass(event.target.value)}
@@ -354,7 +344,7 @@ export default function AiPage() {
                 </select>
               </label>
               <label className="field">
-                <span>Wrażliwość danych</span>
+                <span>{ph("Wrażliwość danych")}</span>
                 <select
                   value={sensitivity}
                   onChange={(event) => setSensitivity(event.target.value)}
@@ -367,13 +357,13 @@ export default function AiPage() {
                 </select>
               </label>
               <label className="field">
-                <span>Treść zadania</span>
+                <span>{ph("Treść zadania")}</span>
                 <textarea
                   value={prompt}
                   onChange={(event) => setPrompt(event.target.value)}
                   rows={5}
                   required
-                  placeholder="Np. Sklasyfikuj ten opis kosztu do jednej kategorii…"
+                  placeholder={ph("Np. Sklasyfikuj ten opis kosztu do jednej kategorii…")}
                 />
               </label>
               <button
@@ -381,7 +371,7 @@ export default function AiPage() {
                 type="submit"
                 disabled={busy !== null || !organizationId || !prompt.trim()}
               >
-                {busy === "complete" ? "Router pracuje…" : "Wyślij przez AI Router"}
+                {busy === "complete" ? ph("Router pracuje…") : ph("Wyślij przez AI Router")}
               </button>
             </form>
             {result ? (
@@ -390,8 +380,8 @@ export default function AiPage() {
                   <strong>
                     {result.provider} · {result.modelId}
                   </strong>{" "}
-                  · koszt {usd(result.costMicroUsd)}
-                  {result.cached ? " · z cache" : ""} · tokeny{" "}
+                  {ph("· koszt")}{" "}{usd(result.costMicroUsd)}
+                  {result.cached ? ph("· z cache") : ""} {" "}{ph("· tokeny")}{" "}
                   {result.promptTokens ?? "—"}/{result.completionTokens ?? "—"}
                 </p>
                 <p>{result.content}</p>

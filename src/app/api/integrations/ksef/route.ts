@@ -1,26 +1,26 @@
 import { NextResponse } from "next/server";
 import { appendAudit } from "@/server/audit";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { connectionStatus, getConnection } from "@/server/ksef/connections";
 import { guardOrganization } from "@/server/ksef/guard";
 
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "documents:read");
   if (!guard.ok) return guard.response;
-  return NextResponse.json({
+  return NextResponse.json(await localizePayload({
     connection: connectionStatus(
       await getConnection(pool, organizationId as string),
     ),
-  });
+  }));
 }
 
 export async function DELETE(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
   const guard = await guardOrganization(
     pool,
@@ -52,5 +52,5 @@ export async function DELETE(request: Request) {
   } finally {
     client.release();
   }
-  return NextResponse.json({ connection: { connected: false } });
+  return NextResponse.json(await localizePayload({ connection: { connected: false } }));
 }

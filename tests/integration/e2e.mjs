@@ -3687,6 +3687,7 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   });
   expectStatus(r, 201, "create FX organization");
   const fxOrgId = r.data.organization.id;
+  globalThis.__fxOrgId = fxOrgId;
   assert.equal(r.data.organization.baseCurrency, "EUR");
   assert.equal(r.data.organization.language, "en");
   await activateBillingIfFake(alice, fxOrgId);
@@ -3800,6 +3801,90 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   ok("ustawienia organizacji wymagają sesji i członkostwa (granica tenanta)");
 
   // Restore Polish preference for subsequent runs sharing the account.
+  await alice.request("/api/settings/locale", {
+    method: "POST", json: { locale: "pl-PL" },
+  });
+}
+
+
+// ---- i18n EN completion: all screens, briefing, API errors, legal ----
+{
+  const en = new Client();
+  r = await en.request("/api/settings/locale", {
+    method: "POST", json: { locale: "en-GB" },
+  });
+  expectStatus(r, 200, "set locale EN for screen checks");
+  // Client screens render Polish on the server and remount in English
+  // after hydration (LocaleProvider), so over HTTP we verify the pages
+  // load and the shipped client bundle carries the English headings;
+  // ph() wiring itself is guarded by tests/i18n-coverage.test.ts.
+  const headings = {
+    "/documents": "Documents",
+    "/accounting": "Accounting",
+    "/taxes": "Taxes",
+    "/agents": "Agents",
+    "/reports": "Reports",
+    "/autonomy": "Autonomy",
+    "/briefing": "Daily Briefing",
+  };
+  let bundleText = "";
+  for (const path of Object.keys(headings)) {
+    r = await en.request(path);
+    expectStatus(r, 200, `EN screen ${path}`);
+    const scripts = [...r.text.matchAll(/src="([^"]+\.js)"/g)].map((m) => m[1]);
+    for (const src of scripts) {
+      if (bundleText.includes(src)) continue;
+      const chunk = await fetch(`${BASE}${src}`);
+      if (chunk.ok) bundleText += `\n${src}\n${await chunk.text()}`;
+    }
+  }
+  for (const [path, heading] of Object.entries(headings)) {
+    assert.ok(
+      bundleText.includes(JSON.stringify(heading)) || bundleText.includes(heading),
+      `English heading "${heading}" for ${path} in client bundle`,
+    );
+  }
+  ok("kluczowe ekrany EN ładują się, bundle klienta zawiera angielskie nagłówki");
+
+  // Legal EN is server-rendered: informational translation, PL binding.
+  r = await en.request("/legal/regulamin");
+  expectStatus(r, 200, "legal EN page");
+  assert.match(r.text, /Informational translation only/);
+  assert.match(r.text, /Polish version of this document is binding/);
+  ok("strona prawna EN z klauzulą wiążącej wersji polskiej");
+
+  // API error in English with code and locale.
+  r = await alice.request("/api/settings/locale", {
+    method: "POST", json: { locale: "en-GB" },
+  });
+  expectStatus(r, 200, "alice locale EN");
+  r = await alice.request(
+    "/api/organizations/00000000-0000-4000-8000-000000000000/settings",
+  );
+  expectStatus(r, 404, "unknown organization settings EN");
+  assert.equal(r.data.locale, "en-GB");
+  assert.ok(r.data.code, "error code present");
+  assert.doesNotMatch(r.data.error, /[ąćęńóśźż]/i);
+  ok("błąd API po angielsku z kodem i locale");
+
+  // Briefing generated in the organization's language (EN).
+  r = await alice.request(`/api/organizations/${globalThis.__fxOrgId}/settings`, {
+    method: "PUT", json: { language: "en" },
+  });
+  expectStatus(r, 200, "fx org language EN");
+  r = await alice.request("/api/briefing/generate", {
+    method: "POST", json: { organizationId: globalThis.__fxOrgId, force: true },
+  });
+  assert.ok(r.status === 200 || r.status === 201, `EN briefing: ${r.status} ${r.text.slice(0, 300)}`);
+  const enSections = r.data.briefing.content.sections.map((section) => section.title);
+  assert.ok(enSections.includes("What changed"), `EN section titles: ${enSections}`);
+  assert.ok(enSections.includes("Needs attention"), `EN section titles: ${enSections}`);
+  const enItems = r.data.briefing.content.sections
+    .flatMap((section) => section.items.map((item) => item.text))
+    .join("\n");
+  assert.doesNotMatch(enItems, /[ąćęńóśźż]/i, enItems);
+  ok("briefing organizacji EN generowany po angielsku (sekcje i pozycje)");
+
   await alice.request("/api/settings/locale", {
     method: "POST", json: { locale: "pl-PL" },
   });

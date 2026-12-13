@@ -6,14 +6,14 @@ import { appendAuthAudit, requestMetadata } from "@/server/auth/audit";
 import { startSession } from "@/server/currentUser";
 import { recordConsents } from "@/server/privacy/service";
 import { getPool, isUniqueViolation } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody, setSessionCookie } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, setSessionCookie, localizePayload } from "@/server/http";
 
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
 
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Nieprawidłowe dane żądania.");
+  if (!body) return await jsonError(400, "Nieprawidłowe dane żądania.");
 
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   const passwordErrors = validatePassword(password);
   if (passwordErrors.length > 0) errors.password = passwordErrors.join(" ");
   if (Object.keys(errors).length > 0) {
-    return jsonError(400, "Popraw dane formularza.", { errors });
+    return await jsonError(400, "Popraw dane formularza.", { errors });
   }
 
   try {
@@ -81,20 +81,20 @@ export async function POST(request: Request) {
       pool, { id: user.id, email: user.email }, request,
     ).catch(() => ({ status: "failed" as const }));
     const response = NextResponse.json(
-      {
+      await localizePayload({
         user: {
           id: user.id, email: user.email, displayName: user.display_name,
           emailVerified: false,
         },
         emailVerification: { deliveryStatus: delivery.status },
-      },
+      }),
       { status: 201 },
     );
     setSessionCookie(response, token);
     return response;
   } catch (error) {
     if (isUniqueViolation(error)) {
-      return jsonError(409, "Konto z tym adresem email już istnieje. Zaloguj się.");
+      return await jsonError(409, "Konto z tym adresem email już istnieje. Zaloguj się.");
     }
     throw error;
   }

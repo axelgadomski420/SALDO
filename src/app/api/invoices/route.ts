@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { localizedError } from "@/domain/i18n";
 import { validateInvoiceInput } from "@/domain/invoices";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import {
   InvoiceError,
   createInvoice,
@@ -19,19 +19,19 @@ import { guardOrganization } from "@/server/ksef/guard";
  */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "documents:read");
   if (!guard.ok) return guard.response;
   const invoices = await listInvoices(pool, organizationId as string);
-  return NextResponse.json({ invoices });
+  return NextResponse.json(await localizePayload({ invoices }));
 }
 
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(
     pool,
     body.organizationId,
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
 
   const validation = validateInvoiceInput(body);
   if (!validation.ok) {
-    return jsonError(400, "Faktura zawiera błędy.", {
+    return await jsonError(400, "Faktura zawiera błędy.", {
       fields: validation.errors,
     });
   }
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       invoice: validation.value,
       totals: validation.totals,
     });
-    return NextResponse.json({ invoice: invoiceView(row) }, { status: 201 });
+    return NextResponse.json(await localizePayload({ invoice: invoiceView(row) }), { status: 201 });
   } catch (error) {
     if (error instanceof InvoiceError) {
       const locale = localeFromRequest(request, guard.user.preferredLocale);
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
               date: error.message.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "",
             })
           : { error: error.message, code: error.code, locale };
-      return NextResponse.json(bodyError, { status: error.status });
+      return NextResponse.json(await localizePayload(bodyError), { status: error.status });
     }
     throw error;
   }

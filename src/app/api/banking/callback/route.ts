@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { bankingErrorResponse } from "@/server/banking/http";
 import { completeConsent, connectionView } from "@/server/banking/service";
@@ -12,11 +12,11 @@ import { completeConsent, connectionView } from "@/server/banking/service";
  */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
   if (!body || typeof body.state !== "string") {
     return NextResponse.json(
-      { error: "Brak parametru zgody (state)." },
+      await localizePayload({ error: "Brak parametru zgody (state)." }),
       { status: 400 },
     );
   }
@@ -32,8 +32,8 @@ export async function POST(request: Request) {
       actorUserId: guard.user.id,
       state: body.state,
     });
-    return NextResponse.json({ connection: connectionView(connection), sync });
+    return NextResponse.json(await localizePayload({ connection: connectionView(connection), sync }));
   } catch (error) {
-    return bankingErrorResponse(error);
+    return await bankingErrorResponse(error);
   }
 }

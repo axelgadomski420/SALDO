@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { endSession } from "@/server/currentUser";
 import { getPool } from "@/server/db";
-import { clearSessionCookie, databaseNotConfigured } from "@/server/http";
+import { clearSessionCookie, databaseNotConfigured, localizePayload } from "@/server/http";
 
 export async function POST() {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   await endSession(pool);
-  const response = NextResponse.json({ ok: true });
+  const response = NextResponse.json(await localizePayload({ ok: true }));
   clearSessionCookie(response);
   return response;
 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { verifyStripeWebhookSignature } from "@/domain/billing";
 import { applyStripeWebhookEvent } from "@/server/billing/service";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { logEvent } from "@/server/logger";
 
 /**
@@ -12,10 +12,10 @@ import { logEvent } from "@/server/logger";
  */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
   if (!secret) {
-    return jsonError(
+    return await jsonError(
       503,
       "Webhook Stripe nie jest skonfigurowany (brak STRIPE_WEBHOOK_SECRET).",
     );
@@ -30,14 +30,14 @@ export async function POST(request: Request) {
     logEvent("warn", "stripe_webhook_signature_rejected", {
       reason: verification.reason,
     });
-    return jsonError(400, "Nieprawidłowy podpis webhooka Stripe.");
+    return await jsonError(400, "Nieprawidłowy podpis webhooka Stripe.");
   }
   let event: Record<string, unknown>;
   try {
     event = JSON.parse(rawBody) as Record<string, unknown>;
   } catch {
-    return jsonError(400, "Treść webhooka nie jest poprawnym JSON.");
+    return await jsonError(400, "Treść webhooka nie jest poprawnym JSON.");
   }
   const result = await applyStripeWebhookEvent(pool, event);
-  return NextResponse.json({ received: true, duplicate: result.duplicate });
+  return NextResponse.json(await localizePayload({ received: true, duplicate: result.duplicate }));
 }

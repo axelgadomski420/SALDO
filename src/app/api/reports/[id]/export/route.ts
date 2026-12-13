@@ -12,18 +12,18 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const url = new URL(request.url);
   const organizationId = url.searchParams.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "reports:read");
   if (!guard.ok) return guard.response;
   const format = url.searchParams.get("format") ?? "csv";
   if (format !== "csv" && format !== "html") {
-    return jsonError(400, "Format eksportu musi być csv albo html.");
+    return await jsonError(400, "Format eksportu musi być csv albo html.");
   }
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
-    return jsonError(404, "Nie znaleziono raportu.");
+    return await jsonError(404, "Nie znaleziono raportu.");
   }
   const exported = await exportSavedReport(
     pool,
@@ -32,7 +32,7 @@ export async function GET(
     format,
     guard.user.id,
   );
-  if (!exported) return jsonError(404, "Nie znaleziono raportu.");
+  if (!exported) return await jsonError(404, "Nie znaleziono raportu.");
   return new Response(exported.content, {
     headers: {
       "content-type": exported.contentType,

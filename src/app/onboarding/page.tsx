@@ -1,5 +1,7 @@
 "use client";
 
+import { ph } from "@/app/i18n-client";
+
 import Link from "next/link";
 import {
   useCallback,
@@ -146,28 +148,28 @@ interface ImportPreview {
 }
 
 const KIND_LABELS: Record<string, string> = {
-  jdg: "JDG — jednoosobowa działalność",
-  company: "Spółka",
-  ngo: "NGO — fundacja lub stowarzyszenie",
+  get jdg() { return ph("JDG — jednoosobowa działalność"); },
+  get company() { return ph("Spółka"); },
+  get ngo() { return ph("NGO — fundacja lub stowarzyszenie"); },
 };
 const REGIME_LABELS: Record<string, string> = {
   kpir: "KPiR",
-  ryczalt: "Ryczałt",
-  "full-accounting": "Pełna księgowość",
+  get ryczalt() { return ph("Ryczałt"); },
+  get "full-accounting"() { return ph("Pełna księgowość"); },
 };
 const IMPORT_FIELD_LABELS: Record<string, string> = {
-  number: "Numer faktury",
-  issueDate: "Data wystawienia",
-  saleDate: "Data sprzedaży",
-  dueDate: "Termin płatności",
-  counterpartyName: "Kontrahent",
-  counterpartyNip: "NIP kontrahenta",
-  net: "Netto",
+  get number() { return ph("Numer faktury"); },
+  get issueDate() { return ph("Data wystawienia"); },
+  get saleDate() { return ph("Data sprzedaży"); },
+  get dueDate() { return ph("Termin płatności"); },
+  get counterpartyName() { return ph("Kontrahent"); },
+  get counterpartyNip() { return ph("NIP kontrahenta"); },
+  get net() { return ph("Netto"); },
   vat: "VAT",
-  gross: "Brutto",
-  vatRate: "Stawka VAT",
-  currency: "Waluta",
-  description: "Opis",
+  get gross() { return ph("Brutto"); },
+  get vatRate() { return ph("Stawka VAT"); },
+  get currency() { return ph("Waluta"); },
+  get description() { return ph("Opis"); },
 };
 
 function zl(minor: number): string {
@@ -184,7 +186,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const details = data.errors ? Object.values(data.errors).join(" ") : "";
     const error = new Error(
-      details || data.error || "Żądanie nie powiodło się.",
+      details || data.error || ph("Żądanie nie powiodło się."),
     ) as Error & { preview?: ImportPreview };
     error.preview = data.preview;
     throw error;
@@ -301,7 +303,7 @@ export default function OnboardingPage() {
         await loadState(first.id);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Nie udało się wczytać organizacji.");
+      setError(err instanceof Error ? err.message : ph("Nie udało się wczytać organizacji."));
     }
   }, [loadState]);
 
@@ -318,7 +320,7 @@ export default function OnboardingPage() {
     } catch (err) {
       const previewError = err as Error & { preview?: ImportPreview };
       if (previewError.preview) setPreview(previewError.preview);
-      setError(err instanceof Error ? err.message : "Operacja nie powiodła się.");
+      setError(err instanceof Error ? err.message : ph("Operacja nie powiodła się."));
     } finally {
       setBusy(false);
     }
@@ -360,8 +362,8 @@ export default function OnboardingPage() {
       await loadState(data.organization.id);
       return data.welcomeEmail.status === "sent" ||
         data.welcomeEmail.status === "captured-test"
-        ? "Organizacja utworzona, e-mail powitalny wysłany. Uzupełnij profil firmy."
-        : "Organizacja utworzona. E-mail powitalny nie został wysłany (brak konfiguracji SMTP) — status jest jawny, nic nie udajemy. Uzupełnij profil firmy.";
+        ? ph("Organizacja utworzona, e-mail powitalny wysłany. Uzupełnij profil firmy.")
+        : ph("Organizacja utworzona. E-mail powitalny nie został wysłany (brak konfiguracji SMTP) — status jest jawny, nic nie udajemy. Uzupełnij profil firmy.");
     });
   }
 
@@ -391,7 +393,7 @@ export default function OnboardingPage() {
         },
       });
       setStep("security");
-      return "Profil firmy i ustawienia podatkowe zapisane.";
+      return ph("Profil firmy i ustawienia podatkowe zapisane.");
     });
   }
 
@@ -406,7 +408,7 @@ export default function OnboardingPage() {
         report: { transactionsNew: number; transactionsDuplicate: number; documentEvidenceId: string };
       }>("/api/banking/import", { method: "POST", body: form });
       await loadState(organizationId);
-      return `Wyciąg zaimportowany (${data.report.documentEvidenceId}): ${data.report.transactionsNew} nowych transakcji, ${data.report.transactionsDuplicate} duplikatów pominiętych.`;
+      return ph("Wyciąg zaimportowany ({0}): {1} nowych transakcji, {2} duplikatów pominiętych.", data.report.documentEvidenceId, data.report.transactionsNew, data.report.transactionsDuplicate);
     });
   }
 
@@ -423,8 +425,8 @@ export default function OnboardingPage() {
       }>("/api/documents", { method: "POST", body: form });
       await loadState(organizationId);
       return data.duplicate
-        ? `Ten dokument już istnieje (${data.document.evidenceId}) — duplikat nie został utworzony.`
-        : `Dokument przyjęty z Evidence ID ${data.document.evidenceId}.`;
+        ? ph("Ten dokument już istnieje ({0}) — duplikat nie został utworzony.", data.document.evidenceId)
+        : ph("Dokument przyjęty z Evidence ID {0}.", data.document.evidenceId);
     });
   }
 
@@ -449,7 +451,7 @@ export default function OnboardingPage() {
           { method: "POST", body: form },
         );
         setPreview(data.preview);
-        return `Podgląd: ${data.preview.rowsValid} wierszy do importu, ${data.preview.rowsError} z błędami, ${data.preview.duplicatesExisting.length + data.preview.duplicatesInFile.length} duplikatów. Nic jeszcze nie zapisano.`;
+        return ph("Podgląd: {0} wierszy do importu, {1} z błędami, {2} duplikatów. Nic jeszcze nie zapisano.", data.preview.rowsValid, data.preview.rowsError, data.preview.duplicatesExisting.length + data.preview.duplicatesInFile.length);
       }
       const data = await fetchJson<{
         report: {
@@ -461,7 +463,7 @@ export default function OnboardingPage() {
       }>("/api/import/invoices", { method: "POST", body: form });
       setPreview(null);
       await loadState(organizationId);
-      return `Zaimportowano ${data.report.rowsImported} faktur (plik: ${data.report.evidenceId}), pominięto duplikatów: ${data.report.rowsSkippedDuplicate}, wierszy z błędami: ${data.report.rowsError}.`;
+      return ph("Zaimportowano {0} faktur (plik: {1}), pominięto duplikatów: {2}, wierszy z błędami: {3}.", data.report.rowsImported, data.report.evidenceId, data.report.rowsSkippedDuplicate, data.report.rowsError);
     });
   }
 
@@ -473,7 +475,7 @@ export default function OnboardingPage() {
         <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>
           SALDO
         </Link>
-        <nav className="nav-links" aria-label="Nawigacja">
+        <nav className="nav-links" aria-label={ph("Nawigacja")}>
           <Link href="/">{t("nav.dashboard")}</Link>
           <Link href="/documents">{t("nav.documents")}</Link>
           <Link href="/billing">{t("nav.billing")}</Link>
@@ -491,8 +493,7 @@ export default function OnboardingPage() {
         <div className="form-error" role="alert" style={{ marginTop: 24 }}>
           {error}{" "}
           <Link href="/login" style={{ color: "var(--accent)" }}>
-            Przejdź do logowania
-          </Link>
+            {ph("Przejdź do logowania")}</Link>
         </div>
       )}
       {notice && (
@@ -503,9 +504,9 @@ export default function OnboardingPage() {
 
       {organizations.length === 0 && !error && (
         <form className="card" onSubmit={createOrganization}>
-          <h2 style={{ margin: 0 }}>Zacznij od organizacji</h2>
+          <h2 style={{ margin: 0 }}>{ph("Zacznij od organizacji")}</h2>
           <label className="field">
-            <span>Rodzaj organizacji</span>
+            <span>{ph("Rodzaj organizacji")}</span>
             <select
               value={newKind}
               onChange={(e) => {
@@ -519,15 +520,15 @@ export default function OnboardingPage() {
             </select>
           </label>
           <label className="field">
-            <span>Nazwa</span>
-            <input required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="np. Jan Kowalski Usługi IT" />
+            <span>{ph("Nazwa")}</span>
+            <input required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={ph("np. Jan Kowalski Usługi IT")} />
           </label>
           <label className="field">
-            <span>NIP{newKind === "jdg" ? " (opcjonalny na tym etapie)" : " (wymagany)"}</span>
-            <input inputMode="numeric" value={newNip} onChange={(e) => setNewNip(e.target.value)} placeholder="np. 526-104-08-28" />
+            <span>NIP{newKind === "jdg" ? ph("(opcjonalny na tym etapie)") : " (wymagany)"}</span>
+            <input inputMode="numeric" value={newNip} onChange={(e) => setNewNip(e.target.value)} placeholder={ph("np. 526-104-08-28")} />
           </label>
           <label className="field">
-            <span>Reżim podatkowy</span>
+            <span>{ph("Reżim podatkowy")}</span>
             <select value={newRegime} onChange={(e) => setNewRegime(e.target.value)} disabled={newKind !== "jdg"}>
               {newKind === "jdg" ? (
                 <>
@@ -551,12 +552,12 @@ export default function OnboardingPage() {
           <label className="field">
             <span>{t("settings.organizationLanguage")}</span>
             <select value={newLanguage} onChange={(e) => setNewLanguage(e.target.value)}>
-              <option value="pl">Polski</option>
+              <option value="pl">{ph("Polski")}</option>
               <option value="en">English</option>
             </select>
           </label>
           <button className="button" type="submit" disabled={busy}>
-            {busy ? "Tworzenie…" : "Utwórz organizację i rozpocznij onboarding"}
+            {busy ? "Tworzenie…" : ph("Utwórz organizację i rozpocznij onboarding")}
           </button>
         </form>
       )}
@@ -565,7 +566,7 @@ export default function OnboardingPage() {
         <>
           <div className="settings-row" style={{ marginTop: 28 }}>
             <label className="field">
-              <span>Organizacja</span>
+              <span>{ph("Organizacja")}</span>
               <select
                 value={organizationId}
                 onChange={(e) => {
@@ -585,7 +586,7 @@ export default function OnboardingPage() {
             </label>
           </div>
 
-          <section className="panel" aria-label="Checklista aktywacji">
+          <section className="panel" aria-label={ph("Checklista aktywacji")}>
             <h2>
               AKTYWACJA: {state.checklist.doneCount}/{state.checklist.totalCount} (
               {state.checklist.percentComplete}%)
@@ -595,18 +596,16 @@ export default function OnboardingPage() {
             </div>
             <p className="status-empty" style={{ marginTop: 12 }}>
               {state.checklist.complete
-                ? "Aktywacja kompletna — wszystkie pozycje wykryte w prawdziwych danych."
+                ? ph("Aktywacja kompletna — wszystkie pozycje wykryte w prawdziwych danych.")
                 : state.checklist.nextRecommended
-                  ? `Następny zalecany krok: ${state.checklist.nextRecommended.title}.`
-                  : "Pozostałe pozycje zostały pominięte — możesz je przywrócić na pulpicie."}{" "}
-              Czas do pierwszego dokumentu:{" "}
-              {state.metrics.minutesToFirstDocument ?? "—"} min, do pierwszej
-              dekretacji: {state.metrics.minutesToFirstPosting ?? "—"} min, do
-              pierwszego briefingu: {state.metrics.minutesToFirstBriefing ?? "—"} min.
+                  ? ph("Następny zalecany krok: {0}.", state.checklist.nextRecommended.title)
+                  : ph("Pozostałe pozycje zostały pominięte — możesz je przywrócić na pulpicie.")}{" "}
+              {ph("Czas do pierwszego dokumentu:")}{" "}
+              {state.metrics.minutesToFirstDocument ?? "—"} {" "}{ph("min, do pierwszej dekretacji:")}{" "}{state.metrics.minutesToFirstPosting ?? "—"} {" "}{ph("min, do pierwszego briefingu:")}{" "}{state.metrics.minutesToFirstBriefing ?? "—"} min.
             </p>
           </section>
 
-          <ol className="wizard-steps" aria-label="Kroki kreatora">
+          <ol className="wizard-steps" aria-label={ph("Kroki kreatora")}>
             {state.wizard.steps.map((s, index) => (
               <li key={s.id}>
                 <button
@@ -622,7 +621,7 @@ export default function OnboardingPage() {
                   }
                 >
                   {index + 1}. {stepTitle(s.id, s.title)}
-                  {state.wizard.skipped.includes(s.id) ? " (pominięty)" : ""}
+                  {state.wizard.skipped.includes(s.id) ? ph("(pominięty)") : ""}
                 </button>
               </li>
             ))}
@@ -636,23 +635,23 @@ export default function OnboardingPage() {
               {step === "profile" && (
                 <form onSubmit={saveProfile} style={{ display: "grid", gap: 16 }}>
                   <label className="field">
-                    <span>Nazwa firmy / organizacji</span>
+                    <span>{ph("Nazwa firmy / organizacji")}</span>
                     <input required value={legalName} onChange={(e) => setLegalName(e.target.value)} />
                   </label>
                   <label className="field">
-                    <span>NIP (suma kontrolna weryfikowana)</span>
-                    <input inputMode="numeric" value={nip} onChange={(e) => setNip(e.target.value)} placeholder="np. 5261040828" />
+                    <span>{ph("NIP (suma kontrolna weryfikowana)")}</span>
+                    <input inputMode="numeric" value={nip} onChange={(e) => setNip(e.target.value)} placeholder={ph("np. 5261040828")} />
                   </label>
                   <label className="field">
-                    <span>Adres — linia 1</span>
-                    <input value={addressLine1} onChange={(e) => setAddressLine1(e.target.value)} placeholder="ul. Przykładowa 1" />
+                    <span>{ph("Adres — linia 1")}</span>
+                    <input value={addressLine1} onChange={(e) => setAddressLine1(e.target.value)} placeholder={ph("ul. Przykładowa 1")} />
                   </label>
                   <label className="field">
-                    <span>Adres — linia 2</span>
-                    <input value={addressLine2} onChange={(e) => setAddressLine2(e.target.value)} placeholder="00-001 Warszawa" />
+                    <span>{ph("Adres — linia 2")}</span>
+                    <input value={addressLine2} onChange={(e) => setAddressLine2(e.target.value)} placeholder={ph("00-001 Warszawa")} />
                   </label>
                   <label className="field">
-                    <span>Reżim podatkowy</span>
+                    <span>{ph("Reżim podatkowy")}</span>
                     <select value={taxRegime} onChange={(e) => setTaxRegime(e.target.value)} disabled={state.organization.kind !== "jdg"}>
                       {state.organization.kind === "jdg" ? (
                         <>
@@ -666,13 +665,13 @@ export default function OnboardingPage() {
                     </select>
                   </label>
                   <label className="field">
-                    <span>Forma opodatkowania dochodu</span>
+                    <span>{ph("Forma opodatkowania dochodu")}</span>
                     <select value={incomeTaxForm} onChange={(e) => setIncomeTaxForm(e.target.value)}>
                       {state.organization.kind === "jdg" ? (
                         <>
-                          <option value="pit-scale">PIT — skala podatkowa</option>
-                          <option value="pit-flat">PIT — podatek liniowy 19%</option>
-                          <option value="ryczalt">Ryczałt</option>
+                          <option value="pit-scale">{ph("PIT — skala podatkowa")}</option>
+                          <option value="pit-flat">{ph("PIT — podatek liniowy 19%")}</option>
+                          <option value="ryczalt">{ph("Ryczałt")}</option>
                         </>
                       ) : (
                         <option value="cit">CIT</option>
@@ -681,9 +680,9 @@ export default function OnboardingPage() {
                   </label>
                   {incomeTaxForm === "ryczalt" && (
                     <label className="field">
-                      <span>Stawka ryczałtu</span>
+                      <span>{ph("Stawka ryczałtu")}</span>
                       <select required value={ryczaltRateBps} onChange={(e) => setRyczaltRateBps(e.target.value)}>
-                        <option value="">Wybierz stawkę</option>
+                        <option value="">{ph("Wybierz stawkę")}</option>
                         {[1700, 1500, 1400, 1250, 1200, 1000, 850, 550, 300, 200].map((bps) => (
                           <option key={bps} value={bps}>{bps / 100}%</option>
                         ))}
@@ -692,40 +691,40 @@ export default function OnboardingPage() {
                   )}
                   <label className="checkbox-field">
                     <input type="checkbox" checked={vatPayer} onChange={(e) => setVatPayer(e.target.checked)} />
-                    <span>Czynny podatnik VAT</span>
+                    <span>{ph("Czynny podatnik VAT")}</span>
                   </label>
                   <label className="field">
-                    <span>Okres rozliczeń VAT</span>
+                    <span>{ph("Okres rozliczeń VAT")}</span>
                     <select value={vatPeriod} onChange={(e) => setVatPeriod(e.target.value)}>
-                      <option value="monthly">Miesięczny</option>
-                      <option value="quarterly">Kwartalny</option>
+                      <option value="monthly">{ph("Miesięczny")}</option>
+                      <option value="quarterly">{ph("Kwartalny")}</option>
                     </select>
                   </label>
                   <label className="field">
-                    <span>Okres zaliczek na podatek dochodowy</span>
+                    <span>{ph("Okres zaliczek na podatek dochodowy")}</span>
                     <select value={incomeTaxPeriod} onChange={(e) => setIncomeTaxPeriod(e.target.value)}>
-                      <option value="monthly">Miesięczny</option>
-                      <option value="quarterly">Kwartalny</option>
+                      <option value="monthly">{ph("Miesięczny")}</option>
+                      <option value="quarterly">{ph("Kwartalny")}</option>
                     </select>
                   </label>
                   {state.organization.kind === "jdg" && (
                     <>
                       <label className="field">
-                        <span>Wariant ZUS</span>
+                        <span>{ph("Wariant ZUS")}</span>
                         <select value={zusVariant} onChange={(e) => setZusVariant(e.target.value)}>
-                          <option value="full">Pełny ZUS</option>
-                          <option value="preferential">Preferencyjny</option>
-                          <option value="startup-relief">Ulga na start</option>
+                          <option value="full">{ph("Pełny ZUS")}</option>
+                          <option value="preferential">{ph("Preferencyjny")}</option>
+                          <option value="startup-relief">{ph("Ulga na start")}</option>
                         </select>
                       </label>
                       <label className="field">
-                        <span>Data rozpoczęcia działalności</span>
+                        <span>{ph("Data rozpoczęcia działalności")}</span>
                         <input type="date" value={businessStartDate} onChange={(e) => setBusinessStartDate(e.target.value)} />
                       </label>
                     </>
                   )}
                   <label className="field">
-                    <span>Miesiąc końca roku obrotowego</span>
+                    <span>{ph("Miesiąc końca roku obrotowego")}</span>
                     <select value={fiscalYearEndMonth} onChange={(e) => setFiscalYearEndMonth(Number(e.target.value))}>
                       {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
                         <option key={month} value={month}>{month}</option>
@@ -735,12 +734,11 @@ export default function OnboardingPage() {
                   {state.organization.kind === "ngo" && (
                     <label className="checkbox-field">
                       <input type="checkbox" checked={oppStatus} onChange={(e) => setOppStatus(e.target.checked)} />
-                      <span>Status organizacji pożytku publicznego (OPP)</span>
+                      <span>{ph("Status organizacji pożytku publicznego (OPP)")}</span>
                     </label>
                   )}
                   <button className="button" type="submit" disabled={busy}>
-                    Zapisz profil i przejdź dalej
-                  </button>
+                    {ph("Zapisz profil i przejdź dalej")}</button>
                 </form>
               )}
 
@@ -748,8 +746,8 @@ export default function OnboardingPage() {
                 <div style={{ display: "grid", gap: 16 }}>
                   <p className="status-empty">
                     E-mail {state.security.email}:{" "}
-                    {state.security.emailVerified ? "zweryfikowany ✓" : "niezweryfikowany"}. MFA:{" "}
-                    {state.security.mfaEnabled ? "aktywne ✓" : "nieaktywne"}.
+                    {state.security.emailVerified ? ph("zweryfikowany ✓") : "niezweryfikowany"}{ph(". MFA:")}{" "}
+                    {state.security.mfaEnabled ? ph("aktywne ✓") : "nieaktywne"}.
                   </p>
                   <div className="wizard-actions">
                     {!state.security.emailVerified && (
@@ -760,15 +758,14 @@ export default function OnboardingPage() {
                         onClick={() =>
                           void run(async () => {
                             await fetchJson("/api/auth/email-verification/resend", { method: "POST" });
-                            return "Link weryfikacyjny wysłany na Twój adres e-mail.";
+                            return ph("Link weryfikacyjny wysłany na Twój adres e-mail.");
                           })
                         }
                       >
-                        Wyślij link weryfikacyjny ponownie
-                      </button>
+                        {ph("Wyślij link weryfikacyjny ponownie")}</button>
                     )}
                     <Link href="/settings/security" className="button empty-state-button">
-                      {state.security.mfaEnabled ? "Ustawienia bezpieczeństwa" : "Włącz MFA"}
+                      {state.security.mfaEnabled ? ph("Ustawienia bezpieczeństwa") : ph("Włącz MFA")}
                     </Link>
                     <button
                       type="button"
@@ -782,8 +779,7 @@ export default function OnboardingPage() {
                         })
                       }
                     >
-                      Dalej: integracje
-                    </button>
+                      {ph("Dalej: integracje")}</button>
                   </div>
                 </div>
               )}
@@ -793,45 +789,40 @@ export default function OnboardingPage() {
                   <div className="empty-state">
                     <strong>
                       KSeF: {state.integrations.ksef.connected
-                        ? `połączony ✓ (${state.integrations.ksef.environment ?? ""})`
-                        : "niepołączony"}
+                        ? ph("połączony ✓ ({0})", state.integrations.ksef.environment ?? "")
+                        : ph("niepołączony")}
                     </strong>
                     <p>{state.integrations.ksef.instructions}</p>
                     {!state.integrations.ksef.credentialKeyConfigured && (
                       <p>
-                        Uwaga: operator SALDO nie skonfigurował jeszcze klucza
-                        szyfrowania poświadczeń KSeF (KSEF_CREDENTIAL_KEY) —
-                        połączenie będzie możliwe po jego ustawieniu.
-                      </p>
+                        {ph("Uwaga: operator SALDO nie skonfigurował jeszcze klucza szyfrowania poświadczeń KSeF (KSEF_CREDENTIAL_KEY) — połączenie będzie możliwe po jego ustawieniu.")}</p>
                     )}
                     <p className="empty-state-actions">
                       <Link href="/integrations/ksef" className="button empty-state-button">
-                        Połącz KSeF tokenem
-                      </Link>
+                        {ph("Połącz KSeF tokenem")}</Link>
                     </p>
                   </div>
                   <div className="empty-state">
                     <strong>
-                      Bank: {state.integrations.banking.activeConnections > 0
-                        ? "zgoda aktywna ✓"
+                      {ph("Bank:")}{" "}{state.integrations.banking.activeConnections > 0
+                        ? ph("zgoda aktywna ✓")
                         : state.integrations.banking.statementImported
-                          ? "wyciąg zaimportowany ✓"
-                          : "niepodłączony"}
+                          ? ph("wyciąg zaimportowany ✓")
+                          : ph("niepodłączony")}
                     </strong>
                     <p>{state.integrations.banking.instructions}</p>
                     <p className="empty-state-actions">
                       <Link href="/banking" className="button empty-state-button">
-                        Bankowość i import wyciągu
-                      </Link>
+                        {ph("Bankowość i import wyciągu")}</Link>
                     </p>
                   </div>
                   <div className="empty-state">
                     <strong>
-                      Poczta SMTP: {state.integrations.smtp.configured ? "skonfigurowana ✓" : "nieskonfigurowana"}
+                      {ph("Poczta SMTP:")}{" "}{state.integrations.smtp.configured ? ph("skonfigurowana ✓") : "nieskonfigurowana"}
                     </strong>
                     <p>{state.integrations.smtp.note}</p>
                     <p>
-                      E-mail powitalny: {state.welcomeEmail.status ?? "nie wysyłano"}.
+                      {ph("E-mail powitalny:")}{" "}{state.welcomeEmail.status ?? ph("nie wysyłano")}.
                     </p>
                     <p className="empty-state-actions">
                       <button
@@ -841,12 +832,11 @@ export default function OnboardingPage() {
                         onClick={() =>
                           void run(async () => {
                             const message = await stepAction({ action: "send-welcome-email" });
-                            return message || "Próba wysyłki e-maila powitalnego zapisana ze statusem powyżej.";
+                            return message || ph("Próba wysyłki e-maila powitalnego zapisana ze statusem powyżej.");
                           })
                         }
                       >
-                        Wyślij e-mail powitalny ponownie
-                      </button>
+                        {ph("Wyślij e-mail powitalny ponownie")}</button>
                     </p>
                   </div>
                   <div className="wizard-actions">
@@ -862,8 +852,7 @@ export default function OnboardingPage() {
                         })
                       }
                     >
-                      Dalej: dane startowe
-                    </button>
+                      {ph("Dalej: dane startowe")}</button>
                   </div>
                 </div>
               )}
@@ -871,52 +860,45 @@ export default function OnboardingPage() {
               {step === "data" && (
                 <div style={{ display: "grid", gap: 24 }}>
                   <form onSubmit={uploadStatement} style={{ display: "grid", gap: 12 }}>
-                    <h3 style={{ margin: 0 }}>Import wyciągu bankowego (CSV/MT940)</h3>
+                    <h3 style={{ margin: 0 }}>{ph("Import wyciągu bankowego (CSV/MT940)")}</h3>
                     <label className="field">
-                      <span>Plik wyciągu</span>
+                      <span>{ph("Plik wyciągu")}</span>
                       <input type="file" accept=".csv,.sta,.mt940,text/csv,text/plain" onChange={(e) => setStatementFile(e.target.files?.[0] ?? null)} />
                     </label>
                     <button className="button" type="submit" disabled={busy || !statementFile}>
-                      Importuj wyciąg
-                    </button>
+                      {ph("Importuj wyciąg")}</button>
                   </form>
 
                   <form onSubmit={uploadDocument} style={{ display: "grid", gap: 12 }}>
-                    <h3 style={{ margin: 0 }}>Pierwszy dokument</h3>
+                    <h3 style={{ margin: 0 }}>{ph("Pierwszy dokument")}</h3>
                     <label className="field">
-                      <span>Faktura zakupowa PDF/JPEG/PNG/WebP/XML</span>
+                      <span>{ph("Faktura zakupowa PDF/JPEG/PNG/WebP/XML")}</span>
                       <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.xml" onChange={(e) => setDocumentFile(e.target.files?.[0] ?? null)} />
                     </label>
                     <button className="button" type="submit" disabled={busy || !documentFile}>
-                      Dodaj dokument
-                    </button>
+                      {ph("Dodaj dokument")}</button>
                   </form>
 
                   <div style={{ display: "grid", gap: 12 }}>
-                    <h3 style={{ margin: 0 }}>Import historycznych faktur CSV</h3>
+                    <h3 style={{ margin: 0 }}>{ph("Import historycznych faktur CSV")}</h3>
                     <p className="status-empty">
-                      Szablon nagłówków: numer;data wystawienia;kontrahent;nip;netto;vat;brutto.
-                      Najpierw podgląd z raportem błędów per wiersz i mapowaniem
-                      kolumn, potem import: „wszystko albo nic” albo częściowy.
-                      Duplikaty (numer faktury / kontrahent+ numer) są wykrywane
-                      wobec bazy i wewnątrz pliku. Plik importu otrzymuje Evidence ID.
-                    </p>
+                      {ph("Szablon nagłówków: numer;data wystawienia;kontrahent;nip;netto;vat;brutto. Najpierw podgląd z raportem błędów per wiersz i mapowaniem kolumn, potem import: „wszystko albo nic” albo częściowy. Duplikaty (numer faktury / kontrahent+ numer) są wykrywane wobec bazy i wewnątrz pliku. Plik importu otrzymuje Evidence ID.")}</p>
                     <label className="field">
-                      <span>Rodzaj faktur</span>
+                      <span>{ph("Rodzaj faktur")}</span>
                       <select value={importKind} onChange={(e) => setImportKind(e.target.value)}>
-                        <option value="purchase">Zakupowe</option>
-                        <option value="sales">Sprzedażowe</option>
+                        <option value="purchase">{ph("Zakupowe")}</option>
+                        <option value="sales">{ph("Sprzedażowe")}</option>
                       </select>
                     </label>
                     <label className="field">
-                      <span>Tryb importu</span>
+                      <span>{ph("Tryb importu")}</span>
                       <select value={importMode} onChange={(e) => setImportMode(e.target.value)}>
-                        <option value="all-or-nothing">Wszystko albo nic</option>
-                        <option value="partial">Częściowy (poprawne wiersze)</option>
+                        <option value="all-or-nothing">{ph("Wszystko albo nic")}</option>
+                        <option value="partial">{ph("Częściowy (poprawne wiersze)")}</option>
                       </select>
                     </label>
                     <label className="field">
-                      <span>Plik CSV</span>
+                      <span>{ph("Plik CSV")}</span>
                       <input
                         type="file"
                         accept=".csv,text/csv"
@@ -929,21 +911,18 @@ export default function OnboardingPage() {
                     </label>
                     <div className="wizard-actions">
                       <button type="button" className="button-secondary" disabled={busy || !importFile} onClick={() => void importAction(true)}>
-                        Podgląd i walidacja
-                      </button>
+                        {ph("Podgląd i walidacja")}</button>
                       <button type="button" className="button" disabled={busy || !importFile} onClick={() => void importAction(false)}>
-                        Importuj faktury
-                      </button>
+                        {ph("Importuj faktury")}</button>
                     </div>
                     {preview && (
                       <div style={{ display: "grid", gap: 12 }}>
                         <p className="status-empty">
-                          Wierszy: {preview.rowsTotal}, do importu: {preview.rowsValid},
-                          błędów: {preview.rowsError}, duplikatów w pliku:{" "}
-                          {preview.duplicatesInFile.length}, duplikatów w bazie:{" "}
+                          Wierszy: {preview.rowsTotal}{ph(", do importu:")}{" "}{preview.rowsValid}{ph(", błędów:")}{" "}{preview.rowsError}{ph(", duplikatów w pliku:")}{" "}
+                          {preview.duplicatesInFile.length}{ph(", duplikatów w bazie:")}{" "}
                           {preview.duplicatesExisting.length}
                           {preview.missingColumns.length > 0
-                            ? `. Brakujące kolumny: ${preview.missingColumns.map((c) => IMPORT_FIELD_LABELS[c] ?? c).join(", ")} — zmapuj je poniżej.`
+                            ? ph(". Brakujące kolumny: {0} — zmapuj je poniżej.", preview.missingColumns.map((c) => IMPORT_FIELD_LABELS[c] ?? c).join(", "))
                             : "."}
                         </p>
                         <div style={{ display: "grid", gap: 8 }}>
@@ -961,7 +940,7 @@ export default function OnboardingPage() {
                                   setMapping((prev) => ({ ...prev, [field]: e.target.value }))
                                 }
                               >
-                                <option value="">Automatycznie</option>
+                                <option value="">{ph("Automatycznie")}</option>
                                 {preview.headers.map((header) => (
                                   <option key={header} value={header}>{header}</option>
                                 ))}
@@ -972,7 +951,7 @@ export default function OnboardingPage() {
                         {preview.sample.length > 0 && (
                           <table className="import-table">
                             <thead>
-                              <tr><th>Wiersz</th><th>Numer</th><th>Data</th><th>Kontrahent</th><th>Netto</th><th>VAT</th><th>Brutto</th></tr>
+                              <tr><th>{ph("Wiersz")}</th><th>{ph("Numer")}</th><th>{ph("Data")}</th><th>{ph("Kontrahent")}</th><th>{ph("Netto")}</th><th>VAT</th><th>{ph("Brutto")}</th></tr>
                             </thead>
                             <tbody>
                               {preview.sample.map((row) => (
@@ -987,7 +966,7 @@ export default function OnboardingPage() {
                         )}
                         {preview.errors.length > 0 && (
                           <table className="import-table">
-                            <thead><tr><th>Wiersz</th><th>Błędy</th></tr></thead>
+                            <thead><tr><th>{ph("Wiersz")}</th><th>{ph("Błędy")}</th></tr></thead>
                             <tbody>
                               {preview.errors.map((row) => (
                                 <tr key={row.line}><td>{row.line}</td><td>{row.errors.join(" ")}</td></tr>
@@ -999,9 +978,9 @@ export default function OnboardingPage() {
                     )}
                     {state.imports.length > 0 && (
                       <p className="status-empty">
-                        Ostatnie importy:{" "}
+                        {ph("Ostatnie importy:")}{" "}
                         {state.imports
-                          .map((i) => `${i.kind === "sales" ? "sprzedaż" : "zakup"} +${i.rowsImported} (błędów ${i.rowsError}, duplikatów ${i.rowsSkippedDuplicate})`)
+                          .map((i) => ph("{0} +{1} (błędów {2}, duplikatów {3})", i.kind === "sales" ? ph("sprzedaż") : "zakup", i.rowsImported, i.rowsError, i.rowsSkippedDuplicate))
                           .join(" · ")}
                       </p>
                     )}
@@ -1017,28 +996,27 @@ export default function OnboardingPage() {
                           amount: openingAmount,
                           date: openingDate || undefined,
                         });
-                        return "Saldo początkowe zapisane jako deklarowane (niezweryfikowane w banku).";
+                        return ph("Saldo początkowe zapisane jako deklarowane (niezweryfikowane w banku).");
                       });
                     }}
                   >
-                    <h3 style={{ margin: 0 }}>Saldo początkowe (deklarowane)</h3>
+                    <h3 style={{ margin: 0 }}>{ph("Saldo początkowe (deklarowane)")}</h3>
                     <p className="status-empty">
                       {state.openingBalance
-                        ? `Aktualna deklaracja: ${zl(state.openingBalance.minor)} na ${state.openingBalance.date ?? "dziś"}. ${state.openingBalance.note}`
-                        : "Jeśli nie masz jeszcze banku ani wyciągu, zadeklaruj saldo startowe. Będzie wszędzie oznaczone jako deklarowane, a prognoza pokaże niższą pewność."}
+                        ? `Aktualna deklaracja: ${zl(state.openingBalance.minor)} na ${state.openingBalance.date ?? ph("dziś")}. ${state.openingBalance.note}`
+                        : ph("Jeśli nie masz jeszcze banku ani wyciągu, zadeklaruj saldo startowe. Będzie wszędzie oznaczone jako deklarowane, a prognoza pokaże niższą pewność.")}
                     </p>
                     <label className="field">
-                      <span>Kwota (zł)</span>
-                      <input inputMode="decimal" value={openingAmount} onChange={(e) => setOpeningAmount(e.target.value)} placeholder="np. 12 500,00" />
+                      <span>{ph("Kwota (zł)")}</span>
+                      <input inputMode="decimal" value={openingAmount} onChange={(e) => setOpeningAmount(e.target.value)} placeholder={ph("np. 12 500,00")} />
                     </label>
                     <label className="field">
-                      <span>Data salda</span>
+                      <span>{ph("Data salda")}</span>
                       <input type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
                     </label>
                     <div className="wizard-actions">
                       <button className="button" type="submit" disabled={busy || !openingAmount}>
-                        Zapisz deklarowane saldo
-                      </button>
+                        {ph("Zapisz deklarowane saldo")}</button>
                       {state.openingBalance && (
                         <button
                           type="button"
@@ -1047,14 +1025,13 @@ export default function OnboardingPage() {
                           onClick={() =>
                             void run(async () => {
                               await stepAction({ action: "opening-balance", clear: true });
-                              return "Deklaracja salda początkowego usunięta.";
+                              return ph("Deklaracja salda początkowego usunięta.");
                             })
                           }
                         >
-                          Usuń deklarację
-                        </button>
+                          {ph("Usuń deklarację")}</button>
                       )}
-                      <Link href="/invoices">Wystaw pierwszą fakturę</Link>
+                      <Link href="/invoices">{ph("Wystaw pierwszą fakturę")}</Link>
                     </div>
                   </form>
 
@@ -1071,8 +1048,7 @@ export default function OnboardingPage() {
                         })
                       }
                     >
-                      Dalej: aktywacja
-                    </button>
+                      {ph("Dalej: aktywacja")}</button>
                   </div>
                 </div>
               )}
@@ -1080,35 +1056,32 @@ export default function OnboardingPage() {
               {step === "activation" && (
                 <div style={{ display: "grid", gap: 16 }}>
                   <p className="status-empty">
-                    Aktywacja zakłada plan kont dla Twojego reżimu, uruchamia
-                    agentów analitycznych na prawdziwych danych i generuje
-                    pierwszy briefing.{" "}
+                    {ph("Aktywacja zakłada plan kont dla Twojego reżimu, uruchamia agentów analitycznych na prawdziwych danych i generuje pierwszy briefing.")}{" "}
                     {state.wizard.activationCompletedAt
                       ? `Aktywowano: ${state.wizard.activationCompletedAt.slice(0, 10)}.`
-                      : "Jeszcze nie aktywowano."}
+                      : ph("Jeszcze nie aktywowano.")}
                   </p>
                   <label className="checkbox-field">
                     <input type="checkbox" checked={briefingEnabled} onChange={(e) => setBriefingEnabled(e.target.checked)} />
-                    <span>Daily Briefing włączony</span>
+                    <span>{ph("Daily Briefing włączony")}</span>
                   </label>
                   <label className="field">
-                    <span>Godzina briefingu (Europe/Warsaw)</span>
+                    <span>{ph("Godzina briefingu (Europe/Warsaw)")}</span>
                     <input type="time" value={briefingTime} onChange={(e) => setBriefingTime(e.target.value)} />
                   </label>
                   <label className="checkbox-field">
                     <input type="checkbox" checked={briefingEmail} onChange={(e) => setBriefingEmail(e.target.checked)} />
                     <span>
-                      Wysyłaj briefing także e-mailem
-                      {state.briefingSettings.smtpConfigured ? "" : " (SMTP nieskonfigurowane — dostawa e-mail będzie jawnie niedostępna)"}
+                      {ph("Wysyłaj briefing także e-mailem")}{state.briefingSettings.smtpConfigured ? "" : ph("(SMTP nieskonfigurowane — dostawa e-mail będzie jawnie niedostępna)")}
                     </span>
                   </label>
                   {state.billing && (
                     <p className="status-empty">
-                      Plan: {state.billing.plan.name} — {zl(state.billing.plan.netMinor)} netto /{" "}
-                      {zl(state.billing.plan.grossMinor)} brutto miesięcznie. Status:{" "}
+                      {ph("Plan:")}{" "}{state.billing.plan.name} — {zl(state.billing.plan.netMinor)} {" "}{ph("netto /")}{" "}
+                      {zl(state.billing.plan.grossMinor)} {" "}{ph("brutto miesięcznie. Status:")}{" "}
                       {state.billing.access.reason}
                       {state.billing.access.trialEnd
-                        ? ` Okres próbny do ${state.billing.access.trialEnd.slice(0, 10)}.`
+                        ? ph("Okres próbny do {0}.", state.billing.access.trialEnd.slice(0, 10))
                         : ""}{" "}
                       <Link href="/billing">{t("nav.billing")}</Link>
           <LanguageSwitcher />
@@ -1131,21 +1104,20 @@ export default function OnboardingPage() {
                             },
                             generateBriefing: true,
                           });
-                          return "SALDO aktywowane: plan kont założony, agenci wykonali przebieg, pierwszy briefing wygenerowany.";
+                          return ph("SALDO aktywowane: plan kont założony, agenci wykonali przebieg, pierwszy briefing wygenerowany.");
                         })
                       }
                     >
-                      Aktywuj SALDO
-                    </button>
-                    <Link href="/briefing">Zobacz briefing</Link>
-                    <Link href="/">Przejdź do pulpitu</Link>
+                      {ph("Aktywuj SALDO")}</button>
+                    <Link href="/briefing">{ph("Zobacz briefing")}</Link>
+                    <Link href="/">{ph("Przejdź do pulpitu")}</Link>
                   </div>
                 </div>
               )}
 
               {stepInfo.skippable && !state.wizard.skipped.includes(step) && (
                 <p className="status-empty">
-                  Możesz pominąć ten krok. Konsekwencja: {stepInfo.skipConsequence}{" "}
+                  {ph("Możesz pominąć ten krok. Konsekwencja:")}{" "}{stepInfo.skipConsequence}{" "}
                   <button
                     type="button"
                     className="link-button"
@@ -1156,17 +1128,16 @@ export default function OnboardingPage() {
                         const steps = state.wizard.steps;
                         const index = steps.findIndex((s) => s.id === step);
                         if (index < steps.length - 1) setStep(steps[index + 1].id);
-                        return `Krok „${stepInfo.title}” pominięty — możesz do niego wrócić w każdej chwili.`;
+                        return ph("Krok „{0}” pominięty — możesz do niego wrócić w każdej chwili.", stepInfo.title);
                       })
                     }
                   >
-                    Pomiń ten krok
-                  </button>
+                    {ph("Pomiń ten krok")}</button>
                 </p>
               )}
               {state.wizard.skipped.includes(step) && (
                 <p className="status-empty">
-                  Ten krok jest pominięty.{" "}
+                  {ph("Ten krok jest pominięty.")}{" "}
                   <button
                     type="button"
                     className="link-button"
@@ -1174,12 +1145,11 @@ export default function OnboardingPage() {
                     onClick={() =>
                       void run(async () => {
                         await stepAction({ action: "unskip", target: step });
-                        return "Krok przywrócony.";
+                        return ph("Krok przywrócony.");
                       })
                     }
                   >
-                    Przywróć krok
-                  </button>
+                    {ph("Przywróć krok")}</button>
                 </p>
               )}
             </section>
@@ -1188,12 +1158,12 @@ export default function OnboardingPage() {
           {state.checklist.complete && (
             <div style={{ marginTop: 28 }}>
               <EmptyState
-                title="Onboarding kompletny"
-                description="Wszystkie pozycje aktywacji zostały wykryte w prawdziwych danych firmy. SALDO obserwuje finanse, agenci pilnują ryzyk, a briefing podsumowuje dzień."
+                title={ph("Onboarding kompletny")}
+                description={ph("Wszystkie pozycje aktywacji zostały wykryte w prawdziwych danych firmy. SALDO obserwuje finanse, agenci pilnują ryzyk, a briefing podsumowuje dzień.")}
                 actionHref="/"
-                actionLabel="Przejdź do pulpitu"
+                actionLabel={ph("Przejdź do pulpitu")}
                 secondaryHref="/briefing"
-                secondaryLabel="Czytaj briefing"
+                secondaryLabel={ph("Czytaj briefing")}
               />
             </div>
           )}

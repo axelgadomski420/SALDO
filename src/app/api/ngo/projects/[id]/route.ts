@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard, readJsonBody } from "@/server/ngo/guard";
 import { getProject, updateProject } from "@/server/ngo/service";
+import { localizePayload } from "@/server/http";
 
 export async function GET(
   request: Request,
@@ -13,13 +14,13 @@ export async function GET(
     const project = await getProject(guard.pool, guard.organizationId, id);
     if (!project) {
       return NextResponse.json(
-        { error: "Nie znaleziono projektu." },
+        await localizePayload({ error: "Nie znaleziono projektu." }),
         { status: 404 },
       );
     }
-    return NextResponse.json({ project });
+    return NextResponse.json(await localizePayload({ project }));
   } catch (error) {
-    return ngoErrorResponse(error);
+    return await ngoErrorResponse(error);
   }
 }
 
@@ -32,7 +33,7 @@ export async function PATCH(
   const { id } = await context.params;
   const body = await readJsonBody(request);
   if (!body) {
-    return NextResponse.json({ error: "Nieprawidłowe dane JSON." }, { status: 400 });
+    return NextResponse.json(await localizePayload({ error: "Nieprawidłowe dane JSON." }), { status: 400 });
   }
   try {
     const project = await updateProject(
@@ -44,12 +45,12 @@ export async function PATCH(
     );
     if (!project) {
       return NextResponse.json(
-        { error: "Nie znaleziono projektu." },
+        await localizePayload({ error: "Nie znaleziono projektu." }),
         { status: 404 },
       );
     }
-    return NextResponse.json({ project });
+    return NextResponse.json(await localizePayload({ project }));
   } catch (error) {
-    return ngoErrorResponse(error);
+    return await ngoErrorResponse(error);
   }
 }

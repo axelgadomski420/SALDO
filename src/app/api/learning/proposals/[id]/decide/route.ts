@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { LearningError, decideTuningProposal } from "@/server/learning/service";
 
@@ -13,9 +13,9 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(
     pool,
     body.organizationId,
@@ -23,7 +23,7 @@ export async function POST(
   );
   if (!guard.ok) return guard.response;
   if (body.decision !== "approved" && body.decision !== "rejected") {
-    return jsonError(400, "Decyzja musi być „approved” albo „rejected”.");
+    return await jsonError(400, "Decyzja musi być „approved” albo „rejected”.");
   }
   const { id } = await context.params;
   try {
@@ -33,11 +33,11 @@ export async function POST(
       actorUserId: guard.user.id,
       decision: body.decision,
     });
-    if (!result) return jsonError(404, "Nie znaleziono propozycji.");
-    return NextResponse.json(result);
+    if (!result) return await jsonError(404, "Nie znaleziono propozycji.");
+    return NextResponse.json(await localizePayload(result));
   } catch (error) {
     if (error instanceof LearningError) {
-      return jsonError(error.status, error.message);
+      return await jsonError(error.status, error.message);
     }
     throw error;
   }

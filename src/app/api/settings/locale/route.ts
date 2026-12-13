@@ -6,7 +6,7 @@ import {
 } from "@/domain/i18n";
 import { currentUser } from "@/server/currentUser";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, readJsonBody, localizePayload } from "@/server/http";
 import { localeFromRequest } from "@/server/i18n";
 
 /**
@@ -38,9 +38,9 @@ export async function POST(request: Request) {
       persisted = true;
     }
   } else if (request.headers.get("cookie")?.includes("saldo_session=")) {
-    return databaseNotConfigured();
+    return await databaseNotConfigured();
   }
-  const response = NextResponse.json({ locale, persisted });
+  const response = NextResponse.json(await localizePayload({ locale, persisted }));
   response.cookies.set(LOCALE_COOKIE, locale, {
     httpOnly: false,
     sameSite: "lax",

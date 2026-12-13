@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import {
-  databaseNotConfigured,
-  jsonError,
-  readJsonBody,
-} from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import {
   ScoutLegalError,
@@ -15,20 +11,20 @@ import {
 /** Legal profile: fiscal-year end month + OPP status (drives deadlines). */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get(
     "organizationId",
   );
   const guard = await guardOrganization(pool, organizationId, "legal:read");
   if (!guard.ok) return guard.response;
-  return NextResponse.json({
+  return NextResponse.json(await localizePayload({
     profile: await getLegalProfile(pool, organizationId as string),
-  });
+  }));
 }
 
 export async function PUT(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
   const organizationId = body?.organizationId;
   const guard = await guardOrganization(pool, organizationId, "legal:manage");
@@ -40,10 +36,10 @@ export async function PUT(request: Request) {
       fiscalYearEndMonth: Number(body?.fiscalYearEndMonth),
       oppStatus: body?.oppStatus === true,
     });
-    return NextResponse.json({ profile });
+    return NextResponse.json(await localizePayload({ profile }));
   } catch (error) {
     if (error instanceof ScoutLegalError) {
-      return jsonError(error.status, error.message);
+      return await jsonError(error.status, error.message);
     }
     throw error;
   }

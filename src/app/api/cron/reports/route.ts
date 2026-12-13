@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyCronSecret } from "@/domain/briefing";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { runMonthlyReportsCron } from "@/server/reports/service";
 
 /**
@@ -16,16 +16,16 @@ export async function POST(request: Request) {
   const provided = auth.startsWith("Bearer ") ? auth.slice(7) : null;
   const verdict = verifyCronSecret(provided, process.env.CRON_SECRET);
   if (verdict === "not-configured") {
-    return jsonError(
+    return await jsonError(
       503,
       "Harmonogram raportów miesięcznych nie jest skonfigurowany (brak CRON_SECRET).",
     );
   }
   if (verdict === "mismatch") {
-    return jsonError(401, "Nieprawidłowy sekret harmonogramu.");
+    return await jsonError(401, "Nieprawidłowy sekret harmonogramu.");
   }
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const result = await runMonthlyReportsCron(pool);
-  return NextResponse.json(result);
+  return NextResponse.json(await localizePayload(result));
 }

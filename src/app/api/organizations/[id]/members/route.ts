@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { listMembers } from "@/server/auth/members";
 import { authErrorResponse } from "@/server/auth/http";
 import { memberContext } from "../memberContext";
+import { localizePayload } from "@/server/http";
 
 export async function GET(
   _request: Request,
@@ -10,6 +11,6 @@ export async function GET(
   const ctx = await memberContext(context.params);
   if (!ctx.ok) return ctx.response;
   try {
-    return NextResponse.json(await listMembers(ctx.pool, ctx.organizationId));
-  } catch (error) { return authErrorResponse(error); }
+    return NextResponse.json(await localizePayload(await listMembers(ctx.pool, ctx.organizationId)));
+  } catch (error) { return await authErrorResponse(error); }
 }

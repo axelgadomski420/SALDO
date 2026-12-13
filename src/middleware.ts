@@ -27,6 +27,28 @@ import {
 const store: RateLimitStore = new InMemoryRateLimitStore();
 const SESSION_COOKIE = "saldo_session";
 
+/** Edge-safe EN for the few middleware messages (no dictionary import). */
+const MIDDLEWARE_EN: Record<string, string> = {
+  "Plik jest za duży. Maksymalny rozmiar to 25 MB.":
+    "The file is too large. The maximum size is 25 MB.",
+  "Oczekiwano formularza multipart/form-data.":
+    "Expected a multipart/form-data form.",
+  "Treść żądania jest za duża (maks. 1 MB).":
+    "The request body is too large (max. 1 MB).",
+  "Oczekiwano treści application/json.":
+    "Expected an application/json body.",
+  "Zbyt wiele prób. Spróbuj ponownie za chwilę.":
+    "Too many attempts. Try again in a moment.",
+};
+
+function middlewareLanguage(request: NextRequest): "pl" | "en" {
+  const cookie = request.cookies.get("saldo_locale")?.value ?? "";
+  if (cookie.startsWith("en")) return "en";
+  if (cookie.startsWith("pl")) return "pl";
+  const accept = request.headers.get("accept-language") ?? "";
+  return /^en\b/i.test(accept.trim()) ? "en" : "pl";
+}
+
 function jsonFailure(
   status: number,
   error: string,
@@ -152,7 +174,11 @@ export async function middleware(request: NextRequest) {
       status,
       durationMs: Date.now() - started,
     });
-    return jsonFailure(status, error, requestId, headers, extraHeaders);
+    const localized =
+      middlewareLanguage(request) === "en"
+        ? (MIDDLEWARE_EN[error] ?? error)
+        : error;
+    return jsonFailure(status, localized, requestId, headers, extraHeaders);
   };
 
   if (isApi && isWrite) {

@@ -7,20 +7,20 @@ import {
   documentMetadata,
   type DocumentRow,
 } from "@/server/documents/documents";
-import { databaseNotConfigured, jsonError } from "@/server/http";
+import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool);
-  if (!user) return jsonError(401, "Nie jesteś zalogowany.");
+  if (!user) return await jsonError(401, "Nie jesteś zalogowany.");
 
   const { id } = await params;
   if (!UUID_PATTERN.test(id)) {
-    return jsonError(404, "Nie znaleziono dokumentu.");
+    return await jsonError(404, "Nie znaleziono dokumentu.");
   }
   // The membership join is the tenant boundary: another organization's
   // document answers exactly like a nonexistent one.
@@ -36,7 +36,7 @@ export async function GET(
   );
   const row = rows[0] as (DocumentRow & { role: Role }) | undefined;
   if (!row || !can(row.role, "documents:read")) {
-    return jsonError(404, "Nie znaleziono dokumentu.");
+    return await jsonError(404, "Nie znaleziono dokumentu.");
   }
-  return NextResponse.json({ document: documentMetadata(row) });
+  return NextResponse.json(await localizePayload({ document: documentMetadata(row) }));
 }

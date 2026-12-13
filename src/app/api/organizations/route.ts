@@ -7,15 +7,15 @@ import { currentUser } from "@/server/currentUser";
 import { appBaseUrl } from "@/server/auth/email";
 import { getPool, isUniqueViolation } from "@/server/db";
 import { sendWelcomeEmail } from "@/server/onboarding/service";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
 export async function GET() {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool);
-  if (!user) return jsonError(401, "Nie jesteś zalogowany.");
+  if (!user) return await jsonError(401, "Nie jesteś zalogowany.");
 
   const { rows } = await pool.query(
     `select o.id, o.kind, o.legal_name, o.nip, o.tax_regime, m.role, o.created_at,
@@ -26,7 +26,7 @@ export async function GET() {
       order by o.created_at asc`,
     [user.id],
   );
-  return NextResponse.json({
+  return NextResponse.json(await localizePayload({
     organizations: (
       rows as {
         id: string;
@@ -52,25 +52,25 @@ export async function GET() {
       language: row.language,
       locale: row.locale,
     })),
-  });
+  }));
 }
 
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool);
-  if (!user) return jsonError(401, "Zaloguj się, aby utworzyć organizację.");
+  if (!user) return await jsonError(401, "Zaloguj się, aby utworzyć organizację.");
 
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Nieprawidłowe dane żądania.");
+  if (!body) return await jsonError(400, "Nieprawidłowe dane żądania.");
 
   const validation = validateOrganizationInput(body);
   if (!validation.ok) {
-    return jsonError(400, "Popraw dane organizacji.", { errors: validation.errors });
+    return await jsonError(400, "Popraw dane organizacji.", { errors: validation.errors });
   }
   const input = validation.value;
   const baseCurrency = normalizeCurrency(body.baseCurrency ?? "PLN");
-  if (!baseCurrency) return jsonError(400, "Obsługiwane waluty bazowe: PLN, EUR, USD.");
+  if (!baseCurrency) return await jsonError(400, "Obsługiwane waluty bazowe: PLN, EUR, USD.");
   const language = body.language === "en" ? "en" : "pl";
   const locale = language === "en" ? "en-GB" : "pl-PL";
 
@@ -151,7 +151,7 @@ export async function POST(request: Request) {
       appBaseUrl(request),
     ).catch(() => ({ status: "failed" }));
     return NextResponse.json(
-      {
+      await localizePayload({
         organization: {
           id: organization.id,
           kind: organization.kind,
@@ -166,13 +166,13 @@ export async function POST(request: Request) {
         },
         welcomeEmail,
         onboardingUrl: "/onboarding",
-      },
+      }),
       { status: 201 },
     );
   } catch (error) {
     await client.query("rollback");
     if (isUniqueViolation(error)) {
-      return jsonError(409, "Organizacja z tym NIP już istnieje w SALDO.");
+      return await jsonError(409, "Organizacja z tym NIP już istnieje w SALDO.");
     }
     throw error;
   } finally {

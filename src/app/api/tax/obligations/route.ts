@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
-import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
+import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import {
   generateTaxObligations,
@@ -12,41 +12,41 @@ import {
 /** Persisted obligation calendar with derived statuses. */
 export async function GET(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
   const guard = await guardOrganization(pool, organizationId, "tax:read");
   if (!guard.ok) return guard.response;
   const obligations = await listTaxObligations(pool, organizationId as string);
-  return NextResponse.json({ obligations });
+  return NextResponse.json(await localizePayload({ obligations }));
 }
 
 /** Generate/refresh the calendar 12 months ahead (idempotent). */
 export async function POST(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(pool, body.organizationId, "tax:manage");
   if (!guard.ok) return guard.response;
   const context = await organizationContext(pool, body.organizationId as string);
-  if (!context) return jsonError(404, "Nie znaleziono organizacji.");
+  if (!context) return await jsonError(404, "Nie znaleziono organizacji.");
   const obligations = await generateTaxObligations(pool, context, guard.user.id);
-  return NextResponse.json({ obligations });
+  return NextResponse.json(await localizePayload({ obligations }));
 }
 
 /** Mark an obligation done (or reopen it), with audit. */
 export async function PATCH(request: Request) {
   const pool = getPool();
-  if (!pool) return databaseNotConfigured();
+  if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
-  if (!body) return jsonError(400, "Oczekiwano danych JSON.");
+  if (!body) return await jsonError(400, "Oczekiwano danych JSON.");
   const guard = await guardOrganization(pool, body.organizationId, "tax:manage");
   if (!guard.ok) return guard.response;
   if (typeof body.obligationId !== "string" || !body.obligationId) {
-    return jsonError(400, "Podaj obligationId.");
+    return await jsonError(400, "Podaj obligationId.");
   }
   if (body.status !== "done" && body.status !== "open") {
-    return jsonError(400, "Status musi być: done albo open.");
+    return await jsonError(400, "Status musi być: done albo open.");
   }
   let actualAmountMinor: number | null = null;
   if (body.actualAmountMinor !== undefined && body.actualAmountMinor !== null) {
@@ -55,7 +55,7 @@ export async function PATCH(request: Request) {
       !Number.isSafeInteger(body.actualAmountMinor) ||
       body.actualAmountMinor < 0
     ) {
-      return jsonError(
+      return await jsonError(
         400,
         "actualAmountMinor musi być nieujemną liczbą całkowitą groszy.",
       );
@@ -70,6 +70,6 @@ export async function PATCH(request: Request) {
     body.status === "done",
     actualAmountMinor,
   );
-  if (!obligation) return jsonError(404, "Nie znaleziono obowiązku.");
-  return NextResponse.json({ obligation });
+  if (!obligation) return await jsonError(404, "Nie znaleziono obowiązku.");
+  return NextResponse.json(await localizePayload({ obligation }));
 }

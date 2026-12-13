@@ -1,5 +1,7 @@
 "use client";
 
+import { ph, currentPhraseLocale } from "@/app/i18n-client";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -88,22 +90,22 @@ interface DecisionPackage {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  proposed: "Do decyzji",
-  accepted: "Zaakceptowany",
-  rejected: "Odrzucony",
-  deferred: "Odroczony",
+  get proposed() { return ph("Do decyzji"); },
+  get accepted() { return ph("Zaakceptowany"); },
+  get rejected() { return ph("Odrzucony"); },
+  get deferred() { return ph("Odroczony"); },
 };
 
 function zl(minor: number | null): string {
-  if (minor === null) return "brak danych";
-  return `${(minor / 100).toLocaleString("pl-PL", {
+  if (minor === null) return ph("brak danych");
+  return ph("{0} zł", (minor / 100).toLocaleString(currentPhraseLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })} zł`;
+  }));
 }
 
 function signedZl(minor: number | null): string {
-  if (minor === null) return "brak danych";
+  if (minor === null) return ph("brak danych");
   return minor > 0 ? `+${zl(minor)}` : zl(minor);
 }
 
@@ -112,7 +114,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const data = (await response.json().catch(() => ({}))) as T & {
     error?: string;
   };
-  if (!response.ok) throw new Error(data.error ?? "Żądanie nie powiodło się.");
+  if (!response.ok) throw new Error(data.error ?? ph("Żądanie nie powiodło się."));
   return data;
 }
 
@@ -190,7 +192,7 @@ export default function StrategyPage() {
         setError(
           caught instanceof Error
             ? caught.message
-            : "Brak połączenia z serwerem SALDO.",
+            : ph("Brak połączenia z serwerem SALDO."),
         );
       }
     })();
@@ -227,13 +229,13 @@ export default function StrategyPage() {
       setConflicts(data.conflicts);
       setGuardian(data.guardian);
       setNotice(
-        `Cykl kolektywu zakończony: ${data.priorities.length} priorytetów CEO, ${data.conflicts.length} konfliktów, ${data.packages.length} nowych pakietów decyzyjnych (z ${data.packagesProposed} przygotowanych; duplikaty pominięto). Weryfikacja GUARDIAN: ${data.guardian.verdict}.`,
+        ph("Cykl kolektywu zakończony: {0} priorytetów CEO, {1} konfliktów, {2} nowych pakietów decyzyjnych (z {3} przygotowanych; duplikaty pominięto). Weryfikacja GUARDIAN: {4}.", data.priorities.length, data.conflicts.length, data.packages.length, data.packagesProposed, data.guardian.verdict),
       );
       await loadPackages(organizationId);
       await loadScenarios(organizationId);
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Cykl CEO nie powiódł się.",
+        caught instanceof Error ? caught.message : ph("Cykl CEO nie powiódł się."),
       );
     } finally {
       setBusy(false);
@@ -254,12 +256,12 @@ export default function StrategyPage() {
       });
       setReason("");
       setNotice(
-        "Decyzja zapisana i dodana do pamięci doświadczeń kolektywu (strategy_outcome).",
+        ph("Decyzja zapisana i dodana do pamięci doświadczeń kolektywu (strategy_outcome)."),
       );
       await loadPackages(organizationId);
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Decyzja nie została zapisana.",
+        caught instanceof Error ? caught.message : ph("Decyzja nie została zapisana."),
       );
     }
   }
@@ -271,26 +273,21 @@ export default function StrategyPage() {
     <main className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
-        <nav className="nav-links" aria-label="Nawigacja">
-          <Link href="/">Pulpit</Link>
-          <Link href="/agents">Agenci</Link>
-          <Link href="/agents/memory">Pamięć agentów</Link>
-          <Link href="/reports">Raporty</Link>
+        <nav className="nav-links" aria-label={ph("Nawigacja")}>
+          <Link href="/">{ph("Pulpit")}</Link>
+          <Link href="/agents">{ph("Agenci")}</Link>
+          <Link href="/agents/memory">{ph("Pamięć agentów")}</Link>
+          <Link href="/reports">{ph("Raporty")}</Link>
           <Link href="/future">Future</Link>
           <Link href="/briefing">Briefing</Link>
         </nav>
       </header>
 
       <section className="hero">
-        <p className="eyebrow">SALDO COLLECTIVE · Etap III</p>
-        <h1>CEO i STRATEGIST przygotowują decyzje.</h1>
+        <p className="eyebrow">{ph("SALDO COLLECTIVE · Etap III")}</p>
+        <h1>{ph("CEO i STRATEGIST przygotowują decyzje.")}</h1>
         <p className="lede">
-          STRATEGIST symuluje scenariusze na Digital Twin, prognozie i
-          raportach, RED TEAM krytykuje je z danych, GUARDIAN weryfikuje
-          pakiet, a CEO ustala Top 3 priorytety i rekomendację. Agenci
-          niczego nie wykonują finansowo — decyzja i wykonanie należą do
-          Ciebie.
-        </p>
+          {ph("STRATEGIST symuluje scenariusze na Digital Twin, prognozie i raportach, RED TEAM krytykuje je z danych, GUARDIAN weryfikuje pakiet, a CEO ustala Top 3 priorytety i rekomendację. Agenci niczego nie wykonują finansowo — decyzja i wykonanie należą do Ciebie.")}</p>
       </section>
 
       {error ? <p className="form-error">{error}</p> : null}
@@ -298,7 +295,7 @@ export default function StrategyPage() {
 
       {organizations.length > 1 ? (
         <label className="field" style={{ maxWidth: 420, marginBottom: 16 }}>
-          <span>Organizacja</span>
+          <span>{ph("Organizacja")}</span>
           <select
             value={organizationId}
             onChange={(e) => {
@@ -317,13 +314,10 @@ export default function StrategyPage() {
       ) : null}
 
       <section className="panel">
-        <h2>PRIORYTETY CEO (TOP 3)</h2>
+        <h2>{ph("PRIORYTETY CEO (TOP 3)")}</h2>
         {priorities.length === 0 ? (
           <p className="status-empty">
-            Brak priorytetów — uruchom cykl kolektywu, aby CEO zebrał
-            ustalenia agentów, wykrył konflikty i przygotował pakiety
-            decyzyjne.
-          </p>
+            {ph("Brak priorytetów — uruchom cykl kolektywu, aby CEO zebrał ustalenia agentów, wykrył konflikty i przygotował pakiety decyzyjne.")}</p>
         ) : (
           <ul className="modules">
             {priorities.map((priority) => (
@@ -334,8 +328,8 @@ export default function StrategyPage() {
                   </strong>
                   <span>{priority.justification}</span>
                   <span>
-                    Agenci: {priority.agents.map((a) => a.toUpperCase()).join(", ")}{" "}
-                    · ocena CEO {priority.score}
+                    {ph("Agenci:")}{" "}{priority.agents.map((a) => a.toUpperCase()).join(", ")}{" "}
+                    {ph("· ocena CEO")}{" "}{priority.score}
                   </span>
                 </div>
                 <span className="badge">{priority.severity}</span>
@@ -345,14 +339,14 @@ export default function StrategyPage() {
         )}
         {conflicts.length > 0 ? (
           <>
-            <h3 style={{ marginTop: 20 }}>Konflikty w kolektywie</h3>
+            <h3 style={{ marginTop: 20 }}>{ph("Konflikty w kolektywie")}</h3>
             <ul className="modules">
               {conflicts.map((conflict) => (
                 <li key={conflict.id} style={{ alignItems: "flex-start" }}>
                   <div style={{ display: "grid", gap: 6 }}>
                     <strong>{conflict.title}</strong>
                     <span>{conflict.description}</span>
-                    <span>Rozstrzygnięcie CEO: {conflict.resolution}</span>
+                    <span>{ph("Rozstrzygnięcie CEO:")}{" "}{conflict.resolution}</span>
                   </div>
                 </li>
               ))}
@@ -365,26 +359,24 @@ export default function StrategyPage() {
             onClick={() => void runCeo()}
             disabled={busy || !organizationId}
           >
-            {busy ? "Kolektyw pracuje…" : "Uruchom cykl CEO"}
+            {busy ? ph("Kolektyw pracuje…") : ph("Uruchom cykl CEO")}
           </button>
         </div>
       </section>
 
       <section className="panel">
-        <h2>PAKIETY DECYZYJNE ({proposed.length})</h2>
+        <h2>{ph("PAKIETY DECYZYJNE (")}{proposed.length})</h2>
         {proposed.length === 0 ? (
           <p className="status-empty">
-            Brak pakietów do decyzji. Cykl CEO przygotuje pakiety z opcjami
-            STRATEGIST, krytyką RED TEAM i weryfikacją GUARDIAN.
-          </p>
+            {ph("Brak pakietów do decyzji. Cykl CEO przygotuje pakiety z opcjami STRATEGIST, krytyką RED TEAM i weryfikacją GUARDIAN.")}</p>
         ) : (
           <>
             <label className="field" style={{ maxWidth: 560, marginBottom: 16 }}>
-              <span>Powód decyzji (opcjonalnie, zasila pamięć doświadczeń)</span>
+              <span>{ph("Powód decyzji (opcjonalnie, zasila pamięć doświadczeń)")}</span>
               <input
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="np. akceptuję, bo marża spada od dwóch miesięcy"
+                placeholder={ph("np. akceptuję, bo marża spada od dwóch miesięcy")}
               />
             </label>
             <ul className="modules">
@@ -400,13 +392,13 @@ export default function StrategyPage() {
                         {option.id === pkg.recommendedOptionId ? "★ " : "· "}
                         {option.label}
                         {option.impact
-                          ? ` — gotówka 90 dni ${signedZl(option.impact.cash90Minor)}, wynik ${signedZl(option.impact.result90Minor)}`
+                          ? ph("— gotówka 90 dni {0}, wynik {1}", signedZl(option.impact.cash90Minor), signedZl(option.impact.result90Minor))
                           : ""}
                         {option.score !== null ? ` · ocena ${option.score}/100` : ""}
                       </span>
                     ))}
                     <span>
-                      RED TEAM ({pkg.redTeam.verdict === "survived" ? "przetrwał krytykę" : "wymaga ostrożności"}):{" "}
+                      {ph("RED TEAM (")}{pkg.redTeam.verdict === "survived" ? ph("przetrwał krytykę") : ph("wymaga ostrożności")}):{" "}
                       {pkg.redTeam.counterarguments.join(" ")}
                     </span>
                     <span>
@@ -421,20 +413,17 @@ export default function StrategyPage() {
                         className="button"
                         onClick={() => void decide(pkg.id, "accepted")}
                       >
-                        Akceptuję rekomendację
-                      </button>
+                        {ph("Akceptuję rekomendację")}</button>
                       <button
                         className="button"
                         onClick={() => void decide(pkg.id, "rejected")}
                       >
-                        Odrzucam
-                      </button>
+                        {ph("Odrzucam")}</button>
                       <button
                         className="button"
                         onClick={() => void decide(pkg.id, "deferred")}
                       >
-                        Odraczam
-                      </button>
+                        {ph("Odraczam")}</button>
                     </div>
                   </div>
                   <span className="badge">{STATUS_LABELS[pkg.status]}</span>
@@ -446,7 +435,7 @@ export default function StrategyPage() {
       </section>
 
       <section className="panel">
-        <h2>SYMULATOR SCENARIUSZY (STRATEGIST)</h2>
+        <h2>{ph("SYMULATOR SCENARIUSZY (STRATEGIST)")}</h2>
         <div
           style={{
             display: "grid",
@@ -456,7 +445,7 @@ export default function StrategyPage() {
           }}
         >
           <label className="field">
-            <span>Podwyżka cen: {priceIncrease}%</span>
+            <span>{ph("Podwyżka cen:")}{" "}{priceIncrease}%</span>
             <input
               type="range"
               min={0}
@@ -466,7 +455,7 @@ export default function StrategyPage() {
             />
           </label>
           <label className="field">
-            <span>Utrata klientów po podwyżce: {churn}%</span>
+            <span>{ph("Utrata klientów po podwyżce:")}{" "}{churn}%</span>
             <input
               type="range"
               min={0}
@@ -476,7 +465,7 @@ export default function StrategyPage() {
             />
           </label>
           <label className="field">
-            <span>Redukcja największej kategorii kosztów: {costReduction}%</span>
+            <span>{ph("Redukcja największej kategorii kosztów:")}{" "}{costReduction}%</span>
             <input
               type="range"
               min={0}
@@ -486,7 +475,7 @@ export default function StrategyPage() {
             />
           </label>
           <label className="field">
-            <span>Skrócenie DSO: {dsoDays} dni</span>
+            <span>{ph("Skrócenie DSO:")}{" "}{dsoDays} dni</span>
             <input
               type="range"
               min={0}
@@ -496,7 +485,7 @@ export default function StrategyPage() {
             />
           </label>
           <label className="field">
-            <span>Bufor gotówki: {bufferMonths} mies.</span>
+            <span>{ph("Bufor gotówki:")}{" "}{bufferMonths} mies.</span>
             <input
               type="range"
               min={0}
@@ -511,51 +500,48 @@ export default function StrategyPage() {
           onClick={() => void loadScenarios(organizationId)}
           disabled={!organizationId}
         >
-          Przelicz scenariusze (serwer)
-        </button>
+          {ph("Przelicz scenariusze (serwer)")}</button>
         {guardian ? (
           <p style={{ marginTop: 16 }}>
-            Weryfikacja GUARDIAN pakietu scenariuszy: <strong>{guardian.verdict}</strong>{" "}
+            {ph("Weryfikacja GUARDIAN pakietu scenariuszy:")}{" "}<strong>{guardian.verdict}</strong>{" "}
             — {guardian.checks.map((c) => `${c.label}: ${c.status}`).join(" · ")}
           </p>
         ) : null}
         {scenarios.length === 0 ? (
           <p className="status-empty" style={{ marginTop: 16 }}>
-            Brak scenariuszy do policzenia na dostępnych danych.
-          </p>
+            {ph("Brak scenariuszy do policzenia na dostępnych danych.")}</p>
         ) : (
           <ul className="modules" style={{ marginTop: 16 }}>
             {scenarios.map((scenario) => (
               <li key={scenario.id} style={{ alignItems: "flex-start" }}>
                 <div style={{ display: "grid", gap: 6 }}>
                   <strong>
-                    {scenario.title} · ocena {scenario.score.total}/100
+                    {scenario.title} {" "}{ph("· ocena")}{" "}{scenario.score.total}/100
                   </strong>
                   <span>
-                    Wpływ 90 dni: gotówka {signedZl(scenario.impact.cash90Minor)},
-                    wynik {signedZl(scenario.impact.result90Minor)}
+                    {ph("Wpływ 90 dni: gotówka")}{" "}{signedZl(scenario.impact.cash90Minor)}{ph(", wynik")}{" "}{signedZl(scenario.impact.result90Minor)}
                     {scenario.impact.marginDeltaPp !== null
-                      ? `, marża ${scenario.impact.marginDeltaPp > 0 ? "+" : ""}${scenario.impact.marginDeltaPp} pp`
+                      ? ph(", marża {0}{1} pp", scenario.impact.marginDeltaPp > 0 ? "+" : "", scenario.impact.marginDeltaPp)
                       : ""}
                     {scenario.amountMinor !== null
-                      ? ` · kwota scenariusza ${zl(scenario.amountMinor)}`
+                      ? ph("· kwota scenariusza {0}", zl(scenario.amountMinor))
                       : ""}
                   </span>
                   {scenario.variants.map((variant) => (
                     <span key={variant.id}>
-                      Wariant „{variant.label}”: wynik{" "}
+                      {ph("Wariant „")}{variant.label}{ph("”: wynik")}{" "}
                       {signedZl(variant.impact.result90Minor)}
                     </span>
                   ))}
-                  <span>Założenia: {scenario.assumptions.join(" ")}</span>
+                  <span>{ph("Założenia:")}{" "}{scenario.assumptions.join(" ")}</span>
                   <span>
-                    Ryzyko: {scenario.riskLevel} · odwracalność:{" "}
-                    {scenario.reversibility} · koszt wdrożenia:{" "}
-                    {zl(scenario.implementationCostMinor)} · pewność danych:{" "}
+                    Ryzyko: {scenario.riskLevel} {" "}{ph("· odwracalność:")}{" "}
+                    {scenario.reversibility} {" "}{ph("· koszt wdrożenia:")}{" "}
+                    {zl(scenario.implementationCostMinor)} {" "}{ph("· pewność danych:")}{" "}
                     {Math.round(scenario.confidence * 100)}%
                   </span>
                   <span>
-                    RED TEAM ({scenario.redTeam.verdict === "survived" ? "przetrwał krytykę" : "wymaga ostrożności"}):{" "}
+                    {ph("RED TEAM (")}{scenario.redTeam.verdict === "survived" ? ph("przetrwał krytykę") : ph("wymaga ostrożności")}):{" "}
                     {scenario.redTeam.counterarguments.join(" ")}
                   </span>
                   <span>Ranking: {scenario.score.explanation}</span>
@@ -567,19 +553,17 @@ export default function StrategyPage() {
         )}
         {unavailable.length > 0 ? (
           <p className="status-empty" style={{ marginTop: 16 }}>
-            Niedostępne scenariusze:{" "}
+            {ph("Niedostępne scenariusze:")}{" "}
             {unavailable.map((u) => `${u.kind} (${u.reason})`).join("; ")}
           </p>
         ) : null}
       </section>
 
       <section className="panel">
-        <h2>HISTORIA DECYZJI ({history.length})</h2>
+        <h2>{ph("HISTORIA DECYZJI (")}{history.length})</h2>
         {history.length === 0 ? (
           <p className="status-empty">
-            Brak rozstrzygniętych pakietów. Decyzje z powodami zapiszą się tu i
-            w pamięci doświadczeń kolektywu.
-          </p>
+            {ph("Brak rozstrzygniętych pakietów. Decyzje z powodami zapiszą się tu i w pamięci doświadczeń kolektywu.")}</p>
         ) : (
           <ul className="modules">
             {history.map((pkg) => (
@@ -588,7 +572,7 @@ export default function StrategyPage() {
                   <strong>{pkg.problem}</strong>
                   <span>{pkg.ceoRecommendation}</span>
                   {pkg.decisionReason ? (
-                    <span>Powód decyzji: {pkg.decisionReason}</span>
+                    <span>{ph("Powód decyzji:")}{" "}{pkg.decisionReason}</span>
                   ) : null}
                   <span>{pkg.createdAt.slice(0, 10)}</span>
                 </div>

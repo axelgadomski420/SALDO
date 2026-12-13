@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard } from "@/server/ngo/guard";
 import { deleteAllocation } from "@/server/ngo/service";
+import { localizePayload } from "@/server/http";
 
 export async function DELETE(
   request: Request,
@@ -19,12 +20,12 @@ export async function DELETE(
     );
     if (!deleted) {
       return NextResponse.json(
-        { error: "Nie znaleziono alokacji." },
+        await localizePayload({ error: "Nie znaleziono alokacji." }),
         { status: 404 },
       );
     }
-    return NextResponse.json({ deleted: true });
+    return NextResponse.json(await localizePayload({ deleted: true }));
   } catch (error) {
-    return ngoErrorResponse(error);
+    return await ngoErrorResponse(error);
   }
 }
