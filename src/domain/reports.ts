@@ -130,6 +130,14 @@ export interface ReportInput {
   readonly unvaluedForeignCount?: number;
   /** Net book value of fixed assets from the register; null = no register data. */
   readonly fixedAssetsNetMinor?: number | null;
+  /** Labour cost from approved payroll runs in the period (informational;
+   * the P&L itself comes from booked journal lines 404/405). */
+  readonly payrollCost?: {
+    readonly grossMinor: number;
+    readonly employerCostMinor: number;
+    readonly employees: number;
+    readonly runsApproved: number;
+  } | null;
 }
 
 export interface ReportLine {
@@ -278,6 +286,14 @@ export interface FinancialReport {
   readonly cashFlow: CashFlow;
   readonly costStructure: CostStructure;
   readonly receivablesPayables: ReceivablesPayables;
+  readonly payroll: {
+    readonly grossMinor: number;
+    readonly employerCostMinor: number;
+    readonly employees: number;
+    readonly runsApproved: number;
+    readonly shareOfCostsPercent: number | null;
+    readonly source: string;
+  } | null;
   readonly monthlySeries: readonly MonthlyPoint[];
   readonly comparison: PeriodComparison;
 }
@@ -1183,6 +1199,17 @@ export function buildFinancialReport(
       completeness: plCompleteness,
     },
     balanceSheet,
+    payroll: input.payrollCost
+      ? {
+          ...input.payrollCost,
+          shareOfCostsPercent:
+            pl.totalCostsMinor && pl.totalCostsMinor > 0
+              ? percent(input.payrollCost.employerCostMinor, pl.totalCostsMinor)
+              : null,
+          source:
+            "zatwierdzone listy płac okresu; rachunek wyników ujmuje koszt pracy z zaksięgowanych wpisów 404/405 (bez podwójnego liczenia)",
+        }
+      : null,
     cashFlow,
     costStructure,
     receivablesPayables,

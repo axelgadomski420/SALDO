@@ -980,6 +980,12 @@ async function anonymizeAuditChain(
 }
 
 const HELD_TABLE_DELETES: readonly string[] = [
+  "payroll_items",
+  "employee_absences",
+  "payroll_runs",
+  "employment_contracts",
+  "employees",
+  "payroll_settings",
   "depreciation_entries",
   "fixed_asset_inventory_items",
   "fixed_asset_inventories",
@@ -1195,6 +1201,12 @@ async function purgeOrganization(
         ["tax_settings", "updated_by"],
         ["jpk_files", "generated_by"],
         ["fixed_assets", "created_by"],
+        ["employees", "created_by"],
+        ["employment_contracts", "created_by"],
+        ["employee_absences", "created_by"],
+        ["payroll_runs", "created_by"],
+        ["payroll_runs", "approved_by"],
+        ["payroll_settings", "updated_by"],
         ["fixed_asset_events", "created_by"],
         ["fixed_asset_inventories", "created_by"],
         ["fixed_asset_inventories", "completed_by"],

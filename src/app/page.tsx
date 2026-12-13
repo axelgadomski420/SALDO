@@ -34,6 +34,7 @@ export default async function HomePage() {
           <a href="/taxes">{tr("nav.taxes")}</a>
           <a href="/accounting">{tr("nav.accounting")}</a>
           <a href="/assets">{translatePhrase(languageOf(locale), "Środki trwałe")}</a>
+          <a href="/payroll">{translatePhrase(languageOf(locale), "Kadry i płace")}</a>
           <a href="/reports">{tr("nav.reports")}</a>
           <a href="/ngo">NGO PRO</a>
           <a href="/agents">{tr("nav.agents")}</a>

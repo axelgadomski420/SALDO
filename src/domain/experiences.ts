@@ -135,6 +135,10 @@ const COMPETENCE: Record<
     { kind: "pcafe_outcome" },
     { kind: "finding_outcome", sourceAgents: ["operator"] },
   ],
+  payroll: [
+    { kind: "finding_outcome", sourceAgents: ["payroll", "tax"] },
+    { kind: "tax_outcome" },
+  ],
   learning: [
     { kind: "learning_outcome" },
     { kind: "pcafe_outcome" },

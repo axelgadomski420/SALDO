@@ -182,6 +182,15 @@ export const STANDING_RULES: readonly TaxRule[] = [
     scope: "Dokumenty rozliczeniowe i płatność za miesiąc poprzedni",
   }),
   rule({
+    id: "pl.payroll.pit-payer",
+    year: null,
+    category: "pit",
+    title: "Zaliczka PIT płatnika do 20. dnia miesiąca po wypłacie; PIT-4R do końca stycznia, PIT-11 do US do końca stycznia i do pracownika do końca lutego",
+    legalBasis: "art. 38 ust. 1, art. 39 ust. 1 i art. 42 ust. 1 ustawy z 26.07.1991 r. o podatku dochodowym od osób fizycznych",
+    sourceUrl: SOURCES.pitScale,
+    scope: "Płatnicy wynagrodzeń i umów cywilnoprawnych; SALDO przygotowuje dane, nie wysyła deklaracji",
+  }),
+  rule({
     id: "pl.zus.health-annual",
     year: null,
     category: "zus",

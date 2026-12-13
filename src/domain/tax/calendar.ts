@@ -175,7 +175,10 @@ export type ObligationKind =
   | "zus"
   | "pit-annual"
   | "cit-annual"
-  | "zus-health-annual";
+  | "zus-health-annual"
+  | "pit-payer-advance"
+  | "pit-4r"
+  | "pit-11";
 
 export type ObligationStatus = "upcoming" | "due" | "overdue" | "done";
 
@@ -354,13 +357,38 @@ export function generateObligations(input: CalendarInput): ObligationDraft[] {
             ? `Składki ZUS za ${period}`
             : `Składki ZUS za ubezpieczonych za ${period}`,
           standingRule("pl.zus.deadline").id,
-          organizationKind !== "jdg"
-            ? "Kwota zależy od list płac — SALDO nie szacuje składek pracowniczych."
-            : settings.zusEmployer
-              ? "Szacunek obejmuje tylko składki własne przedsiębiorcy, bez składek za ubezpieczonych."
-              : null,
+          settings.zusEmployer
+            ? "Kwota składek za ubezpieczonych z zatwierdzonej listy płac; SALDO przygotowuje zestawienie DRA, deklaracji nie wysyła."
+            : null,
         ),
       );
+    }
+  }
+
+  // Payroll payer: monthly PIT advance (20th) and annual PIT-4R/PIT-11.
+  if (settings.zusEmployer) {
+    for (const period of monthPeriods) {
+      push(
+        draft(
+          "pit-payer-advance",
+          period,
+          dueAfterPeriod(period, 20),
+          `Zaliczka PIT płatnika za ${period}`,
+          standingRule("pl.payroll.pit-payer").id,
+          "Suma zaliczek z zatwierdzonej listy płac; wpłata na rachunek urzędu skarbowego, bez miesięcznej deklaracji.",
+        ),
+      );
+    }
+    const payerYear = Number(asOf.slice(0, 4));
+    for (const year of [payerYear - 1, payerYear, payerYear + 1]) {
+      push(draft("pit-4r", String(year), `${year + 1}-01-31`,
+        `PIT-4R za ${year} r. (do urzędu skarbowego)`,
+        standingRule("pl.payroll.pit-payer").id,
+        "Roczna deklaracja płatnika; SALDO przygotowuje sumy, wysyłka przez e-Deklaracje."));
+      push(draft("pit-11", String(year), `${year + 1}-01-31`,
+        `PIT-11 za ${year} r. (do urzędu skarbowego; do pracowników do końca lutego)`,
+        standingRule("pl.payroll.pit-payer").id,
+        "Informacje o dochodach pracowników; SALDO przygotowuje dane per pracownik."));
     }
   }
 

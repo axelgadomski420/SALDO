@@ -541,6 +541,37 @@ const ORG_AREAS: readonly {
            order by event_date, created_at`,
   },
   {
+    // Employee data minimized: masks only, never ciphertext or hashes.
+    file: "data/employees.json",
+    sql: `select id, first_name, last_name, pesel_masked,
+                 birth_date::text as birth_date, address, email, iban_masked,
+                 status, created_at
+            from employees where organization_id = $1
+           order by last_name, first_name`,
+  },
+  {
+    file: "data/employment-contracts.json",
+    sql: `select id, employee_id, kind, position, fte_bps, gross_minor,
+                 start_date::text as start_date, end_date::text as end_date,
+                 status, created_at
+            from employment_contracts where organization_id = $1
+           order by start_date`,
+  },
+  {
+    file: "data/payroll-runs.json",
+    sql: `select id, period, status, payment_date::text as payment_date,
+                 gross_total_minor, net_total_minor, zus_total_minor,
+                 pit_total_minor, employer_cost_total_minor, created_at
+            from payroll_runs where organization_id = $1 order by period`,
+  },
+  {
+    file: "data/payroll-items.json",
+    sql: `select id, run_id, employee_id, contract_id, contract_kind,
+                 gross_minor, net_minor, zus_minor, pit_minor,
+                 employer_cost_minor, result, created_at
+            from payroll_items where organization_id = $1 order by created_at`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

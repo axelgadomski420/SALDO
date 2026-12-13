@@ -55,7 +55,7 @@ wcześniej.
   opcjonalny), księgowość z dekretacją za zatwierdzeniem człowieka,
   rejestry VAT/KPiR, NGO PRO z Grant Firewall, raporty finansowe
   z miesięcznym raportem autonomicznym.
-- **Etap III COLLECTIVE (fundament):** 13 agentów regułowych, pamięć
+- **Etap III COLLECTIVE (fundament):** 14 agentów regułowych, pamięć
   zweryfikowanych doświadczeń (wpływ tylko na priorytet ±15 pkt),
   CEO/STRATEGIST/RED TEAM/GUARDIAN z pakietami decyzyjnymi, SCOUT
   z prawdziwymi kursami NBP z oficjalnego API, LEGAL z kalendarzem

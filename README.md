@@ -170,7 +170,11 @@ zmian prawnych wyłącznie ze zweryfikowanymi źródłami — informacyjnie,
 nie jako porada prawna. Ekran /scout-legal, szczegóły w
 [docs/SCOUT_LEGAL.md](docs/SCOUT_LEGAL.md).
 
-Kolektyw domykają OPERATOR i LEARNING (13 agentów): OPERATOR wykonuje
+Kadry i płace prowadzi agent HR/PAYROLL (kolektyw 14 agentów): pracownicy
+z szyfrowanym PESEL/IBAN, umowy o pracę/zlecenia/o dzieło, listy płac
+ZUS/PIT, paski, dekretacja i dane do DRA/PIT-4R/PIT-11 (bez wysyłki
+deklaracji) — ekran /payroll, szczegóły w [docs/PAYROLL.md](docs/PAYROLL.md).
+Kolektyw domykają OPERATOR i LEARNING: OPERATOR wykonuje
 z kolejki wyłącznie bezpieczne operacje wewnętrzne (odświeżanie ustaleń,
 propozycje dekretacji, briefing, raport miesięczny, ocena prognoz, kursy
 NBP, synchronizacja KSeF read-only, przypomnienia wewnętrzne, przegląd

@@ -49,6 +49,13 @@
       likwidacja/sprzedaż z wynikiem, inwentaryzacja z protokołem,
       propozycje dekretacji, zadanie OPERATORA, koszt w Tax Engine
       PIT/CIT i KPiR, bilans/twin, ustalenia ACCOUNTANT, UI /assets PL/EN
+- [x] Kadry i płace (migracja 0014, docs/PAYROLL.md): pracownicy
+      z szyfrowanym PESEL/IBAN i maskami, umowy o pracę/zlecenia/o dzieło
+      (B2B poza płacami), nieobecności uproszczone, deterministyczne
+      listy płac ZUS/PIT 2025/2026 ze źródłami, paski, dekretacja,
+      zobowiązania DRA/PIT płatnika i PIT-4R/PIT-11 w kalendarzu,
+      twin/prognoza/raporty, agent HR/PAYROLL (kolektyw 14 agentów),
+      UI /payroll PL/EN; bez wysyłki deklaracji i przelewów
 - [ ] KSeF: sesje wsadowe, korekty zaliczkowe/rozliczające
       (KOR_ZAL/KOR_ROZ), korekta zbiorcza, załączniki, tryb offline24/
       awaryjny, harmonogram synchronizacji
@@ -149,7 +156,7 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       CRBR, KRS, OPP, KSeF, RODO), rejestr zmian prawnych ze źródłami,
       flagi ryzyka umów z danych w systemie, konflikty CEO SCOUT/FUTURE
       i LEGAL/wzrost, ekran /scout-legal; szczegóły w docs/SCOUT_LEGAL.md
-- [x] OPERATOR i LEARNING (kolektyw 13 agentów): kolejka bezpiecznych
+- [x] OPERATOR i LEARNING (kolektyw 14 agentów z HR/PAYROLL): kolejka bezpiecznych
       zadań wewnętrznych z harmonogramami, claimem atomowym, retry
       z backoffem i dead-letter, ślad PCAFE-lite, odrzucanie operacji
       mandatowych; karty skuteczności, wykrywanie dryfu, propozycje

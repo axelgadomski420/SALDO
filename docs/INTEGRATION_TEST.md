@@ -36,7 +36,7 @@ w bazie przy SALDO_E2E_DATABASE_URL), OPERATOR i LEARNING (kolejkowanie briefing
 idempotencja, odrzucenie płatności jako bezpośredniego zadania OPERATORA, harmonogram,
 przetwarzanie cronem/przez API ze śladem PCAFE-lite, zablokowana
 synchronizacja KSeF bez połączenia, anulowanie, karty skuteczności
-13 agentów, propozycja strojenia z backtestem, zatwierdzenie parametru
+14 agentów, propozycja strojenia z backtestem, zatwierdzenie parametru
 i rollback), uczciwe statusy integracji
 (KSeF/bankowość/AI nieskonfigurowane), granica tenanta, wylogowanie
 i ponowne logowanie oraz P0-13 onboarding (świeża organizacja, kreator

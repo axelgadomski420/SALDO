@@ -136,7 +136,7 @@ export const SCENARIOS: readonly ScenarioAssumptions[] = [
 
 export interface ForecastEvent {
   readonly date: string;
-  readonly kind: "receivable" | "recurring" | "vat";
+  readonly kind: "receivable" | "recurring" | "vat" | "payroll";
   readonly label: string;
   readonly amountMinor: number; // signed
 }
@@ -173,6 +173,12 @@ export function forecastCashflow(input: {
   receivables: readonly ForecastReceivable[];
   recurringCharges: readonly RecurringCharge[];
   vatDue: { readonly amountMinor: number; readonly dueDate: string } | null;
+  /** Scheduled payroll outflows (net pay, ZUS, PIT) from approved runs. */
+  readonly scheduledOutflows?: readonly {
+    readonly date: string;
+    readonly label: string;
+    readonly amountMinor: number;
+  }[];
   /**
    * GRANT FIREWALL: startingMinor must already be FREE cash; this amount
    * is reported so the forecast never silently spends restricted grant
@@ -233,6 +239,18 @@ export function forecastCashflow(input: {
           amountMinor: -input.vatDue.amountMinor,
         });
       }
+    }
+
+    for (const outflow of input.scheduledOutflows ?? []) {
+      if (outflow.amountMinor <= 0) continue;
+      const date = outflow.date < input.asOf ? input.asOf : outflow.date;
+      if (date > horizonEnd) continue;
+      events.push({
+        date,
+        kind: "payroll",
+        label: outflow.label,
+        amountMinor: -outflow.amountMinor,
+      });
     }
 
     events.sort((a, b) => a.date.localeCompare(b.date));

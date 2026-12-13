@@ -342,7 +342,7 @@ r = await alice.request("/api/agents/run", {
   json: { organizationId: orgId },
 });
 expectStatus(r, 200, "run agents");
-assert.equal(r.data.runs.length, 13); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING
+assert.equal(r.data.runs.length, 14); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING, PAYROLL
 assert.ok(r.data.runs.every((run) => run.status === "completed"), JSON.stringify(r.data.runs));
 const firstNew = r.data.runs.reduce((sum, run) => sum + run.newFindingsCount, 0);
 assert.ok(firstNew > 0, "agents must find the unconnected integrations");
@@ -727,7 +727,7 @@ ok("doświadczenia zapisane z ustaleń, dopasowania, korekty, podatku i prognozy
 
 r = await alice.request(`/api/agents/metrics?organizationId=${orgId}`);
 expectStatus(r, 200, "agent metrics");
-assert.equal(r.data.metrics.perAgent.length, 13); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING
+assert.equal(r.data.metrics.perAgent.length, 14); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING, PAYROLL
 const guardianMetrics = r.data.metrics.perAgent.find((a) => a.agentId === "guardian");
 assert.ok(
   guardianMetrics.experiencesVerified >= 2,
@@ -809,8 +809,8 @@ ok("zweryfikowane doświadczenie prognozy odporne na regenerację briefingu");
 //     trial balance, reversal, period closing
 r = await alice.request(`/api/accounting/accounts?organizationId=${orgId}`);
 expectStatus(r, 200, "chart of accounts");
-assert.equal(r.data.accounts.length, 24, "simplified JDG chart seeded (incl. fixed-asset codes)");
-for (const code of ["010", "070", "130", "200", "201", "221", "222", "224", "400", "402", "700"]) {
+assert.equal(r.data.accounts.length, 26, "simplified JDG chart seeded (incl. fixed-asset and payroll codes)");
+for (const code of ["010", "070", "130", "200", "201", "221", "222", "224", "230", "240", "400", "402", "700"]) {
   assert.ok(
     r.data.accounts.some((a) => a.code === code && a.isSystem),
     `system account ${code} seeded`,
@@ -1939,9 +1939,9 @@ if (process.env.SALDO_E2E_BACKUP === "1") {
 
 r = await alice.request(`/api/learning/scorecards?organizationId=${orgId}`);
 expectStatus(r, 200, "learning scorecards");
-assert.equal(r.data.scorecards.length, 13);
+assert.equal(r.data.scorecards.length, 14);
 assert.ok(Array.isArray(r.data.weeklyReport) && r.data.weeklyReport.length >= 1);
-ok("LEARNING: karty skuteczności 13 agentów i raport tygodniowy");
+ok("LEARNING: karty skuteczności 14 agentów i raport tygodniowy");
 
 // Create enough decided findings for one agent so LEARNING proposes tuning.
 r = await alice.request(`/api/agents/findings?organizationId=${orgId}&status=open`);
@@ -4477,6 +4477,117 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   r = await bob.request(`/api/assets?organizationId=${assetOrgId}`);
   expectStatus(r, 404, "assets tenant boundary");
   ok("granica tenanta: obcy użytkownik nie widzi ewidencji środków trwałych");
+
+  // HR/payroll: employee (encrypted PESEL/IBAN, masked) + employment
+  // contract at 2026 minimum wage + student mandate -> payroll run ->
+  // payslip -> approval with posting proposal -> ZUS/PIT obligations.
+  r = await alice.request("/api/payroll", {
+    method: "POST",
+    json: {
+      organizationId: assetOrgId, action: "create-employee",
+      firstName: "Anna", lastName: "Testowa", pesel: "44051401359",
+      iban: "PL61109010140000071219812874",
+    },
+  });
+  expectStatus(r, 201, "create employee");
+  assert.equal(r.data.employee.peselMasked, "44*******59");
+  assert.ok(!r.text.includes("44051401359"), "PESEL never leaves API in plain text");
+  assert.ok(!r.text.includes("61109010140000071219812874"), "IBAN masked");
+  const employeeId = r.data.employee.id;
+  r = await alice.request("/api/payroll", {
+    method: "POST",
+    json: {
+      organizationId: assetOrgId, action: "create-employee",
+      firstName: "Anna", lastName: "Duplikat", pesel: "44051401359",
+    },
+  });
+  expectStatus(r, 409, "duplicate PESEL blocked");
+  ok("kadry: pracownik z maskowanym PESEL/IBAN, duplikat PESEL zablokowany");
+
+  r = await alice.request("/api/payroll", {
+    method: "POST",
+    json: {
+      organizationId: assetOrgId, action: "create-contract",
+      employeeId, kind: "employment", position: "Specjalistka",
+      grossMinor: 480600, startDate: "2026-01-01", pit2ReductionMinor: 30000,
+    },
+  });
+  expectStatus(r, 201, "create employment contract");
+  r = await alice.request("/api/payroll", {
+    method: "POST",
+    json: {
+      organizationId: assetOrgId, action: "create-contract",
+      employeeId, kind: "mandate", grossMinor: 500000,
+      startDate: "2026-11-01", endDate: "2026-11-30", studentUnder26: true,
+    },
+  });
+  expectStatus(r, 201, "create student mandate");
+  ok("kadry: umowa o pracę (płaca minimalna 2026) i zlecenie studenta");
+
+  r = await alice.request("/api/payroll", {
+    method: "POST",
+    json: { organizationId: assetOrgId, action: "generate-run", period: "2026-11" },
+  });
+  expectStatus(r, 201, "generate payroll run");
+  assert.equal(r.data.run.items.length, 2);
+  const employmentItem = r.data.run.items.find((i) => i.contractKind === "employment");
+  assert.equal(employmentItem.result.netMinor, 360585, "minimum wage net 3605,85");
+  assert.equal(employmentItem.result.pitAdvanceMinor, 16800);
+  const mandateItem = r.data.run.items.find((i) => i.contractKind === "mandate");
+  assert.equal(mandateItem.result.zusTotalMinor, 0, "student mandate without ZUS");
+  assert.equal(mandateItem.result.netMinor, 452000);
+  ok("lista płac 2026-11: netto minimalnej 3 605,85 zł, student bez składek");
+
+  r = await alice.request(
+    `/api/payroll?organizationId=${assetOrgId}&period=2026-11&payslip=${employmentItem.id}`,
+  );
+  expectStatus(r, 200, "payslip");
+  assert.match(r.text, /Pasek płac/);
+  assert.match(r.text, /3605,85/);
+  ok("pasek płac HTML z netto i kosztem pracodawcy");
+
+  r = await alice.request("/api/payroll", {
+    method: "POST",
+    json: { organizationId: assetOrgId, action: "approve-run", period: "2026-11" },
+  });
+  expectStatus(r, 200, "approve payroll run");
+  assert.ok(r.data.run.proposalId, "posting proposal created");
+  r = await alice.request(
+    `/api/accounting/proposals?organizationId=${assetOrgId}&status=proposed`,
+  );
+  const payrollProposal = r.data.proposals.find((p) => p.sourceType === "payroll-run");
+  assert.ok(payrollProposal, "payroll proposal exists");
+  const debit = payrollProposal.lines.reduce((sum, l) => sum + l.debitMinor, 0);
+  const credit = payrollProposal.lines.reduce((sum, l) => sum + l.creditMinor, 0);
+  assert.equal(debit, credit, "payroll posting balances");
+  ok("dekretacja listy płac Wn 404/405 Ma 230/224/223 bilansuje się");
+
+  r = await alice.request("/api/tax/obligations", {
+    method: "POST", json: { organizationId: assetOrgId },
+  });
+  expectStatus(r, 200, "generate obligations with payroll payer");
+  r = await alice.request(`/api/tax/obligations?organizationId=${assetOrgId}`);
+  expectStatus(r, 200, "payroll obligations");
+  const zusNov = r.data.obligations.find((o) => o.kind === "zus" && o.period === "2026-11");
+  assert.ok(zusNov, "ZUS obligation from payroll");
+  assert.equal(zusNov.estimatedAmountMinor, 201643, "ZUS total from approved run");
+  const pitPayerNov = r.data.obligations.find(
+    (o) => o.kind === "pit-payer-advance" && o.period === "2026-11",
+  );
+  assert.ok(pitPayerNov, "PIT payer obligation");
+  assert.equal(pitPayerNov.estimatedAmountMinor, 16800 + 48000);
+  assert.ok(r.data.obligations.some((o) => o.kind === "pit-4r"), "PIT-4R in calendar");
+  assert.ok(r.data.obligations.some((o) => o.kind === "pit-11"), "PIT-11 in calendar");
+  ok("zobowiązania ZUS i PIT płatnika z listy płac w kalendarzu, PIT-4R/PIT-11");
+
+  r = await alice.request(
+    `/api/payroll?organizationId=${assetOrgId}&declaration=dra&period=2026-11&format=csv`,
+  );
+  expectStatus(r, 200, "DRA export");
+  assert.match(r.text, /razem_do_zus_gr/);
+  r = await bob.request(`/api/payroll?organizationId=${assetOrgId}`);
+  expectStatus(r, 404, "payroll tenant boundary");
+  ok("zestawienie DRA CSV i granica tenanta dla danych pracowniczych");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

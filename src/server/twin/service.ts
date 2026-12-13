@@ -26,6 +26,7 @@ import {
 } from "@/server/ngo/service";
 import { latestFxRates } from "@/server/fx";
 import { fixedAssetsNetMinor } from "@/server/assets/service";
+import { payrollContext } from "@/server/payroll/service";
 import { jpkReadiness } from "@/server/tax/jpk";
 import {
   loadLegalContext,
@@ -169,6 +170,9 @@ export async function loadTwinBundle(
     () => undefined,
   );
   const fxRates = await latestFxRates(pool, asOf).catch(() => new Map());
+  const payroll = await payrollContext(pool, organizationId, asOf).catch(
+    () => undefined,
+  );
   const taxContext = orgContext
     ? await loadTaxContext(pool, orgContext, asOf)
     : null;
@@ -221,6 +225,18 @@ export async function loadTwinBundle(
       asOf.slice(0, 7),
     ).catch(() => undefined),
     fxRates,
+    payroll: payroll
+      ? {
+          employeeCount: payroll.employeeCount,
+          monthlyEmployerCostMinor: payroll.monthlyEmployerCostMinor,
+          unpaidNetMinor: payroll.unpaidApproved.reduce(
+            (sum, run) => sum + run.netTotalMinor, 0),
+          zusDueMinor: payroll.unpaidApproved.reduce(
+            (sum, run) => sum + run.zusTotalMinor, 0),
+          pitDueMinor: payroll.unpaidApproved.reduce(
+            (sum, run) => sum + run.pitTotalMinor, 0),
+        }
+      : undefined,
     tax: taxContext
       ? {
           period: taxContext.vat.period,
@@ -304,6 +320,19 @@ export async function loadTwinBundle(
             dueDate: twin.tax.vatDueDate,
           }
         : null,
+    scheduledOutflows: (payroll?.unpaidApproved ?? []).flatMap((run) => {
+      const zusDue = taxContext?.obligations.find(
+        (o) => o.kind === "zus" && o.period === run.period,
+      )?.dueDate ?? run.paymentDate;
+      const pitDue = taxContext?.obligations.find(
+        (o) => o.kind === "pit-payer-advance" && o.period === run.period,
+      )?.dueDate ?? run.paymentDate;
+      return [
+        { date: run.paymentDate, label: `Wynagrodzenia netto ${run.period}`, amountMinor: run.netTotalMinor },
+        { date: zusDue, label: `Składki ZUS ${run.period}`, amountMinor: run.zusTotalMinor },
+        { date: pitDue, label: `Zaliczka PIT płatnika ${run.period}`, amountMinor: run.pitTotalMinor },
+      ];
+    }),
   });
 
   const accountingContext = await loadAccountingAgentContext(
@@ -339,6 +368,25 @@ export async function loadTwinBundle(
     reports: reportContext,
     scout: scoutContext,
     legal: legalContext,
+    payroll: payroll
+      ? {
+          employeeCount: payroll.employeeCount,
+          activeContracts: payroll.activeContracts,
+          contractsEndingSoon: payroll.contractsEndingSoon,
+          missingIbanCount: payroll.missingIbanCount,
+          latestRunPeriod: payroll.latestRun?.period ?? null,
+          latestRunStatus: payroll.latestRun?.status ?? null,
+          unpaidApproved: payroll.unpaidApproved,
+          deadlines: (taxContext?.obligations ?? [])
+            .filter((o) => ["zus", "pit-payer-advance"].includes(o.kind) &&
+              o.status !== "done")
+            .map((o) => ({
+              kind: o.kind,
+              dueDate: o.dueDate,
+              amountMinor: o.estimatedAmountMinor,
+            })),
+        }
+      : undefined,
     transactions: txInputs,
     problematicInvoices: invoices.rows
       .filter((row) => ["rejected", "needs_reconciliation"].includes(row.status as string))

@@ -36,5 +36,6 @@ export const MODULES: readonly SaldoModule[] = [
   { id: "scout", name: "SALDO SCOUT", responsibility: "Okazje i sygnały z danych wewnętrznych oraz kursy NBP z oficjalnego źródła; rejestr źródeł zewnętrznych ze statusem", status: "foundation", stage: 3 },
   { id: "legal", name: "SALDO LEGAL", responsibility: "Kalendarz compliance z podstawą prawną, rejestr zmian prawnych ze źródłami, flagi ryzyka umów — informacyjnie, nie porada prawna", status: "foundation", stage: 3 },
   { id: "fixed-assets", name: "SALDO FIXED ASSETS", responsibility: "Ewidencja środków trwałych i WNiP, amortyzacja podatkowa i bilansowa, OT/LT, inwentaryzacja, odpisy w Tax Engine i KPiR", status: "foundation", stage: 2 },
+  { id: "payroll", name: "SALDO HR / PAYROLL", responsibility: "Kadry i płace: pracownicy z szyfrowanym PESEL/IBAN, umowy o pracę/zlecenia/o dzieło, deterministyczne listy płac ZUS/PIT, paski, dekretacja i dane do DRA/PIT-4R/PIT-11 bez wysyłki deklaracji", status: "foundation", stage: 2 },
   { id: "audit", name: "SALDO AUDIT", responsibility: "Niezmienny ślad operacji z łańcuchem hashy", status: "foundation", stage: 1 },
 ];

@@ -24,7 +24,8 @@ export type ProposalSourceType =
   | "purchase-correction"
   | "fixed-asset-acquisition"
   | "fixed-asset-depreciation"
-  | "fixed-asset-disposal";
+  | "fixed-asset-disposal"
+  | "payroll-run";
 
 export interface ProposalEvidence {
   readonly kind: "sales-invoice" | "document" | "transaction";

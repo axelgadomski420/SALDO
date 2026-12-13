@@ -32,7 +32,8 @@ export type AgentId =
   | "scout"
   | "legal"
   | "operator"
-  | "learning";
+  | "learning"
+  | "payroll";
 
 export interface AgentDefinition {
   readonly id: AgentId;
@@ -115,6 +116,12 @@ export const AGENTS: readonly AgentDefinition[] = [
     tools: ["experience-memory", "scorecards", "shadow-backtest"],
   },
   {
+    id: "payroll",
+    name: "SALDO HR / PAYROLL",
+    responsibility: "Kadry i płace: końce umów, terminy DRA i zaliczek PIT płatnika, brak danych do wypłaty, niezatwierdzone listy płac",
+    tools: ["employees", "employment-contracts", "payroll-runs", "tax-calendar"],
+  },
+  {
     id: "ceo",
     name: "SALDO CEO",
     responsibility: "Koordynator kolektywu: deduplikacja ustaleń, konflikty między agentami, Top 3 priorytety i pakiety decyzyjne dla człowieka",
@@ -142,7 +149,8 @@ export interface FindingEvidence {
     | "external-source"
     | "operator-task"
     | "learning-proposal"
-    | "fixed-asset";
+    | "fixed-asset"
+    | "payroll";
   readonly id: string;
   readonly label: string;
 }
@@ -180,6 +188,33 @@ export interface AgentExtras {
   readonly scout?: ScoutAgentContext;
   /** LEGAL compliance context; absent only in pure-domain tests. */
   readonly legal?: LegalAgentContext;
+  /** HR/payroll context; absent only in pure-domain tests. */
+  readonly payroll?: PayrollAgentContext;
+}
+
+export interface PayrollAgentContext {
+  readonly employeeCount: number;
+  readonly activeContracts: number;
+  readonly contractsEndingSoon: readonly {
+    readonly employeeName: string;
+    readonly kind: string;
+    readonly endDate: string;
+  }[];
+  readonly missingIbanCount: number;
+  readonly latestRunPeriod: string | null;
+  readonly latestRunStatus: string | null;
+  readonly unpaidApproved: readonly {
+    readonly period: string;
+    readonly paymentDate: string;
+    readonly netTotalMinor: number;
+    readonly zusTotalMinor: number;
+    readonly pitTotalMinor: number;
+  }[];
+  readonly deadlines: readonly {
+    readonly kind: string;
+    readonly dueDate: string;
+    readonly amountMinor: number | null;
+  }[];
 }
 
 export interface ScoutAgentContext {
@@ -1252,6 +1287,86 @@ export function ngoFindings(
   return findings;
 }
 
+/** SALDO HR/PAYROLL: contract ends, DRA/PIT deadlines, missing data. */
+export function payrollFindings(
+  twin: DigitalTwin,
+  extras: AgentExtras,
+): FindingDraft[] {
+  const ctx = extras.payroll;
+  if (!ctx || ctx.employeeCount === 0) return [];
+  const findings: FindingDraft[] = [];
+  for (const contract of ctx.contractsEndingSoon) {
+    findings.push({
+      agentId: "payroll",
+      type: "contract-ending",
+      severity: "warning",
+      title: "Umowa kończy się wkrótce",
+      description: `Umowa (${contract.kind}) pracownika ${contract.employeeName} kończy się ${contract.endDate}. Sprawdź przedłużenie, świadectwo pracy i rozliczenie urlopu.`,
+      evidence: [{ kind: "payroll", id: contract.employeeName, label: contract.endDate }],
+      recommendation: "Zdecyduj o przedłużeniu umowy albo przygotuj zakończenie współpracy i dokumenty.",
+      dedupeKey: `payroll:contract-ending:${contract.employeeName}:${contract.endDate}`,
+    });
+  }
+  if (ctx.missingIbanCount > 0) {
+    findings.push({
+      agentId: "payroll",
+      type: "missing-iban",
+      severity: "warning",
+      title: "Brak rachunku do wypłaty",
+      description: `${ctx.missingIbanCount} aktywnych pracowników nie ma numeru rachunku IBAN — wypłata przelewem będzie niemożliwa.`,
+      evidence: [{ kind: "payroll", id: "missing-iban", label: String(ctx.missingIbanCount) }],
+      recommendation: "Uzupełnij rachunki pracowników w module Kadry i płace (przechowywane szyfrowane, pokazywane w masce).",
+      dedupeKey: "payroll:missing-iban",
+    });
+  }
+  for (const run of ctx.unpaidApproved) {
+    const overdue = run.paymentDate < twin.asOf;
+    findings.push({
+      agentId: "payroll",
+      type: "payroll-unpaid",
+      severity: overdue ? "critical" : "warning",
+      title: overdue ? "Wypłata wynagrodzeń po terminie" : "Zatwierdzona lista płac do wypłaty",
+      description: `Lista płac ${run.period}: netto ${zl(run.netTotalMinor)}, ZUS ${zl(run.zusTotalMinor)}, zaliczka PIT ${zl(run.pitTotalMinor)}; termin wypłaty ${run.paymentDate}. SALDO nie wykonuje przelewów — wypłać z banku i oznacz listę jako wypłaconą.`,
+      evidence: [{ kind: "payroll", id: run.period, label: run.paymentDate }],
+      recommendation: "Wykonaj przelewy wynagrodzeń, ZUS i PIT w terminach, potem oznacz listę płac jako wypłaconą.",
+      dedupeKey: `payroll:unpaid:${run.period}`,
+    });
+  }
+  for (const deadline of ctx.deadlines) {
+    const days = diffDays(twin.asOf, deadline.dueDate);
+    if (days < 0 || days > 14) continue;
+    findings.push({
+      agentId: "payroll",
+      type: "payroll-deadline",
+      severity: days <= 3 ? "critical" : "warning",
+      title: deadline.kind === "zus" ? "Termin ZUS DRA i składek" : "Termin zaliczki PIT płatnika",
+      description: `Termin ${deadline.dueDate} (${days} dni)${deadline.amountMinor !== null ? `, kwota ${zl(deadline.amountMinor)}` : ""}. SALDO przygotowuje dane, ale nie wysyła deklaracji do ZUS ani urzędu skarbowego.`,
+      evidence: [{ kind: "payroll", id: deadline.kind, label: deadline.dueDate }],
+      recommendation: "Złóż deklarację przez PUE ZUS / e-Deklaracje i opłać składki lub zaliczkę w terminie.",
+      dedupeKey: `payroll:deadline:${deadline.kind}:${deadline.dueDate}`,
+    });
+  }
+  const previousMonth = (() => {
+    const [y, m] = twin.asOf.split("-").map(Number);
+    const d = new Date(Date.UTC(y, m - 2, 1));
+    return d.toISOString().slice(0, 7);
+  })();
+  if (ctx.activeContracts > 0 && ctx.latestRunPeriod !== null &&
+      ctx.latestRunPeriod < previousMonth) {
+    findings.push({
+      agentId: "payroll",
+      type: "payroll-run-missing",
+      severity: "warning",
+      title: "Brak listy płac za poprzedni miesiąc",
+      description: `Ostatnia lista płac to ${ctx.latestRunPeriod}, a aktywnych umów jest ${ctx.activeContracts}. Wygeneruj listę za ${previousMonth}.`,
+      evidence: [{ kind: "payroll", id: previousMonth, label: previousMonth }],
+      recommendation: "Wygeneruj i zatwierdź listę płac za poprzedni miesiąc w module Kadry i płace.",
+      dedupeKey: `payroll:run-missing:${previousMonth}`,
+    });
+  }
+  return findings;
+}
+
 export function runAgentRules(
   agentId: AgentId,
   twin: DigitalTwin,
@@ -1273,6 +1388,8 @@ export function runAgentRules(
       return ngoFindings(twin, extras);
     case "scout":
       return extras.scout ? scoutFindings(extras.scout.signals) : [];
+    case "payroll":
+      return payrollFindings(twin, extras);
     case "legal":
       return extras.legal
         ? legalFindings({

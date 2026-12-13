@@ -124,6 +124,13 @@ export interface TwinInput {
     readonly grossMinor: number;
     readonly count: number;
   };
+  readonly payroll?: {
+    readonly employeeCount: number;
+    readonly monthlyEmployerCostMinor: number;
+    readonly unpaidNetMinor: number;
+    readonly zusDueMinor: number;
+    readonly pitDueMinor: number;
+  };
   readonly grantFirewall?: {
     readonly restrictedMinor: number;
     readonly restrictedGrantMinor: number;
@@ -251,6 +258,14 @@ export interface DigitalTwin {
     readonly netMinor: number;
     readonly grossMinor: number;
     readonly count: number;
+    readonly provenance: Provenance;
+  };
+  readonly payroll: {
+    readonly employeeCount: number;
+    readonly monthlyEmployerCostMinor: number;
+    readonly unpaidNetMinor: number;
+    readonly zusDueMinor: number;
+    readonly pitDueMinor: number;
     readonly provenance: Provenance;
   };
   readonly health: {
@@ -676,6 +691,19 @@ export function buildTwin(input: TwinInput): DigitalTwin {
         asOf,
         confidence: "high",
         note: "Ewidencja środków trwałych SALDO: wartość bilansowa netto aktywnych środków po umorzeniu.",
+      },
+    },
+    payroll: {
+      employeeCount: input.payroll?.employeeCount ?? 0,
+      monthlyEmployerCostMinor: input.payroll?.monthlyEmployerCostMinor ?? 0,
+      unpaidNetMinor: input.payroll?.unpaidNetMinor ?? 0,
+      zusDueMinor: input.payroll?.zusDueMinor ?? 0,
+      pitDueMinor: input.payroll?.pitDueMinor ?? 0,
+      provenance: {
+        source: "calculated",
+        asOf,
+        confidence: "high",
+        note: "Kadry i płace SALDO: zatwierdzone listy płac; zobowiązania netto/ZUS/PIT do wypłaty, bez danych osobowych.",
       },
     },
     health: {

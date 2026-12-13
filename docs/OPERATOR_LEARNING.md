@@ -1,6 +1,6 @@
 # SALDO OPERATOR i LEARNING — dokończenie kolektywu (Etap III)
 
-Kolektyw liczy **13 agentów**. OPERATOR i LEARNING zamykają listę ról
+Kolektyw liczy **14 agentów**. OPERATOR i LEARNING zamykają listę ról
 Etapu III; **BANKING** (agent operacji bankowych) i **API ARCHITECT**
 (projektowanie integracji API) pozostają przyszłymi rolami — BANKING
 wymaga mandatów Etapu IV, API ARCHITECT katalogu możliwości API

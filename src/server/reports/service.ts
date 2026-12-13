@@ -359,6 +359,30 @@ export async function loadReportInput(
         () => ({ netMinor: 0 }),
       )
     ).netMinor,
+    payrollCost: await pool.query(
+      `select coalesce(sum(gross_total_minor),0)::bigint as gross,
+              coalesce(sum(employer_cost_total_minor),0)::bigint as cost,
+              count(*)::int as runs,
+              (select count(distinct i.employee_id)::int
+                 from payroll_items i join payroll_runs r2 on r2.id = i.run_id
+                where r2.organization_id = $1
+                  and r2.status in ('approved','paid')
+                  and r2.period >= $2 and r2.period <= $3) as employees
+         from payroll_runs
+        where organization_id = $1 and status in ('approved','paid')
+          and period >= $2 and period <= $3`,
+      [context.id, period.from.slice(0, 7), period.to.slice(0, 7)],
+    ).then(({ rows }) => {
+      const row = rows[0] as Record<string, unknown>;
+      return Number(row.runs) > 0
+        ? {
+            grossMinor: Number(row.gross),
+            employerCostMinor: Number(row.cost),
+            employees: Number(row.employees),
+            runsApproved: Number(row.runs),
+          }
+        : null;
+    }).catch(() => null),
     baseCurrency: context.baseCurrency,
     fxRates,
     unvaluedForeignCount: Number(

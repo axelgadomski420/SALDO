@@ -34,7 +34,8 @@ export type LegalObligationKind =
   | "jpk-v7-reference"
   | "zus-reference"
   | "ksef-obligation"
-  | "gdpr-basics";
+  | "gdpr-basics"
+  | "payroll-payer";
 
 export type LegalObligationStatus =
   | "overdue"
@@ -308,6 +309,19 @@ export function legalObligations(input: {
   );
 
   // KSeF obligation state by the official MF schedule.
+  obligations.push({
+    kind: "payroll-payer",
+    title: "Płatnik wynagrodzeń: DRA, zaliczka PIT, PIT-4R i PIT-11",
+    legalBasis:
+      "art. 47 ustawy o systemie ubezpieczeń społecznych; art. 38, 39 i 42 ustawy o PIT",
+    appliesTo: "Organizacje zatrudniające pracowników lub zleceniobiorców",
+    fiscalYearLabel: null,
+    statutoryDate: null,
+    dueDate: null,
+    status: "standing",
+    note: "DRA i składki do 15. dnia (osoby prawne) albo 20. dnia (pozostali płatnicy) następnego miesiąca; zaliczka PIT płatnika do 20. dnia; PIT-4R i PIT-11 do urzędu skarbowego do końca stycznia, PIT-11 do pracownika do końca lutego. Konkretne terminy i kwoty z list płac pokazuje kalendarz podatkowy; SALDO nie wysyła deklaracji.",
+    sourceUrl: "https://www.zus.pl/firmy/rozliczenia-z-zus/platnosci/terminy",
+  });
   const ksefMain = "2026-04-01";
   const ksefSmallest = "2027-01-01";
   obligations.push({

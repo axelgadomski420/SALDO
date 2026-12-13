@@ -1933,3 +1933,330 @@ alter table pcafe_operations add constraint pcafe_operations_action_check
                     'prepare-payment-package'));
 
 -- (migration 0012 snapshot above)
+
+-- Fixed assets (migration 0013 snapshot; source of truth: db/migrations/0013_fixed_assets.sql)
+-- Fixed assets and depreciation (środki trwałe i amortyzacja).
+--
+-- Tax depreciation (art. 22a–22o PIT / 16a–16o CIT, Wykaz stawek) and
+-- book depreciation (ustawa o rachunkowości art. 32) are separate tracks
+-- on one register row; monthly write-offs are materialised in
+-- depreciation_entries per track so Tax Engine, KPiR, reports and the
+-- twin read booked facts, not recomputed guesses. See
+-- docs/FIXED_ASSETS.md for official sources.
+
+create table fixed_assets (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  inventory_number text not null,
+  name text not null,
+  asset_kind text not null default 'fixed-asset'
+    check (asset_kind in ('fixed-asset', 'intangible')),
+  kst_symbol text not null default '',
+  commissioned_date date not null,
+  acquisition_date date,
+  initial_value_minor bigint not null check (initial_value_minor > 0),
+  source_document_id uuid references documents(id),
+  source_evidence_id text,
+  ot_document_id uuid references documents(id),
+  location text,
+  responsible_person text,
+  factory_new boolean not null default false,
+  passenger_car boolean not null default false,
+  -- Tax track.
+  tax_method text not null default 'linear'
+    check (tax_method in ('linear', 'degressive', 'individual', 'one-off', 'none')),
+  tax_rate_bps int not null default 0 check (tax_rate_bps >= 0),
+  tax_coefficient_x100 int not null default 200
+    check (tax_coefficient_x100 between 100 and 200),
+  tax_period_months int check (tax_period_months is null or tax_period_months >= 1),
+  one_off_route text
+    check (one_off_route is null or one_off_route in
+           ('low-value', 'factory-new', 'de-minimis')),
+  rate_justification text,
+  -- Book track (ustawa o rachunkowości): own period/rate and residual.
+  book_method text not null default 'linear'
+    check (book_method in ('linear', 'degressive', 'individual', 'one-off', 'none')),
+  book_rate_bps int not null default 0 check (book_rate_bps >= 0),
+  book_period_months int check (book_period_months is null or book_period_months >= 1),
+  book_residual_minor bigint not null default 0 check (book_residual_minor >= 0),
+  status text not null default 'active'
+    check (status in ('active', 'disposed', 'liquidated')),
+  disposed_date date,
+  disposal_proceeds_minor bigint check (disposal_proceeds_minor is null or disposal_proceeds_minor >= 0),
+  disposal_document_id uuid references documents(id),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (organization_id, inventory_number)
+);
+create index fixed_assets_organization_status_idx
+  on fixed_assets (organization_id, status, commissioned_date);
+create index fixed_assets_source_document_idx
+  on fixed_assets (organization_id, source_document_id)
+  where source_document_id is not null;
+
+create table fixed_asset_events (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  asset_id uuid not null references fixed_assets(id),
+  kind text not null
+    check (kind in ('improvement', 'suspension', 'disposal', 'liquidation')),
+  event_date date not null,
+  amount_minor bigint check (amount_minor is null or amount_minor >= 0),
+  until_period char(7),
+  description text,
+  document_id uuid references documents(id),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now()
+);
+create index fixed_asset_events_asset_idx
+  on fixed_asset_events (organization_id, asset_id, event_date);
+
+-- Materialised monthly write-offs. One row per asset/track/period;
+-- re-running a month is idempotent and never duplicates a write-off.
+create table depreciation_entries (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  asset_id uuid not null references fixed_assets(id),
+  track text not null check (track in ('tax', 'book')),
+  period char(7) not null,
+  amount_minor bigint not null check (amount_minor > 0),
+  accumulated_minor bigint not null,
+  net_book_value_minor bigint not null,
+  proposal_id uuid references posting_proposals(id),
+  created_at timestamptz not null default now(),
+  unique (organization_id, asset_id, track, period)
+);
+create index depreciation_entries_organization_period_idx
+  on depreciation_entries (organization_id, period, track);
+
+create table fixed_asset_inventories (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  inventory_date date not null,
+  status text not null default 'open'
+    check (status in ('open', 'completed')),
+  protocol_document_id uuid references documents(id),
+  created_by uuid references users(id),
+  completed_by uuid references users(id),
+  completed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create table fixed_asset_inventory_items (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  inventory_id uuid not null references fixed_asset_inventories(id),
+  asset_id uuid not null references fixed_assets(id),
+  state text not null default 'unchecked'
+    check (state in ('unchecked', 'present', 'missing', 'damaged', 'surplus')),
+  note text,
+  unique (inventory_id, asset_id)
+);
+create index fixed_asset_inventory_items_inventory_idx
+  on fixed_asset_inventory_items (organization_id, inventory_id);
+
+-- Posting proposals: acquisition (Wn 010 / Ma 201), monthly book
+-- depreciation (Wn 400 / Ma 070), disposal/liquidation result.
+alter table posting_proposals
+  drop constraint if exists posting_proposals_source_type_check;
+alter table posting_proposals add constraint posting_proposals_source_type_check
+  check (source_type in ('sales-invoice', 'purchase-invoice', 'bank-match',
+                         'public-law', 'bank-fee', 'fx-difference',
+                         'sales-correction', 'purchase-correction',
+                         'fixed-asset-acquisition',
+                         'fixed-asset-depreciation',
+                         'fixed-asset-disposal'));
+
+-- OPERATOR monthly depreciation run: materialises write-offs and book
+-- posting PROPOSALS only; booking stays human/mandate (post-proposal).
+alter table operator_tasks drop constraint operator_tasks_kind_check;
+alter table operator_tasks add constraint operator_tasks_kind_check
+  check (kind in (
+    'refresh-findings', 'generate-posting-proposals', 'generate-briefing',
+    'monthly-report', 'evaluate-forecasts', 'refresh-fx', 'ksef-sync',
+    'internal-reminders', 'learning-review', 'ceo-cycle',
+    'backup-database', 'verify-storage', 'export-data', 'purge-deleted',
+    'pcafe-execute', 'depreciation-monthly'));
+alter table operator_schedules drop constraint operator_schedules_kind_check;
+alter table operator_schedules add constraint operator_schedules_kind_check
+  check (kind in (
+    'refresh-findings', 'generate-posting-proposals', 'generate-briefing',
+    'monthly-report', 'evaluate-forecasts', 'refresh-fx', 'ksef-sync',
+    'internal-reminders', 'learning-review', 'ceo-cycle',
+    'backup-database', 'verify-storage', 'export-data', 'purge-deleted',
+    'pcafe-execute', 'depreciation-monthly'));
+
+-- (migration 0013 snapshot above)
+
+-- HR/payroll (migration 0014 snapshot; source of truth: db/migrations/0014_payroll.sql)
+-- SALDO PAYROLL (kadry i płace): employees with encrypted PESEL/IBAN,
+-- contracts (employment / mandate / specific-work / b2b-outside-payroll),
+-- basic absences, monthly payroll runs with deterministic items.
+-- Sensitive personal data: PESEL and IBAN only as AES-256-GCM ciphertext
+-- plus a keyed hash for deduplication and a masked display form.
+
+create table employees (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  first_name text not null,
+  last_name text not null,
+  pesel_encrypted text not null,
+  pesel_hash text not null,
+  pesel_masked text not null,
+  birth_date date,
+  address text,
+  email text,
+  iban_encrypted text,
+  iban_masked text,
+  status text not null default 'active'
+    check (status in ('active', 'inactive')),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (organization_id, pesel_hash)
+);
+create index employees_org_idx on employees (organization_id, status);
+
+create table employment_contracts (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  employee_id uuid not null references employees(id),
+  kind text not null
+    check (kind in ('employment', 'mandate', 'specific-work', 'b2b')),
+  position text,
+  fte_bps integer not null default 10000 check (fte_bps between 1 and 10000),
+  gross_minor bigint not null default 0 check (gross_minor >= 0),
+  start_date date not null,
+  end_date date,
+  pit2_reduction_minor bigint not null default 0
+    check (pit2_reduction_minor in (0, 10000, 15000, 30000)),
+  kup_kind text not null default 'standard'
+    check (kup_kind in ('standard', 'commuter', 'none')),
+  youth_exemption boolean not null default false,
+  student_under26 boolean not null default false,
+  other_title_minimum boolean not null default false,
+  voluntary_sickness boolean not null default false,
+  creative_kup50 boolean not null default false,
+  ppk_employee_bps integer not null default 0 check (ppk_employee_bps between 0 and 400),
+  ppk_employer_bps integer not null default 0 check (ppk_employer_bps between 0 and 400),
+  funds_exempt boolean not null default false,
+  opening_ytd_contribution_base_minor bigint not null default 0,
+  opening_ytd_taxable_base_minor bigint not null default 0,
+  opening_ytd_kup_minor bigint not null default 0,
+  opening_ytd_exempt_revenue_minor bigint not null default 0,
+  status text not null default 'active'
+    check (status in ('active', 'ended')),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (end_date is null or end_date >= start_date)
+);
+create index employment_contracts_org_idx
+  on employment_contracts (organization_id, status, start_date);
+create index employment_contracts_employee_idx
+  on employment_contracts (employee_id);
+
+create table employee_absences (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  employee_id uuid not null references employees(id),
+  contract_id uuid references employment_contracts(id),
+  kind text not null check (kind in ('vacation', 'sick', 'unpaid', 'other')),
+  start_date date not null,
+  end_date date not null,
+  days integer not null check (days > 0),
+  note text,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  check (end_date >= start_date)
+);
+create index employee_absences_org_idx
+  on employee_absences (organization_id, start_date);
+
+create table payroll_settings (
+  organization_id uuid primary key references organizations(id),
+  accident_rate_bps integer not null default 167
+    check (accident_rate_bps between 67 and 333),
+  payment_day integer not null default 10 check (payment_day between 1 and 28),
+  updated_by uuid references users(id),
+  updated_at timestamptz not null default now()
+);
+
+create table payroll_runs (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  period text not null check (period ~ '^\d{4}-\d{2}$'),
+  status text not null default 'draft'
+    check (status in ('draft', 'approved', 'paid')),
+  payment_date date not null,
+  gross_total_minor bigint not null default 0,
+  net_total_minor bigint not null default 0,
+  zus_total_minor bigint not null default 0,
+  pit_total_minor bigint not null default 0,
+  employer_cost_total_minor bigint not null default 0,
+  proposal_id uuid references posting_proposals(id),
+  created_by uuid references users(id),
+  approved_by uuid references users(id),
+  approved_at timestamptz,
+  paid_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (organization_id, period)
+);
+
+create table payroll_items (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  run_id uuid not null references payroll_runs(id) on delete cascade,
+  employee_id uuid not null references employees(id),
+  contract_id uuid not null references employment_contracts(id),
+  contract_kind text not null,
+  input jsonb not null default '{}'::jsonb,
+  result jsonb not null,
+  gross_minor bigint not null,
+  net_minor bigint not null,
+  zus_minor bigint not null,
+  pit_minor bigint not null,
+  employer_cost_minor bigint not null,
+  created_at timestamptz not null default now(),
+  unique (run_id, contract_id)
+);
+create index payroll_items_org_idx on payroll_items (organization_id, run_id);
+
+-- Payroll posting proposals get their own source type.
+alter table posting_proposals
+  drop constraint if exists posting_proposals_source_type_check;
+alter table posting_proposals
+  add constraint posting_proposals_source_type_check check (source_type in (
+    'sales-invoice', 'purchase-invoice', 'bank-match', 'public-law',
+    'bank-fee', 'fx-difference', 'sales-correction', 'purchase-correction',
+    'fixed-asset-acquisition', 'fixed-asset-depreciation',
+    'fixed-asset-disposal', 'payroll-run'
+  ));
+
+-- Fourteenth agent: HR / PAYROLL.
+alter table agent_findings drop constraint if exists agent_findings_agent_id_check;
+alter table agent_findings add constraint agent_findings_agent_id_check
+  check (agent_id in ('ceo','cfo','future','guardian','tax','accountant','ngo',
+    'strategist','red-team','scout','legal','operator','learning','payroll'));
+alter table agent_runs drop constraint if exists agent_runs_agent_id_check;
+alter table agent_runs add constraint agent_runs_agent_id_check
+  check (agent_id in ('ceo','cfo','future','guardian','tax','accountant','ngo',
+    'strategist','red-team','scout','legal','operator','learning','payroll'));
+
+-- Payroll settlement accounts for organizations created before payroll.
+insert into accounts (organization_id, code, name, kind)
+select o.id, v.code, v.name, 'settlement'
+  from organizations o
+  cross join (values ('230', 'Rozrachunki z pracownikami'),
+                     ('240', 'Pozostałe rozrachunki')) as v(code, name)
+on conflict (organization_id, code) do nothing;
+
+-- Payroll payer obligations in the tax calendar.
+alter table tax_obligations drop constraint if exists tax_obligations_kind_check;
+alter table tax_obligations add constraint tax_obligations_kind_check
+  check (kind in ('vat-jpk', 'vat-jpk-evidence', 'pit-advance', 'cit-advance',
+                  'zus', 'pit-annual', 'cit-annual', 'zus-health-annual',
+                  'pit-payer-advance', 'pit-4r', 'pit-11'));
+
+-- (migration 0014 snapshot above)

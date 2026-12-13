@@ -49,7 +49,10 @@ export type Permission =
   | "onboarding:manage"
   | "import:write"
   | "assets:read"
-  | "assets:manage";
+  | "assets:manage"
+  | "hr:read"
+  | "hr:manage"
+  | "payroll:run";
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
@@ -92,6 +95,9 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "import:write",
     "assets:read",
     "assets:manage",
+    "hr:read",
+    "hr:manage",
+    "payroll:run",
   ],
   admin: [
     "members:manage",
@@ -126,6 +132,9 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "import:write",
     "assets:read",
     "assets:manage",
+    "hr:read",
+    "hr:manage",
+    "payroll:run",
   ],
   accountant: [
     "documents:read",
@@ -156,6 +165,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "import:write",
     "assets:read",
     "assets:manage",
+    "hr:read",
+    "payroll:run",
   ],
   viewer: ["assets:read", "documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "onboarding:read", "autonomy:read"],
   // Agents never hold standing payment or autonomy rights. Execution requires

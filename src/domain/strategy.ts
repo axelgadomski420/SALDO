@@ -908,6 +908,7 @@ export type TopicId =
   | "compliance"
   | "operations"
   | "learning"
+  | "payroll"
   | "other";
 
 const TOPIC_BY_TYPE: Record<string, TopicId> = {
@@ -961,6 +962,11 @@ const TOPIC_BY_TYPE: Record<string, TopicId> = {
   "operator-task-blocked": "operations",
   "learning-drift": "learning",
   "learning-proposals-open": "learning",
+  "contract-ending": "payroll",
+  "missing-iban": "payroll",
+  "payroll-unpaid": "payroll",
+  "payroll-deadline": "payroll",
+  "payroll-run-missing": "payroll",
 };
 
 export function findingTopic(finding: CollectiveFinding): TopicId {
@@ -981,6 +987,7 @@ const TOPIC_LABELS: Record<TopicId, string> = {
   compliance: "Compliance (LEGAL)",
   operations: "Operacje (OPERATOR)",
   learning: "Uczenie kolektywu (LEARNING)",
+  payroll: "Kadry i płace",
   other: "Pozostałe",
 };
 
@@ -1221,6 +1228,7 @@ const TOPIC_SCENARIOS: Record<TopicId, readonly ScenarioKind[]> = {
   compliance: [],
   operations: [],
   learning: [],
+  payroll: ["surplus-buffer"],
   other: ["price-increase", "cost-reduction", "dso-reduction"],
 };
 

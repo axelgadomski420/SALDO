@@ -112,7 +112,18 @@ export async function getTaxSettings(
     [context.id],
   );
   const row = rows[0] as SettingsRow | undefined;
-  if (!row) return defaultTaxSettings(context.kind, context.taxRegime);
+  // An organization with employees/contracts is a contribution payer even
+  // when the settings flag was never flipped (payroll module).
+  const payer = await pool.query(
+    `select exists (select 1 from employment_contracts
+                     where organization_id = $1 and kind <> 'b2b') as payer`,
+    [context.id],
+  ).catch(() => ({ rows: [{ payer: false }] }));
+  const isPayer = Boolean((payer.rows[0] as { payer: boolean }).payer);
+  if (!row) {
+    const defaults = defaultTaxSettings(context.kind, context.taxRegime);
+    return isPayer ? { ...defaults, zusEmployer: true } : defaults;
+  }
   return {
     incomeTaxForm: row.income_tax_form,
     ryczaltRateBps: row.ryczalt_rate_bps,
@@ -122,7 +133,7 @@ export async function getTaxSettings(
     citSmallTaxpayer: row.cit_small_taxpayer,
     zusVariant: row.zus_variant,
     zusSicknessInsurance: row.zus_sickness_insurance,
-    zusEmployer: row.zus_employer,
+    zusEmployer: row.zus_employer || isPayer,
     businessStartDate: row.business_start_date
       ? String(row.business_start_date).slice(0, 10)
       : null,
@@ -795,6 +806,7 @@ function estimateForDraft(
   data: TaxData,
   draft: ObligationDraft,
   asOf: string,
+  payrollTotals?: ReadonlyMap<string, { zusMinor: number; pitMinor: number }>,
 ): { amountMinor: number | null; complete: boolean } {
   const range = parsePeriod(draft.period) as PeriodRange;
   const periodStarted = range.startDate <= asOf;
@@ -825,17 +837,57 @@ function estimateForDraft(
       );
       return { amountMinor: increment, complete: false };
     }
-    if (draft.kind === "zus" && context.kind === "jdg") {
-      const calc = zusFromData(data, settings, draft.period);
-      return {
-        amountMinor: calc.amountMinor,
-        complete: calc.completeness.complete && range.endDate <= asOf,
-      };
+    if (draft.kind === "zus") {
+      const payroll = payrollTotals?.get(draft.period);
+      if (context.kind === "jdg") {
+        const calc = zusFromData(data, settings, draft.period);
+        return {
+          amountMinor: (calc.amountMinor ?? 0) + (payroll?.zusMinor ?? 0),
+          complete: calc.completeness.complete && range.endDate <= asOf &&
+            (!settings.zusEmployer || payroll !== undefined),
+        };
+      }
+      return payroll
+        ? { amountMinor: payroll.zusMinor, complete: true }
+        : { amountMinor: null, complete: false };
+    }
+    if (draft.kind === "pit-payer-advance") {
+      const payroll = payrollTotals?.get(draft.period);
+      return payroll
+        ? { amountMinor: payroll.pitMinor, complete: true }
+        : { amountMinor: null, complete: false };
+    }
+    if (draft.kind === "pit-4r" || draft.kind === "pit-11") {
+      const yearTotals = [...(payrollTotals?.entries() ?? [])]
+        .filter(([period]) => period.startsWith(`${draft.period}-`));
+      return yearTotals.length > 0
+        ? {
+            amountMinor: yearTotals.reduce((sum, [, v]) => sum + v.pitMinor, 0),
+            complete: false,
+          }
+        : { amountMinor: null, complete: false };
     }
   } catch {
     return { amountMinor: null, complete: false };
   }
   return { amountMinor: null, complete: false };
+}
+
+async function loadPayrollTotals(
+  pool: Pool,
+  organizationId: string,
+): Promise<Map<string, { zusMinor: number; pitMinor: number }>> {
+  const { rows } = await pool.query(
+    `select period, zus_total_minor, pit_total_minor from payroll_runs
+      where organization_id = $1 and status in ('approved', 'paid')`,
+    [organizationId],
+  ).catch(() => ({ rows: [] as Record<string, unknown>[] }));
+  return new Map(
+    (rows as Record<string, unknown>[]).map((row) => [
+      row.period as string,
+      { zusMinor: Number(row.zus_total_minor), pitMinor: Number(row.pit_total_minor) },
+    ]),
+  );
 }
 
 export async function generateTaxObligations(
@@ -846,6 +898,7 @@ export async function generateTaxObligations(
 ): Promise<TaxObligationView[]> {
   const settings = await getTaxSettings(pool, context);
   const data = await loadTaxData(pool, context.id);
+  const payrollTotals = await loadPayrollTotals(pool, context.id);
   const drafts = generateObligations({
     organizationKind: context.kind,
     settings,
@@ -859,7 +912,7 @@ export async function generateTaxObligations(
   try {
     await client.query("begin");
     for (const draft of drafts) {
-      const estimate = estimateForDraft(context, settings, data, draft, asOf);
+      const estimate = estimateForDraft(context, settings, data, draft, asOf, payrollTotals);
       await client.query(
         `insert into tax_obligations
            (organization_id, kind, period, period_start, period_end,
@@ -1140,6 +1193,7 @@ export async function loadTaxContext(
       : monthPeriodOf(asOf);
   const vat = calculateFromData(context, settings, data, "vat", vatPeriod);
 
+  const payrollTotals = await loadPayrollTotals(pool, context.id);
   const persisted = await listTaxObligations(pool, context.id, asOf);
   const persistedByKey = new Map(
     persisted.map((o) => [`${o.kind}:${o.period}`, o]),
@@ -1152,7 +1206,7 @@ export async function loadTaxContext(
   });
   const obligations: TaxObligationView[] = drafts.map((draft) => {
     const stored = persistedByKey.get(`${draft.kind}:${draft.period}`);
-    const estimate = estimateForDraft(context, settings, data, draft, asOf);
+    const estimate = estimateForDraft(context, settings, data, draft, asOf, payrollTotals);
     const done = stored?.status === "done";
     return {
       id: stored?.id ?? null,

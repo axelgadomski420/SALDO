@@ -255,8 +255,8 @@ test("learning: weekly report labels small samples", () => {
   assert.match(empty[0], /brak zweryfikowanych doświadczeń/);
 });
 
-test("collective: 13 agents, operator/learning experiences and competences", () => {
-  assert.equal(AGENTS.length, 13);
+test("collective: 14 agents, operator/learning experiences and competences", () => {
+  assert.equal(AGENTS.length, 14);
   assert.ok(AGENTS.some((a) => a.id === "operator"));
   assert.ok(AGENTS.some((a) => a.id === "learning"));
   const op = operatorOutcomeExperience({

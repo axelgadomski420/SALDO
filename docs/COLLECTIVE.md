@@ -5,7 +5,7 @@ GUARDIAN, ACCOUNTANT, NGO, SCOUT, LEGAL) zgłaszają ustalenia, role kolektywu z
 je w decyzje przygotowane dla człowieka, OPERATOR wykonuje bezpieczne
 zadania wewnętrzne, a LEARNING mierzy skuteczność kolektywu. **Nikt
 w kolektywie nie wykonuje operacji finansowych** — wykonanie wymaga
-mandatu z Etapu IV. Kolektyw liczy 13 agentów; BANKING i API ARCHITECT
+mandatu z Etapu IV. Kolektyw liczy 14 agentów (z HR/PAYROLL); BANKING i API ARCHITECT
 pozostają przyszłymi rolami. Opcjonalny
 komentarz LLM może dotyczyć wyłącznie agregatów i jest oznaczony
 `verified:false`; obliczenia są deterministyczne.
