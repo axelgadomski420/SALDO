@@ -1,6 +1,7 @@
 import { appendFile } from "node:fs/promises";
 import nodemailer from "nodemailer";
 import { smtpConfig } from "../briefing/email.ts";
+import { t, type Locale } from "../../domain/i18n.ts";
 import { logEvent } from "../logger.ts";
 
 /**
@@ -106,7 +107,9 @@ export function authLinkEmail(input: {
   body: string;
   link: string;
   validity: string;
+  locale?: Locale;
 }): string {
+  const locale = input.locale ?? "pl-PL";
   return [
     input.heading,
     "",
@@ -114,8 +117,8 @@ export function authLinkEmail(input: {
     "",
     input.link,
     "",
-    `Link jest ważny ${input.validity} i działa tylko raz.`,
-    "Jeśli to nie Ty inicjowałeś tę operację, zignoruj tę wiadomość.",
+    t(locale, "email.linkValidity", { validity: input.validity }),
+    t(locale, "email.ignore"),
     "",
     "SALDO — Autonomous Financial Intelligence",
   ].join("\n");

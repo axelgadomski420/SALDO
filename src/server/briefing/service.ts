@@ -311,7 +311,7 @@ export async function generateBriefing(
 
   const [org, bundle, activity, findings, reviewQueue, previous] =
     await Promise.all([
-      pool.query(`select legal_name from organizations where id = $1`, [
+      pool.query(`select legal_name, language from organizations where id = $1`, [
         input.organizationId,
       ]),
       loadTwinBundle(pool, input.organizationId, { asOf: date }),
@@ -382,6 +382,11 @@ export async function generateBriefing(
     organizationName:
       (org.rows[0] as { legal_name: string } | undefined)?.legal_name ??
       "Organizacja",
+    language:
+      (org.rows[0] as { language: string | null } | undefined)?.language ===
+      "en"
+        ? "en"
+        : "pl",
     date,
     timezone: settings.timezone,
     twin: bundle.twin,

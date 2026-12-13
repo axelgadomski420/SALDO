@@ -4,6 +4,7 @@ import {
   parseFaPurchaseInvoice,
 } from "@/domain/tax/calculations";
 import { getDocumentStorage } from "@/server/documents/storage";
+import { purchaseFxFields } from "@/server/fx";
 
 /**
  * Purchase-invoice extraction: deterministic FA XML parsing into
@@ -91,13 +92,23 @@ export async function extractPurchaseInvoiceForDocument(
     return "not-purchase";
   }
 
+  const fx = await purchaseFxFields(pool, {
+    currency: value.currency,
+    issueDate: value.issueDate,
+    saleDate: value.saleDate,
+    netMinor: value.netMinor,
+    vatMinor: value.vatMinor,
+    grossMinor: value.grossMinor,
+  });
   await pool.query(
     `insert into purchase_invoice_data
        (document_id, organization_id, seller_name, seller_nip, buyer_name,
         buyer_nip, invoice_number, issue_date, sale_date, currency,
+        fx_rate_micro, fx_rate_date, fx_table_no, base_net_minor,
+        base_vat_minor, base_gross_minor,
         net_minor, vat_minor, gross_minor, vat_breakdown,
         extraction_status, extraction_error, parser_version)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'extracted',null,$15)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'extracted',null,$21)
      on conflict (document_id) do nothing`,
     [
       documentId,
@@ -110,6 +121,12 @@ export async function extractPurchaseInvoiceForDocument(
       value.issueDate,
       value.saleDate,
       value.currency,
+      fx.fxRateMicro,
+      fx.fxRateDate,
+      fx.fxTableNo,
+      fx.baseNetMinor,
+      fx.baseVatMinor,
+      fx.baseGrossMinor,
       value.netMinor,
       value.vatMinor,
       value.grossMinor,

@@ -8,6 +8,7 @@ import {
 } from "@/domain/onboarding";
 import { appendAudit } from "@/server/audit";
 import { storeDocumentBytes } from "@/server/documents/ingest";
+import { purchaseFxFields } from "@/server/fx";
 import { OnboardingError } from "./service.ts";
 
 /**
@@ -197,15 +198,21 @@ async function insertSalesRow(
   },
 ): Promise<void> {
   const { row } = input;
+  const fx = await purchaseFxFields(client as unknown as Pool, {
+    currency: row.currency, issueDate: row.issueDate, saleDate: row.saleDate,
+    netMinor: row.netMinor, vatMinor: row.vatMinor, grossMinor: row.grossMinor,
+  });
   const { rows } = await client.query(
     `insert into sales_invoices
        (organization_id, number, issue_year, sequence, seller_name,
         seller_nip, seller_address_line1, seller_address_line2, buyer_name,
-        buyer_nip, issue_date, sale_date, payment_due_date, net_minor,
+        buyer_nip, issue_date, sale_date, payment_due_date, currency,
+        fx_rate_micro, fx_rate_date, fx_table_no, base_net_minor,
+        base_vat_minor, base_gross_minor, net_minor,
         vat_minor, gross_minor, status, source, import_document_id,
         created_by)
-     values ($1,$2,$3,null,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,
-             'imported','csv-import',$16,$17)
+     values ($1,$2,$3,null,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
+             $17,$18,$19,$20,$21,$22,'imported','csv-import',$23,$24)
      returning id`,
     [
       input.organizationId,
@@ -220,6 +227,13 @@ async function insertSalesRow(
       row.issueDate,
       row.saleDate,
       row.dueDate,
+      row.currency,
+      fx.fxRateMicro,
+      fx.fxRateDate,
+      fx.fxTableNo,
+      fx.baseNetMinor,
+      fx.baseVatMinor,
+      fx.baseGrossMinor,
       row.netMinor,
       row.vatMinor,
       row.grossMinor,
@@ -375,14 +389,20 @@ export async function importInvoicesCsv(
       } else {
         const doc = purchaseDocuments.get(row.line);
         if (!doc) continue;
+        const fx = await purchaseFxFields(client as unknown as Pool, {
+          currency: row.currency, issueDate: row.issueDate, saleDate: row.saleDate,
+          netMinor: row.netMinor, vatMinor: row.vatMinor, grossMinor: row.grossMinor,
+        });
         await client.query(
           `insert into purchase_invoice_data
              (document_id, organization_id, seller_name, seller_nip,
               buyer_name, buyer_nip, invoice_number, issue_date, sale_date,
-              currency, net_minor, vat_minor, gross_minor, vat_breakdown,
+              currency, fx_rate_micro, fx_rate_date, fx_table_no,
+              base_net_minor, base_vat_minor, base_gross_minor,
+              net_minor, vat_minor, gross_minor, vat_breakdown,
               extraction_status, extraction_error, parser_version)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'PLN',$10,$11,$12,$13,
-                   'extracted',null,'csv-import-1')
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
+                   $17,$18,$19,$20,'extracted',null,'csv-import-1')
            on conflict (document_id) do nothing`,
           [
             doc.id,
@@ -394,6 +414,13 @@ export async function importInvoicesCsv(
             row.number,
             row.issueDate,
             row.saleDate,
+            row.currency,
+            fx.fxRateMicro,
+            fx.fxRateDate,
+            fx.fxTableNo,
+            fx.baseNetMinor,
+            fx.baseVatMinor,
+            fx.baseGrossMinor,
             row.netMinor,
             row.vatMinor,
             row.grossMinor,

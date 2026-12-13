@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
+import { localizedError } from "@/domain/i18n";
 import { validateInvoiceInput } from "@/domain/invoices";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody } from "@/server/http";
 import {
+  InvoiceError,
   createInvoice,
   invoiceView,
   listInvoices,
 } from "@/server/invoices";
+import { localeFromRequest } from "@/server/i18n";
 import { guardOrganization } from "@/server/ksef/guard";
 
 /**
@@ -42,11 +45,26 @@ export async function POST(request: Request) {
       fields: validation.errors,
     });
   }
-  const row = await createInvoice(pool, {
-    organizationId: body.organizationId as string,
-    actorUserId: guard.user.id,
-    invoice: validation.value,
-    totals: validation.totals,
-  });
-  return NextResponse.json({ invoice: invoiceView(row) }, { status: 201 });
+  try {
+    const row = await createInvoice(pool, {
+      organizationId: body.organizationId as string,
+      actorUserId: guard.user.id,
+      invoice: validation.value,
+      totals: validation.totals,
+    });
+    return NextResponse.json({ invoice: invoiceView(row) }, { status: 201 });
+  } catch (error) {
+    if (error instanceof InvoiceError) {
+      const locale = localeFromRequest(request, guard.user.preferredLocale);
+      const bodyError =
+        error.code === "error.fxRateMissing"
+          ? localizedError(locale, "error.fxRateMissing", {
+              currency: validation.value.currency ?? "PLN",
+              date: error.message.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? "",
+            })
+          : { error: error.message, code: error.code, locale };
+      return NextResponse.json(bodyError, { status: error.status });
+    }
+    throw error;
+  }
 }

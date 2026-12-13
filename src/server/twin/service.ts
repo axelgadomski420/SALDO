@@ -24,6 +24,7 @@ import {
   loadGrantFirewall,
   loadNgoAgentContext,
 } from "@/server/ngo/service";
+import { latestFxRates } from "@/server/fx";
 import {
   loadLegalContext,
   loadScoutContext,
@@ -63,7 +64,7 @@ export async function loadTwinBundle(
         `select id, booking_date::text as booking_date, amount_minor, category,
                 counterparty_name, title, match_status
            from bank_transactions
-          where organization_id = $1 and booking_date > $2::date - interval '200 days'
+          where organization_id = $1 and currency = 'PLN' and booking_date > $2::date - interval '200 days'
           order by booking_date`,
         [organizationId, asOf],
       ),
@@ -71,9 +72,15 @@ export async function loadTwinBundle(
         `select i.id, i.number, i.buyer_name, i.buyer_nip,
                 i.issue_date::text as issue_date,
                 i.payment_due_date::text as payment_due_date,
-                i.gross_minor, i.vat_minor, i.status,
+                coalesce(i.base_gross_minor, i.gross_minor) as gross_minor,
+                coalesce(i.base_vat_minor, i.vat_minor) as vat_minor, i.status,
                 coalesce(sum(t.amount_minor) filter (
-                  where m.status = 'confirmed' and t.amount_minor > 0), 0) as paid_minor
+                  where m.status = 'confirmed' and t.amount_minor > 0
+                    and t.currency = 'PLN'), 0)
+                + coalesce(sum(round(t.amount_minor * coalesce(i.fx_rate_micro, 1000000) / 1000000.0)) filter (
+                  where m.status = 'confirmed' and t.amount_minor > 0
+                    and t.currency = i.currency and i.currency <> 'PLN'), 0)
+                as paid_minor
            from sales_invoices i
            left join transaction_matches m on m.sales_invoice_id = i.id
            left join bank_transactions t on t.id = m.transaction_id
@@ -140,6 +147,7 @@ export async function loadTwinBundle(
   const grantFirewall = await loadGrantFirewall(pool, organizationId).catch(
     () => undefined,
   );
+  const fxRates = await latestFxRates(pool, asOf).catch(() => new Map());
   const taxContext = orgContext
     ? await loadTaxContext(pool, orgContext, asOf)
     : null;
@@ -186,6 +194,7 @@ export async function loadTwinBundle(
       bankingLastSyncAt: bankingLastSync ?? null,
     },
     grantFirewall,
+    fxRates,
     tax: taxContext
       ? {
           period: taxContext.vat.period,

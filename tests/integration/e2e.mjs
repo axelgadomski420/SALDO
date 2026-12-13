@@ -42,10 +42,15 @@ function randomNip() {
 class Client {
   constructor() {
     this.cookie = null;
+    this.cookies = new Map();
   }
   async request(path, { method = "GET", json, form, headers: extraHeaders } = {}) {
     const headers = { ...(extraHeaders ?? {}) };
-    if (this.cookie) headers.cookie = this.cookie;
+    if (!headers.cookie && this.cookies.size > 0) {
+      headers.cookie = [...this.cookies.entries()]
+        .map(([name, value]) => `${name}=${value}`)
+        .join("; ");
+    }
     let body;
     if (json !== undefined) {
       headers["content-type"] = "application/json";
@@ -54,12 +59,24 @@ class Client {
       body = form;
     }
     const response = await fetch(`${BASE}${path}`, { method, headers, body });
-    const setCookie = response.headers.get("set-cookie");
-    if (setCookie) {
+    const setCookies =
+      typeof response.headers.getSetCookie === "function"
+        ? response.headers.getSetCookie()
+        : [response.headers.get("set-cookie")].filter(Boolean);
+    for (const setCookie of setCookies) {
       const pair = setCookie.split(";")[0];
-      this.cookie = pair.endsWith("=") ? null : pair;
+      const eq = pair.indexOf("=");
+      if (eq > 0) {
+        const name = pair.slice(0, eq);
+        const value = pair.slice(eq + 1);
+        if (value) this.cookies.set(name, value);
+        else this.cookies.delete(name);
+      }
       this.lastSetCookie = setCookie;
     }
+    this.cookie = this.cookies.get("saldo_session")
+      ? `saldo_session=${this.cookies.get("saldo_session")}`
+      : null;
     const text = await response.text();
     let data = null;
     try {
@@ -3624,5 +3641,168 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   ok("briefing raportuje operacje i limity autonomii; granica tenanta 404");
 }
 
+
+// ---- Etap V: i18n EN + multi-currency ----
+{
+  const anon = new Client();
+  r = await anon.request("/api/settings/locale", {
+    method: "POST", json: { locale: "en-GB" },
+  });
+  expectStatus(r, 200, "set anonymous locale EN");
+  assert.equal(r.data.locale, "en-GB");
+  r = await anon.request("/");
+  expectStatus(r, 200, "dashboard EN");
+  assert.match(r.text, /Before a problem appears, SALDO already knows the solution/);
+  assert.match(r.text, /Invoices/);
+  r = await anon.request("/login");
+  expectStatus(r, 200, "login EN");
+  assert.match(r.text, /Welcome back/);
+  assert.match(r.text, /Sign in/);
+  ok("przełączenie EN pokazuje angielski pulpit i auth (cookie)");
+
+  r = await alice.request("/api/settings/locale", {
+    method: "POST", json: { locale: "en-GB" },
+  });
+  expectStatus(r, 200, "persist user locale EN");
+  assert.equal(r.data.persisted, true);
+  // User preference beats a Polish cookie.
+  const sessionPair = `saldo_session=${alice.cookies.get("saldo_session")}`;
+  r = await alice.request("/", {
+    headers: { cookie: `${sessionPair}; saldo_locale=pl-PL` },
+  });
+  assert.match(r.text, /Before a problem appears/);
+  ok("preferencja języka użytkownika w bazie ma pierwszeństwo przed cookie");
+
+  // Fresh organization: base currency changeable before first transaction.
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E FX Sp. z o.o. ${runId}`,
+      nip: randomNip(),
+      taxRegime: "full-accounting",
+      baseCurrency: "EUR",
+      language: "en",
+    },
+  });
+  expectStatus(r, 201, "create FX organization");
+  const fxOrgId = r.data.organization.id;
+  assert.equal(r.data.organization.baseCurrency, "EUR");
+  assert.equal(r.data.organization.language, "en");
+  await activateBillingIfFake(alice, fxOrgId);
+  r = await alice.request(`/api/organizations/${fxOrgId}/settings`, {
+    method: "PUT", json: { baseCurrency: "USD", language: "en" },
+  });
+  expectStatus(r, 200, "change base currency before activity");
+  assert.equal(r.data.settings.baseCurrency, "USD");
+  r = await alice.request(`/api/organizations/${fxOrgId}/settings`, {
+    method: "PUT", json: { baseCurrency: "PLN", language: "pl" },
+  });
+  expectStatus(r, 200, "change base currency back to PLN");
+  ok("waluta bazowa i język organizacji ustawialne przed pierwszą transakcją");
+
+  // Missing NBP rate: explicit 422 with localized code, nothing guessed.
+  const fxInvoice = (issueDate) => ({
+    organizationId: fxOrgId,
+    sellerName: `E2E FX Sp. z o.o. ${runId}`,
+    sellerNip: "5261040828",
+    sellerAddressLine1: "ul. Testowa 1",
+    sellerAddressLine2: "00-001 Warszawa",
+    buyerName: "Buyer GmbH",
+    buyerNip: "",
+    buyerAddressLine1: "Berlin",
+    buyerAddressLine2: "",
+    issueDate,
+    saleDate: issueDate,
+    paymentDueDate: issueDate,
+    currency: "EUR",
+    lines: [
+      { name: "Usługa EUR", unit: "szt.", quantityMilli: 1000, unitNetMinor: 100000, vatRate: "23" },
+    ],
+  });
+  r = await alice.request("/api/invoices", {
+    method: "POST", json: fxInvoice("2020-01-07"),
+  });
+  expectStatus(r, 422, "EUR invoice without cached NBP rate");
+  assert.equal(r.data.code, "error.fxRateMissing");
+  assert.match(r.data.error, /No NBP rate for EUR/);
+  ok("faktura EUR bez kursu NBP: jawne 422 z kodem błędu, bez zgadywania kursu");
+
+  // Real NBP table A refresh, then an EUR invoice anchored to that rate.
+  r = await alice.request("/api/scout/refresh-fx", {
+    method: "POST", json: { organizationId: fxOrgId },
+  });
+  expectStatus(r, 200, "refresh NBP fx rates");
+  const eurRate = (r.data.fxRates ?? []).find((row) =>
+    (row.code ?? row.currencyCode) === "EUR",
+  );
+  assert.ok(eurRate, "EUR rate cached after refresh");
+  const rateDate = eurRate.effectiveDate ?? eurRate.rateDate;
+  const rate = Number(eurRate.mid ?? eurRate.midRate ?? eurRate.rate);
+  assert.ok(rateDate && rate > 0, `EUR rate ${rate} on ${rateDate}`);
+  const nextWorkingDay = (iso) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    do { d.setUTCDate(d.getUTCDate() + 1); } while ([0, 6].includes(d.getUTCDay()));
+    return d.toISOString().slice(0, 10);
+  };
+  const issueDate = nextWorkingDay(rateDate);
+  r = await alice.request("/api/invoices", {
+    method: "POST", json: fxInvoice(issueDate),
+  });
+  expectStatus(r, 201, "create EUR invoice with NBP rate");
+  const eurInvoice = r.data.invoice;
+  assert.equal(eurInvoice.currency, "EUR");
+  assert.equal(eurInvoice.netMinor, 100000);
+  assert.equal(eurInvoice.vatMinor, 23000);
+  assert.equal(eurInvoice.fxRateDate, rateDate);
+  assert.ok(Math.abs(eurInvoice.fxRate - rate) < 0.000001);
+  assert.equal(eurInvoice.baseNetMinor, Math.round(100000 * rate));
+  assert.equal(eurInvoice.baseVatMinor, Math.round(23000 * rate));
+  assert.equal(eurInvoice.baseGrossMinor, Math.round(123000 * rate));
+  ok(`faktura EUR z kursem NBP ${rate} (${rateDate}) i VAT przeliczonym na PLN`);
+
+  // Base currency locked after the first transaction.
+  r = await alice.request(`/api/organizations/${fxOrgId}/settings`, {
+    method: "PUT", json: { baseCurrency: "EUR" },
+  });
+  expectStatus(r, 409, "base currency locked after activity");
+  assert.equal(r.data.code, "error.baseCurrencyLocked");
+  ok("zmiana waluty bazowej po pierwszej transakcji jawnie zablokowana (409)");
+
+  // Report carries currency exposure; twin carries per-currency cash.
+  const periodTo = issueDate;
+  const periodFrom = `${issueDate.slice(0, 8)}01`;
+  r = await alice.request(
+    `/api/reports/summary?organizationId=${fxOrgId}&from=${periodFrom}&to=${periodTo}`,
+  );
+  expectStatus(r, 200, "report summary with FX exposure");
+  const report = r.data.report ?? r.data;
+  const exposure = report.currencyExposure ?? [];
+  const eurExposure = exposure.find((row) => row.currency === "EUR");
+  assert.ok(eurExposure, "EUR exposure row in report");
+  assert.equal(eurExposure.receivableMinor, 123000);
+  assert.ok(eurExposure.netPlnMinor !== null, "EUR exposure valued in PLN");
+  ok("raport zawiera sekcję ekspozycji walutowej z wyceną PLN");
+
+  r = await alice.request(`/api/twin?organizationId=${fxOrgId}`);
+  if (r.status === 404) {
+    r = await alice.request(`/api/intelligence?organizationId=${fxOrgId}`);
+  }
+  expectStatus(r, 200, "twin with per-currency cash");
+  const twin = r.data.twin ?? r.data;
+  assert.ok(Array.isArray(twin.cash.byCurrency), "twin cash byCurrency");
+  ok("twin raportuje gotówkę per waluta z ekwiwalentem PLN i datą kursu");
+
+  // Tenant boundary for organization settings.
+  const stranger = new Client();
+  r = await stranger.request(`/api/organizations/${fxOrgId}/settings`);
+  expectStatus(r, 401, "settings require session");
+  ok("ustawienia organizacji wymagają sesji i członkostwa (granica tenanta)");
+
+  // Restore Polish preference for subsequent runs sharing the account.
+  await alice.request("/api/settings/locale", {
+    method: "POST", json: { locale: "pl-PL" },
+  });
+}
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

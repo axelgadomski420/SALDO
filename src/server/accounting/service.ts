@@ -23,6 +23,7 @@ import {
   bankFeeProposal,
   bankMatchProposal,
   counterpartyKey,
+  fxDifferenceProposal,
   linesBalanced,
   publicLawProposal,
   purchaseInvoiceProposal,
@@ -319,8 +320,11 @@ export async function generateProposals(
 
   const sales = await pool.query(
     `select i.id, i.number, i.buyer_name, i.buyer_nip,
-            i.issue_date::text as issue_date, i.net_minor, i.vat_minor,
-            i.gross_minor, i.status, i.xml_document_id,
+            i.issue_date::text as issue_date,
+            coalesce(i.base_net_minor, i.net_minor) as net_minor,
+            coalesce(i.base_vat_minor, i.vat_minor) as vat_minor,
+            coalesce(i.base_gross_minor, i.gross_minor) as gross_minor,
+            i.status, i.xml_document_id,
             d.evidence_id as xml_evidence_id
        from sales_invoices i
        left join documents d on d.id = i.xml_document_id
@@ -356,13 +360,13 @@ export async function generateProposals(
       `select p.document_id, d.evidence_id, p.invoice_number, p.seller_name,
               p.seller_nip,
               coalesce(p.sale_date, p.issue_date)::text as date,
-              p.net_minor, p.vat_minor, p.gross_minor
+              p.base_net_minor as net_minor, p.base_vat_minor as vat_minor,
+              p.base_gross_minor as gross_minor
          from purchase_invoice_data p
          join documents d on d.id = p.document_id
         where p.organization_id = $1 and p.extraction_status = 'extracted'
-          and (p.currency is null or p.currency = 'PLN')
           and coalesce(p.sale_date, p.issue_date) is not null
-          and p.net_minor is not null and p.gross_minor is not null
+          and p.base_net_minor is not null and p.base_gross_minor is not null
         order by date`,
       [organizationId],
     );
@@ -390,6 +394,8 @@ export async function generateProposals(
     const matches = await pool.query(
       `select m.id, m.transaction_id, m.sales_invoice_id, m.document_id,
               t.booking_date::text as booking_date, t.amount_minor,
+              t.currency as tx_currency,
+              fx.settled_pln_minor as fx_settled_pln_minor,
               t.counterparty_name, t.title, t.source_document_id,
               sd.evidence_id as statement_evidence_id,
               si.number as sales_number,
@@ -401,6 +407,9 @@ export async function generateProposals(
          left join sales_invoices si on si.id = m.sales_invoice_id
          left join documents pd on pd.id = m.document_id
          left join purchase_invoice_data p on p.document_id = m.document_id
+         left join fx_differences fx
+           on fx.organization_id = m.organization_id
+          and fx.transaction_id = t.id
         where m.organization_id = $1 and m.status = 'confirmed'
         order by t.booking_date`,
       [organizationId],
@@ -409,12 +418,22 @@ export async function generateProposals(
     for (const row of matches.rows as Record<string, unknown>[]) {
       matchedTransactionIds.add(row.transaction_id as string);
       const isSales = row.sales_invoice_id !== null;
+      // Foreign-currency payment: book the PLN settlement value from the
+      // realized FX difference record, never the foreign minor units as
+      // grosze. Without that record (missing NBP rate) skip the proposal.
+      const txCurrency = (row.tx_currency as string | null) ?? "PLN";
+      if (txCurrency !== "PLN" && row.fx_settled_pln_minor === null) continue;
+      const amountPlnMinor =
+        txCurrency === "PLN"
+          ? Number(row.amount_minor)
+          : Math.sign(Number(row.amount_minor)) *
+            Math.abs(Number(row.fx_settled_pln_minor));
       drafts.push(
         bankMatchProposal({
           matchId: row.id as string,
           transactionId: row.transaction_id as string,
           bookingDate: row.booking_date as string,
-          amountMinor: Number(row.amount_minor),
+          amountMinor: amountPlnMinor,
           counterpartyName: (row.counterparty_name as string | null) ?? null,
           title: (row.title as string) ?? "",
           matchedKind: isSales ? "sales-invoice" : "purchase-document",
@@ -439,6 +458,7 @@ export async function generateProposals(
          from bank_transactions t
          left join documents sd on sd.id = t.source_document_id
         where t.organization_id = $1
+          and t.currency = 'PLN'
           and t.category in ('zus', 'tax_office', 'bank_fees')
         order by t.booking_date`,
       [organizationId],
@@ -462,6 +482,37 @@ export async function generateProposals(
               ...common,
               category: row.category as "zus" | "tax_office",
             }),
+      );
+    }
+
+    const fxRows = await pool.query(
+      `select f.id, f.transaction_id, f.currency, f.amount_minor,
+              f.booked_rate_micro, f.settlement_rate_micro,
+              f.difference_pln_minor, f.direction,
+              f.debit_account, f.credit_account,
+              t.booking_date::text as booking_date
+         from fx_differences f
+         join bank_transactions t on t.id = f.transaction_id
+        where f.organization_id = $1 and f.status = 'proposed'
+          and f.direction in ('gain', 'loss')
+        order by t.booking_date`,
+      [organizationId],
+    );
+    for (const row of fxRows.rows as Record<string, unknown>[]) {
+      drafts.push(
+        fxDifferenceProposal({
+          fxDifferenceId: row.id as string,
+          transactionId: row.transaction_id as string,
+          bookingDate: row.booking_date as string,
+          currency: row.currency as string,
+          amountMinor: Number(row.amount_minor),
+          differencePlnMinor: Number(row.difference_pln_minor),
+          direction: row.direction as "gain" | "loss",
+          debitAccount: row.debit_account as string,
+          creditAccount: row.credit_account as string,
+          bookedRateMicro: Number(row.booked_rate_micro),
+          settlementRateMicro: Number(row.settlement_rate_micro),
+        }),
       );
     }
   }
@@ -1202,6 +1253,24 @@ const FA_RATE_BY_FIELD: Record<string, string> = {
   "7": "zw",
 };
 
+function aggregateConvertedLines(rows: Record<string, unknown>[]): VatRateTotal[] {
+  const byRate = new Map<string, { rate: string; netMinor: number; vatMinor: number }>();
+  for (const row of rows) {
+    const rate = row.vat_rate as string;
+    const currency = (row.currency as string | null) ?? "PLN";
+    const fx = row.fx_rate_micro === null ? null : Number(row.fx_rate_micro);
+    const convert = (amount: number) =>
+      currency === "PLN" || !fx
+        ? amount
+        : Math.round((amount * fx) / 1_000_000);
+    const current = byRate.get(rate) ?? { rate, netMinor: 0, vatMinor: 0 };
+    current.netMinor += convert(Number(row.net_minor));
+    current.vatMinor += convert(Number(row.vat_minor));
+    byRate.set(rate, current);
+  }
+  return [...byRate.values()];
+}
+
 function purchaseBreakdown(
   raw: Record<string, number> | null,
   netMinor: number,
@@ -1275,8 +1344,10 @@ export async function loadRegisters(
       pool.query(
         `select i.id, i.number, i.buyer_name, i.buyer_nip,
                 coalesce(i.sale_date, i.issue_date)::text as date,
-                i.net_minor, i.vat_minor, i.gross_minor, i.status,
-                d.evidence_id
+                coalesce(i.base_net_minor, i.net_minor) as net_minor,
+                coalesce(i.base_vat_minor, i.vat_minor) as vat_minor,
+                coalesce(i.base_gross_minor, i.gross_minor) as gross_minor,
+                i.status, d.evidence_id
            from sales_invoices i
            left join documents d on d.id = i.xml_document_id
           where i.organization_id = $1
@@ -1288,8 +1359,8 @@ export async function loadRegisters(
         [organizationId, start, end],
       ),
       pool.query(
-        `select l.vat_rate, sum(l.net_minor) as net_minor,
-                sum(l.vat_minor) as vat_minor
+        `select l.vat_rate, l.net_minor, l.vat_minor,
+                i.currency, i.fx_rate_micro
            from sales_invoice_lines l
            join sales_invoices i on i.id = l.invoice_id
           where i.organization_id = $1
@@ -1297,18 +1368,20 @@ export async function loadRegisters(
                              'needs_reconciliation', 'imported')
             and coalesce(i.sale_date, i.issue_date) >= $2::date
             and coalesce(i.sale_date, i.issue_date) < $3::date
-          group by l.vat_rate`,
+          `,
         [organizationId, start, end],
       ),
       pool.query(
         `select p.document_id, d.evidence_id, p.invoice_number, p.seller_name,
                 p.seller_nip,
                 coalesce(p.sale_date, p.issue_date)::text as date,
-                p.net_minor, p.vat_minor, p.gross_minor, p.vat_breakdown
+                p.base_net_minor as net_minor, p.base_vat_minor as vat_minor,
+                p.base_gross_minor as gross_minor, p.vat_breakdown,
+                p.currency, p.fx_rate_micro
            from purchase_invoice_data p
            join documents d on d.id = p.document_id
           where p.organization_id = $1 and p.extraction_status = 'extracted'
-            and (p.currency is null or p.currency = 'PLN')
+            and p.base_gross_minor is not null
             and coalesce(p.sale_date, p.issue_date) >= $2::date
             and coalesce(p.sale_date, p.issue_date) < $3::date
           order by date`,
@@ -1342,11 +1415,7 @@ export async function loadRegisters(
         evidenceId: (row.evidence_id as string | null) ?? null,
       }),
     ),
-    (salesLines.rows as Record<string, unknown>[]).map((row) => ({
-      rate: row.vat_rate as string,
-      netMinor: Number(row.net_minor),
-      vatMinor: Number(row.vat_minor),
-    })),
+    aggregateConvertedLines(salesLines.rows as Record<string, unknown>[]),
   );
 
   const purchaseRegisterRows: VatRegisterRow[] = [];
@@ -1367,7 +1436,9 @@ export async function loadRegisters(
     });
     purchaseBreakdowns.push(
       ...purchaseBreakdown(
-        (row.vat_breakdown as Record<string, number> | null) ?? null,
+        row.currency === null || row.currency === "PLN"
+          ? ((row.vat_breakdown as Record<string, number> | null) ?? null)
+          : null,
         netMinor,
         vatMinor,
       ),

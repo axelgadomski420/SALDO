@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { appendAuditEvent } from "@/domain/audit";
+import { normalizeCurrency } from "@/domain/currencies";
 import { validateOrganizationInput } from "@/domain/organizations";
 import { currentUser } from "@/server/currentUser";
 import { appBaseUrl } from "@/server/auth/email";
@@ -17,7 +18,8 @@ export async function GET() {
   if (!user) return jsonError(401, "Nie jesteś zalogowany.");
 
   const { rows } = await pool.query(
-    `select o.id, o.kind, o.legal_name, o.nip, o.tax_regime, m.role, o.created_at
+    `select o.id, o.kind, o.legal_name, o.nip, o.tax_regime, m.role, o.created_at,
+            o.base_currency, o.language, o.locale
        from memberships m
        join organizations o on o.id = m.organization_id
       where m.user_id = $1
@@ -34,6 +36,9 @@ export async function GET() {
         tax_regime: string;
         role: string;
         created_at: string;
+        base_currency: string;
+        language: string;
+        locale: string;
       }[]
     ).map((row) => ({
       id: row.id,
@@ -43,6 +48,9 @@ export async function GET() {
       taxRegime: row.tax_regime,
       role: row.role,
       createdAt: row.created_at,
+      baseCurrency: row.base_currency,
+      language: row.language,
+      locale: row.locale,
     })),
   });
 }
@@ -61,15 +69,21 @@ export async function POST(request: Request) {
     return jsonError(400, "Popraw dane organizacji.", { errors: validation.errors });
   }
   const input = validation.value;
+  const baseCurrency = normalizeCurrency(body.baseCurrency ?? "PLN");
+  if (!baseCurrency) return jsonError(400, "Obsługiwane waluty bazowe: PLN, EUR, USD.");
+  const language = body.language === "en" ? "en" : "pl";
+  const locale = language === "en" ? "en-GB" : "pl-PL";
 
   const client = await pool.connect();
   try {
     await client.query("begin");
     const { rows } = await client.query(
-      `insert into organizations (kind, tax_regime, legal_name, nip)
-       values ($1, $2, $3, $4)
-       returning id, kind, legal_name, nip, tax_regime, created_at`,
-      [input.kind, input.taxRegime, input.legalName, input.nip],
+      `insert into organizations
+         (kind, tax_regime, legal_name, nip, base_currency, language, locale)
+       values ($1, $2, $3, $4, $5, $6, $7)
+       returning id, kind, legal_name, nip, tax_regime, created_at,
+                 base_currency, language, locale`,
+      [input.kind, input.taxRegime, input.legalName, input.nip, baseCurrency, language, locale],
     );
     const organization = rows[0] as {
       id: string;
@@ -78,6 +92,9 @@ export async function POST(request: Request) {
       nip: string | null;
       tax_regime: string;
       created_at: string;
+      base_currency: string;
+      language: string;
+      locale: string;
     };
 
     await client.query(
@@ -143,6 +160,9 @@ export async function POST(request: Request) {
           taxRegime: organization.tax_regime,
           role: "owner",
           createdAt: organization.created_at,
+          baseCurrency: organization.base_currency,
+          language: organization.language,
+          locale: organization.locale,
         },
         welcomeEmail,
         onboardingUrl: "/onboarding",

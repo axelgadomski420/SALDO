@@ -550,6 +550,7 @@ export interface ImportedInvoiceRow {
   readonly vatMinor: number;
   readonly grossMinor: number;
   readonly vatRate: string;
+  readonly currency: "PLN" | "EUR" | "USD";
   readonly description: string | null;
   readonly dedupeKey: string;
 }
@@ -635,10 +636,11 @@ export function validateImportRows(
       else rowErrors.push(`NIP kontrahenta jest nieprawidłowy: „${nipRaw}”.`);
     }
 
-    const currency = cell(row.cells, "currency").toUpperCase();
-    if (currency && currency !== "PLN") {
+    const currencyRaw = cell(row.cells, "currency").toUpperCase();
+    const currency = currencyRaw || "PLN";
+    if (currency !== "PLN" && currency !== "EUR" && currency !== "USD") {
       rowErrors.push(
-        `Waluta ${currency} nie jest obsługiwana w imporcie historycznym (tylko PLN) — przelicz kwoty albo dodaj fakturę ręcznie.`,
+        `Waluta ${currency} nie jest obsługiwana w imporcie historycznym (PLN, EUR, USD).`,
       );
     }
 
@@ -727,6 +729,7 @@ export function validateImportRows(
       vatMinor,
       grossMinor,
       vatRate,
+      currency: currency as "PLN" | "EUR" | "USD",
       description: cell(row.cells, "description") || null,
       dedupeKey,
     });

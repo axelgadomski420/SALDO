@@ -12,6 +12,7 @@ import {
   type ReportTaxInput,
 } from "@/domain/reports";
 import { seedAccounts } from "@/server/accounting/service";
+import { latestFxRates } from "@/server/fx";
 import { appendAudit } from "@/server/audit";
 import { loadGrantFirewall } from "@/server/ngo/service";
 import {
@@ -130,6 +131,8 @@ export async function loadReportInput(
     pending,
     tax,
     firewall,
+    unvalued,
+    fxRates,
   ] = await Promise.all([
     pool.query(
       `select code, name, kind from accounts where organization_id = $1`,
@@ -149,10 +152,22 @@ export async function loadReportInput(
       `select i.number, i.buyer_name, i.buyer_nip,
               coalesce(i.sale_date, i.issue_date)::text as date,
               coalesce(i.payment_due_date, i.issue_date + 14)::text as due_date,
-              i.net_minor, i.vat_minor, i.gross_minor, i.status,
+              coalesce(i.base_net_minor, i.net_minor) as net_minor,
+              coalesce(i.base_vat_minor, i.vat_minor) as vat_minor,
+              coalesce(i.base_gross_minor, i.gross_minor) as gross_minor,
+              i.status, i.currency, i.gross_minor as original_gross_minor,
               coalesce(sum(t.amount_minor) filter (
                 where m.status = 'confirmed' and t.amount_minor > 0
-                  and t.booking_date <= $2::date), 0) as paid_minor
+                  and t.currency = 'PLN'
+                  and t.booking_date <= $2::date), 0)
+              + coalesce(sum(round(t.amount_minor * coalesce(i.fx_rate_micro, 1000000) / 1000000.0)) filter (
+                where m.status = 'confirmed' and t.amount_minor > 0
+                  and t.currency = i.currency and i.currency <> 'PLN'
+                  and t.booking_date <= $2::date), 0) as paid_minor,
+              coalesce(sum(t.amount_minor) filter (
+                where m.status = 'confirmed' and t.amount_minor > 0
+                  and t.currency = i.currency
+                  and t.booking_date <= $2::date), 0) as paid_original_minor
          from sales_invoices i
          left join transaction_matches m on m.sales_invoice_id = i.id
          left join bank_transactions t on t.id = m.transaction_id
@@ -164,17 +179,27 @@ export async function loadReportInput(
     pool.query(
       `select p.invoice_number, p.seller_name, p.seller_nip,
               coalesce(p.sale_date, p.issue_date, p.extracted_at::date)::text as date,
-              p.net_minor, p.vat_minor, p.gross_minor, d.evidence_id,
+              p.base_net_minor as net_minor, p.base_vat_minor as vat_minor,
+              p.base_gross_minor as gross_minor, d.evidence_id,
+              p.currency, p.gross_minor as original_gross_minor,
               coalesce(-sum(t.amount_minor) filter (
                 where m.status = 'confirmed' and t.amount_minor < 0
-                  and t.booking_date <= $2::date), 0) as paid_minor
+                  and t.currency = 'PLN'
+                  and t.booking_date <= $2::date), 0)
+              + coalesce(-sum(round(t.amount_minor * coalesce(p.fx_rate_micro, 1000000) / 1000000.0)) filter (
+                where m.status = 'confirmed' and t.amount_minor < 0
+                  and t.currency = p.currency and p.currency <> 'PLN'
+                  and t.booking_date <= $2::date), 0) as paid_minor,
+              coalesce(-sum(t.amount_minor) filter (
+                where m.status = 'confirmed' and t.amount_minor < 0
+                  and t.currency = p.currency
+                  and t.booking_date <= $2::date), 0) as paid_original_minor
          from purchase_invoice_data p
          join documents d on d.id = p.document_id
          left join transaction_matches m on m.document_id = p.document_id
          left join bank_transactions t on t.id = m.transaction_id
         where p.organization_id = $1
           and p.extraction_status = 'extracted'
-          and (p.currency is null or p.currency = 'PLN')
           and coalesce(p.sale_date, p.issue_date, p.extracted_at::date) <= $2::date
         group by p.document_id, d.evidence_id`,
       [organizationId, period.to],
@@ -212,6 +237,18 @@ export async function loadReportInput(
     ),
     loadTaxInput(pool, context, period),
     loadGrantFirewall(pool, organizationId).catch(() => undefined),
+    pool.query(
+      `select
+         (select count(*)::int from sales_invoices
+           where organization_id = $1 and currency <> 'PLN'
+             and base_gross_minor is null)
+         + (select count(*)::int from purchase_invoice_data
+             where organization_id = $1 and extraction_status = 'extracted'
+               and currency is not null and currency <> 'PLN'
+               and base_gross_minor is null) as count`,
+      [organizationId],
+    ),
+    latestFxRates(pool, period.to),
   ]);
 
   const pendingRow = pending.rows[0] as {
@@ -249,6 +286,11 @@ export async function loadReportInput(
         grossMinor: Number(row.gross_minor),
         status: row.status as string,
         paidMinor: Number(row.paid_minor),
+        currency: row.currency as string,
+        openOriginalMinor: Math.max(
+          0,
+          Number(row.original_gross_minor) - Number(row.paid_original_minor),
+        ),
       }),
     ),
     purchaseInvoices: (purchaseInvoices.rows as Record<string, unknown>[]).map(
@@ -263,6 +305,15 @@ export async function loadReportInput(
         grossMinor: row.gross_minor === null ? null : Number(row.gross_minor),
         paidMinor: Number(row.paid_minor),
         evidenceId: (row.evidence_id as string | null) ?? null,
+        currency: (row.currency as string | null) ?? null,
+        openOriginalMinor:
+          row.original_gross_minor === null
+            ? 0
+            : Math.max(
+                0,
+                Number(row.original_gross_minor) -
+                  Number(row.paid_original_minor),
+              ),
       }),
     ),
     bankAccounts: (bankAccounts.rows as Record<string, unknown>[]).map(
@@ -284,6 +335,11 @@ export async function loadReportInput(
     pendingProposals: pendingRow.pending_proposals,
     unpostedDocuments: pendingRow.unposted_documents,
     grantRestrictedMinor: firewall?.restrictedMinor ?? 0,
+    baseCurrency: context.baseCurrency,
+    fxRates,
+    unvaluedForeignCount: Number(
+      (unvalued.rows[0] as { count: string | number }).count,
+    ),
   };
 }
 

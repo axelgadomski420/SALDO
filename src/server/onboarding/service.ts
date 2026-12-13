@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import type { AgentId } from "@/domain/agents";
+import { normalizeLocale, t } from "@/domain/i18n";
 import {
   CHECKLIST_ITEMS,
   WIZARD_STEP_INFO,
@@ -513,6 +514,9 @@ export async function saveOnboardingProfile(
         taxRegime: value.taxRegime,
         legalName: value.legalName,
         nip: value.nip,
+        baseCurrency: "PLN",
+        language: "pl",
+        locale: "pl-PL",
       },
       input.taxSettings as Record<string, unknown>,
     );
@@ -787,18 +791,14 @@ export async function sendWelcomeEmail(
   origin: string,
 ): Promise<{ status: string }> {
   const organization = await loadOrganization(pool, organizationId);
+  const locale = normalizeLocale(user.preferredLocale) ?? "pl-PL";
   const delivery = await sendAuthEmail({
     to: user.email,
-    subject: `Witaj w SALDO — ${organization.legal_name}`,
+    subject: t(locale, "email.welcome.subject"),
     text: [
-      `Witaj ${user.displayName},`,
-      "",
-      `Organizacja „${organization.legal_name}” jest utworzona w SALDO.`,
-      "Dokończ aktywację w kreatorze onboardingu: profil firmy, bezpieczeństwo, integracje (KSeF/bank), dane startowe i pierwszy przebieg agentów.",
+      t(locale, "email.welcome.body", { organization: organization.legal_name }),
       "",
       `${origin}/onboarding`,
-      "",
-      "SALDO nie pokazuje wymyślonych liczb — checklistę aktywacji zobaczysz na pulpicie, opartą o prawdziwy stan Twoich danych.",
       "",
       "SALDO — Autonomous Financial Intelligence",
     ].join("\n"),

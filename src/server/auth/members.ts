@@ -27,6 +27,7 @@ import {
 } from "./tokens.ts";
 import { authTokenState } from "../../domain/auth.ts";
 import { LEGAL_DOCUMENT_VERSION } from "../../domain/privacy.ts";
+import { t } from "../../domain/i18n.ts";
 
 /**
  * Organization members, invitations and auth policy settings (P0-5).
@@ -296,16 +297,19 @@ export async function inviteMember(
   let invitationId: string;
   let token: string;
   let organizationName: string;
+  let organizationLanguage = "pl";
   try {
     await client.query("begin");
     await client.query("select pg_advisory_xact_lock(hashtext($1))", [
       `members:${organizationId}`,
     ]);
     const { rows: orgRows } = await client.query(
-      "select legal_name from organizations where id = $1",
+      "select legal_name, language from organizations where id = $1",
       [organizationId],
     );
     organizationName = (orgRows[0] as { legal_name: string }).legal_name;
+    organizationLanguage =
+      (orgRows[0] as { language: string | null }).language ?? "pl";
     const { rows: existing } = await client.query(
       `select 1 from memberships m join users u on u.id = m.user_id
         where m.organization_id = $1 and u.email = $2`,
@@ -371,14 +375,16 @@ export async function inviteMember(
     client.release();
   }
   const link = `${appBaseUrl(request)}/accept-invite?token=${token}`;
+  const locale = organizationLanguage === "en" ? "en-GB" : "pl-PL";
   const delivery = await sendAuthEmail({
     to: email,
-    subject: `SALDO — zaproszenie do organizacji ${organizationName}`,
+    subject: t(locale, "email.invite.subject", { organization: organizationName }),
     text: authLinkEmail({
-      heading: `Zaproszenie do organizacji ${organizationName}`,
-      body: `Zostałeś zaproszony do współpracy w SALDO (rola: ${role}). Kliknij link, aby przyjąć zaproszenie:`,
+      heading: t(locale, "email.invite.heading"),
+      body: t(locale, "email.invite.body", { organization: organizationName }),
       link,
-      validity: "7 dni",
+      validity: locale === "en-GB" ? "7 days" : "7 dni",
+      locale,
     }),
   });
   return { invitationId, delivery };

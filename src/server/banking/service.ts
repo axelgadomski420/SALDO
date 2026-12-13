@@ -15,6 +15,7 @@ import {
   type ParsedTransaction,
 } from "@/domain/banking";
 import { appendAudit } from "@/server/audit";
+import { recordFxDifferenceForMatch } from "@/server/fxDifferences";
 import { matchOutcomeExperience } from "@/domain/experiences";
 import { recordExperience } from "@/server/agents/experiences";
 import { storeDocumentBytes } from "@/server/documents/ingest";
@@ -1134,6 +1135,9 @@ export async function decideMatch(
         `update bank_transactions set match_status = 'confirmed' where id = $1`,
         [transactionId],
       );
+      // Realized FX difference proposal for foreign-currency invoices
+      // paid in the invoice currency (no-op otherwise / missing rate).
+      await recordFxDifferenceForMatch(client, input.organizationId, input.matchId);
       // Other proposals for a confirmed transaction are moot.
       await client.query(
         `update transaction_matches

@@ -9,6 +9,8 @@ import {
 } from "react";
 import { formatMoney } from "@/domain/money";
 import EmptyState from "../EmptyState";
+import LanguageSwitcher from "../LanguageSwitcher";
+import { useT } from "../i18n-client";
 
 /**
  * Onboarding wizard (P0-13): profile → security → integrations → data →
@@ -191,6 +193,14 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export default function OnboardingPage() {
+  const { t } = useT();
+  const stepTitle = (id: string, fallback: string) =>
+    id === "profile" ? t("onboarding.profile")
+    : id === "security" ? t("onboarding.security")
+    : id === "integrations" ? t("onboarding.integrations")
+    : id === "data" ? t("onboarding.startingData")
+    : id === "activation" ? t("onboarding.activation")
+    : fallback;
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [state, setState] = useState<OnboardingState | null>(null);
@@ -204,6 +214,8 @@ export default function OnboardingPage() {
   const [newName, setNewName] = useState("");
   const [newNip, setNewNip] = useState("");
   const [newRegime, setNewRegime] = useState("kpir");
+  const [newBaseCurrency, setNewBaseCurrency] = useState("PLN");
+  const [newLanguage, setNewLanguage] = useState("pl");
 
   // Profile form.
   const [legalName, setLegalName] = useState("");
@@ -339,6 +351,8 @@ export default function OnboardingPage() {
           legalName: newName,
           nip: newNip || undefined,
           taxRegime: newRegime,
+          baseCurrency: newBaseCurrency,
+          language: newLanguage,
         }),
       });
       setOrganizations((prev) => [...prev, data.organization]);
@@ -460,21 +474,17 @@ export default function OnboardingPage() {
           SALDO
         </Link>
         <nav className="nav-links" aria-label="Nawigacja">
-          <Link href="/">Pulpit</Link>
-          <Link href="/documents">Dokumenty</Link>
-          <Link href="/billing">Rozliczenia</Link>
+          <Link href="/">{t("nav.dashboard")}</Link>
+          <Link href="/documents">{t("nav.documents")}</Link>
+          <Link href="/billing">{t("nav.billing")}</Link>
+          <LanguageSwitcher />
         </nav>
       </header>
 
       <section className="hero">
-        <p className="eyebrow">Onboarding klienta</p>
-        <h1>Aktywuj SALDO na prawdziwych danych firmy.</h1>
-        <p className="lede">
-          Pięć kroków: profil, bezpieczeństwo, integracje, dane startowe i
-          aktywacja. Postęp zapisuje się automatycznie i możesz wrócić w
-          każdej chwili. Pominięcie kroku jest jawne — checklisty aktywacji
-          nie da się odhaczyć ręcznie, wykrywamy ją ze stanu systemu.
-        </p>
+        <p className="eyebrow">{t("onboarding.title")}</p>
+        <h1>{t("onboarding.title")}</h1>
+        <p className="lede">{t("onboarding.lede")}</p>
       </section>
 
       {error && (
@@ -528,6 +538,21 @@ export default function OnboardingPage() {
               ) : (
                 <option value="full-accounting">{REGIME_LABELS["full-accounting"]}</option>
               )}
+            </select>
+          </label>
+          <label className="field">
+            <span>{t("settings.baseCurrency")}</span>
+            <select value={newBaseCurrency} onChange={(e) => setNewBaseCurrency(e.target.value)}>
+              <option value="PLN">PLN</option>
+              <option value="EUR">EUR</option>
+              <option value="USD">USD</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>{t("settings.organizationLanguage")}</span>
+            <select value={newLanguage} onChange={(e) => setNewLanguage(e.target.value)}>
+              <option value="pl">Polski</option>
+              <option value="en">English</option>
             </select>
           </label>
           <button className="button" type="submit" disabled={busy}>
@@ -596,7 +621,7 @@ export default function OnboardingPage() {
                     })
                   }
                 >
-                  {index + 1}. {s.title}
+                  {index + 1}. {stepTitle(s.id, s.title)}
                   {state.wizard.skipped.includes(s.id) ? " (pominięty)" : ""}
                 </button>
               </li>
@@ -604,8 +629,8 @@ export default function OnboardingPage() {
           </ol>
 
           {stepInfo && (
-            <section className="card" aria-label={stepInfo.title}>
-              <h2 style={{ margin: 0 }}>{stepInfo.title}</h2>
+            <section className="card" aria-label={stepTitle(stepInfo.id, stepInfo.title)}>
+              <h2 style={{ margin: 0 }}>{stepTitle(stepInfo.id, stepInfo.title)}</h2>
               <p className="status-empty">{stepInfo.description}</p>
 
               {step === "profile" && (
@@ -1085,7 +1110,8 @@ export default function OnboardingPage() {
                       {state.billing.access.trialEnd
                         ? ` Okres próbny do ${state.billing.access.trialEnd.slice(0, 10)}.`
                         : ""}{" "}
-                      <Link href="/billing">Rozliczenia</Link>
+                      <Link href="/billing">{t("nav.billing")}</Link>
+          <LanguageSwitcher />
                     </p>
                   )}
                   <div className="wizard-actions">

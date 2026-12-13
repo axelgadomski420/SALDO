@@ -50,6 +50,9 @@ export interface OrganizationContext {
   readonly taxRegime: TaxRegime;
   readonly legalName: string;
   readonly nip: string | null;
+  readonly baseCurrency: "PLN" | "EUR" | "USD";
+  readonly language: "pl" | "en";
+  readonly locale: "pl-PL" | "en-GB";
 }
 
 export async function organizationContext(
@@ -57,11 +60,11 @@ export async function organizationContext(
   organizationId: string,
 ): Promise<OrganizationContext | null> {
   const { rows } = await pool.query(
-    "select id, kind, tax_regime, legal_name, nip from organizations where id = $1",
+    "select id, kind, tax_regime, legal_name, nip, base_currency, language, locale from organizations where id = $1",
     [organizationId],
   );
   const row = rows[0] as
-    | { id: string; kind: OrganizationKind; tax_regime: TaxRegime; legal_name: string; nip: string | null }
+    | { id: string; kind: OrganizationKind; tax_regime: TaxRegime; legal_name: string; nip: string | null; base_currency: string | null; language: string | null; locale: string | null }
     | undefined;
   if (!row) return null;
   return {
@@ -70,6 +73,12 @@ export async function organizationContext(
     taxRegime: row.tax_regime,
     legalName: row.legal_name,
     nip: row.nip,
+    baseCurrency:
+      row.base_currency === "EUR" || row.base_currency === "USD"
+        ? row.base_currency
+        : "PLN",
+    language: row.language === "en" ? "en" : "pl",
+    locale: row.locale === "en-GB" ? "en-GB" : "pl-PL",
   };
 }
 
@@ -343,7 +352,8 @@ export async function loadTaxData(
   const [sales, purchases, documents, transactions] = await Promise.all([
     pool.query(
       `select id, number, coalesce(sale_date, issue_date)::text as date,
-              net_minor, vat_minor, status
+              coalesce(base_net_minor, net_minor) as net_minor,
+              coalesce(base_vat_minor, vat_minor) as vat_minor, status
          from sales_invoices
         where organization_id = $1
           and status in ('draft', 'sending', 'sent', 'accepted', 'needs_reconciliation', 'imported')
@@ -353,7 +363,8 @@ export async function loadTaxData(
     pool.query(
       `select p.document_id, d.evidence_id, p.invoice_number, p.seller_name,
               coalesce(p.sale_date, p.issue_date)::text as date,
-              p.net_minor, p.vat_minor, p.gross_minor, p.currency
+              p.base_net_minor as net_minor, p.base_vat_minor as vat_minor,
+              p.base_gross_minor as gross_minor, p.currency
          from purchase_invoice_data p
          join documents d on d.id = p.document_id
         where p.organization_id = $1 and p.extraction_status = 'extracted'
@@ -412,8 +423,11 @@ export async function loadTaxData(
       vatMinor: Number(row.vat_minor),
       status: row.status as string,
     })),
+    // Foreign purchases enter VAT/income only with a PLN equivalent
+    // converted at the art. 31a NBP rate; unvalued rows stay explicit.
     purchases: purchaseRows.filter(
-      (p) => p.currency === null || p.currency === "PLN",
+      (p, index) =>
+        (purchases.rows as Record<string, unknown>[])[index]?.gross_minor !== null,
     ),
     documents: (documents.rows as Record<string, unknown>[]).map((row) => ({
       id: row.id as string,
@@ -430,8 +444,11 @@ export async function loadTaxData(
         matchedDocumentId: (row.matched_document_id as string | null) ?? null,
       }),
     ),
-    nonPlnPurchases: purchaseRows.filter(
-      (p) => p.currency !== null && p.currency !== "PLN",
+    nonPlnPurchases: (purchases.rows as Record<string, unknown>[]).filter(
+      (row) =>
+        row.currency !== null &&
+        row.currency !== "PLN" &&
+        row.gross_minor === null,
     ).length,
   };
 }
@@ -574,7 +591,7 @@ function vatFromData(
   });
   if (data.nonPlnPurchases > 0) {
     (calculation.completeness.warnings as string[]).push(
-      `${data.nonPlnPurchases} faktur zakupowych w walucie obcej pominięto — przeliczenie VAT wymaga kursu i weryfikacji.`,
+      `${data.nonPlnPurchases} faktur zakupowych w walucie obcej bez kursu NBP pominięto — brak wyceny PLN, SALDO nie zgaduje kursu.`,
     );
   }
   const unconfirmed = data.sales.filter(

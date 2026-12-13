@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import LanguageSwitcher from "../../LanguageSwitcher";
+import { useT } from "../../i18n-client";
+import OrganizationSettings from "../OrganizationSettings";
 
 interface Policy {
   organizationId: string;
@@ -51,6 +54,7 @@ async function api(path: string, init?: RequestInit) {
 }
 
 export default function SecuritySettingsPage() {
+  const { t } = useT();
   const [security, setSecurity] = useState<Security | null>(null);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -157,17 +161,19 @@ export default function SecuritySettingsPage() {
     <main className="shell">
       <header className="topbar">
         <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>SALDO</Link>
-        <nav className="nav-links" aria-label="Ustawienia">
-          <Link href="/settings/members">Członkowie organizacji</Link>
-          <Link href="/settings/privacy">Prywatność i dane</Link>
-          <Link href="/">Pulpit</Link>
+        <nav className="nav-links" aria-label={t("settings.title")}>
+          <Link href="/settings/members">{t("nav.members")}</Link>
+          <Link href="/settings/privacy">{t("nav.privacy")}</Link>
+          <Link href="/">{t("nav.dashboard")}</Link>
+          <LanguageSwitcher />
         </nav>
       </header>
-      <h1>Bezpieczeństwo konta</h1>
+      <h1>{t("nav.security")}</h1>
       <p className="lede">MFA, weryfikacja adresu email, hasło i aktywne sesje.</p>
       {error && <div className="form-error" role="alert">{error}</div>}
       {notice && <div className="form-ok" role="status">{notice}</div>}
-      {!security && !error && <p className="status-empty">Ładowanie…</p>}
+      {!security && !error && <p className="status-empty">{t("common.loading")}</p>}
+      <OrganizationSettings />
       {security && (
         <div className="settings-grid">
           <section className="settings-card" aria-labelledby="email-heading">

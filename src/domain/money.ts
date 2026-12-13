@@ -2,7 +2,9 @@
  * Money is always stored as an integer count of minor units (grosze, cents).
  * Floating point must never touch a financial amount.
  */
-export type Currency = "PLN" | "EUR" | "USD";
+import { CURRENCIES, type CurrencyCode } from "./currencies.ts";
+
+export type Currency = CurrencyCode;
 
 export interface Money {
   readonly minor: number;
@@ -40,5 +42,5 @@ export function formatMoney(a: Money, locale = "pl-PL"): string {
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency: a.currency,
-  }).format(a.minor / 100);
+  }).format(a.minor / 10 ** CURRENCIES[a.currency].minorUnits);
 }

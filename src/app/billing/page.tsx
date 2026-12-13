@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { formatDate, formatMoneyMinor } from "@/domain/i18n";
+import LanguageSwitcher from "../LanguageSwitcher";
+import { useT } from "../i18n-client";
 
 interface Organization { id: string; legalName: string; role: string }
 interface BillingInvoice {
@@ -64,17 +67,13 @@ const STATUS_LABELS: Record<string, string> = {
   uncollectible: "Nieściągalna",
 };
 
-function zl(minor: number | null): string {
-  if (minor === null) return "—";
-  return new Intl.NumberFormat("pl-PL", {
-    style: "currency",
-    currency: "PLN",
-  }).format(minor / 100);
-}
-
-function datePl(value: string | null): string {
-  return value ? new Date(value).toLocaleDateString("pl-PL") : "—";
-}
+const STATUS_LABELS_EN: Record<string, string> = {
+  trialing: "Trial", active: "Active", past_due: "Past due",
+  canceled: "Canceled", incomplete: "Incomplete payment",
+  incomplete_expired: "Expired incomplete payment", unpaid: "Unpaid",
+  paused: "Paused", paid: "Paid", payment_failed: "Payment failed",
+  open: "Open", draft: "Draft", void: "Void", uncollectible: "Uncollectible",
+};
 
 async function api(path: string, init?: RequestInit) {
   const response = await fetch(path, {
@@ -91,6 +90,10 @@ async function api(path: string, init?: RequestInit) {
 }
 
 export default function BillingPage() {
+  const { locale, t } = useT();
+  const zl = (minor: number | null) => minor === null ? "—" : formatMoneyMinor(locale, minor, "PLN");
+  const datePl = (value: string | null) => value ? formatDate(locale, value) : "—";
+  const statusLabel = (status: string) => (locale === "en-GB" ? STATUS_LABELS_EN : STATUS_LABELS)[status] ?? status;
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [billing, setBilling] = useState<Billing | null>(null);
@@ -160,27 +163,25 @@ export default function BillingPage() {
         <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>
           SALDO
         </Link>
-        <nav className="nav-links" aria-label="Rozliczenia">
-          <Link href="/settings/members">Członkowie</Link>
-          <Link href="/settings/security">Bezpieczeństwo</Link>
-          <Link href="/">Pulpit</Link>
+        <nav className="nav-links" aria-label={t("nav.billing")}>
+          <Link href="/settings/members">{t("nav.members")}</Link>
+          <Link href="/settings/security">{t("nav.security")}</Link>
+          <Link href="/">{t("nav.dashboard")}</Link>
+          <LanguageSwitcher />
         </nav>
       </header>
-      <h1>Rozliczenia i subskrypcja</h1>
-      <p className="lede">
-        Plan PRO dopasowany do rodzaju organizacji, płatności Stripe,
-        faktury za abonament i status dostępu.
-      </p>
+      <h1>{t("billing.title")}</h1>
+      <p className="lede">{t("billing.lede")}</p>
       {error && <div className="form-error" role="alert">{error}</div>}
       {notice && <div className="form-ok" role="status">{notice}</div>}
       {organizations.length === 0 && !error && (
-        <p className="status-empty">Nie należysz jeszcze do żadnej organizacji.</p>
+        <p className="status-empty">{t("billing.noOrganization")}</p>
       )}
       {organizations.length > 0 && billing && (
         <div className="settings-grid">
           <section className="settings-card">
             <label className="field">
-              <span>Organizacja</span>
+              <span>{t("billing.organization")}</span>
               <select
                 value={organizationId}
                 onChange={(e) => {
@@ -196,9 +197,9 @@ export default function BillingPage() {
 
             <h2>{billing.plan.name}</h2>
             <p>
-              <strong>{zl(billing.plan.netMinor)} netto / miesiąc</strong>
+              <strong>{zl(billing.plan.netMinor)} {t("billing.netMonthly")}</strong>
               {" · VAT "}{zl(billing.plan.vatMinor)}
-              {" · razem "}{zl(billing.plan.grossMinor)} brutto
+              {" · "}{t("billing.totalGross", { amount: zl(billing.plan.grossMinor) })}
             </p>
             <p>{billing.plan.vatNote}</p>
 
@@ -223,7 +224,7 @@ export default function BillingPage() {
             )}
 
             <p>
-              <strong>Status dostępu:</strong> {billing.access.reason}
+              <strong>{t("billing.accessStatus")}</strong> {billing.access.reason}
             </p>
             {billing.access.trialEnd && (
               <p>Okres próbny do: {datePl(billing.access.trialEnd)} ({billing.trialDays} dni od utworzenia organizacji{billing.trialRequiresPaymentMethod ? ", karta wymagana przy aktywacji" : ", bez karty na start"}).</p>
@@ -233,7 +234,7 @@ export default function BillingPage() {
             )}
             {sub ? (
               <p>
-                Subskrypcja: {STATUS_LABELS[sub.status] ?? sub.status}
+                Subskrypcja: {statusLabel(sub.status)}
                 {" · bieżący okres do "}{datePl(sub.currentPeriodEnd)}
                 {sub.cancelAtPeriodEnd ? " · anulowanie na koniec okresu" : ""}
               </p>
@@ -255,7 +256,7 @@ export default function BillingPage() {
                     disabled={busy || !billing.configured}
                     onClick={() => void run(() => redirectTo("/api/billing/checkout"))}
                   >
-                    Aktywuj subskrypcję
+                    {t("billing.activate")}
                   </button>
                 )}
                 {sub && (
@@ -264,7 +265,7 @@ export default function BillingPage() {
                     disabled={busy || !billing.configured}
                     onClick={() => void run(() => redirectTo("/api/billing/portal"))}
                   >
-                    Portal klienta Stripe
+                    {t("billing.portal")}
                   </button>
                 )}
                 {sub && !sub.cancelAtPeriodEnd && sub.status !== "canceled" && (
@@ -279,7 +280,7 @@ export default function BillingPage() {
                       return "Anulowanie zaplanowane na koniec bieżącego okresu.";
                     })}
                   >
-                    Anuluj na koniec okresu
+                    {t("billing.cancel")}
                   </button>
                 )}
                 {sub?.cancelAtPeriodEnd && (
@@ -294,7 +295,7 @@ export default function BillingPage() {
                       return "Anulowanie cofnięte — subskrypcja trwa dalej.";
                     })}
                   >
-                    Cofnij anulowanie
+                    {t("billing.undoCancel")}
                   </button>
                 )}
               </div>
@@ -302,9 +303,9 @@ export default function BillingPage() {
           </section>
 
           <section className="settings-card" aria-labelledby="billing-invoices">
-            <h2 id="billing-invoices">Faktury za abonament</h2>
+            <h2 id="billing-invoices">{t("billing.invoices")}</h2>
             {billing.invoices.length === 0 ? (
-              <p className="status-empty">Brak faktur. Pierwsza pojawi się po aktywacji subskrypcji.</p>
+              <p className="status-empty">{t("billing.noInvoices")}</p>
             ) : (
               <ul className="member-list">
                 {billing.invoices.map((invoice) => (
@@ -312,7 +313,7 @@ export default function BillingPage() {
                     <div>
                       <strong>{invoice.number ?? invoice.stripeInvoiceId}</strong>
                       <span>
-                        {STATUS_LABELS[invoice.status] ?? invoice.status}
+                        {statusLabel(invoice.status)}
                         {" · "}{datePl(invoice.issuedAt)}
                         {" · netto "}{zl(invoice.netMinor)}
                         {" · VAT "}{zl(invoice.vatMinor)}
@@ -322,7 +323,7 @@ export default function BillingPage() {
                     <div className="member-actions">
                       {invoice.hostedInvoiceUrl && (
                         <a href={invoice.hostedInvoiceUrl} target="_blank" rel="noreferrer">
-                          Faktura
+                          {t("billing.invoice")}
                         </a>
                       )}
                       {invoice.invoicePdfUrl && (

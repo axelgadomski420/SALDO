@@ -1,3 +1,4 @@
+import { convertToPlnMinor, normalizeCurrency, type CurrencyCode } from "./currencies.ts";
 import { isValidNip, normalizeNip } from "./organizations.ts";
 
 /**
@@ -74,6 +75,9 @@ export interface SalesInvoiceInput {
   readonly saleDate: string | null;
   /** Payment due date YYYY-MM-DD; null = twin assumes issue + 14 days. */
   readonly paymentDueDate: string | null;
+  readonly currency?: CurrencyCode;
+  /** NBP micro-rate for foreign currency; null for PLN drafts before conversion. */
+  readonly fxRateMicro?: number | null;
   /** Legal basis required by FA(3) Adnotacje/Zwolnienie when a line is "zw". */
   readonly exemptionBasis: string | null;
   readonly lines: readonly InvoiceLineInput[];
@@ -188,6 +192,8 @@ export function validateInvoiceInput(input: {
   issueDate?: unknown;
   saleDate?: unknown;
   paymentDueDate?: unknown;
+  currency?: unknown;
+  fxRateMicro?: unknown;
   exemptionBasis?: unknown;
   lines?: unknown;
 }): InvoiceValidation {
@@ -284,6 +290,12 @@ export function validateInvoiceInput(input: {
     });
   }
 
+  const currency = normalizeCurrency(input.currency ?? "PLN");
+  if (!currency) errors.currency = "Obsługiwane waluty: PLN, EUR, USD.";
+  const fxRateMicro =
+    typeof input.fxRateMicro === "number" && Number.isSafeInteger(input.fxRateMicro) && input.fxRateMicro > 0
+      ? input.fxRateMicro
+      : null;
   const exemptionBasis = text(input.exemptionBasis, 256) || null;
   if (lines.some((line) => line.vatRate === "zw") && !exemptionBasis) {
     errors.exemptionBasis =
@@ -303,6 +315,8 @@ export function validateInvoiceInput(input: {
     issueDate,
     saleDate,
     paymentDueDate,
+    currency: currency ?? "PLN",
+    fxRateMicro,
     exemptionBasis,
     lines,
   };
@@ -400,7 +414,9 @@ function addressXml(line1: string, line2: string | null): string {
  * Generate the FA(3) XML for a validated invoice. Element order follows the
  * XSD sequence: Naglowek, Podmiot1, Podmiot2 (with mandatory JST/GV), Fa
  * (KodWaluty, P_1, P_2, P_6, P_13/P_14 summaries, P_15, Adnotacje,
- * RodzajFaktury, FaWiersz). PLN only in this increment.
+ * RodzajFaktury, FaWiersz). Foreign currency: KodWaluty carries the
+ * invoice currency, P_14_xW the VAT converted to PLN and each line
+ * KursWaluty. Foreign-currency XML has not been XSD-validated here.
  */
 export function generateFa3Xml(
   invoice: SalesInvoiceInput & { readonly number: string },
@@ -410,9 +426,16 @@ export function generateFa3Xml(
   const summaries = totals.summaries
     .map((summary) => {
       const fields = SUMMARY_FIELDS[summary.vatRate];
+      const vatPlnMinor =
+        invoice.currency !== "PLN" && fields.vat && invoice.fxRateMicro
+          ? convertToPlnMinor(summary.vatMinor, invoice.currency ?? "PLN", invoice.fxRateMicro)
+          : null;
       return [
         element(fields.net, formatMinor(summary.netMinor)),
         ...(fields.vat ? [element(fields.vat, formatMinor(summary.vatMinor))] : []),
+        ...(fields.vat && vatPlnMinor !== null
+          ? [element(`${fields.vat}W`, formatMinor(vatPlnMinor))]
+          : []),
       ].join("");
     })
     .join("");
@@ -432,6 +455,9 @@ export function generateFa3Xml(
         element("P_9A", formatMinor(line.unitNetMinor)),
         element("P_11", formatMinor(line.netMinor)),
         element("P_12", P12_VALUE[line.vatRate]),
+        ...(invoice.currency !== "PLN" && invoice.fxRateMicro
+          ? [element("KursWaluty", (invoice.fxRateMicro / 1_000_000).toFixed(6))]
+          : []),
         "</FaWiersz>",
       ].join(""),
     )
@@ -465,7 +491,7 @@ export function generateFa3Xml(
     element("GV", 2),
     "</Podmiot2>",
     "<Fa>",
-    element("KodWaluty", "PLN"),
+    element("KodWaluty", invoice.currency ?? "PLN"),
     element("P_1", invoice.issueDate),
     element("P_2", invoice.number),
     ...(invoice.saleDate ? [element("P_6", invoice.saleDate)] : []),

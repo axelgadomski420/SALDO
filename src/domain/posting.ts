@@ -18,7 +18,8 @@ export type ProposalSourceType =
   | "purchase-invoice"
   | "bank-match"
   | "public-law"
-  | "bank-fee";
+  | "bank-fee"
+  | "fx-difference";
 
 export interface ProposalEvidence {
   readonly kind: "sales-invoice" | "document" | "transaction";
@@ -458,4 +459,49 @@ export function reversalLines(lines: readonly JournalLine[]): JournalLine[] {
     debitMinor: line.creditMinor,
     creditMinor: line.debitMinor,
   }));
+}
+
+export function fxDifferenceProposal(input: {
+  fxDifferenceId: string;
+  transactionId: string;
+  bookingDate: string;
+  currency: string;
+  amountMinor: number;
+  differencePlnMinor: number;
+  direction: "gain" | "loss";
+  debitAccount: string;
+  creditAccount: string;
+  bookedRateMicro: number;
+  settlementRateMicro: number;
+}): ProposalDraft {
+  const amount = Math.abs(input.differencePlnMinor);
+  return {
+    sourceType: "fx-difference",
+    sourceId: input.fxDifferenceId,
+    sourceKey: `fx-difference:${input.fxDifferenceId}`,
+    entryDate: input.bookingDate,
+    period: periodOf(input.bookingDate),
+    description: `Różnica kursowa ${input.direction === "gain" ? "dodatnia" : "ujemna"} ${input.currency}`,
+    lines: compact([
+      signedLine(input.debitAccount, "debit", amount),
+      signedLine(input.creditAccount, "credit", amount),
+    ]),
+    justification:
+      `Zrealizowana różnica kursowa: ${(input.amountMinor / 100).toFixed(2)} ${input.currency}, ` +
+      `kurs księgowania ${(input.bookedRateMicro / 1_000_000).toFixed(6)}, ` +
+      `kurs rozliczenia ${(input.settlementRateMicro / 1_000_000).toFixed(6)} (NBP tabela A). ` +
+      `Wn ${input.debitAccount} / Ma ${input.creditAccount}. Propozycja — księguje człowiek albo mandat PCAFE.`,
+    evidence: [
+      {
+        kind: "transaction",
+        id: input.transactionId,
+        label: "Płatność walutowa",
+        evidenceId: null,
+      },
+    ],
+    confidence: 0.95,
+    counterpartyKey: null,
+    counterpartyLabel: null,
+    costAccountCode: input.direction === "loss" ? input.debitAccount : null,
+  };
 }

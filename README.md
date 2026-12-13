@@ -198,6 +198,17 @@ z mandatem i SMTP. Płatności bankowych SALDO nie wykonuje: przygotowuje
 pakiet przelewu (IBAN szyfrowany) do akceptacji człowieka. Ekran
 `/autonomy`, szczegóły w [docs/AUTONOMY_PCAFE.md](docs/AUTONOMY_PCAFE.md).
 
+Rozpoczęty Etap V (SALDO GLOBAL): i18n EN i wielowalutowość — typowane
+słowniki PL/EN z przełącznikiem języka (preferencja użytkownika > cookie
+> Accept-Language > PL), przetłumaczony rdzeń UI (pulpit, auth;
+częściowo billing, onboarding, ustawienia — pokrycie ekranów raportowane
+w dokumentacji, nie udajemy pełnego tłumaczenia), e-maile transakcyjne
+PL/EN, faktury EUR/USD z kursem NBP tabela A wg art. 31a ustawy o VAT
+i przeliczeniem PLN dla VAT/księgowości, zrealizowane różnice kursowe
+z propozycją dekretacji, raporty z ekspozycją walutową, twin z gotówką
+per waluta, waluta bazowa i język organizacji. Szczegóły:
+[docs/I18N_CURRENCIES.md](docs/I18N_CURRENCIES.md).
+
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
 ma: generowanie JPK i deklaracje roczne
 pojawią się jako rzeczywiste moduły, a nie atrapy. Żadne fikcyjne dane nie są prezentowane
@@ -254,5 +265,6 @@ npm run typecheck
 - [Bankowość](docs/BANKING.md)
 - [AI Router](docs/AI_ROUTER.md)
 - [Autonomia: mandaty i PCAFE](docs/AUTONOMY_PCAFE.md)
+- [i18n EN i wielowalutowość](docs/I18N_CURRENCIES.md)
 - [Migracje bazy danych](docs/MIGRATIONS.md)
 - [Snapshot schematu](db/schema.sql)

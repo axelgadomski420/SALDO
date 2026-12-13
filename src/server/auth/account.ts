@@ -1,6 +1,7 @@
 import QRCode from "qrcode";
 import type { Pool } from "pg";
 import { MFA_ENROLLMENT_TTL_MS, mfaPolicyState } from "../../domain/auth.ts";
+import { normalizeLocale, t } from "../../domain/i18n.ts";
 import type { Role } from "../../domain/organizations.ts";
 import { appendAuthAudit, type RequestMetadata } from "./audit.ts";
 import {
@@ -388,6 +389,15 @@ export async function sendEmailVerification(
   request: Request,
 ): Promise<AuthEmailDelivery> {
   if (!authEmailConfigured()) return { status: "not_configured" };
+  const pref = await pool.query(
+    "select preferred_locale from users where id = $1",
+    [user.id],
+  );
+  const locale =
+    normalizeLocale(
+      (pref.rows[0] as { preferred_locale: string | null } | undefined)
+        ?.preferred_locale,
+    ) ?? "pl-PL";
   const issued = await issueAuthToken(pool, {
     purpose: "email_verification",
     userId: user.id,
@@ -396,12 +406,13 @@ export async function sendEmailVerification(
   const link = `${appBaseUrl(request)}/verify-email?token=${issued.token}`;
   return sendAuthEmail({
     to: user.email,
-    subject: "SALDO — potwierdź adres email",
+    subject: t(locale, "email.verify.subject"),
     text: authLinkEmail({
-      heading: "Potwierdź adres email w SALDO",
-      body: "Kliknij link, aby potwierdzić, że ten adres należy do Ciebie:",
+      heading: t(locale, "email.verify.heading"),
+      body: t(locale, "email.verify.body"),
       link,
-      validity: "24 godziny",
+      validity: locale === "en-GB" ? "24 hours" : "24 godziny",
+      locale,
     }),
   });
 }
@@ -450,10 +461,10 @@ export async function requestPasswordReset(
   if (!authEmailConfigured()) return;
   const normalized = email.trim().toLowerCase();
   const { rows } = await pool.query(
-    "select id, email from users where email = $1",
+    "select id, email, preferred_locale from users where email = $1",
     [normalized],
   );
-  const user = rows[0] as { id: string; email: string } | undefined;
+  const user = rows[0] as { id: string; email: string; preferred_locale: string | null } | undefined;
   if (!user) return;
   const issued = await issueAuthToken(pool, {
     purpose: "password_reset",
@@ -461,14 +472,16 @@ export async function requestPasswordReset(
     email: user.email,
   });
   const link = `${appBaseUrl(request)}/reset-password?token=${issued.token}`;
+  const locale = normalizeLocale(user.preferred_locale) ?? "pl-PL";
   await sendAuthEmail({
     to: user.email,
-    subject: "SALDO — ustaw nowe hasło",
+    subject: t(locale, "email.reset.subject"),
     text: authLinkEmail({
-      heading: "Ustaw nowe hasło w SALDO",
-      body: "Kliknij link, aby ustawić nowe hasło. Po zmianie wszystkie aktywne sesje zostaną wylogowane:",
+      heading: t(locale, "email.reset.heading"),
+      body: t(locale, "email.reset.body"),
       link,
-      validity: "1 godzinę",
+      validity: locale === "en-GB" ? "1 hour" : "1 godzinę",
+      locale,
     }),
   });
 }
@@ -517,14 +530,22 @@ export async function confirmPasswordReset(
     client.release();
   }
   if (authEmailConfigured()) {
+    const pref = await pool.query(
+      "select preferred_locale from users where id = $1",
+      [userId],
+    );
+    const locale =
+      normalizeLocale(
+        (pref.rows[0] as { preferred_locale: string | null } | undefined)
+          ?.preferred_locale,
+      ) ?? "pl-PL";
     await sendAuthEmail({
       to: email,
-      subject: "SALDO — hasło zostało zmienione",
+      subject: t(locale, "email.passwordChanged.subject"),
       text: [
-        "Hasło do Twojego konta SALDO zostało zmienione, a wszystkie sesje wylogowane.",
-        "Jeśli to nie Ty, skontaktuj się z pomocą SALDO i zabezpiecz swoją skrzynkę email.",
+        t(locale, "email.passwordChanged.body"),
         "",
-        `Logowanie: ${appBaseUrl(request)}/login`,
+        `${locale === "en-GB" ? "Sign in" : "Logowanie"}: ${appBaseUrl(request)}/login`,
       ].join("\n"),
     });
   }

@@ -16,6 +16,12 @@
  * Money is integer grosze. Dates are YYYY-MM-DD strings.
  */
 import { agingBuckets, toCsv, groszeToZloty, type AgingBucket } from "./accounting.ts";
+import {
+  currencyExposure,
+  normalizeCurrency,
+  type CurrencyCode,
+  type CurrencyExposureItem,
+} from "./currencies.ts";
 import { escapeHtml, zl } from "./briefing.ts";
 import type { OrganizationKind, TaxRegime } from "./organizations.ts";
 import { addDays, diffDays } from "./twin.ts";
@@ -54,6 +60,8 @@ export interface ReportSalesInvoiceInput {
   readonly grossMinor: number;
   readonly status: string;
   readonly paidMinor: number;
+  readonly currency?: string;
+  readonly openOriginalMinor?: number;
 }
 
 export interface ReportPurchaseInvoiceInput {
@@ -67,6 +75,8 @@ export interface ReportPurchaseInvoiceInput {
   readonly grossMinor: number | null;
   readonly paidMinor: number;
   readonly evidenceId: string | null;
+  readonly currency?: string | null;
+  readonly openOriginalMinor?: number;
 }
 
 export interface ReportBankAccountInput {
@@ -108,6 +118,12 @@ export interface ReportInput {
   readonly unpostedDocuments: number;
   /** Grant Firewall restricted cash (NGO); 0 for other kinds. */
   readonly grantRestrictedMinor: number;
+  readonly baseCurrency?: CurrencyCode;
+  readonly fxRates?: ReadonlyMap<
+    CurrencyCode,
+    { rateMicro: number; rateDate: string; tableNo: string | null }
+  >;
+  readonly unvaluedForeignCount?: number;
 }
 
 export interface ReportLine {
@@ -240,7 +256,9 @@ export interface PeriodComparison {
 export interface FinancialReport {
   readonly kind: "summary" | "monthly";
   readonly period: ReportPeriod;
-  readonly currency: "PLN";
+  readonly currency: CurrencyCode;
+  readonly currencyExposure: readonly CurrencyExposureItem[];
+  readonly unvaluedForeignCount: number;
   readonly generatedAt: string;
   readonly disclaimer: string;
   readonly completeness: {
@@ -560,15 +578,35 @@ function buildBalanceSheet(input: ReportInput): BalanceSheet {
   const completeness: string[] = [];
 
   const plnAccounts = input.bankAccounts.filter((a) => a.currency === "PLN");
-  const knownBalances = plnAccounts.filter((a) => a.balanceMinor !== null);
+  const knownBalances = input.bankAccounts.filter((a) => {
+    if (a.balanceMinor === null) return false;
+    if (a.currency === "PLN") return true;
+    const code = normalizeCurrency(a.currency);
+    return Boolean(code && input.fxRates?.get(code));
+  });
+  const unvaluedAccounts = input.bankAccounts.filter(
+    (a) => a.balanceMinor !== null && a.currency !== "PLN" && !knownBalances.includes(a),
+  );
+  if (unvaluedAccounts.length > 0) {
+    completeness.push(
+      `${unvaluedAccounts.length} rachunków walutowych bez kursu NBP — gotówka PLN bez ich wyceny (jawny brak wyceny).`,
+    );
+  }
   let cashTotal: number | null = null;
   let cashSource = "brak danych o saldzie rachunku";
   if (knownBalances.length > 0) {
-    cashTotal = knownBalances.reduce((s, a) => s + (a.balanceMinor ?? 0), 0);
-    cashSource = `salda rachunków bankowych (${knownBalances.length} z ${plnAccounts.length})`;
-    if (knownBalances.length < plnAccounts.length) {
+    cashTotal = knownBalances.reduce((sum, a) => {
+      const balance = a.balanceMinor ?? 0;
+      if (a.currency === "PLN") return sum + balance;
+      const code = normalizeCurrency(a.currency);
+      const rate = code ? input.fxRates?.get(code) : undefined;
+      return sum + (rate ? Math.round((balance * rate.rateMicro) / 1_000_000) : 0);
+    }, 0);
+    cashSource = `salda rachunków bankowych (${knownBalances.length} z ${input.bankAccounts.length}); waluty obce po ostatnim kursie NBP`;
+    const knownPln = knownBalances.filter((a) => a.currency === "PLN").length;
+    if (knownPln < plnAccounts.length) {
       completeness.push(
-        `Saldo znane dla ${knownBalances.length} z ${plnAccounts.length} rachunków PLN — gotówka może być zaniżona.`,
+        `Saldo znane dla ${knownPln} z ${plnAccounts.length} rachunków PLN — gotówka może być zaniżona.`,
       );
     }
   } else {
@@ -1023,10 +1061,48 @@ export function buildFinancialReport(
     ...input.tax.warnings,
   ];
 
+  const exposureItems: {
+    currency: CurrencyCode;
+    receivableMinor?: number;
+    payableMinor?: number;
+    cashMinor?: number;
+  }[] = [];
+  for (const account of input.bankAccounts) {
+    const code = normalizeCurrency(account.currency);
+    if (code && account.balanceMinor !== null) {
+      exposureItems.push({ currency: code, cashMinor: account.balanceMinor });
+    }
+  }
+  for (const invoice of input.salesInvoices) {
+    const code = normalizeCurrency(invoice.currency ?? "PLN");
+    if (code && (invoice.openOriginalMinor ?? 0) > 0) {
+      exposureItems.push({
+        currency: code,
+        receivableMinor: invoice.openOriginalMinor ?? 0,
+      });
+    }
+  }
+  for (const invoice of input.purchaseInvoices) {
+    const code = normalizeCurrency(invoice.currency ?? "PLN");
+    if (code && (invoice.openOriginalMinor ?? 0) > 0) {
+      exposureItems.push({
+        currency: code,
+        payableMinor: invoice.openOriginalMinor ?? 0,
+      });
+    }
+  }
+  const exposure = currencyExposure(exposureItems, input.fxRates ?? new Map());
+  if ((input.unvaluedForeignCount ?? 0) > 0) {
+    notes.push(
+      `${input.unvaluedForeignCount} faktur walutowych bez kursu NBP pominięto w kwotach PLN — jawny brak wyceny.`,
+    );
+  }
   return {
     kind,
     period: input.period,
-    currency: "PLN",
+    currency: input.baseCurrency ?? "PLN",
+    currencyExposure: exposure,
+    unvaluedForeignCount: input.unvaluedForeignCount ?? 0,
     generatedAt: input.generatedAt,
     disclaimer: REPORT_DISCLAIMER,
     completeness: {
@@ -1270,6 +1346,10 @@ ${sectionRows(report.balanceSheet.liabilities)}
 </table>
 <h2>Należności i zobowiązania</h2>
 <p>Należności otwarte: ${money(report.receivablesPayables.receivables.totalOpenMinor)} (DSO ${report.receivablesPayables.receivables.dsoDays ?? "brak danych"} dni). Zobowiązania otwarte: ${money(report.receivablesPayables.payables.totalOpenMinor)} (DPO ${report.receivablesPayables.payables.dpoDays ?? "brak danych"} dni).</p>
+<h2>Ekspozycja walutowa</h2>
+<table><tr><th>Waluta</th><th class="num">Gotówka</th><th class="num">Należności</th><th class="num">Zobowiązania</th><th class="num">Netto</th><th>Kurs NBP / data</th><th class="num">Netto PLN</th></tr>
+${report.currencyExposure.map((row) => `<tr><td>${escapeHtml(row.currency)}</td><td class="num">${groszeToZloty(row.cashMinor)}</td><td class="num">${groszeToZloty(row.receivableMinor)}</td><td class="num">${groszeToZloty(row.payableMinor)}</td><td class="num">${groszeToZloty(row.netMinor)}</td><td>${row.rateMicro === null ? "brak kursu — brak wyceny" : `${(row.rateMicro / 1_000_000).toFixed(6)} / ${escapeHtml(row.rateDate ?? "")}`}</td><td class="num">${row.netPlnMinor === null ? "brak wyceny" : money(row.netPlnMinor)}</td></tr>`).join("")}
+</table>
 <h2>Seria miesięczna (12 miesięcy)</h2>
 <table><tr><th>Miesiąc</th><th class="num">Przychody</th><th class="num">Koszty</th><th class="num">Wynik</th></tr>
 ${monthlyRows}

@@ -1668,3 +1668,34 @@ create table alert_events (
 create index alert_events_dedupe_idx
   on alert_events (dedupe_key, created_at desc);
 create index alert_events_created_idx on alert_events (created_at desc);
+
+-- Etap V i18n + multi-currency (migration 0010 snapshot).
+-- users.preferred_locale ('pl-PL'|'en-GB'), organizations.language
+-- ('pl'|'en'), organizations.base_currency ('PLN'|'EUR'|'USD'),
+-- organizations.locale ('pl-PL'|'en-GB'); sales_invoices and
+-- purchase_invoice_data gain fx_rate_micro, fx_rate_date, fx_table_no,
+-- base_net_minor, base_vat_minor, base_gross_minor (PLN equivalents,
+-- NULL = explicitly unvalued foreign invoice).
+create table fx_differences (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  source_kind text not null check (source_kind in ('sales', 'purchase')),
+  source_id uuid not null,
+  transaction_id uuid not null references bank_transactions(id),
+  currency char(3) not null check (currency in ('EUR', 'USD')),
+  amount_minor bigint not null,
+  booked_rate_micro bigint not null,
+  settlement_rate_micro bigint not null,
+  booked_pln_minor bigint not null,
+  settled_pln_minor bigint not null,
+  difference_pln_minor bigint not null,
+  direction text not null check (direction in ('gain', 'loss', 'none')),
+  debit_account text,
+  credit_account text,
+  status text not null default 'proposed'
+    check (status in ('proposed', 'approved', 'rejected')),
+  created_at timestamptz not null default now(),
+  unique (organization_id, source_kind, source_id, transaction_id)
+);
+create index fx_differences_organization_idx
+  on fx_differences (organization_id, created_at desc);

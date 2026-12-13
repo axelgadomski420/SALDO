@@ -50,6 +50,7 @@ export interface TwinSummary {
 
 export interface BriefingInput {
   readonly organizationName: string;
+  readonly language?: "pl" | "en";
   /** Local briefing date, YYYY-MM-DD. */
   readonly date: string;
   readonly timezone: string;
@@ -144,6 +145,7 @@ export interface BriefingSection {
 
 export interface Briefing {
   readonly organizationName: string;
+  readonly language?: "pl" | "en";
   readonly date: string;
   readonly timezone: string;
   readonly headline: string;
@@ -174,27 +176,40 @@ export function formatDatePl(date: string): string {
 
 function headline(input: BriefingInput): string {
   const { twin, forecast } = input;
+  const en = input.language === "en";
   if (!twin.hasData) {
-    return "Brak danych o firmie — podłącz KSeF, bank albo wgraj dokumenty, a SALDO zacznie codzienny monitoring.";
+    return en
+      ? "No company data yet — connect KSeF, your bank or upload documents and SALDO will start daily monitoring."
+      : "Brak danych o firmie — podłącz KSeF, bank albo wgraj dokumenty, a SALDO zacznie codzienny monitoring.";
   }
   const base = forecast.scenarios.find((s) => s.assumptions.id === "base");
   const critical = input.findings.filter(
     (f) => f.severity === "critical" && f.status === "open",
   ).length;
   if (base?.firstNegativeDate) {
-    return `Ryzyko płynności: w scenariuszu bazowym saldo spada poniżej zera ${formatDatePl(base.firstNegativeDate)} (minimum ${zl(base.minBalanceMinor)}).`;
+    return en
+      ? `Liquidity risk: in the base scenario the balance falls below zero on ${base.firstNegativeDate} (minimum ${zl(base.minBalanceMinor)}).`
+      : `Ryzyko płynności: w scenariuszu bazowym saldo spada poniżej zera ${formatDatePl(base.firstNegativeDate)} (minimum ${zl(base.minBalanceMinor)}).`;
   }
   if (critical > 0) {
-    return `Firma działa, ale ${critical} ${critical === 1 ? "ustalenie krytyczne wymaga" : "ustaleń krytycznych wymaga"} uwagi.`;
+    return en
+      ? `The company is operating, but ${critical} critical finding${critical === 1 ? "" : "s"} need attention.`
+      : `Firma działa, ale ${critical} ${critical === 1 ? "ustalenie krytyczne wymaga" : "ustaleń krytycznych wymaga"} uwagi.`;
   }
   if (twin.receivables.overdueMinor > 0) {
-    return `Stabilnie, lecz ${zl(twin.receivables.overdueMinor)} należności jest po terminie płatności.`;
+    return en
+      ? `Stable, but ${zl(twin.receivables.overdueMinor)} of receivables is overdue.`
+      : `Stabilnie, lecz ${zl(twin.receivables.overdueMinor)} należności jest po terminie płatności.`;
   }
   const health =
     twin.health.score !== null
-      ? ` Kondycja firmy: ${twin.health.score}/100.`
+      ? en
+        ? ` Company health: ${twin.health.score}/100.`
+        : ` Kondycja firmy: ${twin.health.score}/100.`
       : "";
-  return `Firma jest stabilna — brak krytycznych ryzyk w prognozie 90 dni.${health}`;
+  return en
+    ? `The company is stable — no critical risks in the 90-day forecast.${health}`
+    : `Firma jest stabilna — brak krytycznych ryzyk w prognozie 90 dni.${health}`;
 }
 
 function changesSection(input: BriefingInput): BriefingItem[] {
@@ -519,26 +534,28 @@ function ceoPrioritiesSection(input: BriefingInput): BriefingItem[] {
 
 export function buildBriefing(input: BriefingInput): Briefing {
   const ceoItems = ceoPrioritiesSection(input);
+  const en = input.language === "en";
   return {
     organizationName: input.organizationName,
+    language: input.language ?? "pl",
     date: input.date,
     timezone: input.timezone,
     headline: headline(input),
     sections: [
-      { id: "changes", title: "Co się zmieniło", items: changesSection(input) },
-      { id: "future", title: "Co może się wydarzyć", items: futureSection(input) },
+      { id: "changes", title: en ? "What changed" : "Co się zmieniło", items: changesSection(input) },
+      { id: "future", title: en ? "What may happen" : "Co może się wydarzyć", items: futureSection(input) },
       ...(ceoItems.length > 0
         ? [
             {
               id: "ceo-priorities" as const,
-              title: "Priorytety CEO (kolektyw agentów)",
+              title: en ? "CEO priorities (agent collective)" : "Priorytety CEO (kolektyw agentów)",
               items: ceoItems,
             },
           ]
         : []),
-      { id: "actions", title: "Działania wykonane przez SALDO", items: actionsSection(input) },
-      { id: "attention", title: "Wymaga uwagi", items: attentionSection(input) },
-      { id: "opportunities", title: "Możliwości", items: opportunitiesSection(input) },
+      { id: "actions", title: en ? "Actions taken by SALDO" : "Działania wykonane przez SALDO", items: actionsSection(input) },
+      { id: "attention", title: en ? "Needs attention" : "Wymaga uwagi", items: attentionSection(input) },
+      { id: "opportunities", title: en ? "Opportunities" : "Możliwości", items: opportunitiesSection(input) },
     ],
     summary: {
       cashMinor: input.twin.cash.totalMinor,

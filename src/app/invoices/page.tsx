@@ -24,6 +24,12 @@ interface Invoice {
   buyerNip: string | null;
   issueDate: string;
   grossMinor: number;
+  currency?: string;
+  fxRate?: number | null;
+  fxRateDate?: string | null;
+  fxTableNo?: string | null;
+  baseVatMinor?: number | null;
+  baseGrossMinor?: number | null;
   status: string;
   ksefNumber: string | null;
   ksefStatusDescription: string | null;
@@ -80,6 +86,7 @@ export default function InvoicesPage() {
     new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
   );
   const [exemptionBasis, setExemptionBasis] = useState("");
+  const [currency, setCurrency] = useState("PLN");
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
 
   const organization = organizations.find((org) => org.id === organizationId);
@@ -172,6 +179,7 @@ export default function InvoicesPage() {
           saleDate,
           paymentDueDate,
           exemptionBasis,
+          currency,
           lines: parsedLines,
         }),
       });
@@ -365,6 +373,22 @@ export default function InvoicesPage() {
             />
           </label>
           <label className="field">
+            <span>Waluta faktury</span>
+            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+              <option value="PLN">PLN</option>
+              <option value="EUR">EUR</option>
+              <option value="USD">USD</option>
+            </select>
+          </label>
+          {currency !== "PLN" && (
+            <p className="status-empty">
+              Kwoty pozycji podaj w {currency}. VAT i księgowość przeliczymy na PLN
+              kursem NBP (tabela A) z ostatniego dnia roboczego przed wcześniejszą
+              z dat: wystawienia i sprzedaży (art. 31a ustawy o VAT). Brak kursu
+              w cache = jawny błąd, bez zgadywania.
+            </p>
+          )}
+          <label className="field">
             <span>Data wystawienia</span>
             <input
               type="date"
@@ -501,14 +525,14 @@ export default function InvoicesPage() {
 
           {totals && (
             <div className="form-ok" role="status">
-              Netto {formatMinor(totals.netMinor)} zł · VAT{" "}
-              {formatMinor(totals.vatMinor)} zł ·{" "}
-              <strong>Brutto {formatMinor(totals.grossMinor)} zł</strong>
+              Netto {formatMinor(totals.netMinor)} {currency} · VAT{" "}
+              {formatMinor(totals.vatMinor)} {currency} ·{" "}
+              <strong>Brutto {formatMinor(totals.grossMinor)} {currency}</strong>
               {totals.summaries.map((summary) => (
                 <div key={summary.vatRate}>
                   Stawka {summary.vatRate === "zw" ? "zw" : `${summary.vatRate}%`}:
-                  netto {formatMinor(summary.netMinor)} zł, VAT{" "}
-                  {formatMinor(summary.vatMinor)} zł
+                  netto {formatMinor(summary.netMinor)} {currency}, VAT{" "}
+                  {formatMinor(summary.vatMinor)} {currency}
                 </div>
               ))}
             </div>
@@ -534,7 +558,7 @@ export default function InvoicesPage() {
               <li key={invoice.id} style={{ alignItems: "flex-start" }}>
                 <div>
                   <strong>
-                    {invoice.number} · {formatMinor(invoice.grossMinor)} zł
+                    {invoice.number} · {formatMinor(invoice.grossMinor)} {invoice.currency ?? "PLN"}
                   </strong>
                   <span>
                     {invoice.buyerName}
@@ -544,6 +568,11 @@ export default function InvoicesPage() {
                       ? ` · numer KSeF ${invoice.ksefNumber}`
                       : ""}
                     {invoice.upoDocumentId ? " · UPO zapisane w dokumentach" : ""}
+                    {invoice.currency && invoice.currency !== "PLN"
+                      ? invoice.baseGrossMinor !== null && invoice.baseGrossMinor !== undefined
+                        ? ` · brutto ${formatMinor(invoice.baseGrossMinor)} zł, VAT ${formatMinor(invoice.baseVatMinor ?? 0)} zł (kurs NBP ${invoice.fxRate ?? "—"} z ${invoice.fxRateDate ?? "—"}${invoice.fxTableNo ? `, tabela ${invoice.fxTableNo}` : ""})`
+                        : " · brak wyceny PLN (brak kursu NBP)"
+                      : ""}
                   </span>
                   {invoice.lastError && (
                     <span style={{ display: "block", marginTop: 6 }}>

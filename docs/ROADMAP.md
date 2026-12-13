@@ -186,3 +186,26 @@ KSeF, scheduler, onboarding).
 ## Etap V — SALDO GLOBAL
 
 Kolejne państwa UE, waluty, lokalne systemy podatkowe, więksi klienci.
+
+Rozpoczęty: i18n EN i wielowalutowość (migracja 0010, szczegóły
+w docs/I18N_CURRENCIES.md).
+
+- [x] Framework i18n: typowane słowniki PL/EN (brak klucza = błąd
+      kompilacji), wykrywanie preferencja użytkownika > cookie >
+      Accept-Language > PL, przełącznik języka, formatowanie Intl,
+      pluralizacja; rdzeń UI przetłumaczony (pulpit/nawigacja, auth;
+      częściowo billing, onboarding, ustawienia), błędy API rdzenia
+      z kodem i językiem, e-maile transakcyjne PL/EN; pokrycie ekranów
+      raportowane uczciwie w docs (3/32 w pełni, 6/32 częściowo)
+- [x] Waluty PLN/EUR/USD: faktury sprzedażowe i zakupowe w walucie
+      z kursem NBP tabela A wg art. 31a ustawy o VAT, przeliczenie PLN
+      dla VAT/księgowości, brak kursu = jawny błąd/brak wyceny,
+      zrealizowane różnice kursowe z propozycją dekretacji, raporty
+      z sekcją ekspozycji walutowej, twin gotówka per waluta
+      z ekwiwalentem PLN i datą kursu
+- [x] Organizacja: waluta bazowa (domyślnie PLN, zmiana tylko przed
+      pierwszą transakcją), język organizacji dla dokumentów/briefingu
+- [ ] Tłumaczenie pozostałych ekranów, walidacja FA(3) walutowego
+      wobec XSD/KSeF test, różnice kursowe płatności PLN, raport
+      w całości w walucie bazowej innej niż PLN, kolejne państwa UE
+      i lokalne systemy podatkowe

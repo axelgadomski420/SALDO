@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { localizedError, normalizeLocale } from "@/domain/i18n";
 import { can, type Permission, type Role } from "@/domain/organizations";
 import { currentUser, type CurrentUser } from "@/server/currentUser";
 import { membershipRole } from "@/server/documents/documents";
@@ -7,7 +8,7 @@ import { permissionRequiresBilling } from "@/domain/billing";
 import { billingAccessForOrganization } from "@/server/billing/service";
 import { jsonError } from "@/server/http";
 import { legalAcceptanceBlock } from "@/server/privacy/service";
-import type { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 export type GuardResult =
   | { ok: true; user: CurrentUser; role: Role }
@@ -24,8 +25,15 @@ export async function guardOrganization(
 ): Promise<GuardResult> {
   const user = await currentUser(pool);
   if (!user) {
-    return { ok: false, response: jsonError(401, "Nie jesteś zalogowany.") };
+    return {
+      ok: false,
+      response: NextResponse.json(
+        localizedError("pl-PL", "error.unauthorized"),
+        { status: 401 },
+      ),
+    };
   }
+  const locale = normalizeLocale(user.preferredLocale) ?? "pl-PL";
   if (typeof organizationId !== "string" || !organizationId) {
     return {
       ok: false,
@@ -36,7 +44,9 @@ export async function guardOrganization(
   if (!role) {
     return {
       ok: false,
-      response: jsonError(404, "Nie znaleziono organizacji."),
+      response: NextResponse.json(localizedError(locale, "error.notFound"), {
+        status: 404,
+      }),
     };
   }
   const legalBlock = await legalAcceptanceBlock(pool, user.id, permission);
@@ -98,10 +108,9 @@ export async function guardOrganization(
   if (!can(role, permission)) {
     return {
       ok: false,
-      response: jsonError(
-        403,
-        "Twoja rola nie pozwala na tę operację w tej organizacji.",
-      ),
+      response: NextResponse.json(localizedError(locale, "error.forbidden"), {
+        status: 403,
+      }),
     };
   }
   return { ok: true, user, role };

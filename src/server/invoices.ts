@@ -8,7 +8,9 @@ import {
   type SalesInvoiceStatus,
   type VatRate,
 } from "@/domain/invoices";
+import { normalizeCurrency } from "@/domain/currencies";
 import { appendAudit } from "@/server/audit";
+import { convertInvoiceForVat } from "@/server/fx";
 import { isUniqueViolation } from "@/server/db";
 import { storeXmlDocument } from "@/server/documents/ingest";
 import {
@@ -21,9 +23,11 @@ import { credentialKey, decryptCredential } from "@/server/ksef/credentials";
 
 export class InvoiceError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  readonly code: string | null;
+  constructor(status: number, message: string, code: string | null = null) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -43,6 +47,12 @@ export interface SalesInvoiceRow {
   sale_date: string | null;
   payment_due_date: string | null;
   currency: string;
+  fx_rate_micro: string | number | null;
+  fx_rate_date: string | null;
+  fx_table_no: string | null;
+  base_net_minor: string | number | null;
+  base_vat_minor: string | number | null;
+  base_gross_minor: string | number | null;
   exemption_basis: string | null;
   net_minor: string | number;
   vat_minor: string | number;
@@ -79,6 +89,8 @@ const INVOICE_COLUMNS = `id, organization_id, number, seller_name, seller_nip,
   buyer_address_line1, buyer_address_line2,
   issue_date::text as issue_date, sale_date::text as sale_date,
   payment_due_date::text as payment_due_date, currency,
+  fx_rate_micro, fx_rate_date::text as fx_rate_date, fx_table_no,
+  base_net_minor, base_vat_minor, base_gross_minor,
   exemption_basis, net_minor, vat_minor, gross_minor, status, source,
   import_document_id, ksef_number,
   ksef_session_reference, ksef_invoice_reference, ksef_status_code,
@@ -101,6 +113,14 @@ export function invoiceView(
     saleDate: row.sale_date,
     paymentDueDate: row.payment_due_date,
     currency: row.currency,
+    fxRateMicro: row.fx_rate_micro === null ? null : Number(row.fx_rate_micro),
+    fxRate: row.fx_rate_micro === null ? null : Number(row.fx_rate_micro) / 1_000_000,
+    fxRateDate: row.fx_rate_date,
+    fxTableNo: row.fx_table_no,
+    baseCurrency: "PLN",
+    baseNetMinor: row.base_net_minor === null ? null : Number(row.base_net_minor),
+    baseVatMinor: row.base_vat_minor === null ? null : Number(row.base_vat_minor),
+    baseGrossMinor: row.base_gross_minor === null ? null : Number(row.base_gross_minor),
     netMinor: Number(row.net_minor),
     vatMinor: Number(row.vat_minor),
     grossMinor: Number(row.gross_minor),
@@ -177,6 +197,24 @@ export async function createInvoice(
 ): Promise<SalesInvoiceRow> {
   const { organizationId, invoice, totals } = input;
   const issueYear = Number(invoice.issueDate.slice(0, 4));
+  const currency = normalizeCurrency(invoice.currency ?? "PLN");
+  if (!currency) throw new InvoiceError(400, "Obsługiwane waluty: PLN, EUR, USD.");
+  const fx = await convertInvoiceForVat(pool, {
+    currency,
+    issueDate: invoice.issueDate,
+    taxPointDate: invoice.saleDate,
+    netMinor: totals.netMinor,
+    vatMinor: totals.vatMinor,
+    grossMinor: totals.grossMinor,
+  });
+  if (!fx.ok) {
+    throw new InvoiceError(
+      422,
+      `Brak kursu NBP dla waluty ${fx.currency} z dnia ${fx.rateDate}. Odśwież kursy NBP (SCOUT) albo poczekaj na publikację tabeli — SALDO nie zgaduje kursu.`,
+      "error.fxRateMissing",
+    );
+  }
+  const conversion = fx.conversion;
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const client = await pool.connect();
     try {
@@ -198,9 +236,11 @@ export async function createInvoice(
            (organization_id, number, issue_year, sequence, seller_name,
             seller_nip, seller_address_line1, seller_address_line2, buyer_name,
             buyer_nip, buyer_address_line1, buyer_address_line2, issue_date,
-            sale_date, payment_due_date, exemption_basis, net_minor, vat_minor,
+            sale_date, payment_due_date, currency, fx_rate_micro,
+            fx_rate_date, fx_table_no, base_net_minor, base_vat_minor,
+            base_gross_minor, exemption_basis, net_minor, vat_minor,
             gross_minor, created_by)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
          returning ${INVOICE_COLUMNS}`,
         [
           organizationId,
@@ -218,6 +258,13 @@ export async function createInvoice(
           invoice.issueDate,
           invoice.saleDate,
           invoice.paymentDueDate,
+          currency,
+          conversion.rateMicro,
+          conversion.rateDate,
+          conversion.tableNo,
+          conversion.netPlnMinor,
+          conversion.vatPlnMinor,
+          conversion.grossPlnMinor,
           invoice.exemptionBasis,
           totals.netMinor,
           totals.vatMinor,
@@ -289,6 +336,8 @@ function rowToInput(
     issueDate: row.issue_date,
     saleDate: row.sale_date,
     paymentDueDate: row.payment_due_date,
+    currency: normalizeCurrency(row.currency) ?? "PLN",
+    fxRateMicro: row.fx_rate_micro === null ? null : Number(row.fx_rate_micro),
     exemptionBasis: row.exemption_basis,
     lines: lines.map((line) => ({
       name: line.name,

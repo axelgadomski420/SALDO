@@ -21,6 +21,7 @@ import { complete, AiServiceError } from "@/server/ai/service";
 import { appendAudit } from "@/server/audit";
 import { extractionCorrectionExperience } from "@/domain/experiences";
 import { recordExperience } from "@/server/agents/experiences";
+import { purchaseFxFields } from "@/server/fx";
 import { getDocumentStorage } from "./storage.ts";
 import { extractPdfText } from "./pdfText.ts";
 import { mistralOcrText, OcrProviderError } from "./ocr.ts";
@@ -723,6 +724,14 @@ export async function confirmExtraction(
     );
   }
   const fields = current.fields;
+  const fx = await purchaseFxFields(pool, {
+    currency: fields.currency?.value ?? "PLN",
+    issueDate: fields.issueDate?.value ?? null,
+    saleDate: fields.saleDate?.value ?? null,
+    netMinor: fields.netMinor?.value ?? null,
+    vatMinor: fields.vatMinor?.value ?? null,
+    grossMinor: fields.grossMinor?.value ?? null,
+  });
   const client: PoolClient = await pool.connect();
   try {
     await client.query("begin");
@@ -730,9 +739,11 @@ export async function confirmExtraction(
       `insert into purchase_invoice_data
          (document_id, organization_id, seller_name, seller_nip, buyer_name,
           buyer_nip, invoice_number, issue_date, sale_date, currency,
+          fx_rate_micro, fx_rate_date, fx_table_no, base_net_minor,
+          base_vat_minor, base_gross_minor,
           net_minor, vat_minor, gross_minor, vat_breakdown,
           extraction_status, extraction_error, parser_version)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'extracted',null,$15)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'extracted',null,$21)
        on conflict (document_id) do update set
          seller_name = excluded.seller_name,
          seller_nip = excluded.seller_nip,
@@ -742,6 +753,12 @@ export async function confirmExtraction(
          issue_date = excluded.issue_date,
          sale_date = excluded.sale_date,
          currency = excluded.currency,
+         fx_rate_micro = excluded.fx_rate_micro,
+         fx_rate_date = excluded.fx_rate_date,
+         fx_table_no = excluded.fx_table_no,
+         base_net_minor = excluded.base_net_minor,
+         base_vat_minor = excluded.base_vat_minor,
+         base_gross_minor = excluded.base_gross_minor,
          net_minor = excluded.net_minor,
          vat_minor = excluded.vat_minor,
          gross_minor = excluded.gross_minor,
@@ -761,6 +778,12 @@ export async function confirmExtraction(
         fields.issueDate?.value ?? null,
         fields.saleDate?.value ?? fields.issueDate?.value ?? null,
         fields.currency?.value ?? "PLN",
+        fx.fxRateMicro,
+        fx.fxRateDate,
+        fx.fxTableNo,
+        fx.baseNetMinor,
+        fx.baseVatMinor,
+        fx.baseGrossMinor,
         fields.netMinor?.value ?? null,
         fields.vatMinor?.value ?? null,
         fields.grossMinor?.value ?? null,

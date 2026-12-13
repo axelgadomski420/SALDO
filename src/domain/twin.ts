@@ -8,6 +8,11 @@
  * Money is integer grosze. Dates are YYYY-MM-DD strings.
  */
 
+import {
+  normalizeCurrency,
+  type CurrencyCode,
+} from "./currencies.ts";
+
 export type ProvenanceSource =
   | "bank"
   | "ksef"
@@ -110,6 +115,10 @@ export interface TwinInput {
    * domain from projects/tranches/allocations/donations. Absent for
    * non-NGO organizations and pure-domain tests.
    */
+  readonly fxRates?: ReadonlyMap<
+    CurrencyCode,
+    { rateMicro: number; rateDate: string; tableNo: string | null }
+  >;
   readonly grantFirewall?: {
     readonly restrictedMinor: number;
     readonly restrictedGrantMinor: number;
@@ -156,6 +165,15 @@ export interface DigitalTwin {
     readonly freeMinor: number | null;
     readonly accountsWithBalance: number;
     readonly accountsTotal: number;
+    readonly byCurrency: readonly {
+      readonly currency: string;
+      readonly balanceMinor: number | null;
+      readonly plnEquivalentMinor: number | null;
+      readonly rateMicro: number | null;
+      readonly rateDate: string | null;
+      readonly tableNo: string | null;
+      readonly valued: boolean;
+    }[];
     readonly provenance: Provenance;
   };
   readonly flows: {
@@ -385,12 +403,42 @@ export function healthScore(input: {
 export function buildTwin(input: TwinInput): DigitalTwin {
   const { asOf } = input;
 
-  const plnAccounts = input.accounts.filter((a) => a.currency === "PLN");
-  const withBalance = plnAccounts.filter((a) => a.balanceMinor !== null);
+  const byCurrencyMap = new Map<string, number | null>();
+  for (const account of input.accounts) {
+    const current = byCurrencyMap.get(account.currency);
+    if (account.balanceMinor === null) {
+      if (!byCurrencyMap.has(account.currency)) byCurrencyMap.set(account.currency, null);
+    } else {
+      byCurrencyMap.set(account.currency, (current ?? 0) + account.balanceMinor);
+    }
+  }
+  const byCurrency = [...byCurrencyMap.entries()].map(([currency, balanceMinor]) => {
+    const code = normalizeCurrency(currency);
+    const rate = code && code !== "PLN" ? input.fxRates?.get(code) : undefined;
+    const plnEquivalentMinor =
+      balanceMinor === null
+        ? null
+        : currency === "PLN"
+          ? balanceMinor
+          : rate
+            ? Math.round((balanceMinor * rate.rateMicro) / 1_000_000)
+            : null;
+    return {
+      currency,
+      balanceMinor,
+      plnEquivalentMinor,
+      rateMicro: currency === "PLN" ? 1_000_000 : (rate?.rateMicro ?? null),
+      rateDate: currency === "PLN" ? asOf : (rate?.rateDate ?? null),
+      tableNo: rate?.tableNo ?? null,
+      valued: plnEquivalentMinor !== null,
+    };
+  });
+  const withBalance = input.accounts.filter((a) => a.balanceMinor !== null);
+  const valuedCash = byCurrency.filter((row) => row.plnEquivalentMinor !== null);
   const cashTotal =
-    withBalance.length === 0
+    valuedCash.length === 0
       ? null
-      : withBalance.reduce((sum, a) => sum + (a.balanceMinor as number), 0);
+      : valuedCash.reduce((sum, row) => sum + (row.plnEquivalentMinor as number), 0);
   const newestBalanceAt = withBalance
     .map((a) => a.balanceUpdatedAt)
     .filter((v): v is string => v !== null)
@@ -510,7 +558,8 @@ export function buildTwin(input: TwinInput): DigitalTwin {
       restrictedMinor,
       freeMinor,
       accountsWithBalance: withBalance.length,
-      accountsTotal: plnAccounts.length,
+      accountsTotal: input.accounts.length,
+      byCurrency,
       provenance: {
         source: "bank",
         asOf: newestBalanceAt ?? asOf,

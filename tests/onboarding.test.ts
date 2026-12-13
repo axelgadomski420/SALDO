@@ -165,7 +165,7 @@ test("row errors are reported per line: NIP, amounts, currency, dates", () => {
     "FV/1;2026-01-05;Zły NIP;1234567890;100,00;23,00;123,00;PLN\n" +
     "FV/2;32.01.2026;Zła data;;100,00;23,00;123,00;PLN\n" +
     "FV/3;2026-01-05;Złe kwoty;;100,00;23,00;999,00;PLN\n" +
-    "FV/4;2026-01-05;Euro;;100,00;23,00;123,00;EUR\n" +
+    "FV/4;2026-01-05;Funt;;100,00;23,00;123,00;GBP\n" +
     "FV/5;2026-01-05;; ;100,00;23,00;123,00;PLN";
   const result = validateImportRows(parseCsv(csv), "sales");
   assert.equal(result.valid.length, 0);

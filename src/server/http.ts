@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { localizedError, type Locale } from "@/domain/i18n";
 import { SESSION_COOKIE, SESSION_TTL_DAYS } from "./auth/sessions.ts";
 export { readJsonBody } from "./jsonBody.ts";
 
@@ -10,10 +11,10 @@ export function jsonError(
   return NextResponse.json({ error, ...extra }, { status });
 }
 
-export function databaseNotConfigured(): NextResponse {
-  return jsonError(
-    503,
-    "Baza danych nie jest skonfigurowana (brak DATABASE_URL). SALDO nie może jeszcze zapisać tych danych.",
+export function databaseNotConfigured(locale: Locale = "pl-PL"): NextResponse {
+  return NextResponse.json(
+    localizedError(locale, "error.databaseNotConfigured"),
+    { status: 503 },
   );
 }
 

@@ -11,6 +11,7 @@ export interface CurrentUser {
   readonly mfaEnabled: boolean;
   readonly emailVerified: boolean;
   readonly sessionId: string;
+  readonly preferredLocale: string | null;
 }
 
 export async function startSession(
@@ -45,7 +46,7 @@ export async function currentUser(pool: Pool): Promise<CurrentUser | null> {
   if (!token) return null;
   const { rows } = await pool.query(
     `select u.id, u.email, u.display_name, u.mfa_enabled, u.email_verified_at,
-            u.session_idle_timeout_minutes,
+            u.session_idle_timeout_minutes, u.preferred_locale,
             s.id as session_id, s.created_at as session_created_at, s.last_seen_at
        from sessions s
        join users u on u.id = s.user_id
@@ -56,6 +57,7 @@ export async function currentUser(pool: Pool): Promise<CurrentUser | null> {
     id: string; email: string; display_name: string; mfa_enabled: boolean;
     email_verified_at: Date | string | null;
     session_idle_timeout_minutes: number | null;
+    preferred_locale: string | null;
     session_id: string; session_created_at: Date | string;
     last_seen_at: Date | string | null;
   } | undefined;
@@ -93,6 +95,7 @@ export async function currentUser(pool: Pool): Promise<CurrentUser | null> {
     mfaEnabled: row.mfa_enabled,
     emailVerified: row.email_verified_at !== null,
     sessionId: row.session_id,
+    preferredLocale: row.preferred_locale,
   };
 }
 
