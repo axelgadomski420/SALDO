@@ -5708,4 +5708,177 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("granica tenanta: obcy użytkownik nie widzi CRM");
 }
 
+
+// Collections: overdue invoice -> reminder (email capture) -> interest
+// note with Evidence ID -> promise stops the sequence -> partial
+// payment allocation costs/interest/principal -> settlement stops
+// everything. Manual send needs SALDO_EMAIL_TEST_CAPTURE_FILE in the
+// app (same path in SALDO_E2E_EMAIL_CAPTURE_FILE here); without it the
+// send must fail explicitly with 503 and a journaled failure.
+{
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E Windykacja Sp. z o.o. ${runId}`,
+      nip: randomNip(),
+      taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create collections organization");
+  const colOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, colOrgId);
+  const debtorNip = "5261040828";
+  // Historical sales invoice via CSV import: status imported, due date
+  // in the past — a real overdue receivable without a KSeF token.
+  const colCsv = [
+    "numer;data wystawienia;termin płatności;kontrahent;nip;netto;vat;brutto",
+    `WIND/${runId}/1;2026-10-01;2026-10-15;E2E Dłużnik Sp. z o.o.;${debtorNip};1 000,00;230,00;1 230,00`,
+    "",
+  ].join("\n");
+  const colForm = new FormData();
+  colForm.set("organizationId", colOrgId);
+  colForm.set("file", new Blob([colCsv], { type: "text/csv" }), "windykacja.csv");
+  colForm.set("kind", "sales");
+  colForm.set("mode", "all-or-nothing");
+  r = await alice.request("/api/import/invoices", { method: "POST", form: colForm });
+  expectStatus(r, 201, "import overdue sales invoice");
+  assert.equal(r.data.report.rowsImported, 1);
+  r = await alice.request(`/api/invoices?organizationId=${colOrgId}`);
+  const colInvoice = r.data.invoices.find((i) => i.number === `WIND/${runId}/1`);
+  assert.ok(colInvoice, "imported overdue invoice listed");
+  const colInvoiceId = colInvoice.id;
+  const colInvoiceNumber = colInvoice.number;
+
+  r = await alice.request("/api/crm", {
+    method: "POST",
+    json: {
+      organizationId: colOrgId, action: "create",
+      name: "E2E Dłużnik Sp. z o.o.", nip: debtorNip, kind: "customer",
+      email: "dluznik-e2e@example.com",
+    },
+  });
+  expectStatus(r, 201, "create debtor card with email");
+
+  r = await alice.request(`/api/collections?organizationId=${colOrgId}`);
+  expectStatus(r, 200, "collections queue");
+  const colItem = r.data.items.find((i) => i.invoiceId === colInvoiceId);
+  assert.ok(colItem, "overdue invoice in collections queue");
+  assert.ok(colItem.daysOverdue > 45, `days overdue ${colItem.daysOverdue}`);
+  assert.equal(colItem.openPrincipalMinor, 123000);
+  assert.ok(colItem.unchargedInterestMinor > 0, "commercial interest accrued");
+  assert.equal(colItem.compensation.eur, 40);
+  ok("windykacja: przeterminowana faktura w kolejce z odsetkami handlowymi i rekompensatą 40 EUR");
+
+  r = await alice.request("/api/collections", {
+    method: "POST",
+    json: {
+      organizationId: colOrgId, action: "settings", enabled: true,
+      interestKind: "commercial", includeCompensation: true,
+      allocationOrder: "costs-interest-principal",
+    },
+  });
+  expectStatus(r, 200, "enable collections");
+
+  r = await alice.request("/api/collections", {
+    method: "POST",
+    json: { organizationId: colOrgId, action: "send-reminder", invoiceId: colInvoiceId },
+  });
+  if (process.env.SALDO_E2E_EMAIL_CAPTURE_FILE) {
+    expectStatus(r, 200, "send reminder via capture");
+    assert.equal(r.data.result.status, "sent");
+    const { readFile } = await import("node:fs/promises");
+    const capture = await readFile(process.env.SALDO_E2E_EMAIL_CAPTURE_FILE, "utf8");
+    assert.ok(capture.includes("dluznik-e2e@example.com"), "reminder email captured");
+    assert.ok(capture.includes(colInvoiceNumber), "invoice number in reminder");
+    r = await alice.request("/api/collections", {
+      method: "POST",
+      json: { organizationId: colOrgId, action: "send-reminder", invoiceId: colInvoiceId },
+    });
+    expectStatus(r, 409, "duplicate reminder step blocked");
+    ok("windykacja: przypomnienie wysłane (capture), dziennik, duplikat kroku zablokowany");
+  } else {
+    expectStatus(r, 503, "reminder without SMTP fails explicitly");
+    console.log("skip - windykacja capture email (ustaw SALDO_EMAIL_TEST_CAPTURE_FILE w aplikacji)");
+  }
+
+  r = await alice.request("/api/collections", {
+    method: "POST",
+    json: {
+      organizationId: colOrgId, action: "interest-note",
+      invoiceId: colInvoiceId, includeCompensation: false,
+    },
+  });
+  expectStatus(r, 201, "interest note");
+  assert.ok(r.data.result.evidenceId, "interest note Evidence ID");
+  assert.ok(r.data.result.interestMinor > 0, "interest charged");
+  assert.ok(r.data.result.proposalId, "posting proposal created");
+  ok("windykacja: nota odsetkowa z Evidence ID i propozycją dekretacji");
+
+  const promiseDate = new Date(Date.now() + 7 * 86_400_000)
+    .toISOString().slice(0, 10);
+  r = await alice.request("/api/collections", {
+    method: "POST",
+    json: {
+      organizationId: colOrgId, action: "promise",
+      invoiceId: colInvoiceId, promisedDate: promiseDate,
+    },
+  });
+  expectStatus(r, 200, "record promise");
+  r = await alice.request("/api/collections", {
+    method: "POST",
+    json: { organizationId: colOrgId, action: "run" },
+  });
+  expectStatus(r, 200, "collections run during promise");
+  assert.equal(r.data.result.operationsCreated, 0,
+    "promise stops sequence: no PCAFE reminder operation");
+  ok("windykacja: obietnica płatności zatrzymuje sekwencję (0 operacji PCAFE)");
+
+  r = await alice.request("/api/collections", {
+    method: "POST",
+    json: {
+      organizationId: colOrgId, action: "payment",
+      invoiceId: colInvoiceId, amountMinor: 50000,
+    },
+  });
+  expectStatus(r, 201, "partial payment");
+  const alloc = r.data.result.allocation;
+  assert.equal(
+    alloc.costsMinor + alloc.interestMinor + alloc.principalMinor, 50000,
+    "allocation sums to payment");
+  assert.ok(alloc.interestMinor > 0, "interest allocated before principal");
+  assert.ok(alloc.principalMinor > 0, "principal reduced");
+  assert.equal(r.data.result.settled, false);
+  ok("windykacja: wpłata częściowa alokowana koszty → odsetki → kapitał");
+
+  r = await alice.request(`/api/collections?organizationId=${colOrgId}`);
+  const remaining = r.data.items.find((i) => i.invoiceId === colInvoiceId);
+  assert.ok(remaining.totalDueMinor > 0, "balance remains before settlement");
+  r = await alice.request("/api/collections", {
+    method: "POST",
+    json: {
+      organizationId: colOrgId, action: "payment",
+      invoiceId: colInvoiceId, amountMinor: remaining.totalDueMinor,
+    },
+  });
+  expectStatus(r, 201, "settlement payment");
+  assert.equal(r.data.result.settled, true, "case settled");
+  r = await alice.request("/api/collections", {
+    method: "POST",
+    json: { organizationId: colOrgId, action: "run" },
+  });
+  expectStatus(r, 200, "collections run after settlement");
+  assert.equal(r.data.result.operationsCreated, 0,
+    "settlement stops sequence");
+  r = await alice.request(`/api/collections?organizationId=${colOrgId}`);
+  const settledItem = r.data.items.find((i) => i.invoiceId === colInvoiceId);
+  assert.equal(settledItem.openPrincipalMinor, 0);
+  assert.equal(settledItem.caseStatus, "paid");
+  ok("windykacja: pełna spłata zamyka sprawę i zatrzymuje sekwencję");
+
+  r = await bob.request(`/api/collections?organizationId=${colOrgId}`);
+  expectStatus(r, 404, "collections tenant boundary");
+  ok("granica tenanta: obcy użytkownik nie widzi windykacji");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

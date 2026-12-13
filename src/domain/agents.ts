@@ -199,6 +199,8 @@ export interface AgentExtras {
   readonly annualTax?: AnnualTaxAgentContext | null;
   /** CRM counterparty risk context; absent in pure-domain tests. */
   readonly crm?: CrmAgentContext;
+  /** Collections context; absent in pure-domain tests. */
+  readonly collections?: CollectionsAgentContext;
 }
 
 export interface CrmAgentContext {
@@ -210,6 +212,19 @@ export interface CrmAgentContext {
   }[];
   readonly overdueTasks: number;
   readonly pipelineWeightedMinor: number;
+}
+
+export interface CollectionsAgentContext {
+  readonly overdueTotalMinor: number;
+  readonly overdueCount: number;
+  readonly over90Minor: number;
+  readonly badDebtEligibleCount: number;
+  readonly badDebtEligibleVatMinor: number;
+  readonly brokenPromises: number;
+  readonly dsoDays: number | null;
+  readonly topDebtors: readonly {
+    name: string; totalDueMinor: number; daysOverdue: number; number: string;
+  }[];
 }
 
 export interface AnnualTaxAgentContext {
@@ -1549,6 +1564,55 @@ export function crmFindings(extras: AgentExtras): FindingDraft[] {
   return findings;
 }
 
+/** CFO/GUARDIAN: collections ageing, bad-debt relief, broken promises. */
+export function collectionsFindings(extras: AgentExtras): FindingDraft[] {
+  const ctx = extras.collections;
+  if (!ctx) return [];
+  const findings: FindingDraft[] = [];
+  if (ctx.over90Minor > 0) {
+    findings.push({
+      agentId: "guardian",
+      type: "collections-over-90",
+      severity: "critical",
+      title: "Należności ponad 90 dni po terminie",
+      description: `${zl(ctx.over90Minor)} należności jest ponad 90 dni po terminie płatności. Najwięksi dłużnicy: ${ctx.topDebtors.map((d) => `${d.name} ${zl(d.totalDueMinor)} (${d.daysOverdue} dni)`).join(", ") || "brak danych"}.`,
+      evidence: ctx.topDebtors.map((d) => ({
+        kind: "invoice", id: d.number, label: d.name,
+      })),
+      recommendation:
+        "Wyślij ostateczne wezwanie, rozważ plan ratalny albo eskalację do windykacji zewnętrznej w module Windykacja.",
+      dedupeKey: "guardian:collections-over-90",
+    });
+  }
+  if (ctx.badDebtEligibleCount > 0) {
+    findings.push({
+      agentId: "cfo",
+      type: "collections-bad-debt-relief",
+      severity: "warning",
+      title: "Ulga na złe długi VAT do wykorzystania",
+      description: `${ctx.badDebtEligibleCount} faktur spełnia warunek 90 dni z art. 89a ustawy o VAT; VAT do korekty ok. ${zl(ctx.badDebtEligibleVatMinor)}. Korekta w JPK_V7 z KorektaPodstawyOpodt=1, bez GTU i bez WEW.`,
+      evidence: [{ kind: "invoice", id: "bad-debt", label: String(ctx.badDebtEligibleCount) }],
+      recommendation:
+        "Oznacz ulgę jako zastosowaną w module Windykacja i ujmij korektę w JPK_V7 za okres uprawdopodobnienia nieściągalności.",
+      dedupeKey: "cfo:collections-bad-debt",
+    });
+  }
+  if (ctx.brokenPromises > 0) {
+    findings.push({
+      agentId: "cfo",
+      type: "collections-broken-promises",
+      severity: "warning",
+      title: "Niedotrzymane obietnice płatności",
+      description: `${ctx.brokenPromises} obietnic płatności nie zostało dotrzymanych. Przeterminowane należności: ${zl(ctx.overdueTotalMinor)} (${ctx.overdueCount} faktur)${ctx.dsoDays !== null ? `, DSO ok. ${ctx.dsoDays} dni` : ""}.`,
+      evidence: [{ kind: "invoice", id: "promises", label: String(ctx.brokenPromises) }],
+      recommendation:
+        "Wznów sekwencję przypomnień, zażądaj przedpłaty przy kolejnych zamówieniach albo przekaż sprawę do eskalacji.",
+      dedupeKey: "cfo:collections-broken-promises",
+    });
+  }
+  return findings;
+}
+
 export function runAgentRules(
   agentId: AgentId,
   twin: DigitalTwin,
@@ -1557,11 +1621,14 @@ export function runAgentRules(
 ): FindingDraft[] {
   switch (agentId) {
     case "cfo":
-      return cfoFindings(twin, extras);
+      return [
+        ...cfoFindings(twin, extras),
+        ...collectionsFindings(extras).filter((f) => f.agentId === "cfo"),
+      ];
     case "future":
       return futureFindings(twin, forecast);
     case "guardian":
-      return [...guardianFindings(twin, extras), ...crmFindings(extras).filter((f) => f.agentId === "guardian")];
+      return [...guardianFindings(twin, extras), ...crmFindings(extras).filter((f) => f.agentId === "guardian"), ...collectionsFindings(extras).filter((f) => f.agentId === "guardian")];
     case "tax":
       return [...taxFindings(twin, extras), ...annualTaxFindings(twin, extras)];
     case "accountant":

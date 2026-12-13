@@ -827,6 +827,19 @@ async function executeTask(
       };
       break;
     }
+    case "collections-run": {
+      const { runCollections } = await import(
+        "@/server/collections/service"
+      );
+      const run = await runCollections(pool, organizationId, "agent:operator");
+      outcome = {
+        result: { ...run },
+        verifyNote: run.enabled
+          ? `Windykacja: przeskanowano ${run.scanned} należności, utworzono ${run.operationsCreated} operacji PCAFE przypomnień, pominięto ${run.skipped}, zatrzymano ${run.stopped}. Wysyłka wyłącznie mandatem albo decyzją człowieka.`
+          : "Windykacja wyłączona w ustawieniach — nic nie zakolejkowano ani nie wysłano.",
+      };
+      break;
+    }
     case "depreciation-monthly": {
       const { runDepreciation } = await import("@/server/assets/service");
       const period =

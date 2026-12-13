@@ -128,6 +128,13 @@ export interface BriefingInput {
     readonly status: string | null;
     readonly blockers: number;
   } | null;
+  readonly collections?: {
+    readonly overdueTotalMinor: number;
+    readonly overdueCount: number;
+    readonly over90Minor: number;
+    readonly badDebtEligibleCount: number;
+    readonly badDebtEligibleVatMinor: number;
+  } | null;
   readonly annualTaxReadiness?: {
     readonly form: string;
     readonly year: number;
@@ -368,6 +375,18 @@ function futureSection(input: BriefingInput): BriefingItem[] {
     items.push({
       text: phraseFor(input.language ?? "pl", "Przeterminowane należności: {0} faktur na {1}; najstarsza {2} dni po terminie.", twin.receivables.overdueCount, zl(twin.receivables.overdueMinor), Math.max(...twin.receivables.items.map((i) => i.daysOverdue))),
       severity: "warning",
+    });
+  }
+  if (input.collections && input.collections.badDebtEligibleCount > 0) {
+    items.push({
+      text: phraseFor(input.language ?? "pl", "Ulga na złe długi VAT (art. 89a): {0} faktur po 90 dniach, VAT do korekty {1} — oznacz w module Windykacja i ujmij w JPK_V7.", input.collections.badDebtEligibleCount, zl(input.collections.badDebtEligibleVatMinor)),
+      severity: "warning",
+    });
+  }
+  if (input.collections && input.collections.over90Minor > 0) {
+    items.push({
+      text: phraseFor(input.language ?? "pl", "Windykacja: {0} należności ponad 90 dni po terminie — rozważ ostateczne wezwanie albo eskalację.", zl(input.collections.over90Minor)),
+      severity: "critical",
     });
   }
   if (items.length === 0) {

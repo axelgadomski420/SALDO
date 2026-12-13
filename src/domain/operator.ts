@@ -32,6 +32,7 @@ export const OPERATOR_TASK_KINDS = [
   "depreciation-monthly",
   "ecommerce-sync",
   "ecommerce-stock-sync",
+  "collections-run",
 ] as const;
 
 export type OperatorTaskKind = (typeof OPERATOR_TASK_KINDS)[number];
@@ -63,6 +64,8 @@ export const OPERATOR_TASK_LABELS: Record<OperatorTaskKind, string> = {
     "Pobieranie zamówień ze sklepów Allegro/Shopify/WooCommerce (polling; bez poświadczeń zadanie zablokowane jawnie)",
   "ecommerce-stock-sync":
     "Synchronizacja stanów magazynowych do platform sklepowych z kolejki (idempotencja, konflikty jawne)",
+  "collections-run":
+    "Skan wymagalnych kroków sekwencji windykacyjnych — tworzy wyłącznie operacje PCAFE przypomnień (mandat albo człowiek), sam nie wysyła e-maili",
 };
 
 /** Kinds that must never run without a Stage IV mandate. */

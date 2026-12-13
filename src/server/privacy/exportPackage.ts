@@ -746,6 +746,48 @@ const ORG_AREAS: readonly {
            order by created_at`,
   },
   {
+    file: "data/collection-cases.json",
+    sql: `select id, sales_invoice_id, counterparty_id, status, pause_reason,
+                 paused_until::text as paused_until, dispute_note,
+                 bad_debt_relief_status, bad_debt_relief_period,
+                 bad_debt_relief_vat_minor, escalated_to, created_at
+            from collection_cases where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/collection-reminders.json",
+    sql: `select id, case_id, sales_invoice_id, step_offset_days, tone,
+                 scheduled_for::text as scheduled_for, status,
+                 recipient_email, subject, sent_at, error, skip_reason,
+                 created_at
+            from collection_reminders where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/collection-charges.json",
+    sql: `select id, case_id, sales_invoice_id, kind, amount_minor,
+                 paid_minor, period_from::text as period_from,
+                 period_to::text as period_to, eur_amount, fx_rate_date,
+                 fx_table_no, status, created_at
+            from collection_charges where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/collection-payments.json",
+    sql: `select id, case_id, sales_invoice_id, amount_minor,
+                 paid_on::text as paid_on, source, allocation, note,
+                 created_at
+            from collection_payments where organization_id = $1
+           order by paid_on`,
+  },
+  {
+    file: "data/collection-promises.json",
+    sql: `select id, case_id, promised_date::text as promised_date,
+                 amount_minor, note, status, created_at
+            from collection_promises where organization_id = $1
+           order by promised_date`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

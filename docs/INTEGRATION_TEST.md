@@ -60,7 +60,15 @@ GUS bez klucza jawnie nieskonfigurowane, limit kredytowy block odrzuca
 fakturę 422, import CSV z deduplikacją, scalanie duplikatu, zadanie
 i pipeline z wartością ważoną, granica tenanta; kroki weryfikacji
 wymagają SALDO_CRM_FIXTURE_FILE w aplikacji i SALDO_E2E_CRM_FIXTURE=1
-w teście — bez sieci do rejestrów) oraz P0-13 onboarding (świeża organizacja, kreator
+w teście — bez sieci do rejestrów), windykacja (faktura
+przeterminowana w kolejce z odsetkami i rekompensatą 40 EUR,
+przypomnienie przez capture e-mail i blokada duplikatu kroku, nota
+odsetkowa z Evidence ID, obietnica zatrzymuje sekwencję — 0 operacji
+PCAFE, wpłata częściowa alokowana koszty/odsetki/kapitał, spłata
+zamyka sprawę, granica tenanta; wysyłka wymaga
+SALDO_EMAIL_TEST_CAPTURE_FILE w aplikacji i
+SALDO_E2E_EMAIL_CAPTURE_FILE w teście, bez tego jawne 503) oraz
+P0-13 onboarding (świeża organizacja, kreator
 z zapisywanym postępem i pomijaniem, import historycznych faktur CSV:
 podgląd, wszystko-albo-nic z Evidence ID, import częściowy, deduplikacja
 wobec bazy, faktura `imported` z zablokowaną wysyłką do KSeF, saldo

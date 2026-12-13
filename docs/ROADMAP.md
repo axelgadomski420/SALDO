@@ -123,6 +123,21 @@
       kredytowy warn/block przy fakturze, notatki/zadania/oś czasu,
       pipeline ofert, ustalenia GUARDIAN/SCOUT, UI /crm PL/EN;
       kampanie i plik płaski MF poza zakresem
+- [x] Windykacja i przypomnienia (migracja 0021, docs/COLLECTIONS.md):
+      sekwencje per organizacja/kontrahent (przed terminem, w dniu, po
+      terminie, eskalacja tonu), szablony PL/EN, skan OPERATOR tworzy
+      wyłącznie operacje PCAFE (mandat/człowiek), zatrzymanie po
+      płatności/obietnicy/sporze, dziennik wysyłek, odsetki handlowe
+      NBP+10/+8 pp i ustawowe NBP+5,5 pp ze stawek obwieszczeń do
+      2026-12-31 (brak = jawna blokada), rekompensata 40/70/100 EUR
+      kursem NBP z miesiąca poprzedzającego wymagalność, noty
+      odsetkowe z Evidence ID i propozycją Wn 200/Ma 750, alokacja
+      wpłat koszty/odsetki/kapitał konfigurowalna, obietnice
+      kept/broken, spory/wstrzymania, plany ratalne, wezwanie
+      przedsądowe HTML/PDF, pakiet eskalacji PCAFE, ulga na złe długi
+      art. 89a (90 dni, dane do korekty JPK), aging/skuteczność/DSO,
+      ustalenia CFO/GUARDIAN i briefing, UI /collections PL/EN;
+      SMS/push, e-Sąd i natywny PDF poza zakresem
 - [ ] KSeF: sesje wsadowe, korekta zbiorcza, załączniki, tryb
       offline24/awaryjny, harmonogram synchronizacji
 - [x] Adapter bankowy w trybie odczytu: Salt Edge AIS v6 za interfejsem

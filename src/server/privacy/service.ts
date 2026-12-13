@@ -1033,6 +1033,9 @@ const HELD_TABLE_DELETES: readonly string[] = [
   "posting_rules",
   "accounts",
   "accounting_periods",
+  "collection_charges",
+  "collection_payments",
+  "collection_cases",
   "sales_invoice_lines",
   "sales_invoices",
   "document_extractions",
@@ -1160,6 +1163,16 @@ async function purgeOrganization(
       // itself follows the accounting legal hold below.
       "crm_activities",
       "crm_opportunities",
+      // Collections operational data; charges/payments follow the
+      // accounting legal hold with invoices below via cascade order:
+      // reminders/promises/installments/escalations/sequences/settings
+      // never survive purge.
+      "collection_reminders",
+      "collection_promises",
+      "collection_installments",
+      "collection_escalations",
+      "collection_sequences",
+      "collection_settings",
       "counterparty_verifications",
       "counterparty_contacts",
       "counterparty_bank_accounts",

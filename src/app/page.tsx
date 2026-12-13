@@ -37,6 +37,7 @@ export default async function HomePage() {
           <a href="/payroll">{translatePhrase(languageOf(locale), "Kadry i płace")}</a>
           <a href="/inventory">{translatePhrase(languageOf(locale), "Magazyn i zaliczki")}</a>
           <a href="/crm">{translatePhrase(languageOf(locale), "CRM i kontrahenci")}</a>
+          <a href="/collections">{translatePhrase(languageOf(locale), "Windykacja i przypomnienia")}</a>
           <a href="/ecommerce">{translatePhrase(languageOf(locale), "E-commerce i OSS")}</a>
           <a href="/reports">{tr("nav.reports")}</a>
           <a href="/statements">{translatePhrase(languageOf(locale), "Sprawozdania finansowe")}</a>

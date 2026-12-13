@@ -4191,6 +4191,15 @@ export const plPhrases = {
   "Rozlicz zaległości, zażądaj przedpłaty albo świadomie podnieś limit w CRM.": "Rozlicz zaległości, zażądaj przedpłaty albo świadomie podnieś limit w CRM.",
   "Skróć termin płatności, rozważ zaliczkę ZAL albo limit kredytowy w trybie blokady.": "Skróć termin płatności, rozważ zaliczkę ZAL albo limit kredytowy w trybie blokady.",
   "Dywersyfikuj bazę klientów i zabezpiecz warunki współpracy umową z terminem wypowiedzenia.": "Dywersyfikuj bazę klientów i zabezpiecz warunki współpracy umową z terminem wypowiedzenia.",
+  "Należności ponad 90 dni po terminie": "Należności ponad 90 dni po terminie",
+  "Wyślij ostateczne wezwanie, rozważ plan ratalny albo eskalację do windykacji zewnętrznej w module Windykacja.": "Wyślij ostateczne wezwanie, rozważ plan ratalny albo eskalację do windykacji zewnętrznej w module Windykacja.",
+  "Ulga na złe długi VAT do wykorzystania": "Ulga na złe długi VAT do wykorzystania",
+  "Oznacz ulgę jako zastosowaną w module Windykacja i ujmij korektę w JPK_V7 za okres uprawdopodobnienia nieściągalności.": "Oznacz ulgę jako zastosowaną w module Windykacja i ujmij korektę w JPK_V7 za okres uprawdopodobnienia nieściągalności.",
+  "Niedotrzymane obietnice płatności": "Niedotrzymane obietnice płatności",
+  "Wznów sekwencję przypomnień, zażądaj przedpłaty przy kolejnych zamówieniach albo przekaż sprawę do eskalacji.": "Wznów sekwencję przypomnień, zażądaj przedpłaty przy kolejnych zamówieniach albo przekaż sprawę do eskalacji.",
+  "Ulga na złe długi VAT (art. 89a): {0} faktur po 90 dniach, VAT do korekty {1} — oznacz w module Windykacja i ujmij w JPK_V7.": "Ulga na złe długi VAT (art. 89a): {0} faktur po 90 dniach, VAT do korekty {1} — oznacz w module Windykacja i ujmij w JPK_V7.",
+  "Windykacja: {0} należności ponad 90 dni po terminie — rozważ ostateczne wezwanie albo eskalację.": "Windykacja: {0} należności ponad 90 dni po terminie — rozważ ostateczne wezwanie albo eskalację.",
+  "Skan wymagalnych kroków sekwencji windykacyjnych — tworzy wyłącznie operacje PCAFE przypomnień (mandat albo człowiek), sam nie wysyła e-maili": "Skan wymagalnych kroków sekwencji windykacyjnych — tworzy wyłącznie operacje PCAFE przypomnień (mandat albo człowiek), sam nie wysyła e-maili",
 } as const;
 
 export type PhraseKey = keyof typeof plPhrases;
@@ -8379,4 +8388,13 @@ export const enPhrases: Record<PhraseKey, string> = {
   "Rozlicz zaległości, zażądaj przedpłaty albo świadomie podnieś limit w CRM.": "Settle arrears, request prepayment, or deliberately raise the limit in CRM.",
   "Skróć termin płatności, rozważ zaliczkę ZAL albo limit kredytowy w trybie blokady.": "Shorten payment terms, consider an advance invoice (ZAL) or a blocking credit limit.",
   "Dywersyfikuj bazę klientów i zabezpiecz warunki współpracy umową z terminem wypowiedzenia.": "Diversify the customer base and secure terms with a notice-period contract.",
+  "Należności ponad 90 dni po terminie": "Receivables over 90 days overdue",
+  "Wyślij ostateczne wezwanie, rozważ plan ratalny albo eskalację do windykacji zewnętrznej w module Windykacja.": "Send a final demand, consider an installment plan or escalate to external collections in the Collections module.",
+  "Ulga na złe długi VAT do wykorzystania": "VAT bad-debt relief available",
+  "Oznacz ulgę jako zastosowaną w module Windykacja i ujmij korektę w JPK_V7 za okres uprawdopodobnienia nieściągalności.": "Mark the relief as applied in the Collections module and include the correction in JPK_V7 for the period irrecoverability was substantiated.",
+  "Niedotrzymane obietnice płatności": "Broken payment promises",
+  "Wznów sekwencję przypomnień, zażądaj przedpłaty przy kolejnych zamówieniach albo przekaż sprawę do eskalacji.": "Resume the reminder sequence, require prepayment on future orders or escalate the case.",
+  "Ulga na złe długi VAT (art. 89a): {0} faktur po 90 dniach, VAT do korekty {1} — oznacz w module Windykacja i ujmij w JPK_V7.": "VAT bad-debt relief (art. 89a): {0} invoices past 90 days, VAT to correct {1} — mark it in the Collections module and include it in JPK_V7.",
+  "Windykacja: {0} należności ponad 90 dni po terminie — rozważ ostateczne wezwanie albo eskalację.": "Collections: {0} of receivables over 90 days overdue — consider a final demand or escalation.",
+  "Skan wymagalnych kroków sekwencji windykacyjnych — tworzy wyłącznie operacje PCAFE przypomnień (mandat albo człowiek), sam nie wysyła e-maili": "Scan of due collections sequence steps — creates only PCAFE reminder operations (mandate or human), never sends email itself",
 };

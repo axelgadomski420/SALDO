@@ -702,10 +702,27 @@ async function planSubject(
     const dueDate = invoice.payment_due_date
       ? String(invoice.payment_due_date).slice(0, 10)
       : null;
+    const draftSubject =
+      typeof params.draftSubject === "string" &&
+      params.draftSubject.trim().length > 0 &&
+      params.draftSubject.length <= 300
+        ? params.draftSubject
+        : null;
+    const draftBody =
+      typeof params.draftBody === "string" &&
+      params.draftBody.trim().length > 0 &&
+      params.draftBody.length <= 5000
+        ? params.draftBody
+        : null;
+    const requestedAmount =
+      typeof params.amountMinor === "number" &&
+      Number.isInteger(params.amountMinor) && params.amountMinor > 0
+        ? params.amountMinor
+        : null;
     return {
       subjectType: "sales-invoice",
       subjectId,
-      amountMinor: Number(invoice.gross_minor),
+      amountMinor: requestedAmount ?? Number(invoice.gross_minor),
       counterpartyNip: (invoice.buyer_nip as string | null) ?? null,
       counterpartyLabel: invoice.buyer_name as string,
       confidence: 1,
@@ -715,12 +732,19 @@ async function planSubject(
         grossMinor: Number(invoice.gross_minor),
         dueDate,
         recipientEmail,
-        draftSubject: `Przypomnienie o płatności — faktura ${invoice.number as string}`,
+        draftSubject:
+          draftSubject ??
+          `Przypomnienie o płatności — faktura ${invoice.number as string}`,
         draftBody:
-          `Dzień dobry,\n\nprzypominamy o płatności za fakturę ${invoice.number as string} ` +
+          draftBody ??
+          (`Dzień dobry,\n\nprzypominamy o płatności za fakturę ${invoice.number as string} ` +
           `na kwotę ${zl(Number(invoice.gross_minor))}` +
           `${dueDate ? ` z terminem ${dueDate}` : ""}. ` +
-          "Jeśli płatność została już wykonana, prosimy zignorować tę wiadomość.\n\nZ poważaniem",
+          "Jeśli płatność została już wykonana, prosimy zignorować tę wiadomość.\n\nZ poważaniem"),
+        collectionReminderId:
+          typeof params.collectionReminderId === "string"
+            ? params.collectionReminderId
+            : null,
       },
       evidence,
       evidenceComplete: true,
@@ -1601,6 +1625,16 @@ export async function executeOperation(
         text: plan.draftBody as string,
       });
       const verified = Boolean(sent.messageId);
+      if (typeof plan.collectionReminderId === "string") {
+        await pool.query(
+          `update collection_reminders
+              set status = $2, sent_at = case when $2 = 'sent' then now() else sent_at end,
+                  message_id = $3
+            where id = $1 and organization_id = $4`,
+          [plan.collectionReminderId, verified ? "sent" : "failed",
+           sent.messageId ?? null, input.organizationId],
+        ).catch(() => undefined);
+      }
       const done = await finishOperation(
         pool,
         operation,

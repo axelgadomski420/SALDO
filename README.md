@@ -216,6 +216,16 @@ płatniczy z jawnymi składnikami, limity kredytowe warn/block przy
 fakturze, notatki/zadania/przypomnienia, oś czasu i pipeline ofert —
 ekran /crm, szczegóły w
 [docs/CRM_COUNTERPARTIES.md](docs/CRM_COUNTERPARTIES.md).
+Windykacja i przypomnienia: sekwencje per organizacja/kontrahent
+z eskalacją tonu i szablonami PL/EN, automatyczna wysyłka wyłącznie
+mandatem PCAFE (skan OPERATOR tworzy operacje, nie e-maile), odsetki
+handlowe i ustawowe ze stawek obwieszczeń z datami (brak stawki =
+jawna blokada), rekompensata 40/70/100 EUR kursem NBP, noty
+odsetkowe z Evidence ID, alokacja wpłat koszty/odsetki/kapitał,
+obietnice z monitoringiem, spory, plany ratalne, wezwania
+przedsądowe, pakiety eskalacji i ulga na złe długi VAT art. 89a —
+ekran /collections, szczegóły w
+[docs/COLLECTIONS.md](docs/COLLECTIONS.md).
 Kolektyw domykają OPERATOR i LEARNING: OPERATOR wykonuje
 z kolejki wyłącznie bezpieczne operacje wewnętrzne (odświeżanie ustaleń,
 propozycje dekretacji, briefing, raport miesięczny, ocena prognoz, kursy
