@@ -26,6 +26,7 @@ import {
 } from "@/server/ngo/service";
 import { latestFxRates } from "@/server/fx";
 import { fixedAssetsNetMinor } from "@/server/assets/service";
+import { inventorySummary } from "@/server/inventory/service";
 import { payrollContext } from "@/server/payroll/service";
 import { jpkReadiness } from "@/server/tax/jpk";
 import { statementReadiness } from "@/server/statements/service";
@@ -161,7 +162,12 @@ export async function loadTwinBundle(
         grossMinor: Number(row.gross_minor) + (correction?.gross ?? 0),
         vatMinor: Number(row.vat_minor) + (correction?.vat ?? 0),
         status: row.status as string,
-        paidMinor: Number(row.paid_minor),
+        // An advance invoice documents money already received: it is
+        // never an open receivable. The settlement remainder is.
+        paidMinor:
+          row.document_type === "advance"
+            ? Number(row.gross_minor) + (correction?.gross ?? 0)
+            : Number(row.paid_minor),
       };
     });
 
@@ -221,6 +227,14 @@ export async function loadTwinBundle(
       bankingLastSyncAt: bankingLastSync ?? null,
     },
     grantFirewall,
+    inventory: await inventorySummary(pool, organizationId)
+      .then((summary) => ({
+        valueMinor: summary.valueMinor,
+        productCount: summary.productCount,
+        warehouseCount: summary.warehouseCount,
+        lowStockCount: summary.lowStock.length,
+      }))
+      .catch(() => undefined),
     fixedAssets: await fixedAssetsNetMinor(
       pool,
       organizationId,

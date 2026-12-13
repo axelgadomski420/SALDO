@@ -321,21 +321,31 @@ export async function saveTaxSettings(
 interface SalesRow {
   id: string;
   number: string;
+  /** VAT tax-point date (advance: receipt, settlement: delivery). */
   date: string;
   netMinor: number;
   vatMinor: number;
   status: string;
+  /** Income-tax revenue and its date: advances are not revenue; the
+   * settlement recognises the full order net at delivery. */
+  revenueNetMinor: number;
+  revenueDate: string;
 }
 interface PurchaseRow {
   documentId: string;
   evidenceId: string;
   invoiceNumber: string | null;
   sellerName: string | null;
+  /** Input-VAT date (advance: receipt, settlement: delivery/receipt). */
   date: string | null;
   netMinor: number;
   vatMinor: number;
   grossMinor: number;
   currency: string | null;
+  /** Income-tax cost and its date: advance paid is not a cost; the
+   * settlement recognises the full net at delivery. */
+  costNetMinor: number;
+  costDate: string | null;
 }
 interface DocumentCandidate {
   id: string;
@@ -377,15 +387,28 @@ export async function loadTaxData(
   const assetDocuments = await assetSourceDocumentIds(pool, organizationId);
   const [sales, purchases, documents, transactions, depreciation] = await Promise.all([
     pool.query(
-      `select id, number,
+      `select id, number, document_type, correction_target_kind,
               (case when document_type = 'correction'
                     then vat_settlement_date
+                    when document_type = 'advance'
+                    then coalesce(advance_received_date, issue_date)
                     else coalesce(sale_date, issue_date) end)::text as date,
               coalesce(base_net_minor, net_minor) as net_minor,
-              coalesce(base_vat_minor, vat_minor) as vat_minor, status
+              coalesce(base_vat_minor, vat_minor) as vat_minor, status,
+              (case
+                 when document_type = 'advance' then 0
+                 when document_type = 'settlement'
+                   then coalesce(order_total_net_minor, net_minor)
+                 when document_type = 'correction'
+                      and correction_target_kind = 'advance' then 0
+                 else coalesce(base_net_minor, net_minor) end) as revenue_net_minor,
+              (case when document_type = 'correction'
+                    then vat_settlement_date
+                    else coalesce(sale_date, issue_date) end)::text
+                as revenue_date
          from sales_invoices
         where organization_id = $1
-          and ((document_type = 'invoice'
+          and ((document_type in ('invoice', 'advance', 'settlement')
                 and status in ('draft', 'sending', 'sent', 'accepted',
                                'needs_reconciliation', 'imported'))
                or (document_type = 'correction'
@@ -396,11 +419,23 @@ export async function loadTaxData(
     ),
     pool.query(
       `select p.document_id, d.evidence_id, p.invoice_number, p.seller_name,
+              p.document_type,
               (case when p.document_type = 'correction'
                     then p.vat_settlement_date
+                    when p.document_type in ('advance', 'settlement')
+                    then coalesce(p.received_date, p.sale_date, p.issue_date)
                     else coalesce(p.sale_date, p.issue_date) end)::text as date,
               p.base_net_minor as net_minor, p.base_vat_minor as vat_minor,
-              p.base_gross_minor as gross_minor, p.currency
+              p.base_gross_minor as gross_minor, p.currency,
+              (case
+                 when p.document_type = 'advance' then 0
+                 when p.document_type = 'settlement'
+                   then coalesce(p.full_net_minor, p.base_net_minor, 0)
+                 else coalesce(p.base_net_minor, 0) end) as cost_net_minor,
+              (case when p.document_type = 'correction'
+                    then p.vat_settlement_date
+                    else coalesce(p.sale_date, p.issue_date) end)::text
+                as cost_date
          from purchase_invoice_data p
          join documents d on d.id = p.document_id
         where p.organization_id = $1 and p.extraction_status = 'extracted'
@@ -456,6 +491,8 @@ export async function loadTaxData(
       vatMinor: Number(row.vat_minor ?? 0),
       grossMinor: Number(row.gross_minor ?? 0),
       currency: (row.currency as string | null) ?? null,
+      costNetMinor: Number(row.cost_net_minor ?? 0),
+      costDate: (row.cost_date as string | null) ?? null,
     }),
   );
   return {
@@ -466,6 +503,8 @@ export async function loadTaxData(
       netMinor: Number(row.net_minor),
       vatMinor: Number(row.vat_minor),
       status: row.status as string,
+      revenueNetMinor: Number(row.revenue_net_minor ?? row.net_minor),
+      revenueDate: (row.revenue_date as string | null) ?? (row.date as string),
     })),
     // Foreign purchases enter VAT/income only with a PLN equivalent
     // converted at the art. 31a NBP rate; unvalued rows stay explicit.
@@ -510,14 +549,14 @@ const inRange = (date: string | null, start: string, end: string) =>
 function incomeData(data: TaxData, range: PeriodRange): IncomeData {
   const yearStart = `${range.year}-01-01`;
   const salesYtd = data.sales.filter(
-    (s) => inRange(s.date, yearStart, range.endDate),
+    (s) => inRange(s.revenueDate, yearStart, range.endDate),
   );
   const salesPeriod = data.sales.filter(
     (s) =>
-      inRange(s.date, range.startDate, range.endDate),
+      inRange(s.revenueDate, range.startDate, range.endDate),
   );
   const purchasesYtd = data.purchases.filter((p) =>
-    inRange(p.date, yearStart, range.endDate),
+    inRange(p.costDate, yearStart, range.endDate),
   );
   const bankCosts = data.transactions.filter(
     (t) =>
@@ -534,10 +573,12 @@ function incomeData(data: TaxData, range: PeriodRange): IncomeData {
       t.category !== "own_transfer",
   );
   return {
-    revenueYtdMinor: salesYtd.reduce((sum, s) => sum + s.netMinor, 0),
-    revenuePeriodMinor: salesPeriod.reduce((sum, s) => sum + s.netMinor, 0),
+    revenueYtdMinor: salesYtd.reduce((sum, s) => sum + s.revenueNetMinor, 0),
+    revenuePeriodMinor: salesPeriod.reduce(
+      (sum, s) => sum + s.revenueNetMinor, 0,
+    ),
     documentedCostsYtdMinor: purchasesYtd.reduce(
-      (sum, p) => sum + p.netMinor,
+      (sum, p) => sum + p.costNetMinor,
       0,
     ),
     bankCostsYtdMinor: bankCosts.reduce((sum, t) => sum + -t.amountMinor, 0),
@@ -562,7 +603,7 @@ function incomeEvidence(data: TaxData, range: PeriodRange): CalculationEvidence[
   const yearStart = `${range.year}-01-01`;
   return [
     ...data.sales
-      .filter((s) => inRange(s.date, yearStart, range.endDate))
+      .filter((s) => inRange(s.revenueDate, yearStart, range.endDate))
       .slice(0, 25)
       .map((s) => ({
         kind: "sales-invoice" as const,
@@ -571,7 +612,7 @@ function incomeEvidence(data: TaxData, range: PeriodRange): CalculationEvidence[
         evidenceId: null,
       })),
     ...data.purchases
-      .filter((p) => inRange(p.date, yearStart, range.endDate))
+      .filter((p) => inRange(p.costDate, yearStart, range.endDate))
       .slice(0, 25)
       .map((p) => ({
         kind: "purchase-document" as const,
@@ -586,11 +627,11 @@ function incomeEvidence(data: TaxData, range: PeriodRange): CalculationEvidence[
 function monthIncome(data: TaxData, month: string): number {
   const range = parsePeriod(month) as PeriodRange;
   const revenue = data.sales
-    .filter((s) => inRange(s.date, range.startDate, range.endDate))
-    .reduce((sum, s) => sum + s.netMinor, 0);
+    .filter((s) => inRange(s.revenueDate, range.startDate, range.endDate))
+    .reduce((sum, s) => sum + s.revenueNetMinor, 0);
   const documented = data.purchases
-    .filter((p) => inRange(p.date, range.startDate, range.endDate))
-    .reduce((sum, p) => sum + p.netMinor, 0);
+    .filter((p) => inRange(p.costDate, range.startDate, range.endDate))
+    .reduce((sum, p) => sum + p.costNetMinor, 0);
   const bank = data.transactions
     .filter(
       (t) =>

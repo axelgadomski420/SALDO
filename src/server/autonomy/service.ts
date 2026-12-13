@@ -628,7 +628,7 @@ async function planSubject(
       if (action === "send-correction-ksef" && !isCorrection) {
         throw new AutonomyError(
           422,
-          "Akcja send-correction-ksef dotyczy wyłącznie faktury korygującej (KOR).",
+          "Akcja send-correction-ksef dotyczy wyłącznie faktury korygującej (KOR/KOR_ZAL/KOR_ROZ).",
         );
       }
       if (action === "send-invoice-ksef" && isCorrection) {

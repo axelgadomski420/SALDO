@@ -189,11 +189,17 @@ export async function loadScoutContext(
               (case when document_type = 'correction'
                     then coalesce(vat_settlement_date, issue_date)
                     else issue_date end)::text as issue_date,
-              coalesce(base_net_minor, net_minor) as net_minor,
+              (case
+                 when document_type = 'advance' then 0
+                 when document_type = 'settlement'
+                   then coalesce(order_total_net_minor, net_minor)
+                 when document_type = 'correction'
+                      and correction_target_kind = 'advance' then 0
+                 else coalesce(base_net_minor, net_minor) end) as net_minor,
               coalesce(base_gross_minor, gross_minor) as gross_minor, status
          from sales_invoices
         where organization_id = $1
-          and (document_type = 'invoice'
+          and (document_type in ('invoice', 'advance', 'settlement')
                or status in ('accepted', 'issued_offline', 'imported'))
           and issue_date > $2::date - interval '400 days'`,
       [organizationId, twin.asOf],
@@ -233,6 +239,10 @@ export async function loadScoutContext(
     outflow90Minor: twin.flows.outflow90Minor,
     overdueReceivablesMinor: twin.receivables.overdueMinor,
     overdueReceivablesCount: twin.receivables.overdueCount,
+    lowStock: await import("@/server/inventory/service")
+      .then((m) => m.inventorySummary(pool, organizationId))
+      .then((summary) => summary.lowStock)
+      .catch(() => []),
   });
 
   const fx = fxExposureSignal(

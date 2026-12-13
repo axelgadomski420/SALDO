@@ -151,7 +151,8 @@ export interface FindingEvidence {
     | "learning-proposal"
     | "fixed-asset"
     | "payroll"
-    | "financial-statement";
+    | "financial-statement"
+    | "inventory-item";
   readonly id: string;
   readonly label: string;
 }

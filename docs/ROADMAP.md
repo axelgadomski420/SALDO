@@ -88,9 +88,20 @@
       agent TAX i briefing, UI /taxes/annual PL/EN; bez wysyłki
       e-Deklaracji, XML bez walidacji XSD, wspólne rozliczenie
       małżonków poza zakresem
-- [ ] KSeF: sesje wsadowe, korekty zaliczkowe/rozliczające
-      (KOR_ZAL/KOR_ROZ), korekta zbiorcza, załączniki, tryb offline24/
-      awaryjny, harmonogram synchronizacji
+- [x] Magazyn i faktury zaliczkowe (migracja 0018,
+      docs/INVENTORY_ADVANCES.md): produkty/SKU/GTU, magazyny,
+      dokumenty PZ/WZ/RW/PW/MM i korekty inwentaryzacyjne, wycena
+      FIFO/średnia ważona per organizacja, blokada stanu ujemnego,
+      COGS propozycją dekretacji, PZ z faktury zakupowej, WZ do
+      faktury (też automatyczne po KSeF), zamówienia, ZAL/ROZ FA(3)
+      z Zamowienie/FakturaZaliczkowa i wysyłką KSeF, korekty
+      KOR_ZAL/KOR_ROZ, VAT okresów bez podwójnego liczenia
+      w rejestrach/JPK, konta 241/242/300/731, alerty niskiego stanu
+      SCOUT, zapasy w bilansie/twinie, UI /inventory PL/EN, import
+      produktów CSV; bez ZaliczkaCzesciowa (ten sam miesiąc / wiele
+      zaliczek na jednej ZAL), XML bez walidacji XSD
+- [ ] KSeF: sesje wsadowe, korekta zbiorcza, załączniki, tryb
+      offline24/awaryjny, harmonogram synchronizacji
 - [x] Adapter bankowy w trybie odczytu: Salt Edge AIS v6 za interfejsem
       BankingProvider (zgoda przez redirect, rachunki/salda/transakcje),
       import wyciągów MT940/CSV przez pipeline dokumentów, kategoryzacja

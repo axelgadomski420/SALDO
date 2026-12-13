@@ -25,7 +25,14 @@ export type ProposalSourceType =
   | "fixed-asset-acquisition"
   | "fixed-asset-depreciation"
   | "fixed-asset-disposal"
-  | "payroll-run";
+  | "payroll-run"
+  | "sales-advance"
+  | "sales-settlement"
+  | "purchase-advance"
+  | "purchase-settlement"
+  | "stock-receipt"
+  | "stock-issue"
+  | "stock-adjustment";
 
 export interface ProposalEvidence {
   readonly kind: "sales-invoice" | "document" | "transaction";
@@ -626,5 +633,252 @@ export function fxDifferenceProposal(input: {
     counterpartyKey: null,
     counterpartyLabel: null,
     costAccountCode: input.direction === "loss" ? input.debitAccount : null,
+  };
+}
+
+/* ------------------- advances and inventory proposals ------------------- */
+/**
+ * Advance received (ZAL): the money is not revenue yet.
+ * Wn Rozrachunki z odbiorcami (brutto zaliczki) / Ma Zaliczki otrzymane
+ * (netto) / Ma VAT należny. Entry date = advance receipt date.
+ */
+export function salesAdvanceProposal(input: {
+  invoiceId: string;
+  number: string;
+  buyerName: string;
+  buyerNip: string | null;
+  receivedDate: string;
+  netMinor: number;
+  vatMinor: number;
+  grossMinor: number;
+  xmlDocumentId: string | null;
+  xmlEvidenceId: string | null;
+}): ProposalDraft {
+  return {
+    sourceType: "sales-advance",
+    sourceId: input.invoiceId,
+    sourceKey: `sales-advance:${input.invoiceId}`,
+    entryDate: input.receivedDate,
+    period: periodOf(input.receivedDate),
+    description: `Faktura zaliczkowa ${input.number} — ${input.buyerName}`,
+    lines: compact([
+      signedLine(CORE_ACCOUNTS.receivables, "debit", input.grossMinor),
+      signedLine(CORE_ACCOUNTS.advancesReceived, "credit", input.netMinor),
+      signedLine(CORE_ACCOUNTS.vatOutput, "credit", input.vatMinor),
+    ]),
+    justification:
+      "Zaliczka otrzymana: Wn Rozrachunki z odbiorcami (brutto) / Ma Zaliczki otrzymane (netto) / Ma VAT należny. " +
+      "Zaliczka nie jest przychodem — przychód powstanie przy dostawie (faktura rozliczeniowa ROZ). " +
+      "Obowiązek podatkowy VAT z chwilą otrzymania zaliczki (art. 19a ust. 8).",
+    evidence: [
+      {
+        kind: "sales-invoice",
+        id: input.invoiceId,
+        label: `Faktura zaliczkowa ${input.number}`,
+        evidenceId: input.xmlEvidenceId,
+      },
+      ...(input.xmlDocumentId
+        ? [{ kind: "document" as const, id: input.xmlDocumentId, label: "XML faktury zaliczkowej (KSeF)", evidenceId: input.xmlEvidenceId }]
+        : []),
+    ],
+    confidence: 0.95,
+    counterpartyKey: counterpartyKey(input.buyerNip, input.buyerName),
+    counterpartyLabel: input.buyerName,
+    costAccountCode: null,
+  };
+}
+
+/**
+ * Settlement invoice (ROZ): revenue in full at delivery, advances
+ * released, VAT only on the remainder.
+ * Wn Rozrachunki z odbiorcami (dopłata brutto) + Wn Zaliczki otrzymane
+ * (netto zaliczek) / Ma Przychody (netto pełne) / Ma VAT należny (reszta).
+ */
+export function salesSettlementProposal(input: {
+  invoiceId: string;
+  number: string;
+  buyerName: string;
+  buyerNip: string | null;
+  saleDate: string;
+  fullNetMinor: number;
+  priorAdvanceNetMinor: number;
+  vatMinor: number;
+  amountDueMinor: number;
+  xmlDocumentId: string | null;
+  xmlEvidenceId: string | null;
+}): ProposalDraft {
+  return {
+    sourceType: "sales-settlement",
+    sourceId: input.invoiceId,
+    sourceKey: `sales-settlement:${input.invoiceId}`,
+    entryDate: input.saleDate,
+    period: periodOf(input.saleDate),
+    description: `Faktura rozliczeniowa ${input.number} — ${input.buyerName}`,
+    lines: compact([
+      signedLine(CORE_ACCOUNTS.receivables, "debit", input.amountDueMinor),
+      signedLine(CORE_ACCOUNTS.advancesReceived, "debit", input.priorAdvanceNetMinor),
+      signedLine(CORE_ACCOUNTS.revenue, "credit", input.fullNetMinor),
+      signedLine(CORE_ACCOUNTS.vatOutput, "credit", input.vatMinor),
+    ]),
+    justification:
+      "Rozliczenie zaliczek przy dostawie: Wn Rozrachunki z odbiorcami (dopłata) + Wn Zaliczki otrzymane (netto zaliczek) / " +
+      "Ma Przychody ze sprzedaży (pełne netto) / Ma VAT należny (tylko od reszty — VAT od zaliczek rozliczony przy ich otrzymaniu).",
+    evidence: [
+      {
+        kind: "sales-invoice",
+        id: input.invoiceId,
+        label: `Faktura rozliczeniowa ${input.number}`,
+        evidenceId: input.xmlEvidenceId,
+      },
+      ...(input.xmlDocumentId
+        ? [{ kind: "document" as const, id: input.xmlDocumentId, label: "XML faktury rozliczeniowej (KSeF)", evidenceId: input.xmlEvidenceId }]
+        : []),
+    ],
+    confidence: 0.95,
+    counterpartyKey: counterpartyKey(input.buyerNip, input.buyerName),
+    counterpartyLabel: input.buyerName,
+    costAccountCode: null,
+  };
+}
+
+/** Advance paid to a supplier (purchase ZAL): not a cost yet. */
+export function purchaseAdvanceProposal(input: {
+  documentId: string;
+  evidenceId: string;
+  invoiceNumber: string | null;
+  sellerName: string | null;
+  sellerNip: string | null;
+  date: string;
+  netMinor: number;
+  vatMinor: number;
+  grossMinor: number;
+}): ProposalDraft {
+  const label = input.invoiceNumber ?? input.evidenceId;
+  return {
+    sourceType: "purchase-advance",
+    sourceId: input.documentId,
+    sourceKey: `purchase-advance:${input.documentId}`,
+    entryDate: input.date,
+    period: periodOf(input.date),
+    description: `Faktura zaliczkowa zakupowa ${label}${input.sellerName ? ` — ${input.sellerName}` : ""}`,
+    lines: compact([
+      signedLine(CORE_ACCOUNTS.advancesPaid, "debit", input.netMinor),
+      signedLine(CORE_ACCOUNTS.vatInput, "debit", input.vatMinor),
+      signedLine(CORE_ACCOUNTS.payables, "credit", input.grossMinor),
+    ]),
+    justification:
+      "Zaliczka wpłacona: Wn Zaliczki wpłacone (netto) / Wn VAT naliczony / Ma Rozrachunki z dostawcami (brutto). " +
+      "Zaliczka nie jest kosztem — koszt powstanie przy dostawie (faktura rozliczeniowa).",
+    evidence: [{ kind: "document", id: input.documentId, label: `Faktura zaliczkowa zakupowa ${label}`, evidenceId: input.evidenceId }],
+    confidence: 0.9,
+    counterpartyKey: counterpartyKey(input.sellerNip, input.sellerName),
+    counterpartyLabel: input.sellerName,
+    costAccountCode: null,
+  };
+}
+
+/** Purchase settlement (ROZ): full cost at delivery, advance released. */
+export function purchaseSettlementProposal(input: {
+  documentId: string;
+  evidenceId: string;
+  invoiceNumber: string | null;
+  sellerName: string | null;
+  sellerNip: string | null;
+  date: string;
+  fullNetMinor: number;
+  priorAdvanceNetMinor: number;
+  vatMinor: number;
+  amountDueMinor: number;
+  costAccountCode: string;
+}): ProposalDraft {
+  const label = input.invoiceNumber ?? input.evidenceId;
+  return {
+    sourceType: "purchase-settlement",
+    sourceId: input.documentId,
+    sourceKey: `purchase-settlement:${input.documentId}`,
+    entryDate: input.date,
+    period: periodOf(input.date),
+    description: `Faktura rozliczeniowa zakupowa ${label}${input.sellerName ? ` — ${input.sellerName}` : ""}`,
+    lines: compact([
+      signedLine(input.costAccountCode, "debit", input.fullNetMinor),
+      signedLine(CORE_ACCOUNTS.vatInput, "debit", input.vatMinor),
+      signedLine(CORE_ACCOUNTS.payables, "credit", input.amountDueMinor),
+      signedLine(CORE_ACCOUNTS.advancesPaid, "credit", input.priorAdvanceNetMinor),
+    ]),
+    justification:
+      `Rozliczenie zaliczki przy dostawie: Wn konto kosztowe ${input.costAccountCode} (pełne netto) / Wn VAT naliczony (tylko od reszty) / ` +
+      "Ma Rozrachunki z dostawcami (dopłata) / Ma Zaliczki wpłacone (netto zaliczek).",
+    evidence: [{ kind: "document", id: input.documentId, label: `Faktura rozliczeniowa zakupowa ${label}`, evidenceId: input.evidenceId }],
+    confidence: 0.9,
+    counterpartyKey: counterpartyKey(input.sellerNip, input.sellerName),
+    counterpartyLabel: input.sellerName,
+    costAccountCode: null,
+  };
+}
+
+/**
+ * Warehouse movement proposal. PZ: Wn Towary / Ma Rozliczenie zakupu.
+ * WZ (COGS): Wn Wartość sprzedanych towarów / Ma Towary.
+ * RW: Wn Zużycie materiałów / Ma Towary. PW: Wn Towary / Ma Pozostałe
+ * przychody operacyjne. COUNT shortage: Wn Pozostałe koszty operacyjne
+ * / Ma Towary; surplus reversed. MM within one goods account: no lines
+ * (caller skips the proposal).
+ */
+export function stockMovementProposal(input: {
+  movementId: string;
+  documentNumber: string;
+  movementType: "PZ" | "WZ" | "RW" | "PW" | "MM" | "COUNT";
+  productName: string;
+  warehouseName: string;
+  occurredOn: string;
+  /** Signed stock value change in grosze. */
+  valueMinor: number;
+  valuationMethod: "fifo" | "average";
+  evidenceDocumentId: string | null;
+  evidenceId: string | null;
+}): ProposalDraft | null {
+  const amount = Math.abs(input.valueMinor);
+  if (amount === 0 || input.movementType === "MM") return null;
+  const goods = CORE_ACCOUNTS.goods;
+  const linesByType: Record<string, JournalLine[]> = {
+    PZ: compact([signedLine(goods, "debit", amount), signedLine(CORE_ACCOUNTS.purchaseSettlement, "credit", amount)]),
+    WZ: compact([signedLine(CORE_ACCOUNTS.cogs, "debit", amount), signedLine(goods, "credit", amount)]),
+    RW: compact([signedLine(CORE_ACCOUNTS.materials, "debit", amount), signedLine(goods, "credit", amount)]),
+    PW: compact([signedLine(goods, "debit", amount), signedLine("760", "credit", amount)]),
+    COUNT:
+      input.valueMinor < 0
+        ? compact([signedLine("761", "debit", amount), signedLine(goods, "credit", amount)])
+        : compact([signedLine(goods, "debit", amount), signedLine("760", "credit", amount)]),
+  };
+  const labels: Record<string, string> = {
+    PZ: "Przyjęcie zewnętrzne (PZ)",
+    WZ: "Wydanie zewnętrzne (WZ) — koszt własny sprzedaży",
+    RW: "Rozchód wewnętrzny (RW)",
+    PW: "Przyjęcie wewnętrzne (PW)",
+    COUNT: "Korekta inwentaryzacyjna",
+  };
+  return {
+    sourceType:
+      input.movementType === "PZ" || input.movementType === "PW"
+        ? "stock-receipt"
+        : input.movementType === "COUNT"
+          ? "stock-adjustment"
+          : "stock-issue",
+    sourceId: input.movementId,
+    sourceKey: `stock-movement:${input.movementId}`,
+    entryDate: input.occurredOn,
+    period: periodOf(input.occurredOn),
+    description: `${labels[input.movementType]} ${input.documentNumber} — ${input.productName} (${input.warehouseName})`,
+    lines: linesByType[input.movementType] ?? [],
+    justification:
+      `Dokument magazynowy ${input.documentNumber}: wycena ${input.valuationMethod === "fifo" ? "FIFO" : "średnia ważona"}, ` +
+      "wartość deterministycznie w groszach z ewidencji magazynowej. Propozycja — księguje człowiek albo mandat PCAFE.",
+    evidence: input.evidenceDocumentId
+      ? [{ kind: "document", id: input.evidenceDocumentId, label: `Dokument magazynowy ${input.documentNumber}`, evidenceId: input.evidenceId }]
+      : [],
+    confidence: 0.95,
+    counterpartyKey: null,
+    counterpartyLabel: null,
+    costAccountCode: null,
   };
 }

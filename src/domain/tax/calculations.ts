@@ -823,6 +823,10 @@ export interface PurchaseInvoiceExtraction {
   readonly correctedKsefNumber: string | null;
   /** Number of DaneFaKorygowanej entries (>1 = collective correction). */
   readonly correctedCount: number;
+  /** Full transaction value from FaWiersz (ROZ); null when no lines. */
+  readonly fullNetMinor: number | null;
+  readonly fullVatMinor: number | null;
+  readonly fullGrossMinor: number | null;
 }
 
 export type FaParseResult =
@@ -919,7 +923,11 @@ export function parseFaPurchaseInvoice(xml: string): FaParseResult {
   const isCorrection = invoiceKind === "KOR" || invoiceKind === "KOR_ZAL" ||
     invoiceKind === "KOR_ROZ";
   // Formal correction (party data only): P_13/P_14 omitted, P_15 = 0.
-  if (isCorrection && grossMinor === 0 && netMinor === null && vatMinor === null) {
+  // Zero settlement invoice (ROZ after a 100% advance) likewise.
+  if (
+    (isCorrection || invoiceKind === "ROZ") &&
+    grossMinor === 0 && netMinor === null && vatMinor === null
+  ) {
     netMinor = 0;
     vatMinor = 0;
   }
@@ -934,6 +942,25 @@ export function parseFaPurchaseInvoice(xml: string): FaParseResult {
       ok: false,
       error: "Kwoty faktury FA nie uzgadniają się (netto + VAT ≠ brutto P_15).",
     };
+  }
+
+  // Full transaction value from FaWiersz lines (ROZ carries full values
+  // in lines while P_13/P_14/P_15 are only the remainder). Before-state
+  // rows (StanPrzed) of corrections are excluded.
+  let fullNetMinor: number | null = null;
+  let fullVatMinor: number | null = null;
+  const wierszPattern =
+    /<(?:[A-Za-z0-9_]+:)?FaWiersz(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?FaWiersz>/g;
+  for (const match of fa.matchAll(wierszPattern)) {
+    const block = match[1];
+    if (/<(?:[A-Za-z0-9_]+:)?StanPrzed>1<\//.test(block)) continue;
+    const lineNet = parseDecimalMinor(tagText(block, "P_11") ?? "");
+    if (lineNet === null) continue;
+    const rateRaw = tagText(block, "P_12") ?? "";
+    const rate = ["23", "8", "5"].includes(rateRaw) ? Number(rateRaw) : 0;
+    const lineVat = Math.round((lineNet * rate) / 100);
+    fullNetMinor = (fullNetMinor ?? 0) + lineNet;
+    fullVatMinor = (fullVatMinor ?? 0) + lineVat;
   }
 
   const validDate = (value: string | null) =>
@@ -965,6 +992,12 @@ export function parseFaPurchaseInvoice(xml: string): FaParseResult {
       correctedIssueDate: validDate(tagText(fa, "DataWystFaKorygowanej")),
       correctedKsefNumber: tagText(fa, "NrKSeFFaKorygowanej"),
       correctedCount: (fa.match(/<(?:[A-Za-z0-9_]+:)?DaneFaKorygowanej[\s>]/g) ?? []).length,
+      fullNetMinor,
+      fullVatMinor,
+      fullGrossMinor:
+        fullNetMinor !== null && fullVatMinor !== null
+          ? fullNetMinor + fullVatMinor
+          : null,
     },
   };
 }

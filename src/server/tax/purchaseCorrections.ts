@@ -195,7 +195,7 @@ export async function confirmPurchaseCorrection(
     const { rows } = await pool.query(
       `select document_id from purchase_invoice_data
         where organization_id = $1 and invoice_number = $2
-          and document_type = 'invoice' and document_id <> $3
+          and document_type in ('invoice', 'advance', 'settlement') and document_id <> $3
           and ($4::text is null or seller_nip = $4)
         order by extracted_at asc limit 1`,
       [

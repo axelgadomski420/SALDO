@@ -37,6 +37,10 @@ export const CORE_ACCOUNTS = {
   zus: "224",
   employees: "230",
   otherSettlements: "240",
+  advancesReceived: "241",
+  advancesPaid: "242",
+  purchaseSettlement: "300",
+  cogs: "731",
   goods: "330",
   materials: "401",
   externalServices: "402",
@@ -69,6 +73,8 @@ const FULL_CHART: readonly AccountTemplate[] = [
   { code: CORE_ACCOUNTS.zus, name: "Rozrachunki z ZUS", kind: "settlement" },
   { code: "230", name: "Rozrachunki z pracownikami", kind: "settlement" },
   { code: "240", name: "Pozostałe rozrachunki", kind: "settlement" },
+  { code: CORE_ACCOUNTS.advancesReceived, name: "Zaliczki otrzymane", kind: "settlement" },
+  { code: CORE_ACCOUNTS.advancesPaid, name: "Zaliczki wpłacone", kind: "asset" },
   // Zespół 3 — materiały i towary
   { code: "300", name: "Rozliczenie zakupu", kind: "settlement" },
   { code: "310", name: "Materiały", kind: "asset" },
@@ -128,6 +134,9 @@ const SIMPLIFIED_CHART: readonly AccountTemplate[] = [
   { code: CORE_ACCOUNTS.zus, name: "Rozrachunki z ZUS", kind: "settlement" },
   { code: CORE_ACCOUNTS.employees, name: "Rozrachunki z pracownikami", kind: "settlement" },
   { code: CORE_ACCOUNTS.otherSettlements, name: "Pozostałe rozrachunki", kind: "settlement" },
+  { code: CORE_ACCOUNTS.advancesReceived, name: "Zaliczki otrzymane", kind: "settlement" },
+  { code: CORE_ACCOUNTS.advancesPaid, name: "Zaliczki wpłacone", kind: "asset" },
+  { code: CORE_ACCOUNTS.purchaseSettlement, name: "Rozliczenie zakupu", kind: "settlement" },
   { code: CORE_ACCOUNTS.goods, name: "Towary handlowe i materiały", kind: "asset" },
   { code: CORE_ACCOUNTS.materials, name: "Zużycie materiałów i energii", kind: "expense" },
   { code: CORE_ACCOUNTS.externalServices, name: "Usługi obce", kind: "expense" },
@@ -137,6 +146,7 @@ const SIMPLIFIED_CHART: readonly AccountTemplate[] = [
   { code: CORE_ACCOUNTS.bankFees, name: "Usługi bankowe", kind: "expense" },
   { code: CORE_ACCOUNTS.otherCosts, name: "Pozostałe koszty", kind: "expense" },
   { code: CORE_ACCOUNTS.revenue, name: "Przychody ze sprzedaży", kind: "revenue" },
+  { code: CORE_ACCOUNTS.cogs, name: "Wartość sprzedanych towarów w cenie zakupu", kind: "expense" },
 ];
 
 export function chartTemplate(
@@ -261,6 +271,10 @@ export interface VatRegisterRow {
   readonly grossMinor: number;
   readonly source: string;
   readonly evidenceId: string | null;
+  /** Income-tax revenue/cost of the row (advances: 0; settlement: full
+   * net). KPiR fallback uses this instead of the VAT-register net. */
+  readonly revenueMinor?: number;
+  readonly costMinor?: number;
 }
 
 export interface VatRateTotal {

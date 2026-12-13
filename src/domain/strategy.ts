@@ -952,6 +952,7 @@ const TOPIC_BY_TYPE: Record<string, TopicId> = {
   "revenue-seasonality": "opportunities",
   "cash-surplus": "opportunities",
   "soft-collections": "receivables",
+  "low-stock": "opportunities",
   "fx-exposure": "costs",
   "legal-obligation-overdue": "compliance",
   "legal-obligation-due-soon": "compliance",

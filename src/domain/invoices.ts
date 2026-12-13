@@ -38,6 +38,10 @@ export interface InvoiceLineInput {
   /** Net unit price in grosze. */
   readonly unitNetMinor: number;
   readonly vatRate: VatRate;
+  /** Stocked product this line issues from the warehouse, when picked. */
+  readonly productId?: string | null;
+  /** FA(3) GTU code (GTU_01–GTU_13) from the product card, when set. */
+  readonly gtuCode?: string | null;
 }
 
 export interface ComputedInvoiceLine extends InvoiceLineInput {
@@ -193,6 +197,199 @@ export function computeCorrection(
           ? "in_minus"
           : "in_plus";
   return { before, after, summaries, netMinor, vatMinor, grossMinor, direction };
+}
+
+/* --------------------- advance invoices (ZAL/ROZ) --------------------- */
+/**
+ * Advance invoices, art. 106f VAT Act; FA(3) RodzajFaktury ZAL/ROZ,
+ * corrections KOR_ZAL/KOR_ROZ (art. 106j). See docs/INVENTORY_ADVANCES.md
+ * for official MF sources.
+ *
+ * Canonical SALDO semantics: a ZAL document stores only the advance
+ * portion, a ROZ document only the remainder (full sale minus prior
+ * advances), per VAT rate — so VAT registers/JPK/Tax Engine sum every
+ * document exactly once and VAT lands in the receipt period (ZAL,
+ * art. 19a ust. 8) and the delivery period (ROZ remainder) with no
+ * double counting. Revenue is recognised in full at delivery (ROZ),
+ * never on the advance.
+ *
+ * Allocation product decision (MF does not prescribe an algorithm for
+ * splitting one gross advance across VAT rates): the gross advance is
+ * split across rates in proportion to the order gross per rate
+ * (largest-remainder, exact to the grosz), then VAT per rate comes
+ * from the gross formula KP = ZB * SP / (100 + SP) of art. 106f
+ * ust. 1 pkt 3. The advance completing the order to 100% allocates
+ * exactly order-minus-prior, so cumulative amounts always reconcile
+ * with the order totals to the grosz.
+ */
+
+export interface AdvanceAllocation {
+  readonly summaries: readonly VatSummary[];
+  readonly netMinor: number;
+  readonly vatMinor: number;
+  readonly grossMinor: number;
+  /** True when this advance completes the order to 100%. */
+  readonly completesOrder: boolean;
+}
+
+function summariesByRate(
+  summaries: readonly VatSummary[],
+): Map<VatRate, VatSummary> {
+  return new Map(summaries.map((summary) => [summary.vatRate, summary]));
+}
+
+/** VAT contained in a gross amount at a rate (art. 106f ust. 1 pkt 3). */
+export function vatFromGrossMinor(grossMinor: number, vatRate: VatRate): number {
+  const ratePercent = vatRate === "zw" ? 0 : Number(vatRate);
+  if (ratePercent === 0) return 0;
+  return Number(
+    divRoundHalfUp(
+      BigInt(grossMinor) * BigInt(ratePercent),
+      BigInt(100 + ratePercent),
+    ),
+  );
+}
+
+export function allocateAdvance(input: {
+  /** Order totals per VAT rate. */
+  readonly orderSummaries: readonly VatSummary[];
+  /** Advances already invoiced for this order, per VAT rate. */
+  readonly priorSummaries: readonly VatSummary[];
+  /** Gross amount of this advance, grosze, positive. */
+  readonly advanceGrossMinor: number;
+}): AdvanceAllocation | { readonly error: string } {
+  const orderGross = input.orderSummaries.reduce(
+    (sum, s) => sum + s.netMinor + s.vatMinor,
+    0,
+  );
+  const priorGross = input.priorSummaries.reduce(
+    (sum, s) => sum + s.netMinor + s.vatMinor,
+    0,
+  );
+  if (!Number.isSafeInteger(input.advanceGrossMinor) || input.advanceGrossMinor <= 0) {
+    return { error: "Kwota zaliczki brutto musi być dodatnia." };
+  }
+  if (priorGross + input.advanceGrossMinor > orderGross) {
+    return {
+      error:
+        "Suma zaliczek przekracza wartość zamówienia. Zmniejsz kwotę zaliczki albo skoryguj zamówienie.",
+    };
+  }
+  const prior = summariesByRate(input.priorSummaries);
+  const completesOrder = priorGross + input.advanceGrossMinor === orderGross;
+
+  let grossByRate: Map<VatRate, number>;
+  if (completesOrder) {
+    grossByRate = new Map(
+      input.orderSummaries.map((s) => [
+        s.vatRate,
+        s.netMinor + s.vatMinor -
+          ((prior.get(s.vatRate)?.netMinor ?? 0) +
+            (prior.get(s.vatRate)?.vatMinor ?? 0)),
+      ]),
+    );
+  } else {
+    // Proportional split by order gross share, largest remainder.
+    const shares = input.orderSummaries.map((s) => {
+      const rateGross = s.netMinor + s.vatMinor;
+      const exact =
+        BigInt(input.advanceGrossMinor) * BigInt(rateGross);
+      return {
+        vatRate: s.vatRate,
+        floor: Number(exact / BigInt(orderGross)),
+        remainder: exact % BigInt(orderGross),
+      };
+    });
+    let distributed = shares.reduce((sum, s) => sum + s.floor, 0);
+    const byRemainder = [...shares].sort((a, b) =>
+      a.remainder === b.remainder
+        ? VAT_RATES.indexOf(a.vatRate) - VAT_RATES.indexOf(b.vatRate)
+        : a.remainder > b.remainder
+          ? -1
+          : 1,
+    );
+    for (const share of byRemainder) {
+      if (distributed >= input.advanceGrossMinor) break;
+      share.floor += 1;
+      distributed += 1;
+    }
+    grossByRate = new Map(shares.map((s) => [s.vatRate, s.floor]));
+  }
+
+  const summaries: VatSummary[] = [];
+  for (const vatRate of VAT_RATES) {
+    const grossMinor = grossByRate.get(vatRate);
+    if (grossMinor === undefined || grossMinor === 0) continue;
+    const orderSummary = input.orderSummaries.find((s) => s.vatRate === vatRate);
+    const priorSummary = prior.get(vatRate);
+    let vatMinor: number;
+    let netMinor: number;
+    if (completesOrder && orderSummary) {
+      netMinor = orderSummary.netMinor - (priorSummary?.netMinor ?? 0);
+      vatMinor = orderSummary.vatMinor - (priorSummary?.vatMinor ?? 0);
+    } else {
+      vatMinor = vatFromGrossMinor(grossMinor, vatRate);
+      netMinor = grossMinor - vatMinor;
+    }
+    summaries.push({ vatRate, netMinor, vatMinor });
+  }
+  return {
+    summaries,
+    netMinor: summaries.reduce((sum, s) => sum + s.netMinor, 0),
+    vatMinor: summaries.reduce((sum, s) => sum + s.vatMinor, 0),
+    grossMinor: input.advanceGrossMinor,
+    completesOrder,
+  };
+}
+
+/**
+ * ROZ increment: final sale totals minus advances already invoiced, per
+ * VAT rate. May be zero (100% advance) or negative (advances exceeded
+ * the final value — refund due). P_13/P_14/P_15 of the ROZ carry
+ * exactly this increment; FaWiersz carries the full final lines.
+ */
+export function settlementIncrement(input: {
+  readonly finalSummaries: readonly VatSummary[];
+  readonly priorSummaries: readonly VatSummary[];
+}): AdvanceAllocation {
+  const prior = summariesByRate(input.priorSummaries);
+  const summaries: VatSummary[] = [];
+  for (const vatRate of VAT_RATES) {
+    const final = input.finalSummaries.find((s) => s.vatRate === vatRate);
+    const before = prior.get(vatRate);
+    if (!final && !before) continue;
+    const netMinor = (final?.netMinor ?? 0) - (before?.netMinor ?? 0);
+    const vatMinor = (final?.vatMinor ?? 0) - (before?.vatMinor ?? 0);
+    if (netMinor !== 0 || vatMinor !== 0) {
+      summaries.push({ vatRate, netMinor, vatMinor });
+    }
+  }
+  const netMinor = summaries.reduce((sum, s) => sum + s.netMinor, 0);
+  const vatMinor = summaries.reduce((sum, s) => sum + s.vatMinor, 0);
+  return {
+    summaries,
+    netMinor,
+    vatMinor,
+    grossMinor: netMinor + vatMinor,
+    completesOrder: true,
+  };
+}
+
+/** Stored pseudo-lines for a ZAL: one per VAT rate, incremental amounts. */
+export function advancePseudoLines(
+  allocation: AdvanceAllocation,
+  orderNumber: string,
+): ComputedInvoiceLine[] {
+  return allocation.summaries.map((summary) => ({
+    name: `Zaliczka do zamówienia ${orderNumber}`,
+    unit: null,
+    quantityMilli: 1000,
+    unitNetMinor: summary.netMinor,
+    vatRate: summary.vatRate,
+    netMinor: summary.netMinor,
+    vatMinor: summary.vatMinor,
+    grossMinor: summary.netMinor + summary.vatMinor,
+  }));
 }
 
 /**
@@ -439,6 +636,15 @@ export function validateInvoiceInput(input: {
         quantityMilli,
         unitNetMinor,
         vatRate: vatRate as VatRate,
+        productId:
+          typeof line.productId === "string" && line.productId
+            ? line.productId
+            : null,
+        gtuCode:
+          typeof line.gtuCode === "string" &&
+          /^GTU_(0[1-9]|1[0-3])$/.test(line.gtuCode)
+            ? line.gtuCode
+            : null,
       });
     });
   }
@@ -616,6 +822,81 @@ function faWierszXml(
   ].join("");
 }
 
+export interface AdvanceInvoiceRef {
+  readonly number: string;
+  readonly ksefNumber: string | null;
+}
+
+export interface AdvanceXmlData {
+  readonly kind: "advance" | "settlement";
+  /** Incremental P_13/P_14 summaries of this document only. */
+  readonly summaries: readonly VatSummary[];
+  /** P_15: advance gross (ZAL) or amount still due (ROZ), may be <= 0. */
+  readonly p15Minor: number;
+  /** Order lines for FA(3) Zamowienie (ZAL); empty for ROZ. */
+  readonly orderLines: readonly InvoiceLineInput[];
+  /** WartoscZamowienia: order value with VAT (ZAL). */
+  readonly orderGrossMinor: number;
+  /** Prior advance invoices (FakturaZaliczkowa): all of them on ROZ,
+   * earlier ones on the ZAL completing the order to 100%. */
+  readonly priorAdvanceRefs: readonly AdvanceInvoiceRef[];
+}
+
+function fakturaZaliczkowaXml(
+  refs: readonly AdvanceInvoiceRef[],
+): string {
+  return refs
+    .map((ref) =>
+      [
+        "<FakturaZaliczkowa>",
+        ...(ref.ksefNumber
+          ? [element("NrKSeFFaZaliczkowej", ref.ksefNumber)]
+          : [element("NrKSeFZN", 1), element("NrFaZaliczkowej", ref.number)]),
+        "</FakturaZaliczkowa>",
+      ].join(""),
+    )
+    .join("");
+}
+
+function zamowienieWierszXml(
+  line: ComputedInvoiceLine,
+  ordinal: number,
+  stanPrzed: boolean,
+): string {
+  return [
+    "<ZamowienieWiersz>",
+    element("NrWierszaZam", ordinal),
+    element("P_7Z", line.name),
+    ...(line.unit ? [element("P_8AZ", line.unit)] : []),
+    element("P_8BZ", formatQuantityMilli(line.quantityMilli)),
+    element("P_9AZ", formatMinor(line.unitNetMinor)),
+    element("P_11NettoZ", formatMinor(line.netMinor)),
+    element("P_11VatZ", formatMinor(line.vatMinor)),
+    element("P_12Z", P12_VALUE[line.vatRate]),
+    ...(line.gtuCode ? [element("GTUZ", line.gtuCode)] : []),
+    ...(stanPrzed ? [element("StanPrzedZ", 1)] : []),
+    "</ZamowienieWiersz>",
+  ].join("");
+}
+
+function zamowienieXml(
+  orderGrossMinor: number,
+  beforeLines: readonly InvoiceLineInput[] | null,
+  afterLines: readonly InvoiceLineInput[],
+): string {
+  const before = beforeLines ? computeInvoice(beforeLines).lines : [];
+  const after = computeInvoice(afterLines).lines;
+  return [
+    "<Zamowienie>",
+    element("WartoscZamowienia", formatMinor(orderGrossMinor)),
+    ...before.map((line, index) => zamowienieWierszXml(line, index + 1, true)),
+    ...after.map((line, index) =>
+      zamowienieWierszXml(line, before.length + index + 1, false),
+    ),
+    "</Zamowienie>",
+  ].join("");
+}
+
 export interface CorrectionXmlData {
   readonly reason: string | null;
   readonly typKorekty: CorrectionType;
@@ -624,6 +905,21 @@ export interface CorrectionXmlData {
   readonly correctedIssueDate: string;
   readonly correctedKsefNumber: string | null;
   readonly beforeLines: readonly InvoiceLineInput[];
+  /** What the root document is: drives KOR vs KOR_ZAL vs KOR_ROZ. */
+  readonly targetKind?: "invoice" | "advance" | "settlement";
+  /** Exact signed-difference summaries/P_15 when line recomputation
+   * would not reproduce stored amounts (advance allocation). */
+  readonly summariesOverride?: readonly VatSummary[];
+  readonly p15OverrideMinor?: number;
+  /** P_15ZK: amount before correction (KOR_ZAL/KOR_ROZ). */
+  readonly p15BeforeMinor?: number | null;
+  /** KOR_ZAL order lines before/after (Zamowienie, StanPrzedZ). */
+  readonly orderBeforeLines?: readonly InvoiceLineInput[] | null;
+  readonly orderAfterLines?: readonly InvoiceLineInput[] | null;
+  /** WartoscZamowienia after correction (KOR_ZAL: correct value). */
+  readonly orderGrossAfterMinor?: number | null;
+  /** KOR_ROZ: advance invoices settled by the corrected ROZ. */
+  readonly priorAdvanceRefs?: readonly AdvanceInvoiceRef[];
   /** Party data before correction, when seller/buyer data is corrected. */
   readonly sellerBefore?: {
     readonly name: string;
@@ -643,30 +939,59 @@ function buildFa3Xml(
   invoice: SalesInvoiceInput & { readonly number: string },
   createdAt: Date,
   correction: CorrectionXmlData | null,
+  advance: AdvanceXmlData | null = null,
 ): string {
   const currency = invoice.currency ?? "PLN";
   const computed = correction
     ? computeCorrection(correction.beforeLines, invoice.lines)
     : null;
   const totals = computed ? computed.after : computeInvoice(invoice.lines);
-  const formal = computed?.direction === "formal";
+  const formal =
+    computed?.direction === "formal" && !correction?.summariesOverride;
   // Formal correction: P_13/P_14 omitted, P_15 = 0.00 (MF handbook).
+  // Zero ROZ (100% advance): summaries omitted, P_15 = 0.00.
+  const summaryRows = correction?.summariesOverride
+    ? correction.summariesOverride
+    : advance
+      ? advance.summaries
+      : computed
+        ? computed.summaries
+        : totals.summaries;
   const summaries = formal
     ? ""
-    : summariesXml(
-        computed ? computed.summaries : totals.summaries,
-        currency,
-        invoice.fxRateMicro,
-      );
-  const p15 = computed ? computed.grossMinor : totals.grossMinor;
+    : summariesXml(summaryRows, currency, invoice.fxRateMicro);
+  const p15 =
+    correction?.p15OverrideMinor ??
+    advance?.p15Minor ??
+    (computed ? computed.grossMinor : totals.grossMinor);
+  const targetKind = correction?.targetKind ?? "invoice";
+  const rodzajFaktury = correction
+    ? targetKind === "advance"
+      ? "KOR_ZAL"
+      : targetKind === "settlement"
+        ? "KOR_ROZ"
+        : "KOR"
+    : advance
+      ? advance.kind === "advance"
+        ? "ZAL"
+        : "ROZ"
+      : "VAT";
 
   const exemption = invoice.lines.some((line) => line.vatRate === "zw") ||
+    (advance?.orderLines.some((line) => line.vatRate === "zw") ?? false) ||
+    (correction?.orderAfterLines?.some((line) => line.vatRate === "zw") ??
+      false) ||
     (correction?.beforeLines.some((line) => line.vatRate === "zw") ?? false)
     ? `<Zwolnienie>${element("P_19", 1)}${element("P_19A", invoice.exemptionBasis ?? "")}</Zwolnienie>`
     : `<Zwolnienie>${element("P_19N", 1)}</Zwolnienie>`;
 
   let lines = "";
-  if (!formal) {
+  // ZAL and KOR_ZAL carry no FaWiersz: the order lives in Zamowienie
+  // (MF handbook part II). ROZ FaWiersz carries full transaction values.
+  const omitFaWiersz =
+    advance?.kind === "advance" ||
+    (correction !== null && targetKind === "advance");
+  if (!formal && !omitFaWiersz) {
     if (computed && correction) {
       // Before/after method: StanPrzed rows carry the pre-correction
       // state, plain rows the corrected state; summaries stay signed
@@ -745,8 +1070,26 @@ function buildFa3Xml(
               "</Podmiot2K>",
             ]
           : []),
+        ...(correction.p15BeforeMinor !== null &&
+        correction.p15BeforeMinor !== undefined
+          ? [element("P_15ZK", formatMinor(correction.p15BeforeMinor))]
+          : []),
       ].join("")
     : "";
+
+  const advanceRefsXml = fakturaZaliczkowaXml(
+    advance?.priorAdvanceRefs ?? correction?.priorAdvanceRefs ?? [],
+  );
+  const zamowienie =
+    advance?.kind === "advance"
+      ? zamowienieXml(advance.orderGrossMinor, null, advance.orderLines)
+      : correction && targetKind === "advance" && correction.orderAfterLines
+        ? zamowienieXml(
+            correction.orderGrossAfterMinor ?? 0,
+            correction.orderBeforeLines ?? null,
+            correction.orderAfterLines,
+          )
+        : "";
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -793,9 +1136,11 @@ function buildFa3Xml(
     element("P_23", 2),
     `<PMarzy>${element("P_PMarzyN", 1)}</PMarzy>`,
     "</Adnotacje>",
-    element("RodzajFaktury", correction ? "KOR" : "VAT"),
+    element("RodzajFaktury", rodzajFaktury),
     correctionBlock,
+    advanceRefsXml,
     lines,
+    zamowienie,
     "</Fa>",
     "</Faktura>",
   ].join("");
@@ -830,4 +1175,35 @@ export function generateCorrectionFa3Xml(
   createdAt: Date,
 ): string {
   return buildFa3Xml(invoice, createdAt, correction);
+}
+
+/**
+ * FA(3) advance invoice (RodzajFaktury=ZAL, art. 106f): P_6 is the
+ * advance receipt date when it differs from P_1 (carried in
+ * invoice.saleDate), P_13/P_14/P_15 refer only to the advance amount,
+ * FaWiersz is omitted and Zamowienie (last element) carries the order.
+ * The ZAL completing the order to 100% also references earlier advance
+ * invoices in FakturaZaliczkowa. See docs/INVENTORY_ADVANCES.md.
+ */
+export function generateAdvanceFa3Xml(
+  invoice: SalesInvoiceInput & { readonly number: string },
+  advance: AdvanceXmlData,
+  createdAt: Date,
+): string {
+  return buildFa3Xml(invoice, createdAt, null, advance);
+}
+
+/**
+ * FA(3) settlement invoice (RodzajFaktury=ROZ, art. 106f ust. 3):
+ * P_13/P_14/P_15 refer only to the remainder after advances, FaWiersz
+ * carries the full transaction values, Zamowienie is omitted and
+ * FakturaZaliczkowa lists every prior advance invoice. A zero ROZ
+ * after a 100% advance omits the summaries and carries P_15 = 0.00.
+ */
+export function generateSettlementFa3Xml(
+  invoice: SalesInvoiceInput & { readonly number: string },
+  advance: AdvanceXmlData,
+  createdAt: Date,
+): string {
+  return buildFa3Xml(invoice, createdAt, null, advance);
 }

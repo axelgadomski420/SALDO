@@ -633,6 +633,53 @@ const ORG_AREAS: readonly {
             from tax_losses where organization_id = $1 order by loss_year`,
   },
   {
+    file: "data/products.json",
+    sql: `select id, sku, name, unit, vat_rate, sale_price_net_minor,
+                 gtu_code, reorder_level_milli, active, created_at
+            from products where organization_id = $1 order by sku`,
+  },
+  {
+    file: "data/warehouses.json",
+    sql: `select id, code, name, is_default, created_at
+            from warehouses where organization_id = $1 order by code`,
+  },
+  {
+    file: "data/stock-balances.json",
+    sql: `select warehouse_id, product_id, quantity_milli, value_minor,
+                 updated_at
+            from stock_balances where organization_id = $1`,
+  },
+  {
+    file: "data/stock-movements.json",
+    sql: `select id, warehouse_id, product_id, movement_type,
+                 document_number, occurred_on::text as occurred_on,
+                 quantity_milli, unit_cost_minor, value_minor, source_type,
+                 source_id, note, proposal_id, created_at
+            from stock_movements where organization_id = $1
+           order by occurred_on, created_at`,
+  },
+  {
+    file: "data/sales-orders.json",
+    sql: `select id, number, buyer_name, buyer_nip, currency, status,
+                 net_minor, vat_minor, gross_minor, note, created_at
+            from sales_orders where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/sales-order-lines.json",
+    sql: `select id, order_id, ordinal, product_id, name, unit,
+                 quantity_milli, unit_net_minor, vat_rate, net_minor,
+                 vat_minor, gross_minor
+            from sales_order_lines where organization_id = $1
+           order by order_id, ordinal`,
+  },
+  {
+    file: "data/inventory-settings.json",
+    sql: `select valuation_method, allow_negative_stock,
+                 auto_issue_on_invoice, updated_at
+            from inventory_settings where organization_id = $1`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

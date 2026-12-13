@@ -124,6 +124,12 @@ export interface TwinInput {
     readonly grossMinor: number;
     readonly count: number;
   };
+  readonly inventory?: {
+    readonly valueMinor: number;
+    readonly productCount: number;
+    readonly warehouseCount: number;
+    readonly lowStockCount: number;
+  };
   readonly payroll?: {
     readonly employeeCount: number;
     readonly monthlyEmployerCostMinor: number;
@@ -252,6 +258,13 @@ export interface DigitalTwin {
       readonly restrictedCashMinor: number;
       readonly preFinancingMinor: number;
     }[];
+    readonly provenance: Provenance;
+  };
+  readonly inventory: {
+    readonly valueMinor: number;
+    readonly productCount: number;
+    readonly warehouseCount: number;
+    readonly lowStockCount: number;
     readonly provenance: Provenance;
   };
   readonly fixedAssets: {
@@ -680,6 +693,18 @@ export function buildTwin(input: TwinInput): DigitalTwin {
         asOf,
         confidence: "high",
         note: "Grant Firewall: środki dotacji (transze otrzymane minus koszty kwalifikowalne finansowane z dotacji, per projekt) i niewykorzystane darowizny celowe nie są gotówką swobodną. Płynność i prognoza liczone są od gotówki swobodnej.",
+      },
+    },
+    inventory: {
+      valueMinor: input.inventory?.valueMinor ?? 0,
+      productCount: input.inventory?.productCount ?? 0,
+      warehouseCount: input.inventory?.warehouseCount ?? 0,
+      lowStockCount: input.inventory?.lowStockCount ?? 0,
+      provenance: {
+        source: "calculated",
+        asOf,
+        confidence: "high",
+        note: "Ewidencja magazynowa SALDO: wartość zapasów wg wybranej metody wyceny (FIFO albo średnia ważona), stany per magazyn.",
       },
     },
     fixedAssets: {

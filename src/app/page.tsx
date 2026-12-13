@@ -35,6 +35,7 @@ export default async function HomePage() {
           <a href="/accounting">{tr("nav.accounting")}</a>
           <a href="/assets">{translatePhrase(languageOf(locale), "Środki trwałe")}</a>
           <a href="/payroll">{translatePhrase(languageOf(locale), "Kadry i płace")}</a>
+          <a href="/inventory">{translatePhrase(languageOf(locale), "Magazyn i zaliczki")}</a>
           <a href="/reports">{tr("nav.reports")}</a>
           <a href="/statements">{translatePhrase(languageOf(locale), "Sprawozdania finansowe")}</a>
           <a href="/taxes/annual">{translatePhrase(languageOf(locale), "Deklaracje roczne")}</a>

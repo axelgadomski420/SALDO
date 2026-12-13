@@ -212,6 +212,7 @@ async function loadRows(
     const invoiceResult = await pool.query(
       `select id, number, buyer_name, buyer_nip,
               issue_date::text as issue_date, sale_date::text as sale_date,
+              advance_received_date::text as advance_received_date,
               status, ksef_number, currency, document_type,
               correction_before, vat_settlement_date::text as vat_settlement_date,
               coalesce(fx_rate_micro, 1000000) as fx_rate_micro,
@@ -221,9 +222,13 @@ async function loadRows(
         where organization_id = $1
           and (case when document_type = 'correction'
                     then vat_settlement_date
+                    when document_type = 'advance'
+                    then coalesce(advance_received_date, issue_date)
                     else coalesce(sale_date, issue_date) end) between $2 and $3
         order by (case when document_type = 'correction'
                        then vat_settlement_date
+                       when document_type = 'advance'
+                       then coalesce(advance_received_date, issue_date)
                        else coalesce(sale_date, issue_date) end), number`,
       [organizationId, start, end],
     );
@@ -338,7 +343,11 @@ async function loadRows(
         counterpartyName: row.buyer_name as string,
         documentNumber: number,
         issueDate: row.issue_date as string,
-        saleDate: (row.sale_date as string | null) ?? null,
+        saleDate:
+          row.document_type === "advance"
+            ? ((row.advance_received_date as string | null) ??
+              (row.issue_date as string))
+            : ((row.sale_date as string | null) ?? null),
         ksefNumber,
         ksefMarker: ksefNumber ? null : marker,
         documentCode,
@@ -363,9 +372,13 @@ async function loadRows(
         where p.organization_id = $1
           and (case when p.document_type = 'correction'
                     then coalesce(p.vat_settlement_date, p.received_date)
+                    when p.document_type in ('advance', 'settlement')
+                    then coalesce(p.received_date, p.sale_date, p.issue_date)
                     else coalesce(p.sale_date, p.issue_date) end) between $2 and $3
         order by (case when p.document_type = 'correction'
                        then coalesce(p.vat_settlement_date, p.received_date)
+                       when p.document_type in ('advance', 'settlement')
+                       then coalesce(p.received_date, p.sale_date, p.issue_date)
                        else coalesce(p.sale_date, p.issue_date) end),
                  p.invoice_number`,
       [organizationId, start, end],

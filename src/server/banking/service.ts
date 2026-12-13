@@ -869,7 +869,7 @@ async function matchCandidates(
               as gross_minor,
             i.issue_date
        from sales_invoices i
-      where i.organization_id = $1 and i.document_type = 'invoice'
+      where i.organization_id = $1 and i.document_type in ('invoice', 'advance', 'settlement')
         and i.status in ('draft', 'sent', 'accepted', 'imported')
       order by i.created_at desc limit 500`,
     [organizationId],
@@ -912,7 +912,7 @@ async function matchCandidates(
        from purchase_invoice_data p
        join documents d on d.id = p.document_id
       where p.organization_id = $1 and p.extraction_status = 'extracted'
-        and p.document_type = 'invoice' and p.review_status = 'confirmed'
+        and p.document_type in ('invoice', 'advance', 'settlement') and p.review_status = 'confirmed'
         and p.gross_minor is not null
         and (p.currency is null or p.currency = 'PLN')
       order by p.issue_date desc nulls last limit 500`,

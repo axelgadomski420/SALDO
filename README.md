@@ -192,6 +192,14 @@ PIT/B), kontrole kompletności, XML e-Deklaracji strukturalny,
 zatwierdzenie owner+MFA; podpis i wysyłka poza systemem — ekran
 /taxes/annual, szczegóły w
 [docs/ANNUAL_TAX_RETURNS.md](docs/ANNUAL_TAX_RETURNS.md).
+Magazyn i zaliczki: produkty/SKU/GTU, magazyny, dokumenty
+PZ/WZ/RW/PW/MM i korekty inwentaryzacyjne z wyceną FIFO albo średnią
+ważoną, blokada stanu ujemnego, koszt własny sprzedaży propozycją
+dekretacji, PZ z faktury zakupowej, WZ do faktury, zamówienia oraz
+faktury zaliczkowe ZAL i rozliczeniowe ROZ w FA(3) z korektami
+KOR_ZAL/KOR_ROZ i VAT okresów bez podwójnego liczenia — ekran
+/inventory, szczegóły w
+[docs/INVENTORY_ADVANCES.md](docs/INVENTORY_ADVANCES.md).
 Kolektyw domykają OPERATOR i LEARNING: OPERATOR wykonuje
 z kolejki wyłącznie bezpieczne operacje wewnętrzne (odświeżanie ustaleń,
 propozycje dekretacji, briefing, raport miesięczny, ocena prognoz, kursy

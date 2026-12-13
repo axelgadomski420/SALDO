@@ -809,7 +809,7 @@ ok("zweryfikowane doświadczenie prognozy odporne na regenerację briefingu");
 //     trial balance, reversal, period closing
 r = await alice.request(`/api/accounting/accounts?organizationId=${orgId}`);
 expectStatus(r, 200, "chart of accounts");
-assert.equal(r.data.accounts.length, 26, "simplified JDG chart seeded (incl. fixed-asset and payroll codes)");
+assert.equal(r.data.accounts.length, 30, "simplified JDG chart seeded (incl. fixed-asset, payroll, advances and inventory codes)");
 for (const code of ["010", "070", "130", "200", "201", "221", "222", "224", "230", "240", "400", "402", "700"]) {
   assert.ok(
     r.data.accounts.some((a) => a.code === code && a.isSystem),
@@ -5112,6 +5112,272 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("PIT-36L JDG: przychód 100 000 zł, ZUS 10 000 zł, podatek 17 100 zł");
 } else {
   console.log("skip - financial statements (ustaw SALDO_E2E_DATABASE_URL)");
+}
+
+
+// ---------------------------------------------------------------------------
+// Inventory + advance invoices: product CSV -> warehouse -> purchase PZ ->
+// negative-stock block -> order -> ZAL (March VAT) -> ROZ (April VAT, no
+// double counting in registers/JPK) -> WZ + COGS proposal -> low-stock SCOUT.
+{
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E Magazyn Sp. z o.o. ${runId}`,
+      nip: randomNip(),
+      taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create inventory organization");
+  const invOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, invOrgId);
+  r = await alice.request("/api/tax/settings", {
+    method: "PUT",
+    json: {
+      organizationId: invOrgId,
+      settings: {
+        incomeTaxForm: "cit", vatPayer: true, vatPeriod: "monthly",
+        incomeTaxPeriod: "monthly", citSmallTaxpayer: true,
+        zusVariant: "not-applicable", zusSicknessInsurance: false,
+        zusEmployer: false, businessStartDate: "2025-01-01",
+      },
+    },
+  });
+  expectStatus(r, 200, "inventory org tax settings");
+
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: { organizationId: invOrgId, action: "warehouse-create", code: "MAG", name: "Magazyn główny" },
+  });
+  expectStatus(r, 201, "create warehouse");
+  assert.equal(r.data.warehouse.isDefault, true);
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: {
+      organizationId: invOrgId, action: "products-import",
+      csv: "sku;nazwa;jednostka;vat;cena_netto;gtu;poziom_alarmowy\nE2E-TOWAR;Towar E2E;szt.;23;100,00;;5\n",
+    },
+  });
+  expectStatus(r, 200, "import products CSV");
+  assert.equal(r.data.result.created, 1, JSON.stringify(r.data.result));
+  r = await alice.request(`/api/inventory?organizationId=${invOrgId}`);
+  expectStatus(r, 200, "inventory state");
+  const product = r.data.products.find((p) => p.sku === "E2E-TOWAR");
+  assert.ok(product, "imported product listed");
+  assert.equal(product.salePriceNetMinor, 10000);
+  ok("magazyn: magazyn domyślny i import produktu z CSV");
+
+  // Purchase invoice 10 szt. x 60,00 netto -> confirmed -> PZ.
+  r = await alice.request("/api/organizations");
+  const invOrg = r.data.organizations.find((o) => o.id === invOrgId);
+  const purchaseXml = `<?xml version="1.0" encoding="UTF-8"?>
+<Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+<Naglowek><KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza><WariantFormularza>3</WariantFormularza><DataWytworzeniaFa>2026-02-02T10:00:00Z</DataWytworzeniaFa><SystemInfo>E2E</SystemInfo></Naglowek>
+<Podmiot1><DaneIdentyfikacyjne><NIP>5261040828</NIP><Nazwa>E2E Dostawca Towarów</Nazwa></DaneIdentyfikacyjne><Adres><KodKraju>PL</KodKraju><AdresL1>ul. Dostawcza 1</AdresL1></Adres></Podmiot1>
+<Podmiot2><DaneIdentyfikacyjne><NIP>${invOrg.nip}</NIP><Nazwa>${invOrg.legalName}</Nazwa></DaneIdentyfikacyjne><JST>2</JST><GV>2</GV></Podmiot2>
+<Fa><KodWaluty>PLN</KodWaluty><P_1>2026-02-02</P_1><P_2>ZAK-MAG/${runId}</P_2><P_6>2026-02-01</P_6>
+<P_13_1>600.00</P_13_1><P_14_1>138.00</P_14_1><P_15>738.00</P_15>
+<Adnotacje><P_16>2</P_16><P_17>2</P_17><P_18>2</P_18><P_18A>2</P_18A><Zwolnienie><P_19N>1</P_19N></Zwolnienie><NoweSrodkiTransportu><P_22N>1</P_22N></NoweSrodkiTransportu><P_23>2</P_23><PMarzy><P_PMarzyN>1</P_PMarzyN></PMarzy></Adnotacje>
+<RodzajFaktury>VAT</RodzajFaktury>
+<FaWiersz><NrWierszaFa>1</NrWierszaFa><P_7>Towar E2E</P_7><P_8A>szt.</P_8A><P_8B>10</P_8B><P_9A>60.00</P_9A><P_11>600.00</P_11><P_12>23</P_12></FaWiersz>
+</Fa></Faktura>`;
+  const purchaseForm = new FormData();
+  purchaseForm.set("organizationId", invOrgId);
+  purchaseForm.set("file", new Blob([purchaseXml], { type: "application/xml" }), "zakup-magazyn.xml");
+  r = await alice.request("/api/documents", { method: "POST", form: purchaseForm });
+  expectStatus(r, 201, "upload purchase invoice XML");
+  const purchaseDocId = r.data.document.id;
+  r = await alice.request(`/api/documents/${purchaseDocId}/confirm`, { method: "POST" });
+  expectStatus(r, 200, "confirm purchase extraction");
+
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: {
+      organizationId: invOrgId, action: "receive-from-purchase",
+      documentId: purchaseDocId, occurredOn: "2026-02-02",
+      lines: [{ productId: product.id, quantityMilli: 10000, unitCostMinor: 6000 }],
+    },
+  });
+  expectStatus(r, 201, "PZ from purchase invoice");
+  assert.equal(r.data.result.totalValueMinor, 60000);
+  // Second PZ from the same purchase would duplicate stock: blocked.
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: {
+      organizationId: invOrgId, action: "receive-from-purchase",
+      documentId: purchaseDocId, occurredOn: "2026-02-02",
+      lines: [{ productId: product.id, quantityMilli: 10000, unitCostMinor: 6000 }],
+    },
+  });
+  expectStatus(r, 409, "duplicate PZ blocked");
+  r = await alice.request(`/api/inventory?organizationId=${invOrgId}`);
+  assert.equal(r.data.summary.valueMinor, 60000, "inventory value after PZ");
+  assert.equal(r.data.stock[0].quantityMilli, 10000);
+  ok("PZ z potwierdzonej faktury zakupowej: stan 10 szt., wartość 600 zł, duplikat blokowany");
+
+  // Negative stock is blocked by default.
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: {
+      organizationId: invOrgId, action: "movement", movementType: "WZ",
+      productId: product.id, occurredOn: "2026-02-03", quantityMilli: 20000,
+    },
+  });
+  expectStatus(r, 409, "negative stock blocked");
+  ok("blokada stanu ujemnego: WZ ponad stan odrzucone (409)");
+
+  // Order 10 x 100,00 netto + 23% = 1 230,00 brutto; advance 615,00 in March.
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: {
+      organizationId: invOrgId, action: "order-create",
+      buyerName: "E2E Nabywca Sp. z o.o.", buyerNip: "1234567883",
+      buyerAddressLine1: "ul. Kliencka 2", buyerAddressLine2: "00-002 Warszawa",
+      lines: [{
+        name: "Towar E2E", unit: "szt.", quantityMilli: 10000,
+        unitNetMinor: 10000, vatRate: "23", productId: product.id,
+      }],
+    },
+  });
+  expectStatus(r, 201, "create sales order");
+  const order = r.data.order;
+  assert.equal(order.grossMinor, 123000);
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: {
+      organizationId: invOrgId, action: "advance-create", orderId: order.id,
+      issueDate: "2026-03-10", receivedDate: "2026-03-08", advanceGrossMinor: 61500,
+      sellerAddressLine1: "ul. Magazynowa 1", sellerAddressLine2: "00-001 Warszawa",
+    },
+  });
+  expectStatus(r, 201, "create advance invoice ZAL");
+  const zal = r.data.invoice;
+  assert.equal(zal.documentType, "advance");
+  assert.ok(zal.number.startsWith("ZAL/2026/"), zal.number);
+  assert.equal(zal.netMinor, 50000);
+  assert.equal(zal.vatMinor, 11500);
+  r = await alice.request(`/api/invoices/${zal.id}/xml?organizationId=${invOrgId}`);
+  expectStatus(r, 200, "ZAL XML");
+  assert.match(r.text, /<RodzajFaktury>ZAL<\/RodzajFaktury>/);
+  assert.match(r.text, /<Zamowienie>/);
+  assert.match(r.text, /<P_6>2026-03-08<\/P_6>/);
+  assert.ok(!r.text.includes("<FaWiersz>"), "ZAL has no FaWiersz");
+  ok("zamówienie i faktura zaliczkowa ZAL: FA(3) z Zamowienie, VAT 115 zł w marcu");
+
+  // March registers/JPK: advance VAT only; April: settlement remainder only.
+  r = await alice.request(`/api/accounting/registers?organizationId=${invOrgId}&period=2026-03`);
+  expectStatus(r, 200, "March registers with ZAL");
+  assert.equal(r.data.registers.vatSales.totalVatMinor, 11500, "March output VAT = advance VAT");
+  r = await alice.request("/api/tax/jpk", {
+    method: "POST",
+    json: {
+      organizationId: invOrgId, action: "settings",
+      taxOfficeCode: "1471", contactEmail: "podatki@example.invalid",
+    },
+  });
+  expectStatus(r, 200, "save JPK settings inventory org");
+  r = await alice.request(`/api/tax/jpk?organizationId=${invOrgId}&period=2026-03`);
+  expectStatus(r, 200, "March JPK preview with ZAL");
+  // ZAL is still a draft (no KSeF connection in e2e): the only blocker is
+  // the undecided draft, the preview amounts already carry advance VAT.
+  assert.ok(
+    r.data.preview.issues.every((i) => i.level !== "error" || i.code === "sales-undecided"),
+    JSON.stringify(r.data.preview.issues),
+  );
+  // Draft ZAL is excluded from JPK rows until KSeF acceptance (blocker
+  // above); period VAT itself is asserted in the March registers.
+  assert.equal(r.data.preview.sales.length, 0);
+  assert.ok(r.data.preview.issues.some((i) => i.code === "sales-undecided"));
+
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: {
+      organizationId: invOrgId, action: "settlement-create", orderId: order.id,
+      issueDate: "2026-04-05", saleDate: "2026-04-03",
+      sellerAddressLine1: "ul. Magazynowa 1", sellerAddressLine2: "00-001 Warszawa",
+    },
+  });
+  expectStatus(r, 201, "create settlement invoice ROZ");
+  const roz = r.data.invoice;
+  assert.equal(roz.documentType, "settlement");
+  assert.ok(roz.number.startsWith("ROZ/2026/"), roz.number);
+  assert.equal(roz.netMinor, 50000, "ROZ net is the remainder");
+  assert.equal(roz.vatMinor, 11500, "ROZ VAT is the remainder");
+  assert.equal(roz.amountDueMinor, 61500);
+  r = await alice.request(`/api/invoices/${roz.id}/xml?organizationId=${invOrgId}`);
+  expectStatus(r, 200, "ROZ XML");
+  assert.match(r.text, /<RodzajFaktury>ROZ<\/RodzajFaktury>/);
+  assert.match(r.text, /<FaWiersz>/);
+  assert.match(r.text, /<FakturaZaliczkowa>/);
+  assert.ok(!r.text.includes("<Zamowienie>"), "ROZ has no Zamowienie");
+
+  r = await alice.request(`/api/accounting/registers?organizationId=${invOrgId}&period=2026-04`);
+  expectStatus(r, 200, "April registers with ROZ");
+  assert.equal(r.data.registers.vatSales.totalVatMinor, 11500,
+    "April output VAT = remainder only, no double counting");
+  assert.equal(r.data.registers.receivables.totalOpenMinor, 61500,
+    "receivable = surcharge only (advance already paid)");
+  r = await alice.request(`/api/tax/jpk?organizationId=${invOrgId}&period=2026-04`);
+  expectStatus(r, 200, "April JPK preview with ROZ");
+  assert.ok(
+    r.data.preview.issues.every((i) => i.level !== "error" || i.code === "sales-undecided"),
+    JSON.stringify(r.data.preview.issues),
+  );
+  assert.equal(r.data.preview.sales.length, 0,
+    "draft ROZ excluded from JPK rows until KSeF acceptance");
+  assert.ok(r.data.preview.issues.some((i) => i.code === "sales-undecided"));
+  ok("faktura rozliczeniowa ROZ: VAT tylko od reszty, rejestry i JPK bez podwójnego VAT");
+
+  // WZ for the settlement invoice: COGS 600 zł as a posting proposal.
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: {
+      organizationId: invOrgId, action: "issue-for-invoice",
+      invoiceId: roz.id, occurredOn: "2026-04-03",
+    },
+  });
+  expectStatus(r, 201, "WZ for settlement invoice");
+  assert.equal(r.data.result.totalCogsMinor, 60000);
+  r = await alice.request(`/api/inventory?organizationId=${invOrgId}`);
+  assert.equal(r.data.summary.valueMinor, 0, "stock issued in full");
+  assert.equal(r.data.summary.lowStock.length, 1, "low stock after issue");
+  r = await alice.request("/api/accounting/proposals/generate", {
+    method: "POST", json: { organizationId: invOrgId },
+  });
+  expectStatus(r, 200, "generate proposals incl. advances");
+  r = await alice.request(`/api/accounting/proposals?organizationId=${invOrgId}&status=proposed`);
+  expectStatus(r, 200, "list proposals");
+  const cogsProposal = r.data.proposals.find((p) => p.sourceType === "stock-issue");
+  assert.ok(cogsProposal, "COGS proposal exists");
+  assert.deepEqual(
+    cogsProposal.lines.map((l) => [l.accountCode, l.debitMinor, l.creditMinor]),
+    [["731", 60000, 0], ["330", 0, 60000]],
+  );
+  // Draft ZAL/ROZ get no posting proposal until sent/accepted in KSeF
+  // (same rule as ordinary invoices; proposal lines are unit-tested).
+  assert.ok(!r.data.proposals.some((p) => p.sourceType === "sales-advance"),
+    "no ZAL proposal while draft");
+  assert.ok(!r.data.proposals.some((p) => p.sourceType === "sales-settlement"),
+    "no ROZ proposal while draft");
+  ok("WZ i koszt własny sprzedaży: propozycja Wn 731 / Ma 330, szkice ZAL/ROZ bez dekretacji");
+
+  // Low-stock SCOUT finding.
+  r = await alice.request("/api/agents/run", {
+    method: "POST", json: { organizationId: invOrgId },
+  });
+  expectStatus(r, 200, "run agents for inventory org");
+  r = await alice.request(`/api/agents/findings?organizationId=${invOrgId}&status=open`);
+  expectStatus(r, 200, "list findings inventory org");
+  assert.ok(
+    r.data.findings.some((f) => f.title.includes("Niski stan") && f.title.includes("Towar E2E")),
+    `SCOUT low-stock finding: ${JSON.stringify(r.data.findings.map((f) => [f.agent, f.title]))}`,
+  );
+  ok("alert niskiego stanu: ustalenie agenta SCOUT dla produktu");
+
+  r = await bob.request(`/api/inventory?organizationId=${invOrgId}`);
+  expectStatus(r, 404, "inventory tenant boundary");
+  ok("granica tenanta: obcy użytkownik nie widzi magazynu");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

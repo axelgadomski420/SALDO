@@ -49,6 +49,10 @@ export async function POST(
       buyerConfirmationDate: text("buyerConfirmationDate"),
       paymentDueDate: text("paymentDueDate"),
       afterLines: body.afterLines,
+      afterGrossMinor:
+        typeof body.afterGrossMinor === "number"
+          ? Math.round(body.afterGrossMinor)
+          : null,
       differenceLines: body.differenceLines,
       correctedBuyerName: text("correctedBuyerName"),
       correctedBuyerAddressLine1:

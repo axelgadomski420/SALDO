@@ -26,11 +26,15 @@ import {
   fxDifferenceProposal,
   linesBalanced,
   publicLawProposal,
+  purchaseAdvanceProposal,
   purchaseCorrectionProposal,
   purchaseInvoiceProposal,
+  purchaseSettlementProposal,
   reversalLines,
+  salesAdvanceProposal,
   salesCorrectionProposal,
   salesInvoiceProposal,
+  salesSettlementProposal,
   type ProposalDraft,
 } from "@/domain/posting";
 import { recordExperience } from "@/server/agents/experiences";
@@ -328,13 +332,18 @@ export async function generateProposals(
             coalesce(i.base_gross_minor, i.gross_minor) as gross_minor,
             i.status, i.xml_document_id, i.document_type,
             i.corrected_number, i.correction_direction,
+            i.correction_target_kind,
+            i.advance_received_date::text as advance_received_date,
+            i.sale_date::text as sale_date,
+            coalesce(i.order_total_net_minor, i.net_minor) as order_total_net_minor,
+            i.prior_advance_net_minor,
             i.vat_settlement_date::text as vat_settlement_date,
             d.evidence_id as xml_evidence_id
        from sales_invoices i
        left join documents d on d.id = i.xml_document_id
       where i.organization_id = $1
         and ($2::uuid is null and (
-               (i.document_type = 'invoice'
+               (i.document_type in ('invoice', 'advance', 'settlement')
                 and i.status in ('sent', 'accepted', 'imported'))
                or (i.document_type = 'correction'
                    and i.status in ('accepted', 'issued_offline', 'imported')
@@ -344,9 +353,73 @@ export async function generateProposals(
     [organizationId, input.salesInvoiceId ?? null],
   );
   for (const row of sales.rows as Record<string, unknown>[]) {
+    if (row.document_type === "advance") {
+      drafts.push(
+        salesAdvanceProposal({
+          invoiceId: row.id as string,
+          number: row.number as string,
+          buyerName: row.buyer_name as string,
+          buyerNip: (row.buyer_nip as string | null) ?? null,
+          receivedDate:
+            (row.advance_received_date as string | null) ??
+            (row.issue_date as string),
+          netMinor: Number(row.net_minor),
+          vatMinor: Number(row.vat_minor),
+          grossMinor: Number(row.gross_minor),
+          xmlDocumentId: (row.xml_document_id as string | null) ?? null,
+          xmlEvidenceId: (row.xml_evidence_id as string | null) ?? null,
+        }),
+      );
+      continue;
+    }
+    if (row.document_type === "settlement") {
+      if (
+        Number(row.gross_minor) === 0 &&
+        Number(row.prior_advance_net_minor ?? 0) === 0
+      ) continue;
+      drafts.push(
+        salesSettlementProposal({
+          invoiceId: row.id as string,
+          number: row.number as string,
+          buyerName: row.buyer_name as string,
+          buyerNip: (row.buyer_nip as string | null) ?? null,
+          saleDate:
+            (row.sale_date as string | null) ?? (row.issue_date as string),
+          fullNetMinor: Number(row.order_total_net_minor),
+          priorAdvanceNetMinor: Number(row.prior_advance_net_minor ?? 0),
+          vatMinor: Number(row.vat_minor),
+          amountDueMinor: Number(row.gross_minor),
+          xmlDocumentId: (row.xml_document_id as string | null) ?? null,
+          xmlEvidenceId: (row.xml_evidence_id as string | null) ?? null,
+        }),
+      );
+      continue;
+    }
     if (row.document_type === "correction") {
       // Formal correction (zero difference) has nothing to post.
       if (Number(row.gross_minor) === 0 && Number(row.net_minor) === 0) continue;
+      if (row.correction_target_kind === "advance") {
+        const draft = salesAdvanceProposal({
+          invoiceId: row.id as string,
+          number: row.number as string,
+          buyerName: row.buyer_name as string,
+          buyerNip: (row.buyer_nip as string | null) ?? null,
+          receivedDate:
+            (row.vat_settlement_date as string | null) ??
+            (row.issue_date as string),
+          netMinor: Number(row.net_minor),
+          vatMinor: Number(row.vat_minor),
+          grossMinor: Number(row.gross_minor),
+          xmlDocumentId: (row.xml_document_id as string | null) ?? null,
+          xmlEvidenceId: (row.xml_evidence_id as string | null) ?? null,
+        });
+        drafts.push({
+          ...draft,
+          sourceKey: `sales-advance-correction:${row.id as string}`,
+          description: `Korekta faktury zaliczkowej ${row.number as string} do ${(row.corrected_number as string | null) ?? "faktury zaliczkowej"} — ${row.buyer_name as string}`,
+        });
+        continue;
+      }
       drafts.push(
         salesCorrectionProposal({
           invoiceId: row.id as string,
@@ -396,13 +469,27 @@ export async function generateProposals(
                     then p.vat_settlement_date
                     else coalesce(p.sale_date, p.issue_date) end)::text as date,
               p.base_net_minor as net_minor, p.base_vat_minor as vat_minor,
-              p.base_gross_minor as gross_minor
+              p.base_gross_minor as gross_minor,
+              p.full_net_minor,
+              (select coalesce(sum(a.base_net_minor), 0)
+                 from purchase_invoice_data a
+                where a.organization_id = p.organization_id
+                  and a.document_type = 'advance'
+                  and a.review_status = 'confirmed'
+                  and a.seller_nip is not distinct from p.seller_nip) as prior_advance_net_minor,
+              exists (select 1 from stock_movements sm
+                       where sm.organization_id = p.organization_id
+                         and sm.movement_type = 'PZ'
+                         and sm.source_type = 'purchase-document'
+                         and sm.source_id = p.document_id::text) as has_pz
          from purchase_invoice_data p
          join documents d on d.id = p.document_id
         where p.organization_id = $1 and p.extraction_status = 'extracted'
           and p.review_status = 'confirmed'
           and (case when p.document_type = 'correction'
                     then p.vat_settlement_date
+                    when p.document_type in ('advance', 'settlement')
+                    then coalesce(p.received_date, p.sale_date, p.issue_date)
                     else coalesce(p.sale_date, p.issue_date) end) is not null
           and p.base_net_minor is not null and p.base_gross_minor is not null
         order by date`,
@@ -433,6 +520,46 @@ export async function generateProposals(
         );
         continue;
       }
+      if (row.document_type === "advance") {
+        drafts.push(
+          purchaseAdvanceProposal({
+            documentId: row.document_id as string,
+            evidenceId: row.evidence_id as string,
+            invoiceNumber: (row.invoice_number as string | null) ?? null,
+            sellerName: (row.seller_name as string | null) ?? null,
+            sellerNip: (row.seller_nip as string | null) ?? null,
+            date: row.date as string,
+            netMinor: Number(row.net_minor),
+            vatMinor: Number(row.vat_minor ?? 0),
+            grossMinor: Number(row.gross_minor),
+          }),
+        );
+        continue;
+      }
+      if (row.document_type === "settlement") {
+        const fullNet = Number(row.full_net_minor ?? row.net_minor);
+        const priorNet = Math.max(
+          0,
+          Math.min(Number(row.prior_advance_net_minor ?? 0), fullNet),
+        );
+        drafts.push(
+          purchaseSettlementProposal({
+            documentId: row.document_id as string,
+            evidenceId: row.evidence_id as string,
+            invoiceNumber: (row.invoice_number as string | null) ?? null,
+            sellerName: (row.seller_name as string | null) ?? null,
+            sellerNip: (row.seller_nip as string | null) ?? null,
+            date: row.date as string,
+            fullNetMinor: fullNet,
+            priorAdvanceNetMinor: priorNet,
+            vatMinor: Number(row.vat_minor ?? 0),
+            amountDueMinor: Number(row.gross_minor),
+            // Goods received on PZ settle through 300, not a cost account.
+            costAccountCode: row.has_pz ? "300" : "402",
+          }),
+        );
+        continue;
+      }
       drafts.push(
         purchaseInvoiceProposal({
           documentId: row.document_id as string,
@@ -445,6 +572,9 @@ export async function generateProposals(
           vatMinor: Number(row.vat_minor ?? 0),
           grossMinor: Number(row.gross_minor),
           learnedAccountCode: key ? (rules.get(key) ?? null) : null,
+          // PZ already debited Towary/Ma Rozliczenie zakupu: the invoice
+          // settles 300 instead of debiting goods/cost a second time.
+          costAccountOverride: row.has_pz ? "300" : null,
         }),
       );
     }
@@ -1425,15 +1555,26 @@ export async function loadRegisters(
         `select i.id, i.number, i.buyer_name, i.buyer_nip,
                 (case when i.document_type = 'correction'
                       then i.vat_settlement_date
+                      when i.document_type = 'advance'
+                      then coalesce(i.advance_received_date, i.issue_date)
                       else coalesce(i.sale_date, i.issue_date) end)::text as date,
                 coalesce(i.base_net_minor, i.net_minor) as net_minor,
                 coalesce(i.base_vat_minor, i.vat_minor) as vat_minor,
                 coalesce(i.base_gross_minor, i.gross_minor) as gross_minor,
-                i.status, i.document_type, d.evidence_id
+                i.status, i.document_type, i.correction_target_kind,
+                (case
+                   when i.document_type = 'advance' then 0
+                   when i.document_type = 'settlement'
+                     then coalesce(i.order_total_net_minor, i.net_minor)
+                   when i.document_type = 'correction'
+                        and i.correction_target_kind = 'advance' then 0
+                   else coalesce(i.base_net_minor, i.net_minor) end)
+                  as revenue_minor,
+                d.evidence_id
            from sales_invoices i
            left join documents d on d.id = i.xml_document_id
           where i.organization_id = $1
-            and ((i.document_type = 'invoice'
+            and ((i.document_type in ('invoice', 'advance', 'settlement')
                   and i.status in ('draft', 'sending', 'sent', 'accepted',
                                    'needs_reconciliation', 'imported'))
                  or (i.document_type = 'correction'
@@ -1441,9 +1582,13 @@ export async function loadRegisters(
                      and i.vat_settlement_date is not null))
             and (case when i.document_type = 'correction'
                       then i.vat_settlement_date
+                      when i.document_type = 'advance'
+                      then coalesce(i.advance_received_date, i.issue_date)
                       else coalesce(i.sale_date, i.issue_date) end) >= $2::date
             and (case when i.document_type = 'correction'
                       then i.vat_settlement_date
+                      when i.document_type = 'advance'
+                      then coalesce(i.advance_received_date, i.issue_date)
                       else coalesce(i.sale_date, i.issue_date) end) < $3::date
           order by date`,
         [organizationId, start, end],
@@ -1455,7 +1600,7 @@ export async function loadRegisters(
            from sales_invoice_lines l
            join sales_invoices i on i.id = l.invoice_id
           where i.organization_id = $1
-            and ((i.document_type = 'invoice'
+            and ((i.document_type in ('invoice', 'advance', 'settlement')
                   and i.status in ('draft', 'sending', 'sent', 'accepted',
                                    'needs_reconciliation', 'imported'))
                  or (i.document_type = 'correction'
@@ -1463,9 +1608,13 @@ export async function loadRegisters(
                      and i.vat_settlement_date is not null))
             and (case when i.document_type = 'correction'
                       then i.vat_settlement_date
+                      when i.document_type = 'advance'
+                      then coalesce(i.advance_received_date, i.issue_date)
                       else coalesce(i.sale_date, i.issue_date) end) >= $2::date
             and (case when i.document_type = 'correction'
                       then i.vat_settlement_date
+                      when i.document_type = 'advance'
+                      then coalesce(i.advance_received_date, i.issue_date)
                       else coalesce(i.sale_date, i.issue_date) end) < $3::date
           `,
         [organizationId, start, end],
@@ -1475,9 +1624,16 @@ export async function loadRegisters(
                 p.seller_nip, p.document_type,
                 (case when p.document_type = 'correction'
                       then p.vat_settlement_date
+                      when p.document_type in ('advance', 'settlement')
+                      then coalesce(p.received_date, p.sale_date, p.issue_date)
                       else coalesce(p.sale_date, p.issue_date) end)::text as date,
                 p.base_net_minor as net_minor, p.base_vat_minor as vat_minor,
                 p.base_gross_minor as gross_minor, p.vat_breakdown,
+                (case
+                   when p.document_type = 'advance' then 0
+                   when p.document_type = 'settlement'
+                     then coalesce(p.full_net_minor, p.base_net_minor, 0)
+                   else coalesce(p.base_net_minor, 0) end) as cost_minor,
                 p.currency, p.fx_rate_micro
            from purchase_invoice_data p
            join documents d on d.id = p.document_id
@@ -1486,9 +1642,13 @@ export async function loadRegisters(
             and p.base_gross_minor is not null
             and (case when p.document_type = 'correction'
                       then p.vat_settlement_date
+                      when p.document_type in ('advance', 'settlement')
+                      then coalesce(p.received_date, p.sale_date, p.issue_date)
                       else coalesce(p.sale_date, p.issue_date) end) >= $2::date
             and (case when p.document_type = 'correction'
                       then p.vat_settlement_date
+                      when p.document_type in ('advance', 'settlement')
+                      then coalesce(p.received_date, p.sale_date, p.issue_date)
                       else coalesce(p.sale_date, p.issue_date) end) < $3::date
           order by date`,
         [organizationId, start, end],
@@ -1517,10 +1677,16 @@ export async function loadRegisters(
         netMinor: Number(row.net_minor),
         vatMinor: Number(row.vat_minor),
         grossMinor: Number(row.gross_minor),
-        source: row.document_type === "correction"
-          ? `faktura korygująca (${row.status as string})`
-          : `faktura sprzedażowa (${row.status as string})`,
+        source:
+          row.document_type === "correction"
+            ? `faktura korygująca (${row.status as string})`
+            : row.document_type === "advance"
+              ? `faktura zaliczkowa ZAL (${row.status as string})`
+              : row.document_type === "settlement"
+                ? `faktura rozliczeniowa ROZ (${row.status as string})`
+                : `faktura sprzedażowa (${row.status as string})`,
         evidenceId: (row.evidence_id as string | null) ?? null,
+        revenueMinor: Number(row.revenue_minor ?? row.net_minor),
       }),
     ),
     aggregateConvertedLines(salesLines.rows as Record<string, unknown>[]),
@@ -1539,10 +1705,16 @@ export async function loadRegisters(
       netMinor,
       vatMinor,
       grossMinor: Number(row.gross_minor ?? netMinor + vatMinor),
-      source: row.document_type === "correction"
-        ? "korekta zakupowa (potwierdzona)"
-        : "faktura zakupowa (potwierdzona ekstrakcja)",
+      source:
+        row.document_type === "correction"
+          ? "korekta zakupowa (potwierdzona)"
+          : row.document_type === "advance"
+            ? "faktura zaliczkowa zakupowa ZAL (potwierdzona)"
+            : row.document_type === "settlement"
+              ? "faktura rozliczeniowa zakupowa ROZ (potwierdzona)"
+              : "faktura zakupowa (potwierdzona ekstrakcja)",
       evidenceId: row.evidence_id as string,
+      costMinor: Number(row.cost_minor ?? netMinor),
     });
     purchaseBreakdowns.push(
       ...purchaseBreakdown(
@@ -1657,7 +1829,7 @@ export async function loadRegisters(
         ...vatSales.rows.map((row) => ({
           date: row.date,
           description: `Przychód: faktura ${row.number}`,
-          revenueMinor: row.netMinor,
+          revenueMinor: row.revenueMinor ?? row.netMinor,
           costMinor: 0,
           source: "faktura sprzedażowa (niezaksięgowana)",
         })),
@@ -1669,7 +1841,7 @@ export async function loadRegisters(
             date: row.date,
             description: `Koszt: faktura zakupowa ${row.number}`,
             revenueMinor: 0,
-            costMinor: row.netMinor,
+            costMinor: row.costMinor ?? row.netMinor,
             source: "faktura zakupowa (niezaksięgowana)",
           })),
         ...(depreciationMinor > 0
@@ -1704,7 +1876,7 @@ export async function loadRegisters(
          from sales_invoices i
          left join transaction_matches m on m.sales_invoice_id = i.id
          left join bank_transactions t on t.id = m.transaction_id
-        where i.organization_id = $1 and i.document_type = 'invoice'
+        where i.organization_id = $1 and i.document_type in ('invoice', 'settlement')
           and i.status in ('sent', 'accepted', 'needs_reconciliation', 'draft', 'imported')
         group by i.id
        having i.gross_minor
@@ -1735,7 +1907,7 @@ export async function loadRegisters(
          left join transaction_matches m on m.document_id = p.document_id
          left join bank_transactions t on t.id = m.transaction_id
         where p.organization_id = $1 and p.extraction_status = 'extracted'
-          and p.document_type = 'invoice' and p.review_status = 'confirmed'
+          and p.document_type in ('invoice', 'settlement') and p.review_status = 'confirmed'
           and p.gross_minor is not null
         group by p.document_id, d.evidence_id
        having p.gross_minor

@@ -71,6 +71,19 @@ interface LineDraft {
   quantity: string;
   unitNet: string;
   vatRate: VatRate;
+  productId: string;
+}
+
+interface ProductOption {
+  id: string;
+  sku: string;
+  name: string;
+  unit: string;
+  vatRate: VatRate;
+  salePriceNetMinor: number;
+  gtuCode: string | null;
+  stockQuantityMilli: number;
+  active: boolean;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -121,6 +134,7 @@ const emptyLine = (): LineDraft => ({
   quantity: "1",
   unitNet: "",
   vatRate: "23",
+  productId: "",
 });
 
 export default function InvoicesPage() {
@@ -147,6 +161,7 @@ export default function InvoicesPage() {
   const [exemptionBasis, setExemptionBasis] = useState("");
   const [currency, setCurrency] = useState("PLN");
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
+  const [products, setProducts] = useState<ProductOption[]>([]);
 
   // Correction form state
   const [correctionFor, setCorrectionFor] = useState<Invoice | null>(null);
@@ -174,8 +189,12 @@ export default function InvoicesPage() {
         quantityMilli: parseQuantityMilli(line.quantity) ?? 0,
         unitNetMinor: parsePlnToMinor(line.unitNet) ?? 0,
         vatRate: line.vatRate,
+        productId: line.productId || null,
+        gtuCode:
+          products.find((product) => product.id === line.productId)
+            ?.gtuCode ?? null,
       })),
-    [lines],
+    [lines, products],
   );
   const totals = useMemo(
     () =>
@@ -201,6 +220,15 @@ export default function InvoicesPage() {
         return;
       }
       setInvoices(data.invoices ?? []);
+      const invResponse = await fetch(
+        `/api/inventory?organizationId=${encodeURIComponent(orgId)}`,
+      );
+      if (invResponse.ok) {
+        const invData = (await invResponse.json().catch(() => ({}))) as {
+          products?: ProductOption[];
+        };
+        setProducts((invData.products ?? []).filter((product) => product.active));
+      }
       const pcResponse = await fetch(
         `/api/tax/purchase-corrections?organizationId=${encodeURIComponent(orgId)}`,
       );
@@ -370,6 +398,7 @@ export default function InvoicesPage() {
           quantity: formatQuantityMilli(line.quantityMilli),
           unitNet: formatMinor(line.unitNetMinor),
           vatRate: line.vatRate,
+          productId: "",
         })),
       );
       setCorrectedBuyerName(before.buyerName);
@@ -697,6 +726,40 @@ export default function InvoicesPage() {
                 padding: 14,
               }}
             >
+              {products.length > 0 && (
+                <label className="field">
+                  <span>{ph("Produkt z magazynu (opcjonalnie — WZ i koszt własny)")}</span>
+                  <select
+                    value={line.productId}
+                    onChange={(e) => {
+                      const product = products.find(
+                        (item) => item.id === e.target.value,
+                      );
+                      updateLine(
+                        index,
+                        product
+                          ? {
+                              productId: product.id,
+                              name: product.name,
+                              unit: product.unit,
+                              unitNet: formatMinor(product.salePriceNetMinor),
+                              vatRate: product.vatRate,
+                            }
+                          : { productId: "" },
+                      );
+                    }}
+                  >
+                    <option value="">{ph("— bez produktu (usługa / pozycja ręczna) —")}</option>
+                    {products.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.sku} · {product.name} · {ph("stan")}{" "}
+                        {formatQuantityMilli(product.stockQuantityMilli)}{" "}
+                        {product.unit}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label className="field">
                 <span>{ph("Nazwa towaru lub usługi")}</span>
                 <input
@@ -1063,6 +1126,40 @@ export default function InvoicesPage() {
               <span className="status-empty">
                 {ph("Przed: {0} × {1} zł netto, VAT {2}", beforeLines[index] ? formatQuantityMilli(beforeLines[index].quantityMilli) : "—", beforeLines[index] ? formatMinor(beforeLines[index].unitNetMinor) : "—", beforeLines[index]?.vatRate ?? "—")}
               </span>
+              {products.length > 0 && (
+                <label className="field">
+                  <span>{ph("Produkt z magazynu (opcjonalnie — WZ i koszt własny)")}</span>
+                  <select
+                    value={line.productId}
+                    onChange={(e) => {
+                      const product = products.find(
+                        (item) => item.id === e.target.value,
+                      );
+                      updateLine(
+                        index,
+                        product
+                          ? {
+                              productId: product.id,
+                              name: product.name,
+                              unit: product.unit,
+                              unitNet: formatMinor(product.salePriceNetMinor),
+                              vatRate: product.vatRate,
+                            }
+                          : { productId: "" },
+                      );
+                    }}
+                  >
+                    <option value="">{ph("— bez produktu (usługa / pozycja ręczna) —")}</option>
+                    {products.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.sku} · {product.name} · {ph("stan")}{" "}
+                        {formatQuantityMilli(product.stockQuantityMilli)}{" "}
+                        {product.unit}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label className="field">
                 <span>{ph("Nazwa towaru lub usługi")}</span>
                 <input value={line.name} onChange={(e) => updateAfterLine(index, { name: e.target.value })} required />

@@ -19,10 +19,16 @@ export type ScoutSignalType =
   | "revenue-seasonality"
   | "cash-surplus"
   | "soft-collections"
-  | "fx-exposure";
+  | "fx-exposure"
+  | "low-stock";
 
 export interface ScoutEvidence {
-  readonly kind: "invoice" | "transaction" | "document" | "external-source";
+  readonly kind:
+    | "invoice"
+    | "transaction"
+    | "document"
+    | "external-source"
+    | "inventory-item";
   readonly id: string;
   readonly label: string;
 }
@@ -66,6 +72,15 @@ export interface ScoutInput {
   readonly outflow90Minor: number;
   readonly overdueReceivablesMinor: number;
   readonly overdueReceivablesCount: number;
+  /** Products at/below reorder level from the inventory register. */
+  readonly lowStock?: readonly {
+    productId: string;
+    sku: string;
+    name: string;
+    unit: string;
+    quantityMilli: number;
+    reorderLevelMilli: number;
+  }[];
 }
 
 function zl(minor: number): string {
@@ -272,6 +287,27 @@ export function scoutSignals(input: ScoutInput): ScoutSignal[] {
       recommendation:
         "Wyślij przypomnienia o płatności, zaczynając od najstarszych faktur; SALDO nie wysyła ich samodzielnie.",
       dedupeKey: "scout:soft-collections",
+    });
+  }
+
+  // --- Low stock: reorder before the shelf is empty. ---
+  for (const item of input.lowStock ?? []) {
+    signals.push({
+      type: "low-stock",
+      title: `Niski stan magazynowy: ${item.name}`,
+      description: `Produkt ${item.name} (${item.sku}) ma stan ${(item.quantityMilli / 1000).toString()} ${item.unit}, przy poziomie alarmowym ${(item.reorderLevelMilli / 1000).toString()} ${item.unit}. Zamów uzupełnienie, zanim brak towaru zatrzyma sprzedaż.`,
+      evidence: [
+        {
+          kind: "inventory-item" as const,
+          id: item.productId,
+          label: `${item.sku}: ${(item.quantityMilli / 1000).toString()} ${item.unit}`,
+        },
+      ],
+      estimatedValueMinor: null,
+      valueBasis: null,
+      recommendation:
+        "Złóż zamówienie uzupełniające albo zweryfikuj poziom alarmowy produktu w module Magazyn.",
+      dedupeKey: `scout:low-stock:${item.productId}`,
     });
   }
 

@@ -154,11 +154,21 @@ export async function loadReportInput(
               i.corrected_number,
               (case when i.document_type = 'correction'
                     then coalesce(i.vat_settlement_date, i.issue_date)
+                    when i.document_type = 'advance'
+                    then coalesce(i.advance_received_date, i.issue_date)
                     else coalesce(i.sale_date, i.issue_date) end)::text as date,
               coalesce(i.payment_due_date, i.issue_date + 14)::text as due_date,
               coalesce(i.base_net_minor, i.net_minor) as net_minor,
               coalesce(i.base_vat_minor, i.vat_minor) as vat_minor,
               coalesce(i.base_gross_minor, i.gross_minor) as gross_minor,
+              (case
+                 when i.document_type = 'advance' then 0
+                 when i.document_type = 'settlement'
+                   then coalesce(i.order_total_net_minor, i.net_minor)
+                 when i.document_type = 'correction'
+                      and i.correction_target_kind = 'advance' then 0
+                 else coalesce(i.base_net_minor, i.net_minor) end)
+                as revenue_minor,
               i.status, i.currency, i.gross_minor as original_gross_minor,
               coalesce(sum(t.amount_minor) filter (
                 where m.status = 'confirmed' and t.amount_minor > 0
@@ -176,10 +186,12 @@ export async function loadReportInput(
          left join transaction_matches m on m.sales_invoice_id = i.id
          left join bank_transactions t on t.id = m.transaction_id
         where i.organization_id = $1
-          and (i.document_type = 'invoice'
+          and (i.document_type in ('invoice', 'advance', 'settlement')
                or i.status in ('accepted', 'issued_offline', 'imported'))
           and (case when i.document_type = 'correction'
                     then coalesce(i.vat_settlement_date, i.issue_date)
+                    when i.document_type = 'advance'
+                    then coalesce(i.advance_received_date, i.issue_date)
                     else coalesce(i.sale_date, i.issue_date) end) <= $2::date
         group by i.id`,
       [organizationId, period.to],
@@ -189,8 +201,15 @@ export async function loadReportInput(
               od.evidence_id as original_evidence_id,
               (case when p.document_type = 'correction'
                     then coalesce(p.vat_settlement_date, p.received_date, p.issue_date)
+                    when p.document_type in ('advance', 'settlement')
+                    then coalesce(p.received_date, p.sale_date, p.issue_date)
                     else coalesce(p.sale_date, p.issue_date, p.extracted_at::date) end)::text as date,
               p.base_net_minor as net_minor, p.base_vat_minor as vat_minor,
+              (case
+                 when p.document_type = 'advance' then 0
+                 when p.document_type = 'settlement'
+                   then coalesce(p.full_net_minor, p.base_net_minor, 0)
+                 else p.base_net_minor end) as cost_minor,
               p.base_gross_minor as gross_minor, d.evidence_id,
               p.currency, p.gross_minor as original_gross_minor,
               coalesce(-sum(t.amount_minor) filter (
@@ -215,6 +234,8 @@ export async function loadReportInput(
           and p.review_status = 'confirmed'
           and (case when p.document_type = 'correction'
                     then coalesce(p.vat_settlement_date, p.received_date, p.issue_date)
+                    when p.document_type in ('advance', 'settlement')
+                    then coalesce(p.received_date, p.sale_date, p.issue_date)
                     else coalesce(p.sale_date, p.issue_date, p.extracted_at::date) end) <= $2::date
         group by p.document_id, d.evidence_id, od.evidence_id`,
       [organizationId, period.to],
@@ -303,6 +324,7 @@ export async function loadReportInput(
         documentType: row.document_type as string,
         correctedNumber: (row.corrected_number as string | null) ?? null,
         paidMinor: Number(row.paid_minor),
+        revenueMinor: Number(row.revenue_minor ?? row.net_minor),
         currency: row.currency as string,
         openOriginalMinor: Math.max(
           0,
@@ -322,6 +344,7 @@ export async function loadReportInput(
         grossMinor: row.gross_minor === null ? null : Number(row.gross_minor),
         paidMinor: Number(row.paid_minor),
         documentType: row.document_type as string,
+        costMinor: row.cost_minor === null ? null : Number(row.cost_minor),
         originalEvidenceId: (row.original_evidence_id as string | null) ?? null,
         evidenceId: (row.evidence_id as string | null) ?? null,
         currency: (row.currency as string | null) ?? null,
@@ -359,6 +382,14 @@ export async function loadReportInput(
         () => ({ netMinor: 0 }),
       )
     ).netMinor,
+    inventoryMinor: await pool
+      .query(
+        `select coalesce(sum(value_minor), 0) as value from stock_balances
+          where organization_id = $1`,
+        [organizationId],
+      )
+      .then(({ rows }) => Number(rows[0]?.value ?? 0))
+      .catch(() => 0),
     payrollCost: await pool.query(
       `select coalesce(sum(gross_total_minor),0)::bigint as gross,
               coalesce(sum(employer_cost_total_minor),0)::bigint as cost,

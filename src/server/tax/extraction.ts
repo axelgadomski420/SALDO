@@ -115,7 +115,7 @@ export async function extractPurchaseInvoiceForDocument(
       const { rows: byNumber } = await pool.query(
         `select document_id from purchase_invoice_data
           where organization_id = $1 and invoice_number = $2
-            and document_type = 'invoice' and document_id <> $3
+            and document_type in ('invoice', 'advance', 'settlement') and document_id <> $3
             and ($4::text is null or seller_nip = $4)
           order by extracted_at asc limit 1`,
         [organizationId, value.correctedInvoiceNumber, documentId, value.sellerNip],
@@ -124,7 +124,18 @@ export async function extractPurchaseInvoiceForDocument(
         (byNumber[0] as { document_id: string } | undefined)?.document_id ?? null;
     }
   }
-  const receivedDate = options?.receivedDate ?? null;
+  const documentType = value.isCorrection
+    ? "correction"
+    : value.invoiceKind === "ZAL"
+      ? "advance"
+      : value.invoiceKind === "ROZ"
+        ? "settlement"
+        : "invoice";
+  // Advance tax point is the receipt date (P_6 on ZAL); settlement input
+  // VAT follows delivery/receipt general rules.
+  const receivedDate =
+    options?.receivedDate ??
+    (documentType === "advance" ? (value.saleDate ?? value.issueDate) : null);
   const fx = await purchaseFxFields(pool, {
     currency: value.currency,
     issueDate: value.issueDate,
@@ -144,9 +155,10 @@ export async function extractPurchaseInvoiceForDocument(
         document_type, correction_reason, correction_type,
         corrected_invoice_number, corrected_issue_date,
         corrected_ksef_number, original_document_id, review_status,
-        received_date, vat_settlement_date)
+        received_date, vat_settlement_date,
+        full_net_minor, full_vat_minor, full_gross_minor)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'extracted',null,$21,
-             $22,$23,$24,$25,$26,$27,$28,$29,$30,$31)
+             $22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34)
      on conflict (document_id) do nothing`,
     [
       documentId,
@@ -170,7 +182,7 @@ export async function extractPurchaseInvoiceForDocument(
       value.grossMinor,
       JSON.stringify(value.vatBreakdown),
       FA_PARSER_VERSION,
-      value.isCorrection ? "correction" : "invoice",
+      documentType,
       value.correctionReason,
       value.correctionType,
       value.correctedInvoiceNumber,
@@ -184,6 +196,9 @@ export async function extractPurchaseInvoiceForDocument(
       // Settlement date is fixed at confirmation (receipt period);
       // store the known receipt date as the provisional value.
       value.isCorrection ? receivedDate : null,
+      value.fullNetMinor,
+      value.fullVatMinor,
+      value.fullGrossMinor,
     ],
   );
   return "extracted";

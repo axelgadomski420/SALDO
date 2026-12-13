@@ -64,6 +64,8 @@ export interface ReportSalesInvoiceInput {
   readonly paidMinor: number;
   readonly currency?: string;
   readonly openOriginalMinor?: number;
+  /** Income revenue (advance 0, settlement full net); default netMinor. */
+  readonly revenueMinor?: number;
 }
 
 export interface ReportPurchaseInvoiceInput {
@@ -81,6 +83,8 @@ export interface ReportPurchaseInvoiceInput {
   readonly evidenceId: string | null;
   readonly currency?: string | null;
   readonly openOriginalMinor?: number;
+  /** Income cost (advance paid 0, settlement full net); default netMinor. */
+  readonly costMinor?: number | null;
 }
 
 export interface ReportBankAccountInput {
@@ -130,6 +134,8 @@ export interface ReportInput {
   readonly unvaluedForeignCount?: number;
   /** Net book value of fixed assets from the register; null = no register data. */
   readonly fixedAssetsNetMinor?: number | null;
+  /** Inventory register value (FIFO/average); null = no register data. */
+  readonly inventoryMinor?: number | null;
   /** Labour cost from approved payroll runs in the period (informational;
    * the P&L itself comes from booked journal lines 404/405). */
   readonly payrollCost?: {
@@ -509,8 +515,12 @@ function plForPeriod(input: ReportInput, period: ReportPeriod): PlTotals {
       marginPercent: null,
     };
   }
-  const totalRevenueMinor = sales.reduce((s, i) => s + i.netMinor, 0);
-  const totalCostsMinor = purchases.reduce((s, p) => s + (p.netMinor ?? 0), 0);
+  const totalRevenueMinor = sales.reduce(
+    (s, i) => s + (i.revenueMinor ?? i.netMinor), 0,
+  );
+  const totalCostsMinor = purchases.reduce(
+    (s, p) => s + (p.costMinor ?? p.netMinor ?? 0), 0,
+  );
   const operatingResultMinor = totalRevenueMinor - totalCostsMinor;
   return {
     source: "documents",
@@ -579,6 +589,7 @@ function openReceivableItems(input: ReportInput, asOf: string) {
     .filter(
       (i) =>
         i.documentType !== "correction" &&
+        i.documentType !== "advance" &&
         i.date <= asOf &&
         ["sent", "accepted", "needs_reconciliation", "imported"].includes(i.status),
     )
@@ -603,7 +614,7 @@ function openPayableItems(input: ReportInput, asOf: string) {
     );
   }
   return input.purchaseInvoices
-    .filter((p) => p.documentType !== "correction" && p.date <= asOf && p.grossMinor !== null)
+    .filter((p) => p.documentType !== "correction" && p.documentType !== "advance" && p.date <= asOf && p.grossMinor !== null)
     .map((p) => ({
       counterpartyName: p.sellerName ?? "Dostawca",
       counterpartyNip: p.sellerNip,
@@ -684,7 +695,7 @@ function buildBalanceSheet(input: ReportInput): BalanceSheet {
   let otherAssets = 0;
   let otherLiabilities = 0;
   for (const [code, balance] of balances) {
-    if (["100", "130", "200", "201", "221", "222", "010", "020", "070"].includes(code)) continue;
+    if (["100", "130", "200", "201", "221", "222", "010", "020", "070", "300", "310", "330", "600"].includes(code)) continue;
     const account = accountByCode.get(code);
     if (!account) continue;
     if (account.kind === "asset" && balance > 0) otherAssets += balance;
@@ -721,6 +732,12 @@ function buildBalanceSheet(input: ReportInput): BalanceSheet {
       label: "VAT naliczony do odliczenia / nadwyżka VAT",
       amountMinor: input.tax.vatExcessMinor,
       source: "szacunek Tax Engine za okres raportu",
+    },
+    {
+      key: "inventory",
+      label: "Zapasy (towary i materiały)",
+      amountMinor: input.inventoryMinor ?? 0,
+      source: "ewidencja magazynowa SALDO, wycena FIFO albo średnia ważona",
     },
     {
       key: "fixed-assets",

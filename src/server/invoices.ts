@@ -1,19 +1,27 @@
 import type { Pool, PoolClient } from "pg";
 import {
+  advancePseudoLines,
+  allocateAdvance,
   computeCorrection,
+  computeInvoice,
   correctionSettlementDate,
+  generateAdvanceFa3Xml,
   generateCorrectionFa3Xml,
   generateFa3Xml,
+  generateSettlementFa3Xml,
   isCorrectionDate,
   sendDecision,
+  settlementIncrement,
   statusFromKsefCode,
   validateCorrectionLines,
+  type AdvanceInvoiceRef,
   type CorrectionType,
   type InvoiceLineInput,
   type InvoiceTotals,
   type SalesInvoiceInput,
   type SalesInvoiceStatus,
   type VatRate,
+  type VatSummary,
 } from "@/domain/invoices";
 import { convertToPlnMinor, normalizeCurrency } from "@/domain/currencies";
 import { appendAudit } from "@/server/audit";
@@ -76,7 +84,18 @@ export interface SalesInvoiceRow {
   import_document_id: string | null;
   upo_document_id: string | null;
   last_error: string | null;
-  document_type: "invoice" | "correction";
+  document_type: "invoice" | "correction" | "advance" | "settlement";
+  order_id: string | null;
+  advance_received_date: string | null;
+  order_total_net_minor: string | number | null;
+  order_total_vat_minor: string | number | null;
+  order_total_gross_minor: string | number | null;
+  prior_advance_net_minor: string | number;
+  prior_advance_vat_minor: string | number;
+  prior_advance_gross_minor: string | number;
+  amount_due_minor: string | number | null;
+  advance_snapshot: unknown;
+  correction_target_kind: "invoice" | "advance" | "settlement" | null;
   correction_of_invoice_id: string | null;
   correction_root_invoice_id: string | null;
   correction_reason: string | null;
@@ -103,6 +122,7 @@ export interface SalesInvoiceLineRow {
   net_minor: string | number;
   vat_minor: string | number;
   gross_minor: string | number;
+  product_id: string | null;
 }
 
 const INVOICE_COLUMNS = `id, organization_id, number, seller_name, seller_nip,
@@ -121,6 +141,10 @@ const INVOICE_COLUMNS = `id, organization_id, number, seller_name, seller_nip,
   correction_before, corrected_number, corrected_issue_date,
   corrected_ksef_number, vat_settlement_date::text as vat_settlement_date,
   buyer_confirmation_date::text as buyer_confirmation_date,
+  order_id, advance_received_date::text as advance_received_date,
+  order_total_net_minor, order_total_vat_minor, order_total_gross_minor,
+  prior_advance_net_minor, prior_advance_vat_minor, prior_advance_gross_minor,
+  amount_due_minor, advance_snapshot, correction_target_kind,
   created_at, updated_at`;
 
 export function invoiceView(
@@ -174,6 +198,21 @@ export function invoiceView(
     correctedKsefNumber: row.corrected_ksef_number,
     vatSettlementDate: row.vat_settlement_date,
     buyerConfirmationDate: row.buyer_confirmation_date,
+    orderId: row.order_id ?? null,
+    advanceReceivedDate: row.advance_received_date ?? null,
+    orderTotalNetMinor:
+      row.order_total_net_minor == null ? null : Number(row.order_total_net_minor),
+    orderTotalVatMinor:
+      row.order_total_vat_minor == null ? null : Number(row.order_total_vat_minor),
+    orderTotalGrossMinor:
+      row.order_total_gross_minor == null ? null : Number(row.order_total_gross_minor),
+    priorAdvanceNetMinor: Number(row.prior_advance_net_minor ?? 0),
+    priorAdvanceVatMinor: Number(row.prior_advance_vat_minor ?? 0),
+    priorAdvanceGrossMinor: Number(row.prior_advance_gross_minor ?? 0),
+    amountDueMinor:
+      row.amount_due_minor == null ? null : Number(row.amount_due_minor),
+    advanceSnapshot: row.advance_snapshot ?? null,
+    correctionTargetKind: row.correction_target_kind ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lines: lines.map((line) => ({
@@ -186,6 +225,7 @@ export function invoiceView(
       netMinor: Number(line.net_minor),
       vatMinor: Number(line.vat_minor),
       grossMinor: Number(line.gross_minor),
+      productId: line.product_id ?? null,
     })),
   };
 }
@@ -204,7 +244,7 @@ export async function getInvoice(
   if (!row) return null;
   const lineResult = await pool.query(
     `select ordinal, name, unit, quantity_milli, unit_net_minor, vat_rate,
-            net_minor, vat_minor, gross_minor
+            net_minor, vat_minor, gross_minor, product_id
        from sales_invoice_lines where invoice_id = $1 order by ordinal`,
     [invoiceId],
   );
@@ -317,8 +357,9 @@ export async function createInvoice(
         await client.query(
           `insert into sales_invoice_lines
              (invoice_id, organization_id, ordinal, name, unit, quantity_milli,
-              unit_net_minor, vat_rate, net_minor, vat_minor, gross_minor)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+              unit_net_minor, vat_rate, net_minor, vat_minor, gross_minor,
+              product_id)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
           [
             row.id,
             organizationId,
@@ -331,6 +372,7 @@ export async function createInvoice(
             line.netMinor,
             line.vatMinor,
             line.grossMinor,
+            line.productId ?? null,
           ],
         );
       }
@@ -385,6 +427,7 @@ function rowToInput(
       quantityMilli: Number(line.quantity_milli),
       unitNetMinor: Number(line.unit_net_minor),
       vatRate: line.vat_rate,
+      productId: line.product_id ?? null,
     })),
   };
 }
@@ -579,6 +622,38 @@ async function applyKsefStatus(
     }
   }
   if (mapped === "accepted" && invoice.status !== "accepted") {
+    // Auto WZ (COGS) when the organization enabled it and the invoice
+    // lines carry stocked products. A stock problem must not downgrade
+    // the KSeF acceptance — it surfaces as last_error for the user.
+    if (row.document_type === "invoice" || row.document_type === "settlement") {
+      try {
+        const { getInventorySettings, issueForInvoice } = await import(
+          "@/server/inventory/service"
+        );
+        const settings = await getInventorySettings(pool, organizationId);
+        if (settings.autoIssueOnInvoice) {
+          await issueForInvoice(pool, {
+            organizationId,
+            actorUserId,
+            invoiceId: row.id,
+          });
+        }
+      } catch (error) {
+        row = await updateInvoice(pool, {
+          organizationId,
+          actorUserId,
+          invoiceId: row.id,
+          action: "invoice.auto_wz_failed",
+          setSql: "last_error = $3",
+          params: [
+            `Faktura przyjęta przez KSeF, ale automatyczne WZ nie powiodło się: ${
+              error instanceof Error ? error.message : "nieznany błąd"
+            } Wystaw WZ ręcznie w module Magazyn.`,
+          ],
+          details: { number: row.number },
+        }).catch(() => row);
+      }
+    }
     await emitWebhookEvent(pool, {
       organizationId,
       type: "invoice.accepted",
@@ -774,8 +849,30 @@ function warsawDate(value: string | null): string | null {
   }).format(date);
 }
 
+export interface AdvanceSnapshot {
+  kind: "advance" | "settlement";
+  orderId: string;
+  orderNumber: string;
+  orderLines: InvoiceLineInput[];
+  orderTotals: { netMinor: number; vatMinor: number; grossMinor: number };
+  /** Incremental summaries of this document (ZAL portion / ROZ remainder). */
+  summaries: VatSummary[];
+  priorSummaries: VatSummary[];
+  priorAdvanceRefs: AdvanceInvoiceRef[];
+  amountDueMinor: number;
+  receivedDate: string | null;
+}
+
 interface CorrectionBeforeSnapshot {
   lines: InvoiceLineInput[];
+  targetKind?: "invoice" | "advance" | "settlement";
+  exactSummaries?: VatSummary[];
+  p15Minor?: number;
+  p15BeforeMinor?: number | null;
+  orderBeforeLines?: InvoiceLineInput[] | null;
+  orderAfterLines?: InvoiceLineInput[] | null;
+  orderGrossAfterMinor?: number | null;
+  priorAdvanceRefs?: AdvanceInvoiceRef[];
   sellerName: string;
   sellerNip: string | null;
   sellerAddressLine1: string | null;
@@ -802,6 +899,7 @@ function snapshotOf(
     vatRate: line.vat_rate,
   }));
   const totals = computeCorrection(inputs, inputs).before;
+  const advanceSnapshot = row.advance_snapshot as AdvanceSnapshot | null;
   return {
     lines: inputs,
     sellerName: row.seller_name,
@@ -812,10 +910,18 @@ function snapshotOf(
     buyerNip: row.buyer_nip,
     buyerAddressLine1: row.buyer_address_line1,
     buyerAddressLine2: row.buyer_address_line2,
-    netMinor: totals.netMinor,
-    vatMinor: totals.vatMinor,
-    grossMinor: totals.grossMinor,
-    summaries: totals.summaries.map((summary) => ({ ...summary })),
+    // Advance/settlement rows store incremental amounts whose per-rate
+    // VAT comes from the gross formula — recomputing from pseudo-lines
+    // could drift by a grosz, so the snapshot summaries win.
+    netMinor:
+      advanceSnapshot?.kind === "advance" ? Number(row.net_minor) : totals.netMinor,
+    vatMinor:
+      advanceSnapshot?.kind === "advance" ? Number(row.vat_minor) : totals.vatMinor,
+    grossMinor:
+      advanceSnapshot?.kind === "advance" ? Number(row.gross_minor) : totals.grossMinor,
+    summaries: advanceSnapshot?.kind === "advance"
+      ? advanceSnapshot.summaries.map((summary) => ({ ...summary }))
+      : totals.summaries.map((summary) => ({ ...summary })),
   };
 }
 
@@ -826,6 +932,37 @@ export function invoiceXml(
   createdAt: Date,
 ): string {
   const input = rowToInput(row, lines);
+  if (row.document_type === "advance" || row.document_type === "settlement") {
+    const snapshot = row.advance_snapshot as AdvanceSnapshot | null;
+    if (!snapshot) {
+      throw new InvoiceError(
+        409,
+        "Faktura zaliczkowa/rozliczeniowa nie ma zapisanego zamówienia — nie można wygenerować XML FA(3).",
+      );
+    }
+    const advanceInput = {
+      ...input,
+      // ZAL: P_6 = advance receipt date when it differs from P_1.
+      saleDate:
+        row.document_type === "advance"
+          ? row.advance_received_date &&
+            row.advance_received_date !== row.issue_date
+            ? row.advance_received_date
+            : null
+          : input.saleDate,
+    };
+    const advanceData = {
+      kind: row.document_type,
+      summaries: snapshot.summaries,
+      p15Minor: Number(row.gross_minor),
+      orderLines: snapshot.orderLines,
+      orderGrossMinor: snapshot.orderTotals.grossMinor,
+      priorAdvanceRefs: snapshot.priorAdvanceRefs,
+    } as const;
+    return row.document_type === "advance"
+      ? generateAdvanceFa3Xml(advanceInput, advanceData, createdAt)
+      : generateSettlementFa3Xml(advanceInput, advanceData, createdAt);
+  }
   if (row.document_type !== "correction") return generateFa3Xml(input, createdAt);
   const before = row.correction_before as CorrectionBeforeSnapshot | null;
   if (!before || !row.corrected_number || !row.corrected_issue_date) {
@@ -851,6 +988,14 @@ export function invoiceXml(
       correctedIssueDate: row.corrected_issue_date,
       correctedKsefNumber: row.corrected_ksef_number,
       beforeLines: before.lines,
+      targetKind: before.targetKind ?? row.correction_target_kind ?? "invoice",
+      summariesOverride: before.exactSummaries,
+      p15OverrideMinor: before.p15Minor,
+      p15BeforeMinor: before.p15BeforeMinor ?? null,
+      orderBeforeLines: before.orderBeforeLines ?? null,
+      orderAfterLines: before.orderAfterLines ?? null,
+      orderGrossAfterMinor: before.orderGrossAfterMinor ?? null,
+      priorAdvanceRefs: before.priorAdvanceRefs ?? [],
       sellerBefore: sellerChanged
         ? {
             name: before.sellerName,
@@ -885,6 +1030,8 @@ export interface CreateCorrectionInput {
   buyerConfirmationDate?: string | null;
   paymentDueDate?: string | null;
   afterLines?: unknown;
+  /** KOR_ZAL: corrected gross advance amount (0 = correction to zero). */
+  afterGrossMinor?: number | null;
   /** Quantity differences merged into the before-state (returns etc.). */
   differenceLines?: unknown;
   correctedBuyerName?: string | null;
@@ -985,9 +1132,93 @@ export async function createCorrection(
     throw new InvoiceError(400, "Data korekty nie może być wcześniejsza niż data faktury pierwotnej.");
   }
 
+  // Advance/settlement corrections (KOR_ZAL/KOR_ROZ): exact incremental
+  // differences; order/final lines ride in the snapshot for FA(3).
+  const targetKind: "invoice" | "advance" | "settlement" =
+    root.document_type === "advance"
+      ? "advance"
+      : root.document_type === "settlement"
+        ? "settlement"
+        : "invoice";
+  let correctionExtra: Partial<CorrectionBeforeSnapshot> = { targetKind };
+  let advanceColumns: {
+    orderId: string | null;
+    advanceReceivedDate: string | null;
+    orderTotalNetMinor: number | null;
+    orderTotalVatMinor: number | null;
+    orderTotalGrossMinor: number | null;
+    priorAdvanceNetMinor: number;
+    priorAdvanceVatMinor: number;
+    priorAdvanceGrossMinor: number;
+    amountDueMinor: number | null;
+    advanceSnapshot: AdvanceSnapshot | null;
+  } = {
+    orderId: root.order_id ?? null,
+    advanceReceivedDate: root.advance_received_date ?? null,
+    orderTotalNetMinor:
+      root.order_total_net_minor == null ? null : Number(root.order_total_net_minor),
+    orderTotalVatMinor:
+      root.order_total_vat_minor == null ? null : Number(root.order_total_vat_minor),
+    orderTotalGrossMinor:
+      root.order_total_gross_minor == null ? null : Number(root.order_total_gross_minor),
+    priorAdvanceNetMinor: Number(root.prior_advance_net_minor ?? 0),
+    priorAdvanceVatMinor: Number(root.prior_advance_vat_minor ?? 0),
+    priorAdvanceGrossMinor: Number(root.prior_advance_gross_minor ?? 0),
+    amountDueMinor:
+      root.amount_due_minor == null ? null : Number(root.amount_due_minor),
+    advanceSnapshot: (root.advance_snapshot as AdvanceSnapshot | null) ?? null,
+  };
+  const rootSnapshot = root.advance_snapshot as AdvanceSnapshot | null;
+  // Effective incremental summaries: root document + effective corrections.
+  const effectiveSummaries = (): VatSummary[] => {
+    const byRate = new Map<VatRate, { netMinor: number; vatMinor: number }>();
+    const add = (summaries: readonly VatSummary[]) => {
+      for (const summary of summaries) {
+        const current = byRate.get(summary.vatRate) ?? { netMinor: 0, vatMinor: 0 };
+        current.netMinor += summary.netMinor;
+        current.vatMinor += summary.vatMinor;
+        byRate.set(summary.vatRate, current);
+      }
+    };
+    add(rootSnapshot?.summaries ?? []);
+    for (const correction of effective) {
+      const snap = correction.correction_before as CorrectionBeforeSnapshot | null;
+      add(snap?.exactSummaries ?? []);
+    }
+    return [...byRate.entries()]
+      .filter(([, v]) => v.netMinor !== 0 || v.vatMinor !== 0)
+      .map(([vatRate, v]) => ({ vatRate, netMinor: v.netMinor, vatMinor: v.vatMinor }));
+  };
+  const diffSummaries = (
+    after: readonly VatSummary[],
+    beforeSummaries: readonly VatSummary[],
+  ): VatSummary[] => {
+    const byRate = new Map<VatRate, { netMinor: number; vatMinor: number }>();
+    for (const summary of after) {
+      byRate.set(summary.vatRate, { netMinor: summary.netMinor, vatMinor: summary.vatMinor });
+    }
+    for (const summary of beforeSummaries) {
+      const current = byRate.get(summary.vatRate) ?? { netMinor: 0, vatMinor: 0 };
+      current.netMinor -= summary.netMinor;
+      current.vatMinor -= summary.vatMinor;
+      byRate.set(summary.vatRate, current);
+    }
+    return [...byRate.entries()]
+      .filter(([, v]) => v.netMinor !== 0 || v.vatMinor !== 0)
+      .map(([vatRate, v]) => ({ vatRate, netMinor: v.netMinor, vatMinor: v.vatMinor }));
+  };
+  const directionOf = (net: number, vat: number, gross: number) =>
+    gross === 0 && net === 0 && vat === 0
+      ? ("formal" as const)
+      : gross < 0 || (gross === 0 && net < 0)
+        ? ("in_minus" as const)
+        : ("in_plus" as const);
+
   // After-state lines: explicit, or before + quantity differences.
-  let afterLines: InvoiceLineInput[];
-  if (input.afterLines !== undefined && input.afterLines !== null) {
+  let afterLines: InvoiceLineInput[] = [];
+  if (targetKind === "advance") {
+    afterLines = before.lines;
+  } else if (input.afterLines !== undefined && input.afterLines !== null) {
     const validation = validateCorrectionLines(input.afterLines);
     if (!validation.ok) {
       throw new InvoiceError(400, Object.values(validation.errors)[0] ?? "Pozycje po korekcie zawierają błędy.");
@@ -1030,7 +1261,152 @@ export async function createCorrection(
     throw new InvoiceError(400, "Podaj pozycje po korekcie albo pozycje różnic.");
   }
 
-  const computed = computeCorrection(before.lines, afterLines);
+  let computed: ReturnType<typeof computeCorrection>;
+  if (targetKind === "advance") {
+    if (!rootSnapshot) {
+      throw new InvoiceError(409, "Faktura zaliczkowa nie ma zapisanego zamówienia — nie można wystawić KOR_ZAL.");
+    }
+    const afterGross = input.afterGrossMinor;
+    if (afterGross === null || afterGross === undefined ||
+        !Number.isSafeInteger(afterGross) || afterGross < 0) {
+      throw new InvoiceError(
+        400,
+        "Korekta faktury zaliczkowej (KOR_ZAL) wymaga poprawionej kwoty zaliczki brutto (afterGrossMinor, 0 = korekta do zera).",
+      );
+    }
+    const orderSummaries = computeInvoice(rootSnapshot.orderLines).summaries;
+    const allocation =
+      afterGross === 0
+        ? { summaries: [] as VatSummary[], netMinor: 0, vatMinor: 0, grossMinor: 0, completesOrder: false }
+        : allocateAdvance({
+            orderSummaries,
+            priorSummaries: rootSnapshot.priorSummaries,
+            advanceGrossMinor: afterGross,
+          });
+    if ("error" in allocation) throw new InvoiceError(422, allocation.error);
+    const effective = effectiveSummaries();
+    const effectiveNet = effective.reduce((sum, x) => sum + x.netMinor, 0);
+    const effectiveVat = effective.reduce((sum, x) => sum + x.vatMinor, 0);
+    const effectiveGross = effectiveNet + effectiveVat;
+    const diff = diffSummaries(allocation.summaries, effective);
+    const diffNet = allocation.netMinor - effectiveNet;
+    const diffVat = allocation.vatMinor - effectiveVat;
+    const diffGross = allocation.grossMinor - effectiveGross;
+    afterLines =
+      allocation.summaries.length > 0
+        ? advancePseudoLines(
+            { ...allocation, summaries: allocation.summaries },
+            rootSnapshot.orderNumber,
+          ).map((line) => ({ ...line }))
+        : [{
+            name: `Zaliczka do zamówienia ${rootSnapshot.orderNumber}`,
+            unit: null,
+            quantityMilli: 1000,
+            unitNetMinor: 0,
+            vatRate: (orderSummaries[0]?.vatRate ?? "23") as VatRate,
+          }];
+    before.netMinor = effectiveNet;
+    before.vatMinor = effectiveVat;
+    before.grossMinor = effectiveGross;
+    before.summaries = effective;
+    correctionExtra = {
+      targetKind,
+      exactSummaries: diff,
+      p15Minor: diffGross,
+      p15BeforeMinor: effectiveGross,
+      orderBeforeLines: rootSnapshot.orderLines,
+      orderAfterLines: rootSnapshot.orderLines,
+      orderGrossAfterMinor: rootSnapshot.orderTotals.grossMinor,
+      priorAdvanceRefs: [],
+    };
+    const amountDueMinor =
+      rootSnapshot.orderTotals.grossMinor -
+      advanceColumns.priorAdvanceGrossMinor -
+      afterGross;
+    advanceColumns = {
+      ...advanceColumns,
+      amountDueMinor,
+      advanceSnapshot: {
+        ...rootSnapshot,
+        summaries: allocation.summaries.map((x) => ({ ...x })),
+        amountDueMinor,
+      },
+    };
+    computed = {
+      before: {
+        lines: [],
+        summaries: effective,
+        netMinor: effectiveNet,
+        vatMinor: effectiveVat,
+        grossMinor: effectiveGross,
+      },
+      after: {
+        lines: computeInvoice(afterLines).lines,
+        summaries: allocation.summaries,
+        netMinor: allocation.netMinor,
+        vatMinor: allocation.vatMinor,
+        grossMinor: allocation.grossMinor,
+      },
+      summaries: diff,
+      netMinor: diffNet,
+      vatMinor: diffVat,
+      grossMinor: diffGross,
+      direction: directionOf(diffNet, diffVat, diffGross),
+    };
+  } else if (targetKind === "settlement") {
+    if (!rootSnapshot) {
+      throw new InvoiceError(409, "Faktura rozliczeniowa nie ma zapisanych zaliczek — nie można wystawić KOR_ROZ.");
+    }
+    const finalAfter = computeInvoice(afterLines);
+    const incrementAfter = settlementIncrement({
+      finalSummaries: finalAfter.summaries,
+      priorSummaries: rootSnapshot.priorSummaries,
+    });
+    const effective = effectiveSummaries();
+    const effectiveNet = effective.reduce((sum, x) => sum + x.netMinor, 0);
+    const effectiveVat = effective.reduce((sum, x) => sum + x.vatMinor, 0);
+    const effectiveGross = effectiveNet + effectiveVat;
+    const diff = diffSummaries(incrementAfter.summaries, effective);
+    const diffNet = incrementAfter.netMinor - effectiveNet;
+    const diffVat = incrementAfter.vatMinor - effectiveVat;
+    const diffGross = incrementAfter.grossMinor - effectiveGross;
+    correctionExtra = {
+      targetKind,
+      exactSummaries: diff,
+      p15Minor: diffGross,
+      p15BeforeMinor: effectiveGross,
+      priorAdvanceRefs: rootSnapshot.priorAdvanceRefs,
+    };
+    advanceColumns = {
+      ...advanceColumns,
+      orderTotalNetMinor: finalAfter.netMinor,
+      orderTotalVatMinor: finalAfter.vatMinor,
+      orderTotalGrossMinor: finalAfter.grossMinor,
+      amountDueMinor: incrementAfter.grossMinor,
+      advanceSnapshot: {
+        ...rootSnapshot,
+        orderLines: afterLines,
+        orderTotals: {
+          netMinor: finalAfter.netMinor,
+          vatMinor: finalAfter.vatMinor,
+          grossMinor: finalAfter.grossMinor,
+        },
+        summaries: incrementAfter.summaries.map((x) => ({ ...x })),
+        amountDueMinor: incrementAfter.grossMinor,
+      },
+    };
+    const generic = computeCorrection(before.lines, afterLines);
+    computed = {
+      ...generic,
+      summaries: diff,
+      netMinor: diffNet,
+      vatMinor: diffVat,
+      grossMinor: diffGross,
+      direction: directionOf(diffNet, diffVat, diffGross),
+    };
+  } else {
+    computed = computeCorrection(before.lines, afterLines);
+  }
   if (computed.after.netMinor < 0 || computed.after.grossMinor < 0 ||
       computed.after.summaries.some((summary) => summary.netMinor < 0)) {
     throw new InvoiceError(
@@ -1102,7 +1478,8 @@ export async function createCorrection(
     direction: computed.direction,
     typKorekty,
     issueDate: input.issueDate,
-    originalTaxPointDate: root.sale_date ?? root.issue_date,
+    originalTaxPointDate:
+      root.advance_received_date ?? root.sale_date ?? root.issue_date,
     causeDate,
     path,
     buyerConfirmationDate,
@@ -1150,10 +1527,16 @@ export async function createCorrection(
             correction_root_invoice_id, correction_reason, correction_type,
             correction_direction, correction_path, correction_before,
             corrected_number, corrected_issue_date, corrected_ksef_number,
-            vat_settlement_date, buyer_confirmation_date, source)
+            vat_settlement_date, buyer_confirmation_date, source,
+            order_id, advance_received_date, order_total_net_minor,
+            order_total_vat_minor, order_total_gross_minor,
+            prior_advance_net_minor, prior_advance_vat_minor,
+            prior_advance_gross_minor, amount_due_minor, advance_snapshot,
+            correction_target_kind)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,
                  $18,$19,$20,$21,$22,$23,$24,$25,$26,$27,'correction',$28,
-                 $29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,'saldo')
+                 $29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,'saldo',
+                 $40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50)
          returning ${INVOICE_COLUMNS}`,
         [
           organizationId, number, issueYear, sequence, sellerName,
@@ -1165,9 +1548,20 @@ export async function createCorrection(
           baseNet, baseVat, baseGross, root.exemption_basis,
           computed.netMinor, computed.vatMinor, computed.grossMinor,
           input.actorUserId, latest?.id ?? root.id, root.id, reason,
-          typKorekty, computed.direction, path, JSON.stringify(before),
+          typKorekty, computed.direction, path,
+          JSON.stringify({ ...before, ...correctionExtra }),
           root.number, root.issue_date, root.ksef_number,
           settlementDate, buyerConfirmationDate,
+          advanceColumns.orderId, advanceColumns.advanceReceivedDate,
+          advanceColumns.orderTotalNetMinor, advanceColumns.orderTotalVatMinor,
+          advanceColumns.orderTotalGrossMinor,
+          advanceColumns.priorAdvanceNetMinor,
+          advanceColumns.priorAdvanceVatMinor,
+          advanceColumns.priorAdvanceGrossMinor, advanceColumns.amountDueMinor,
+          advanceColumns.advanceSnapshot
+            ? JSON.stringify(advanceColumns.advanceSnapshot)
+            : null,
+          targetKind,
         ],
       );
       const row = rows[0] as SalesInvoiceRow;
@@ -1175,12 +1569,14 @@ export async function createCorrection(
         await client.query(
           `insert into sales_invoice_lines
              (invoice_id, organization_id, ordinal, name, unit, quantity_milli,
-              unit_net_minor, vat_rate, net_minor, vat_minor, gross_minor)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+              unit_net_minor, vat_rate, net_minor, vat_minor, gross_minor,
+              product_id)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
           [
             row.id, organizationId, index + 1, line.name, line.unit,
             line.quantityMilli, line.unitNetMinor, line.vatRate,
             line.netMinor, line.vatMinor, line.grossMinor,
+            line.productId ?? null,
           ],
         );
       }
@@ -1364,4 +1760,535 @@ export async function refreshInvoiceStatus(
     client,
     accessToken,
   });
+}
+
+/* --------------------- advance / settlement invoices -------------------- */
+
+async function sellerOf(
+  pool: Pool,
+  organizationId: string,
+  override?: {
+    sellerName?: string | null;
+    sellerNip?: string | null;
+    sellerAddressLine1?: string | null;
+    sellerAddressLine2?: string | null;
+  },
+): Promise<{
+  sellerName: string;
+  sellerNip: string;
+  sellerAddressLine1: string;
+  sellerAddressLine2: string | null;
+}> {
+  const { rows } = await pool.query(
+    `select legal_name, nip, address_line1, address_line2
+       from organizations where id = $1`,
+    [organizationId],
+  );
+  const org = rows[0] as Record<string, unknown> | undefined;
+  const sellerName = override?.sellerName?.trim() || (org?.legal_name as string) || "";
+  const sellerNip =
+    override?.sellerNip?.replace(/[\s-]/g, "") ||
+    ((org?.nip as string | null) ?? "");
+  const sellerAddressLine1 =
+    override?.sellerAddressLine1?.trim() ||
+    ((org?.address_line1 as string | null) ?? "");
+  const sellerAddressLine2 =
+    override?.sellerAddressLine2?.trim() ||
+    ((org?.address_line2 as string | null) ?? null);
+  if (sellerName.length < 2 || !sellerNip || !sellerAddressLine1) {
+    throw new InvoiceError(
+      422,
+      "Brak danych sprzedawcy (nazwa, NIP, adres) — uzupełnij dane organizacji albo podaj je przy fakturze zaliczkowej.",
+    );
+  }
+  return { sellerName, sellerNip, sellerAddressLine1, sellerAddressLine2 };
+}
+
+interface PriorAdvanceState {
+  summaries: VatSummary[];
+  netMinor: number;
+  vatMinor: number;
+  grossMinor: number;
+  refs: AdvanceInvoiceRef[];
+  advanceIds: string[];
+}
+
+/** Effective prior advances for an order: ZAL rows plus effective
+ * KOR_ZAL differences, per VAT rate. */
+async function priorAdvances(
+  db: Pool | import("pg").PoolClient,
+  organizationId: string,
+  orderId: string,
+  excludeInvoiceId?: string,
+): Promise<PriorAdvanceState> {
+  const { rows } = await db.query(
+    `select id, number, ksef_number, status, advance_snapshot,
+            net_minor, vat_minor, gross_minor
+       from sales_invoices
+      where organization_id = $1 and order_id = $2
+        and document_type = 'advance'
+        and status not in ('rejected', 'error')
+      order by created_at`,
+    [organizationId, orderId],
+  );
+  const byRate = new Map<VatRate, { netMinor: number; vatMinor: number }>();
+  const refs: AdvanceInvoiceRef[] = [];
+  const advanceIds: string[] = [];
+  let netMinor = 0;
+  let vatMinor = 0;
+  let grossMinor = 0;
+  for (const row of rows as Record<string, unknown>[]) {
+    if (excludeInvoiceId && row.id === excludeInvoiceId) continue;
+    advanceIds.push(row.id as string);
+    refs.push({
+      number: row.number as string,
+      ksefNumber: (row.ksef_number as string | null) ?? null,
+    });
+    const snapshot = row.advance_snapshot as AdvanceSnapshot | null;
+    const summaries =
+      snapshot?.summaries ??
+      [{ vatRate: "23" as VatRate, netMinor: Number(row.net_minor), vatMinor: Number(row.vat_minor) }];
+    for (const summary of summaries) {
+      const current = byRate.get(summary.vatRate) ?? { netMinor: 0, vatMinor: 0 };
+      current.netMinor += summary.netMinor;
+      current.vatMinor += summary.vatMinor;
+      byRate.set(summary.vatRate, current);
+    }
+    netMinor += Number(row.net_minor);
+    vatMinor += Number(row.vat_minor);
+    grossMinor += Number(row.gross_minor);
+  }
+  if (advanceIds.length > 0) {
+    const { rows: corrections } = await db.query(
+      `select net_minor, vat_minor, gross_minor, correction_before
+         from sales_invoices
+        where organization_id = $1 and document_type = 'correction'
+          and correction_target_kind = 'advance'
+          and status in ('accepted', 'issued_offline', 'imported')
+          and correction_root_invoice_id = any($2::uuid[])
+        order by created_at`,
+      [organizationId, advanceIds],
+    );
+    for (const row of corrections as Record<string, unknown>[]) {
+      const before = row.correction_before as CorrectionBeforeSnapshot | null;
+      for (const summary of before?.exactSummaries ?? []) {
+        const current = byRate.get(summary.vatRate) ?? { netMinor: 0, vatMinor: 0 };
+        current.netMinor += summary.netMinor;
+        current.vatMinor += summary.vatMinor;
+        byRate.set(summary.vatRate, current);
+      }
+      netMinor += Number(row.net_minor);
+      vatMinor += Number(row.vat_minor);
+      grossMinor += Number(row.gross_minor);
+    }
+  }
+  return {
+    summaries: [...byRate.entries()]
+      .filter(([, v]) => v.netMinor !== 0 || v.vatMinor !== 0)
+      .map(([vatRate, v]) => ({ vatRate, netMinor: v.netMinor, vatMinor: v.vatMinor })),
+    netMinor,
+    vatMinor,
+    grossMinor,
+    refs,
+    advanceIds,
+  };
+}
+
+export interface CreateAdvanceInput {
+  organizationId: string;
+  actorUserId: string;
+  orderId: string;
+  issueDate: string;
+  receivedDate: string;
+  advanceGrossMinor: number;
+  paymentDueDate?: string | null;
+  sellerName?: string | null;
+  sellerNip?: string | null;
+  sellerAddressLine1?: string | null;
+  sellerAddressLine2?: string | null;
+}
+
+/**
+ * Advance invoice (ZAL) for a sales order: incremental amounts only,
+ * VAT from the gross formula per rate, Zamowienie snapshot for FA(3).
+ * Tax point is the receipt date (art. 19a ust. 8).
+ */
+export async function createAdvanceInvoice(
+  pool: Pool,
+  input: CreateAdvanceInput,
+): Promise<SalesInvoiceRow> {
+  const { getOrder } = await import("@/server/inventory/service");
+  const order = await getOrder(pool, input.organizationId, input.orderId);
+  if (!order) throw new InvoiceError(404, "Nie znaleziono zamówienia.");
+  if (order.status === "cancelled") {
+    throw new InvoiceError(409, "Zamówienie jest anulowane — nie można wystawić faktury zaliczkowej.");
+  }
+  if (order.settled) {
+    throw new InvoiceError(409, "Zamówienie ma już fakturę rozliczeniową (ROZ) — zaliczka po dostawie nie ma zastosowania.");
+  }
+  if (!isCorrectionDate(input.issueDate) || !isCorrectionDate(input.receivedDate)) {
+    throw new InvoiceError(400, "Podaj datę wystawienia i datę otrzymania zaliczki (RRRR-MM-DD).");
+  }
+  const seller = await sellerOf(pool, input.organizationId, input);
+  const orderLines: InvoiceLineInput[] = order.lines.map((line) => ({
+    name: line.name,
+    unit: line.unit,
+    quantityMilli: line.quantityMilli,
+    unitNetMinor: line.unitNetMinor,
+    vatRate: line.vatRate as VatRate,
+    productId: line.productId,
+  }));
+  const orderTotals = computeInvoice(orderLines);
+  const currency = order.currency as "PLN" | "EUR" | "USD";
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("select pg_advisory_xact_lock(hashtext($1))", [
+        `advance-numbering:${input.organizationId}:${input.issueDate.slice(0, 4)}`,
+      ]);
+      const prior = await priorAdvances(client, input.organizationId, input.orderId);
+      const allocation = allocateAdvance({
+        orderSummaries: orderTotals.summaries,
+        priorSummaries: prior.summaries,
+        advanceGrossMinor: input.advanceGrossMinor,
+      });
+      if ("error" in allocation) throw new InvoiceError(422, allocation.error);
+      const fx = await convertInvoiceForVat(pool, {
+        currency,
+        issueDate: input.issueDate,
+        taxPointDate: input.receivedDate,
+        netMinor: allocation.netMinor,
+        vatMinor: allocation.vatMinor,
+        grossMinor: allocation.grossMinor,
+      });
+      if (!fx.ok) {
+        throw new InvoiceError(
+          422,
+          `Brak kursu NBP dla waluty ${fx.currency} z dnia ${fx.rateDate}. Odśwież kursy NBP (SCOUT) — SALDO nie zgaduje kursu.`,
+          "error.fxRateMissing",
+        );
+      }
+      const issueYear = Number(input.issueDate.slice(0, 4));
+      const { rows: maxRows } = await client.query(
+        `select coalesce(max(sequence), 0) as max_sequence
+           from sales_invoices
+          where organization_id = $1 and issue_year = $2
+            and document_type = 'advance'`,
+        [input.organizationId, issueYear],
+      );
+      const sequence =
+        Number((maxRows[0] as { max_sequence: string | number }).max_sequence) + 1;
+      const number = `ZAL/${issueYear}/${sequence}`;
+      const amountDueMinor =
+        orderTotals.grossMinor - prior.grossMinor - allocation.grossMinor;
+      const snapshot: AdvanceSnapshot = {
+        kind: "advance",
+        orderId: order.id,
+        orderNumber: order.number,
+        orderLines,
+        orderTotals: {
+          netMinor: orderTotals.netMinor,
+          vatMinor: orderTotals.vatMinor,
+          grossMinor: orderTotals.grossMinor,
+        },
+        summaries: allocation.summaries.map((s) => ({ ...s })),
+        priorSummaries: prior.summaries,
+        // The ZAL completing the order to 100% references earlier ones.
+        priorAdvanceRefs: allocation.completesOrder ? prior.refs : [],
+        amountDueMinor,
+        receivedDate: input.receivedDate,
+      };
+      const { rows } = await client.query(
+        `insert into sales_invoices
+           (organization_id, number, issue_year, sequence, seller_name,
+            seller_nip, seller_address_line1, seller_address_line2, buyer_name,
+            buyer_nip, buyer_address_line1, buyer_address_line2, issue_date,
+            sale_date, payment_due_date, currency, fx_rate_micro,
+            fx_rate_date, fx_table_no, base_net_minor, base_vat_minor,
+            base_gross_minor, exemption_basis, net_minor, vat_minor,
+            gross_minor, created_by, document_type, order_id,
+            advance_received_date, order_total_net_minor,
+            order_total_vat_minor, order_total_gross_minor,
+            prior_advance_net_minor, prior_advance_vat_minor,
+            prior_advance_gross_minor, amount_due_minor, advance_snapshot)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,
+                 $18,$19,$20,$21,$22,$23,$24,$25,$26,$27,'advance',$28,$29,
+                 $30,$31,$32,$33,$34,$35,$36,$37)
+         returning ${INVOICE_COLUMNS}`,
+        [
+          input.organizationId, number, issueYear, sequence, seller.sellerName,
+          seller.sellerNip, seller.sellerAddressLine1, seller.sellerAddressLine2,
+          order.buyerName, order.buyerNip, order.buyerAddressLine1,
+          order.buyerAddressLine2, input.issueDate, null,
+          input.paymentDueDate ?? null, currency, fx.conversion.rateMicro,
+          fx.conversion.rateDate, fx.conversion.tableNo,
+          fx.conversion.netPlnMinor, fx.conversion.vatPlnMinor,
+          fx.conversion.grossPlnMinor, order.exemptionBasis,
+          allocation.netMinor, allocation.vatMinor, allocation.grossMinor,
+          input.actorUserId, order.id, input.receivedDate,
+          orderTotals.netMinor, orderTotals.vatMinor, orderTotals.grossMinor,
+          prior.netMinor, prior.vatMinor, prior.grossMinor, amountDueMinor,
+          JSON.stringify(snapshot),
+        ],
+      );
+      const row = rows[0] as SalesInvoiceRow;
+      const pseudo = advancePseudoLines(allocation, order.number);
+      for (const [index, line] of pseudo.entries()) {
+        await client.query(
+          `insert into sales_invoice_lines
+             (invoice_id, organization_id, ordinal, name, unit, quantity_milli,
+              unit_net_minor, vat_rate, net_minor, vat_minor, gross_minor)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [
+            row.id, input.organizationId, index + 1, line.name, line.unit,
+            line.quantityMilli, line.unitNetMinor, line.vatRate,
+            line.netMinor, line.vatMinor, line.grossMinor,
+          ],
+        );
+      }
+      await appendAudit(client, {
+        organizationId: input.organizationId,
+        actor: input.actorUserId,
+        action: "invoice.advance_created",
+        subject: row.id,
+        occurredAt: new Date().toISOString(),
+        details: {
+          number,
+          orderNumber: order.number,
+          advanceGrossMinor: String(allocation.grossMinor),
+          receivedDate: input.receivedDate,
+          amountDueMinor: String(amountDueMinor),
+        },
+      });
+      await client.query("commit");
+      return row;
+    } catch (error) {
+      await client.query("rollback").catch(() => undefined);
+      if (isUniqueViolation(error) && attempt < 4) continue;
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  throw new InvoiceError(409, "Nie udało się nadać numeru faktury zaliczkowej. Spróbuj ponownie.");
+}
+
+export interface CreateSettlementInput {
+  organizationId: string;
+  actorUserId: string;
+  orderId: string;
+  issueDate: string;
+  saleDate: string;
+  paymentDueDate?: string | null;
+  /** Final lines when delivery differs from the order; default order lines. */
+  finalLines?: readonly InvoiceLineInput[] | null;
+  sellerName?: string | null;
+  sellerNip?: string | null;
+  sellerAddressLine1?: string | null;
+  sellerAddressLine2?: string | null;
+}
+
+/**
+ * Settlement invoice (ROZ): full final lines, incremental P_13/P_14/P_15
+ * (remainder after advances; zero after a 100% advance, negative when
+ * advances exceeded the final value — refund due).
+ */
+export async function createSettlementInvoice(
+  pool: Pool,
+  input: CreateSettlementInput,
+): Promise<SalesInvoiceRow> {
+  const { getOrder } = await import("@/server/inventory/service");
+  const order = await getOrder(pool, input.organizationId, input.orderId);
+  if (!order) throw new InvoiceError(404, "Nie znaleziono zamówienia.");
+  if (order.status === "cancelled") {
+    throw new InvoiceError(409, "Zamówienie jest anulowane — nie można wystawić faktury rozliczeniowej.");
+  }
+  if (order.settled) {
+    throw new InvoiceError(409, "Zamówienie ma już fakturę rozliczeniową (ROZ). Korektę wystaw jako KOR_ROZ.");
+  }
+  if (!isCorrectionDate(input.issueDate) || !isCorrectionDate(input.saleDate)) {
+    throw new InvoiceError(400, "Podaj datę wystawienia i datę dostawy/wykonania usługi (RRRR-MM-DD).");
+  }
+  const seller = await sellerOf(pool, input.organizationId, input);
+  const finalLines: InvoiceLineInput[] =
+    input.finalLines && input.finalLines.length > 0
+      ? [...input.finalLines]
+      : order.lines.map((line) => ({
+          name: line.name,
+          unit: line.unit,
+          quantityMilli: line.quantityMilli,
+          unitNetMinor: line.unitNetMinor,
+          vatRate: line.vatRate as VatRate,
+          productId: line.productId,
+        }));
+  for (const line of finalLines) {
+    if (!line.name?.trim() || line.quantityMilli <= 0 || line.unitNetMinor <= 0) {
+      throw new InvoiceError(400, "Pozycje końcowe wymagają nazwy, dodatniej ilości i ceny netto.");
+    }
+  }
+  const finalTotals = computeInvoice(finalLines);
+  const currency = order.currency as "PLN" | "EUR" | "USD";
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("select pg_advisory_xact_lock(hashtext($1))", [
+        `settlement-numbering:${input.organizationId}:${input.issueDate.slice(0, 4)}`,
+      ]);
+      const prior = await priorAdvances(client, input.organizationId, input.orderId);
+      if (prior.advanceIds.length === 0) {
+        throw new InvoiceError(
+          409,
+          "Brak faktury zaliczkowej do tego zamówienia — faktura rozliczeniowa (ROZ) rozlicza wcześniejsze zaliczki. Bez zaliczki wystaw zwykłą fakturę (VAT).",
+        );
+      }
+      const increment = settlementIncrement({
+        finalSummaries: finalTotals.summaries,
+        priorSummaries: prior.summaries,
+      });
+      const fx = await convertInvoiceForVat(pool, {
+        currency,
+        issueDate: input.issueDate,
+        taxPointDate: input.saleDate,
+        netMinor: increment.netMinor,
+        vatMinor: increment.vatMinor,
+        grossMinor: increment.grossMinor,
+      });
+      if (!fx.ok) {
+        throw new InvoiceError(
+          422,
+          `Brak kursu NBP dla waluty ${fx.currency} z dnia ${fx.rateDate}. Odśwież kursy NBP (SCOUT) — SALDO nie zgaduje kursu.`,
+          "error.fxRateMissing",
+        );
+      }
+      const issueYear = Number(input.issueDate.slice(0, 4));
+      const { rows: maxRows } = await client.query(
+        `select coalesce(max(sequence), 0) as max_sequence
+           from sales_invoices
+          where organization_id = $1 and issue_year = $2
+            and document_type = 'settlement'`,
+        [input.organizationId, issueYear],
+      );
+      const sequence =
+        Number((maxRows[0] as { max_sequence: string | number }).max_sequence) + 1;
+      const number = `ROZ/${issueYear}/${sequence}`;
+      const snapshot: AdvanceSnapshot = {
+        kind: "settlement",
+        orderId: order.id,
+        orderNumber: order.number,
+        orderLines: finalLines,
+        orderTotals: {
+          netMinor: finalTotals.netMinor,
+          vatMinor: finalTotals.vatMinor,
+          grossMinor: finalTotals.grossMinor,
+        },
+        summaries: increment.summaries.map((s) => ({ ...s })),
+        priorSummaries: prior.summaries,
+        priorAdvanceRefs: prior.refs,
+        amountDueMinor: increment.grossMinor,
+        receivedDate: null,
+      };
+      const { rows } = await client.query(
+        `insert into sales_invoices
+           (organization_id, number, issue_year, sequence, seller_name,
+            seller_nip, seller_address_line1, seller_address_line2, buyer_name,
+            buyer_nip, buyer_address_line1, buyer_address_line2, issue_date,
+            sale_date, payment_due_date, currency, fx_rate_micro,
+            fx_rate_date, fx_table_no, base_net_minor, base_vat_minor,
+            base_gross_minor, exemption_basis, net_minor, vat_minor,
+            gross_minor, created_by, document_type, order_id,
+            order_total_net_minor, order_total_vat_minor,
+            order_total_gross_minor, prior_advance_net_minor,
+            prior_advance_vat_minor, prior_advance_gross_minor,
+            amount_due_minor, advance_snapshot)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,
+                 $18,$19,$20,$21,$22,$23,$24,$25,$26,$27,'settlement',$28,$29,
+                 $30,$31,$32,$33,$34,$35,$36)
+         returning ${INVOICE_COLUMNS}`,
+        [
+          input.organizationId, number, issueYear, sequence, seller.sellerName,
+          seller.sellerNip, seller.sellerAddressLine1, seller.sellerAddressLine2,
+          order.buyerName, order.buyerNip, order.buyerAddressLine1,
+          order.buyerAddressLine2, input.issueDate,
+          input.saleDate === input.issueDate ? null : input.saleDate,
+          input.paymentDueDate ?? null, currency, fx.conversion.rateMicro,
+          fx.conversion.rateDate, fx.conversion.tableNo,
+          fx.conversion.netPlnMinor, fx.conversion.vatPlnMinor,
+          fx.conversion.grossPlnMinor, order.exemptionBasis,
+          increment.netMinor, increment.vatMinor, increment.grossMinor,
+          input.actorUserId, order.id,
+          finalTotals.netMinor, finalTotals.vatMinor, finalTotals.grossMinor,
+          prior.netMinor, prior.vatMinor, prior.grossMinor,
+          increment.grossMinor, JSON.stringify(snapshot),
+        ],
+      );
+      const row = rows[0] as SalesInvoiceRow;
+      for (const [index, line] of finalTotals.lines.entries()) {
+        await client.query(
+          `insert into sales_invoice_lines
+             (invoice_id, organization_id, ordinal, name, unit, quantity_milli,
+              unit_net_minor, vat_rate, net_minor, vat_minor, gross_minor,
+              product_id)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          [
+            row.id, input.organizationId, index + 1, line.name, line.unit,
+            line.quantityMilli, line.unitNetMinor, line.vatRate,
+            line.netMinor, line.vatMinor, line.grossMinor,
+            line.productId ?? null,
+          ],
+        );
+      }
+      for (const advanceId of prior.advanceIds) {
+        const { rows: advanceRows } = await client.query(
+          `select net_minor, vat_minor, gross_minor from sales_invoices
+            where organization_id = $1 and id = $2`,
+          [input.organizationId, advanceId],
+        );
+        const advance = advanceRows[0] as Record<string, unknown>;
+        await client.query(
+          `insert into sales_invoice_advances
+             (organization_id, settlement_invoice_id, advance_invoice_id,
+              allocated_net_minor, allocated_vat_minor, allocated_gross_minor)
+           values ($1,$2,$3,$4,$5,$6)
+           on conflict do nothing`,
+          [
+            input.organizationId, row.id, advanceId,
+            Number(advance.net_minor), Number(advance.vat_minor),
+            Number(advance.gross_minor),
+          ],
+        );
+      }
+      await client.query(
+        `update sales_orders set status = 'completed', updated_at = now()
+          where organization_id = $1 and id = $2`,
+        [input.organizationId, order.id],
+      );
+      await appendAudit(client, {
+        organizationId: input.organizationId,
+        actor: input.actorUserId,
+        action: "invoice.settlement_created",
+        subject: row.id,
+        occurredAt: new Date().toISOString(),
+        details: {
+          number,
+          orderNumber: order.number,
+          amountDueMinor: String(increment.grossMinor),
+          priorAdvancesGrossMinor: String(prior.grossMinor),
+          saleDate: input.saleDate,
+        },
+      });
+      await client.query("commit");
+      return row;
+    } catch (error) {
+      await client.query("rollback").catch(() => undefined);
+      if (isUniqueViolation(error) && attempt < 4) continue;
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  throw new InvoiceError(409, "Nie udało się nadać numeru faktury rozliczeniowej. Spróbuj ponownie.");
 }
