@@ -1,0 +1,1439 @@
+import { readFile } from "node:fs/promises";
+import type { Pool, PoolClient } from "pg";
+import {
+  checkCreditLimit,
+  counterpartyDedupeKey,
+  normalizeVatEu,
+  parseCounterpartyCsv,
+  parseGusSearch,
+  parseKrs,
+  parseVies,
+  parseWhiteListCheck,
+  parseWhiteListSearch,
+  paymentScore,
+  pipelineSummary,
+  splitVatEu,
+  type CounterpartyKind,
+  type PaymentObservation,
+  type PaymentScore,
+} from "@/domain/crm";
+import { isValidNip, normalizeNip } from "@/domain/organizations";
+import { appendAudit } from "@/server/audit";
+
+/**
+ * CRM / counterparties service.
+ *
+ * Registry verification (MF VAT white list, VIES, GUS BIR, KRS) stores
+ * append-only evidence rows with the registry request/consultation id.
+ * Honesty contract: no GUS key = explicit 'not_configured' evidence,
+ * network failure = 'error' evidence, never an invented status.
+ * SALDO_CRM_FIXTURE_FILE (non-production only) feeds documented-shape
+ * fixture payloads for tests and is labelled fixture=true in evidence.
+ * See docs/CRM_COUNTERPARTIES.md.
+ */
+
+export class CrmError extends Error {
+  readonly status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+type Queryable = Pool | PoolClient;
+
+const WHITE_LIST_BASE =
+  process.env.SALDO_WHITE_LIST_API_URL ??
+  "https://wykazpodatnikowvat.mf.gov.pl/api";
+const VIES_URL =
+  process.env.SALDO_VIES_API_URL ??
+  "https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number";
+const GUS_URL =
+  process.env.SALDO_GUS_BIR_URL ??
+  "https://wyszukiwarkaregon.stat.gov.pl/wsBIR/UslugaBIRzewnPubl.svc";
+const KRS_BASE =
+  process.env.SALDO_KRS_API_URL ?? "https://api-krs.ms.gov.pl/api/krs";
+
+export interface CounterpartyInput {
+  kind?: CounterpartyKind;
+  name: string;
+  nip?: string | null;
+  vatEu?: string | null;
+  regon?: string | null;
+  krs?: string | null;
+  legalForm?: string | null;
+  country?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  postalCode?: string | null;
+  city?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  website?: string | null;
+  tags?: readonly string[];
+  segment?: string | null;
+  paymentTermsDays?: number | null;
+  creditLimitMinor?: number | null;
+  creditLimitMode?: "warn" | "block";
+  notes?: string | null;
+}
+
+function validateInput(input: CounterpartyInput): {
+  nip: string | null;
+  vatEu: string | null;
+} {
+  if (!input.name?.trim()) throw new CrmError("Podaj nazwę kontrahenta.");
+  let nip: string | null = null;
+  if (input.nip) {
+    if (!isValidNip(input.nip)) {
+      throw new CrmError("NIP kontrahenta jest nieprawidłowy (błędna suma kontrolna).");
+    }
+    nip = normalizeNip(input.nip);
+  }
+  let vatEu: string | null = null;
+  if (input.vatEu) {
+    vatEu = normalizeVatEu(input.vatEu);
+    if (!vatEu) throw new CrmError("Nieprawidłowy numer VAT UE kontrahenta.");
+    if (vatEu.startsWith("PL") && !nip) {
+      const plNip = vatEu.slice(2);
+      if (isValidNip(plNip)) nip = plNip;
+    }
+  }
+  if (
+    input.creditLimitMinor !== undefined &&
+    input.creditLimitMinor !== null &&
+    (!Number.isInteger(input.creditLimitMinor) || input.creditLimitMinor < 0)
+  ) {
+    throw new CrmError("Limit kredytowy musi być nieujemną kwotą w groszach.");
+  }
+  return { nip, vatEu };
+}
+
+const COLUMNS = `id, organization_id, kind, name, nip, vat_eu, regon, krs,
+  legal_form, country, address_line1, address_line2, postal_code, city,
+  email, phone, website, tags, segment, payment_terms_days,
+  credit_limit_minor, credit_limit_mode, vat_status,
+  vat_status_checked_at, source, merged_into_id, notes,
+  created_at, updated_at`;
+
+export function counterpartyView(row: Record<string, unknown>) {
+  return {
+    id: row.id as string,
+    kind: row.kind as string,
+    name: row.name as string,
+    nip: (row.nip as string | null) ?? null,
+    vatEu: (row.vat_eu as string | null) ?? null,
+    regon: (row.regon as string | null) ?? null,
+    krs: (row.krs as string | null) ?? null,
+    legalForm: (row.legal_form as string | null) ?? null,
+    country: row.country as string,
+    addressLine1: (row.address_line1 as string | null) ?? null,
+    addressLine2: (row.address_line2 as string | null) ?? null,
+    postalCode: (row.postal_code as string | null) ?? null,
+    city: (row.city as string | null) ?? null,
+    email: (row.email as string | null) ?? null,
+    phone: (row.phone as string | null) ?? null,
+    website: (row.website as string | null) ?? null,
+    tags: (row.tags as string[]) ?? [],
+    segment: (row.segment as string | null) ?? null,
+    paymentTermsDays:
+      row.payment_terms_days === null ? null : Number(row.payment_terms_days),
+    creditLimitMinor:
+      row.credit_limit_minor === null ? null : Number(row.credit_limit_minor),
+    creditLimitMode: row.credit_limit_mode as string,
+    vatStatus: (row.vat_status as string | null) ?? null,
+    vatStatusCheckedAt: row.vat_status_checked_at
+      ? new Date(row.vat_status_checked_at as string).toISOString()
+      : null,
+    source: row.source as string,
+    mergedIntoId: (row.merged_into_id as string | null) ?? null,
+    notes: (row.notes as string | null) ?? null,
+    createdAt: new Date(row.created_at as string).toISOString(),
+    updatedAt: new Date(row.updated_at as string).toISOString(),
+  };
+}
+
+async function getRow(
+  db: Queryable,
+  organizationId: string,
+  id: string,
+): Promise<Record<string, unknown> | null> {
+  const { rows } = await db.query(
+    `select ${COLUMNS} from counterparties
+      where organization_id = $1 and id = $2`,
+    [organizationId, id],
+  );
+  return (rows[0] as Record<string, unknown>) ?? null;
+}
+
+export async function createCounterparty(
+  pool: Pool,
+  organizationId: string,
+  actorUserId: string,
+  input: CounterpartyInput,
+  source = "manual",
+) {
+  const { nip, vatEu } = validateInput(input);
+  const existing = await findByTaxId(pool, organizationId, nip, vatEu);
+  if (existing) {
+    throw new CrmError(
+      `Kontrahent z tym numerem podatkowym już istnieje: ${existing.name}. Edytuj istniejącą kartę albo scal duplikaty.`,
+      409,
+    );
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const { rows } = await client.query(
+      `insert into counterparties
+         (organization_id, kind, name, nip, vat_eu, regon, krs, legal_form,
+          country, address_line1, address_line2, postal_code, city, email,
+          phone, website, tags, segment, payment_terms_days,
+          credit_limit_minor, credit_limit_mode, source, notes, created_by)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,
+               $18,$19,$20,$21,$22,$23,$24)
+       returning ${COLUMNS}`,
+      [
+        organizationId, input.kind ?? "customer", input.name.trim(), nip, vatEu,
+        input.regon ?? null, input.krs ?? null, input.legalForm ?? null,
+        (input.country ?? "PL").toUpperCase().slice(0, 2),
+        input.addressLine1 ?? null, input.addressLine2 ?? null,
+        input.postalCode ?? null, input.city ?? null, input.email ?? null,
+        input.phone ?? null, input.website ?? null, [...(input.tags ?? [])],
+        input.segment ?? null, input.paymentTermsDays ?? null,
+        input.creditLimitMinor ?? null, input.creditLimitMode ?? "warn",
+        source, input.notes ?? null, actorUserId,
+      ],
+    );
+    const row = rows[0] as Record<string, unknown>;
+    await appendAudit(client, {
+      organizationId, actor: actorUserId, action: "crm.counterparty.created",
+      subject: row.id as string, occurredAt: new Date().toISOString(),
+      details: { name: input.name.trim(), nip: nip ?? "", source },
+    });
+    await client.query("commit");
+    return counterpartyView(row);
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function updateCounterparty(
+  pool: Pool,
+  organizationId: string,
+  actorUserId: string,
+  id: string,
+  input: CounterpartyInput,
+) {
+  const current = await getRow(pool, organizationId, id);
+  if (!current || current.merged_into_id) {
+    throw new CrmError("Nie znaleziono kontrahenta.", 404);
+  }
+  const { nip, vatEu } = validateInput(input);
+  const clash = await findByTaxId(pool, organizationId, nip, vatEu);
+  if (clash && clash.id !== id) {
+    throw new CrmError(
+      `Inny kontrahent ma już ten numer podatkowy: ${clash.name}. Użyj scalania duplikatów.`,
+      409,
+    );
+  }
+  const { rows } = await pool.query(
+    `update counterparties set
+       kind = $3, name = $4, nip = $5, vat_eu = $6, regon = $7, krs = $8,
+       legal_form = $9, country = $10, address_line1 = $11,
+       address_line2 = $12, postal_code = $13, city = $14, email = $15,
+       phone = $16, website = $17, tags = $18, segment = $19,
+       payment_terms_days = $20, credit_limit_minor = $21,
+       credit_limit_mode = $22, notes = $23, updated_at = now()
+     where organization_id = $1 and id = $2
+     returning ${COLUMNS}`,
+    [
+      organizationId, id, input.kind ?? current.kind, input.name.trim(), nip,
+      vatEu, input.regon ?? null, input.krs ?? null, input.legalForm ?? null,
+      (input.country ?? (current.country as string)).toUpperCase().slice(0, 2),
+      input.addressLine1 ?? null, input.addressLine2 ?? null,
+      input.postalCode ?? null, input.city ?? null, input.email ?? null,
+      input.phone ?? null, input.website ?? null, [...(input.tags ?? [])],
+      input.segment ?? null, input.paymentTermsDays ?? null,
+      input.creditLimitMinor ?? null,
+      input.creditLimitMode ?? (current.credit_limit_mode as string),
+      input.notes ?? null,
+    ],
+  );
+  void actorUserId;
+  return counterpartyView(rows[0] as Record<string, unknown>);
+}
+
+export async function findByTaxId(
+  db: Queryable,
+  organizationId: string,
+  nip: string | null,
+  vatEu: string | null,
+): Promise<{ id: string; name: string } | null> {
+  if (!nip && !vatEu) return null;
+  const { rows } = await db.query(
+    `select id, name from counterparties
+      where organization_id = $1 and merged_into_id is null
+        and (($2::text is not null and nip = $2)
+          or ($3::text is not null and vat_eu = $3))
+      limit 1`,
+    [organizationId, nip, vatEu],
+  );
+  return (rows[0] as { id: string; name: string }) ?? null;
+}
+
+/**
+ * Auto-create/link a counterparty from a business document. Only a
+ * checksum-valid NIP or a well-formed EU VAT id identifies a record;
+ * consumers without a tax id are never auto-created (name collisions
+ * would silently merge different people).
+ */
+export async function ensureCounterparty(
+  db: Queryable,
+  organizationId: string,
+  input: {
+    name: string;
+    nip?: string | null;
+    vatEu?: string | null;
+    kind?: CounterpartyKind;
+    source: string;
+    addressLine1?: string | null;
+    city?: string | null;
+    email?: string | null;
+    country?: string | null;
+  },
+): Promise<string | null> {
+  const nip =
+    input.nip && isValidNip(input.nip) ? normalizeNip(input.nip) : null;
+  const vatEu = input.vatEu ? normalizeVatEu(input.vatEu) : null;
+  if (!counterpartyDedupeKey({ nip, vatEu })) return null;
+  const existing = await findByTaxId(db, organizationId, nip, vatEu);
+  if (existing) return existing.id;
+  const { rows } = await db.query(
+    `insert into counterparties
+       (organization_id, kind, name, nip, vat_eu, country, address_line1,
+        city, email, source)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+     on conflict do nothing
+     returning id`,
+    [
+      organizationId, input.kind ?? "customer", input.name.trim() || "Kontrahent",
+      nip, vatEu, (input.country ?? "PL").toUpperCase().slice(0, 2),
+      input.addressLine1 ?? null, input.city ?? null, input.email ?? null,
+      input.source,
+    ],
+  );
+  if (rows[0]) return rows[0].id as string;
+  const raced = await findByTaxId(db, organizationId, nip, vatEu);
+  return raced?.id ?? null;
+}
+
+/** Backfill counterparties from existing invoices/orders (idempotent). */
+export async function syncCounterpartiesFromDocuments(
+  pool: Pool,
+  organizationId: string,
+): Promise<{ sales: number; purchase: number; shop: number }> {
+  let sales = 0;
+  let purchase = 0;
+  let shop = 0;
+  const salesRows = await pool.query(
+    `select id, buyer_name, buyer_nip, buyer_address_line1
+       from sales_invoices
+      where organization_id = $1 and counterparty_id is null
+        and buyer_nip is not null`,
+    [organizationId],
+  );
+  for (const row of salesRows.rows) {
+    const id = await ensureCounterparty(pool, organizationId, {
+      name: row.buyer_name as string, nip: row.buyer_nip as string,
+      kind: "customer", source: "sales-invoice",
+      addressLine1: (row.buyer_address_line1 as string | null) ?? null,
+    });
+    if (id) {
+      await pool.query(
+        "update sales_invoices set counterparty_id = $2 where id = $1",
+        [row.id, id],
+      );
+      sales += 1;
+    }
+  }
+  const purchaseRows = await pool.query(
+    `select document_id, seller_name, seller_nip from purchase_invoice_data
+      where organization_id = $1 and counterparty_id is null
+        and seller_nip is not null and seller_name is not null`,
+    [organizationId],
+  );
+  for (const row of purchaseRows.rows) {
+    const id = await ensureCounterparty(pool, organizationId, {
+      name: row.seller_name as string, nip: row.seller_nip as string,
+      kind: "supplier", source: "purchase-invoice",
+    });
+    if (id) {
+      await pool.query(
+        "update purchase_invoice_data set counterparty_id = $2 where document_id = $1",
+        [row.document_id, id],
+      );
+      purchase += 1;
+    }
+  }
+  const shopRows = await pool.query(
+    `select id, buyer_name, buyer_tax_id, buyer_email, buyer_country
+       from shop_orders
+      where organization_id = $1 and counterparty_id is null
+        and buyer_tax_id is not null and buyer_name is not null`,
+    [organizationId],
+  );
+  for (const row of shopRows.rows) {
+    const taxId = String(row.buyer_tax_id);
+    const id = await ensureCounterparty(pool, organizationId, {
+      name: row.buyer_name as string,
+      nip: isValidNip(taxId) ? taxId : null,
+      vatEu: isValidNip(taxId) ? null : taxId,
+      kind: "customer", source: "shop-order",
+      email: (row.buyer_email as string | null) ?? null,
+      country: (row.buyer_country as string | null) ?? null,
+    });
+    if (id) {
+      await pool.query(
+        "update shop_orders set counterparty_id = $2 where id = $1",
+        [row.id, id],
+      );
+      shop += 1;
+    }
+  }
+  return { sales, purchase, shop };
+}
+
+export async function mergeCounterparties(
+  pool: Pool,
+  organizationId: string,
+  actorUserId: string,
+  sourceId: string,
+  targetId: string,
+) {
+  if (sourceId === targetId) {
+    throw new CrmError("Nie można scalić kontrahenta z samym sobą.");
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const source = await getRow(client, organizationId, sourceId);
+    const target = await getRow(client, organizationId, targetId);
+    if (!source || !target || source.merged_into_id || target.merged_into_id) {
+      throw new CrmError("Nie znaleziono kontrahenta do scalenia.", 404);
+    }
+    for (const table of [
+      "sales_invoices", "purchase_invoice_data", "shop_orders",
+      "sales_orders", "crm_activities", "crm_opportunities",
+      "counterparty_contacts", "counterparty_verifications",
+    ]) {
+      await client.query(
+        `update ${table} set counterparty_id = $3
+          where organization_id = $1 and counterparty_id = $2`,
+        [organizationId, sourceId, targetId],
+      );
+    }
+    await client.query(
+      `insert into counterparty_bank_accounts
+         (organization_id, counterparty_id, iban, bank_name, currency)
+       select organization_id, $3, iban, bank_name, currency
+         from counterparty_bank_accounts
+        where organization_id = $1 and counterparty_id = $2
+       on conflict (counterparty_id, iban) do nothing`,
+      [organizationId, sourceId, targetId],
+    );
+    await client.query(
+      `delete from counterparty_bank_accounts
+        where organization_id = $1 and counterparty_id = $2`,
+      [organizationId, sourceId],
+    );
+    // Fill gaps on the survivor; never overwrite curated data.
+    await client.query(
+      `update counterparties t set
+         nip = coalesce(t.nip, s.nip), vat_eu = coalesce(t.vat_eu, s.vat_eu),
+         regon = coalesce(t.regon, s.regon), krs = coalesce(t.krs, s.krs),
+         email = coalesce(t.email, s.email), phone = coalesce(t.phone, s.phone),
+         address_line1 = coalesce(t.address_line1, s.address_line1),
+         city = coalesce(t.city, s.city),
+         tags = (select array(select distinct unnest(t.tags || s.tags))),
+         updated_at = now()
+       from counterparties s
+      where t.id = $2 and s.id = $1`,
+      [sourceId, targetId],
+    );
+    await client.query(
+      `update counterparties set merged_into_id = $3, updated_at = now()
+        where organization_id = $1 and id = $2`,
+      [organizationId, sourceId, targetId],
+    );
+    await appendAudit(client, {
+      organizationId, actor: actorUserId, action: "crm.counterparty.merged",
+      subject: targetId, occurredAt: new Date().toISOString(),
+      details: { sourceId, sourceName: source.name as string },
+    });
+    await client.query("commit");
+    const merged = await getRow(pool, organizationId, targetId);
+    return counterpartyView(merged as Record<string, unknown>);
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function importCounterpartiesCsv(
+  pool: Pool,
+  organizationId: string,
+  actorUserId: string,
+  csvText: string,
+) {
+  const parsed = parseCounterpartyCsv(csvText);
+  let created = 0;
+  let skippedDuplicates = 0;
+  const errors = [...parsed.errors];
+  for (const row of parsed.rows) {
+    const existing = await findByTaxId(pool, organizationId, row.nip, row.vatEu);
+    if (existing) {
+      skippedDuplicates += 1;
+      continue;
+    }
+    try {
+      await createCounterparty(pool, organizationId, actorUserId, {
+        kind: row.kind, name: row.name, nip: row.nip, vatEu: row.vatEu,
+        email: row.email, phone: row.phone, city: row.city,
+        addressLine1: row.addressLine1, postalCode: row.postalCode,
+        segment: row.segment, tags: row.tags,
+        paymentTermsDays: row.paymentTermsDays,
+        creditLimitMinor: row.creditLimitMinor,
+      }, "csv-import");
+      created += 1;
+    } catch (error) {
+      errors.push({
+        line: row.line,
+        message: error instanceof Error ? error.message : "Błąd importu wiersza.",
+      });
+    }
+  }
+  return { created, skippedDuplicates, errors };
+}
+
+/* ------------------------- scoring / exposure ----------------------- */
+
+async function observationsFor(
+  pool: Pool,
+  organizationId: string,
+  counterparty: Record<string, unknown>,
+): Promise<PaymentObservation[]> {
+  const { rows } = await pool.query(
+    `select i.issue_date::text as issue_date,
+            coalesce(i.payment_due_date, i.issue_date + 14)::text as due_date,
+            coalesce(i.base_gross_minor, i.gross_minor) as gross_minor,
+            coalesce(sum(t.amount_minor) filter (
+              where m.status = 'confirmed' and t.amount_minor > 0
+                and t.currency = 'PLN'), 0) as paid_minor,
+            max(t.booking_date)::text as paid_date
+       from sales_invoices i
+       left join transaction_matches m on m.sales_invoice_id = i.id
+       left join bank_transactions t on t.id = m.transaction_id
+      where i.organization_id = $1
+        and i.document_type in ('invoice', 'settlement')
+        and i.status not in ('draft', 'rejected', 'error')
+        and (i.counterparty_id = $2
+             or ($3::text is not null and i.buyer_nip = $3))
+      group by i.id
+      order by i.issue_date`,
+    [organizationId, counterparty.id, (counterparty.nip as string | null) ?? null],
+  );
+  return rows.map((row) => ({
+    grossMinor: Number(row.gross_minor),
+    issueDate: row.issue_date as string,
+    dueDate: row.due_date as string,
+    paidMinor: Number(row.paid_minor),
+    paidDate: Number(row.paid_minor) >= Number(row.gross_minor)
+      ? (row.paid_date as string | null)
+      : null,
+  }));
+}
+
+async function totalRevenueMinor(pool: Pool, organizationId: string): Promise<number> {
+  const { rows } = await pool.query(
+    `select coalesce(sum(coalesce(base_gross_minor, gross_minor)), 0) as total
+       from sales_invoices
+      where organization_id = $1 and document_type in ('invoice', 'settlement')
+        and status not in ('draft', 'rejected', 'error')
+        and issue_date > current_date - interval '365 days'`,
+    [organizationId],
+  );
+  return Number(rows[0].total);
+}
+
+export async function counterpartyScore(
+  pool: Pool,
+  organizationId: string,
+  row: Record<string, unknown>,
+  asOf: string,
+): Promise<PaymentScore> {
+  const [observations, total] = await Promise.all([
+    observationsFor(pool, organizationId, row),
+    totalRevenueMinor(pool, organizationId),
+  ]);
+  return paymentScore(observations, {
+    asOf,
+    termsDays:
+      row.payment_terms_days === null ? null : Number(row.payment_terms_days),
+    totalRevenueMinor: total,
+  });
+}
+
+export async function listCounterparties(
+  pool: Pool,
+  organizationId: string,
+  filters: { q?: string; kind?: string; segment?: string; tag?: string } = {},
+) {
+  const { rows } = await pool.query(
+    `select ${COLUMNS} from counterparties
+      where organization_id = $1 and merged_into_id is null
+        and ($2::text is null or kind = $2 or kind = 'both')
+        and ($3::text is null or segment = $3)
+        and ($4::text is null or $4 = any(tags))
+        and ($5::text is null or name ilike '%' || $5 || '%'
+             or coalesce(nip, '') like '%' || $5 || '%'
+             or coalesce(vat_eu, '') ilike '%' || $5 || '%')
+      order by name
+      limit 500`,
+    [
+      organizationId, filters.kind ?? null, filters.segment ?? null,
+      filters.tag ?? null, filters.q ?? null,
+    ],
+  );
+  const asOf = new Date().toISOString().slice(0, 10);
+  const out = [];
+  for (const row of rows as Record<string, unknown>[]) {
+    const score = await counterpartyScore(pool, organizationId, row, asOf);
+    out.push({ ...counterpartyView(row), score });
+  }
+  return out;
+}
+
+const maskIban = (iban: string): string =>
+  iban.length <= 8 ? iban : `${iban.slice(0, 4)}…${iban.slice(-4)}`;
+
+export async function getCounterparty360(
+  pool: Pool,
+  organizationId: string,
+  id: string,
+) {
+  const row = await getRow(pool, organizationId, id);
+  if (!row) return null;
+  const asOf = new Date().toISOString().slice(0, 10);
+  const [contacts, accounts, verifications, activities, opportunities,
+    sales, purchase, shop, score] = await Promise.all([
+    pool.query(
+      `select id, name, role, email, phone, is_primary
+         from counterparty_contacts
+        where organization_id = $1 and counterparty_id = $2
+        order by is_primary desc, name`,
+      [organizationId, id],
+    ),
+    pool.query(
+      `select id, iban, bank_name, currency, whitelist_assigned,
+              whitelist_checked_at, whitelist_request_id
+         from counterparty_bank_accounts
+        where organization_id = $1 and counterparty_id = $2 order by created_at`,
+      [organizationId, id],
+    ),
+    pool.query(
+      `select id, source, status, query_date::text as query_date, request_id,
+              detail, created_at
+         from counterparty_verifications
+        where organization_id = $1 and counterparty_id = $2
+        order by created_at desc limit 50`,
+      [organizationId, id],
+    ),
+    pool.query(
+      `select id, kind, title, body, due_at, status, completed_at, created_at
+         from crm_activities
+        where organization_id = $1 and counterparty_id = $2
+        order by created_at desc limit 100`,
+      [organizationId, id],
+    ),
+    pool.query(
+      `select id, title, stage, value_minor, currency, probability_pct,
+              expected_close_date::text as expected_close_date,
+              sales_order_id, sales_invoice_id, lost_reason, created_at
+         from crm_opportunities
+        where organization_id = $1 and counterparty_id = $2
+        order by created_at desc`,
+      [organizationId, id],
+    ),
+    pool.query(
+      `select id, number, issue_date::text as issue_date,
+              payment_due_date::text as payment_due_date, status, currency,
+              coalesce(base_gross_minor, gross_minor) as gross_minor,
+              document_type
+         from sales_invoices
+        where organization_id = $1
+          and (counterparty_id = $2 or ($3::text is not null and buyer_nip = $3))
+        order by issue_date desc limit 100`,
+      [organizationId, id, (row.nip as string | null) ?? null],
+    ),
+    pool.query(
+      `select document_id, invoice_number, issue_date::text as issue_date,
+              gross_minor, currency
+         from purchase_invoice_data
+        where organization_id = $1
+          and (counterparty_id = $2 or ($3::text is not null and seller_nip = $3))
+        order by issue_date desc nulls last limit 100`,
+      [organizationId, id, (row.nip as string | null) ?? null],
+    ),
+    pool.query(
+      `select id, platform, external_number, status, currency,
+              total_gross_minor, ordered_at
+         from shop_orders
+        where organization_id = $1 and counterparty_id = $2
+        order by ordered_at desc nulls last limit 50`,
+      [organizationId, id],
+    ),
+    counterpartyScore(pool, organizationId, row, asOf),
+  ]);
+  const credit = checkCreditLimit({
+    limitMinor:
+      row.credit_limit_minor === null ? null : Number(row.credit_limit_minor),
+    mode: row.credit_limit_mode as "warn" | "block",
+    openMinor: score.openMinor,
+    newMinor: 0,
+  });
+  return {
+    counterparty: counterpartyView(row),
+    contacts: contacts.rows.map((c) => ({
+      id: c.id, name: c.name, role: c.role, email: c.email,
+      phone: c.phone, isPrimary: c.is_primary,
+    })),
+    bankAccounts: accounts.rows.map((a) => ({
+      id: a.id, ibanMasked: maskIban(a.iban as string),
+      bankName: a.bank_name, currency: a.currency,
+      whitelistAssigned: a.whitelist_assigned,
+      whitelistCheckedAt: a.whitelist_checked_at
+        ? new Date(a.whitelist_checked_at as string).toISOString() : null,
+      whitelistRequestId: a.whitelist_request_id,
+    })),
+    verifications: verifications.rows.map((v) => ({
+      id: v.id, source: v.source, status: v.status,
+      queryDate: v.query_date, requestId: v.request_id, detail: v.detail,
+      createdAt: new Date(v.created_at as string).toISOString(),
+    })),
+    activities: activities.rows.map(activityView),
+    opportunities: opportunities.rows.map(opportunityView),
+    salesInvoices: sales.rows.map((s) => ({
+      id: s.id, number: s.number, issueDate: s.issue_date,
+      paymentDueDate: s.payment_due_date, status: s.status,
+      currency: s.currency, grossMinor: Number(s.gross_minor),
+      documentType: s.document_type,
+    })),
+    purchaseInvoices: purchase.rows.map((p) => ({
+      documentId: p.document_id, invoiceNumber: p.invoice_number,
+      issueDate: p.issue_date,
+      grossMinor: p.gross_minor === null ? null : Number(p.gross_minor),
+      currency: p.currency,
+    })),
+    shopOrders: shop.rows.map((o) => ({
+      id: o.id, platform: o.platform, externalNumber: o.external_number,
+      status: o.status, currency: o.currency,
+      totalGrossMinor: Number(o.total_gross_minor),
+      orderedAt: o.ordered_at ? new Date(o.ordered_at as string).toISOString() : null,
+    })),
+    score,
+    credit,
+    gusConfigured: Boolean(process.env.GUS_BIR_KEY),
+  };
+}
+
+function activityView(row: Record<string, unknown>) {
+  return {
+    id: row.id as string,
+    counterpartyId: (row.counterparty_id as string | null) ?? null,
+    kind: row.kind as string,
+    title: row.title as string,
+    body: (row.body as string | null) ?? null,
+    dueAt: row.due_at ? new Date(row.due_at as string).toISOString() : null,
+    status: row.status as string,
+    completedAt: row.completed_at
+      ? new Date(row.completed_at as string).toISOString() : null,
+    createdAt: new Date(row.created_at as string).toISOString(),
+  };
+}
+
+function opportunityView(row: Record<string, unknown>) {
+  return {
+    id: row.id as string,
+    counterpartyId: (row.counterparty_id as string | null) ?? null,
+    title: row.title as string,
+    stage: row.stage as string,
+    valueMinor: Number(row.value_minor),
+    currency: row.currency as string,
+    probabilityPct: Number(row.probability_pct),
+    expectedCloseDate: (row.expected_close_date as string | null) ?? null,
+    salesOrderId: (row.sales_order_id as string | null) ?? null,
+    salesInvoiceId: (row.sales_invoice_id as string | null) ?? null,
+    lostReason: (row.lost_reason as string | null) ?? null,
+    createdAt: new Date(row.created_at as string).toISOString(),
+  };
+}
+
+/* --------------------------- contacts/accounts ---------------------- */
+
+export async function addContact(
+  pool: Pool, organizationId: string, counterpartyId: string,
+  input: { name: string; role?: string | null; email?: string | null;
+           phone?: string | null; isPrimary?: boolean },
+) {
+  if (!input.name?.trim()) throw new CrmError("Podaj imię i nazwisko kontaktu.");
+  const parent = await getRow(pool, organizationId, counterpartyId);
+  if (!parent) throw new CrmError("Nie znaleziono kontrahenta.", 404);
+  const { rows } = await pool.query(
+    `insert into counterparty_contacts
+       (organization_id, counterparty_id, name, role, email, phone, is_primary)
+     values ($1,$2,$3,$4,$5,$6,$7)
+     returning id, name, role, email, phone, is_primary`,
+    [organizationId, counterpartyId, input.name.trim(), input.role ?? null,
+     input.email ?? null, input.phone ?? null, input.isPrimary ?? false],
+  );
+  const c = rows[0];
+  return { id: c.id, name: c.name, role: c.role, email: c.email,
+           phone: c.phone, isPrimary: c.is_primary };
+}
+
+export async function addBankAccount(
+  pool: Pool, organizationId: string, counterpartyId: string,
+  input: { iban: string; bankName?: string | null; currency?: string | null },
+) {
+  const iban = (input.iban ?? "").replace(/[\s]/g, "").toUpperCase();
+  if (!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/.test(iban) && !/^[0-9]{26}$/.test(iban)) {
+    throw new CrmError("Nieprawidłowy numer rachunku (IBAN albo 26 cyfr NRB).");
+  }
+  const parent = await getRow(pool, organizationId, counterpartyId);
+  if (!parent) throw new CrmError("Nie znaleziono kontrahenta.", 404);
+  const { rows } = await pool.query(
+    `insert into counterparty_bank_accounts
+       (organization_id, counterparty_id, iban, bank_name, currency)
+     values ($1,$2,$3,$4,$5)
+     on conflict (counterparty_id, iban) do update
+       set bank_name = coalesce(excluded.bank_name,
+                                counterparty_bank_accounts.bank_name)
+     returning id, iban, bank_name, currency`,
+    [organizationId, counterpartyId, iban, input.bankName ?? null,
+     (input.currency ?? "PLN").toUpperCase().slice(0, 3)],
+  );
+  const a = rows[0];
+  return { id: a.id, ibanMasked: maskIban(a.iban as string),
+           bankName: a.bank_name, currency: a.currency };
+}
+
+/* ----------------------------- verification ------------------------- */
+
+export type VerificationSource =
+  | "mf-white-list" | "vies" | "gus-bir" | "krs" | "nip-checksum";
+
+interface FixtureFile {
+  whiteList?: unknown;
+  whiteListCheck?: unknown;
+  vies?: unknown;
+  gus?: string;
+  krs?: unknown;
+}
+
+async function fixturePayload(
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<FixtureFile | null> {
+  // Env as a parameter (same pattern as the email test capture): a
+  // literal NODE_ENV read would be inlined as "production" by the
+  // Next build and disable the fixture under NODE_ENV=test e2e runs.
+  const path = env.SALDO_CRM_FIXTURE_FILE?.trim();
+  if (!path || env.NODE_ENV === "production") return null;
+  try {
+    return JSON.parse(await readFile(path, "utf8")) as FixtureFile;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
+  const response = await fetch(url, {
+    ...init,
+    signal: AbortSignal.timeout(15_000),
+    headers: { accept: "application/json", ...(init?.headers ?? {}) },
+  });
+  if (!response.ok) {
+    throw new Error(`Rejestr zwrócił HTTP ${response.status}.`);
+  }
+  return response.json();
+}
+
+function gusSoapEnvelope(action: string, body: string): string {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"
+  xmlns:wsa="http://www.w3.org/2005/08/addressing"
+  xmlns:ns="http://CIS/BIR/PUBL/2014/07"
+  xmlns:dat="http://CIS/BIR/PUBL/2014/07/DataContract">
+  <soap:Header>
+    <wsa:To>${GUS_URL}</wsa:To>
+    <wsa:Action>http://CIS/BIR/PUBL/2014/07/IUslugaBIRzewnPubl/${action}</wsa:Action>
+  </soap:Header>
+  <soap:Body>${body}</soap:Body>
+</soap:Envelope>`;
+}
+
+async function gusSearchByNip(nip: string, key: string): Promise<string> {
+  const post = async (action: string, body: string, sid?: string) => {
+    const response = await fetch(GUS_URL, {
+      method: "POST",
+      signal: AbortSignal.timeout(20_000),
+      headers: {
+        "content-type": "application/soap+xml;charset=UTF-8",
+        ...(sid ? { sid } : {}),
+      },
+      body: gusSoapEnvelope(action, body),
+    });
+    if (!response.ok) throw new Error(`GUS BIR zwrócił HTTP ${response.status}.`);
+    return response.text();
+  };
+  const loginXml = await post(
+    "Zaloguj",
+    `<ns:Zaloguj><ns:pKluczUzytkownika>${key}</ns:pKluczUzytkownika></ns:Zaloguj>`,
+  );
+  const sid = /<ZalogujResult>([^<]+)<\/ZalogujResult>/.exec(loginXml)?.[1]?.trim();
+  if (!sid) throw new Error("GUS BIR odrzucił klucz użytkownika (brak sesji).");
+  try {
+    return await post(
+      "DaneSzukajPodmioty",
+      `<ns:DaneSzukajPodmioty><ns:pParametryWyszukiwania>` +
+        `<dat:Nip>${nip}</dat:Nip></ns:pParametryWyszukiwania></ns:DaneSzukajPodmioty>`,
+      sid,
+    );
+  } finally {
+    await post("Wyloguj", `<ns:Wyloguj><ns:pIdentyfikatorSesji>${sid}</ns:pIdentyfikatorSesji></ns:Wyloguj>`, sid)
+      .catch(() => undefined);
+  }
+}
+
+export async function verifyCounterparty(
+  pool: Pool,
+  organizationId: string,
+  actorUserId: string,
+  counterpartyId: string,
+  source: VerificationSource,
+  options: { force?: boolean } = {},
+) {
+  const row = await getRow(pool, organizationId, counterpartyId);
+  if (!row || row.merged_into_id) {
+    throw new CrmError("Nie znaleziono kontrahenta.", 404);
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  if (!options.force) {
+    const { rows: cached } = await pool.query(
+      `select id, source, status, query_date::text as query_date, request_id,
+              detail, created_at
+         from counterparty_verifications
+        where organization_id = $1 and counterparty_id = $2 and source = $3
+          and status not in ('error', 'not_configured')
+          and created_at > now() - interval '24 hours'
+        order by created_at desc limit 1`,
+      [organizationId, counterpartyId, source],
+    );
+    if (cached[0]) {
+      return {
+        cached: true, statusChanged: false,
+        verification: {
+          id: cached[0].id, source: cached[0].source,
+          status: cached[0].status, queryDate: cached[0].query_date,
+          requestId: cached[0].request_id, detail: cached[0].detail,
+        },
+      };
+    }
+  }
+
+  const fixture = await fixturePayload();
+  let status: string;
+  let requestId: string | null = null;
+  let detail: Record<string, unknown> = fixture ? { fixture: true } : {};
+  const nip = (row.nip as string | null) ?? null;
+  const vatEu = (row.vat_eu as string | null) ?? null;
+
+  try {
+    if (source === "nip-checksum") {
+      if (!nip) throw new CrmError("Kontrahent nie ma NIP do sprawdzenia sumy kontrolnej.");
+      status = isValidNip(nip) ? "valid" : "invalid";
+      detail = { ...detail, nip };
+    } else if (source === "mf-white-list") {
+      if (!nip) throw new CrmError("Biała lista VAT wymaga NIP kontrahenta.");
+      const payload = fixture?.whiteList ??
+        await fetchJson(`${WHITE_LIST_BASE}/search/nip/${nip}?date=${today}`);
+      const parsed = parseWhiteListSearch(payload);
+      status = parsed.found ? parsed.status : "not_found";
+      requestId = parsed.requestId;
+      detail = { ...detail, ...parsed };
+      if (parsed.found) {
+        await pool.query(
+          `update counterparties set
+             regon = coalesce(regon, $3), krs = coalesce(krs, $4),
+             address_line1 = coalesce(address_line1, $5), updated_at = now()
+           where organization_id = $1 and id = $2`,
+          [organizationId, counterpartyId, parsed.regon, parsed.krs,
+           parsed.workingAddress],
+        );
+        for (const account of parsed.accountNumbers) {
+          await pool.query(
+            `insert into counterparty_bank_accounts
+               (organization_id, counterparty_id, iban, whitelist_assigned,
+                whitelist_checked_at, whitelist_request_id)
+             values ($1,$2,$3,true,now(),$4)
+             on conflict (counterparty_id, iban) do update set
+               whitelist_assigned = true, whitelist_checked_at = now(),
+               whitelist_request_id = excluded.whitelist_request_id`,
+            [organizationId, counterpartyId, account, parsed.requestId],
+          );
+        }
+      }
+    } else if (source === "vies") {
+      const parts = vatEu ? splitVatEu(vatEu) : null;
+      if (!parts) throw new CrmError("VIES wymaga numeru VAT UE kontrahenta.");
+      const org = await pool.query(
+        "select nip from organizations where id = $1", [organizationId],
+      );
+      const requesterNip = (org.rows[0]?.nip as string | null) ?? null;
+      const payload = fixture?.vies ?? await fetchJson(VIES_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          countryCode: parts.country,
+          vatNumber: parts.number,
+          ...(requesterNip && isValidNip(requesterNip)
+            ? { requesterMemberStateCode: "PL", requesterNumber: requesterNip }
+            : {}),
+        }),
+      });
+      const parsed = parseVies(payload);
+      if (parsed.valid === null) {
+        status = "error";
+        detail = { ...detail, ...parsed,
+          error: "VIES chwilowo niedostępny dla tego kraju (MS_UNAVAILABLE) — to nie jest wynik negatywny." };
+      } else {
+        status = parsed.valid ? "valid" : "invalid";
+        detail = { ...detail, ...parsed };
+      }
+      requestId = parsed.requestIdentifier;
+    } else if (source === "gus-bir") {
+      const key = process.env.GUS_BIR_KEY?.trim();
+      if (!key && !fixture?.gus) {
+        status = "not_configured";
+        detail = { ...detail,
+          error: "Brak klucza GUS BIR (GUS_BIR_KEY). Klucz produkcyjny zamawia się bezpłatnie: regon_bir@stat.gov.pl." };
+      } else {
+        if (!nip) throw new CrmError("GUS BIR wymaga NIP kontrahenta.");
+        const xml = fixture?.gus ?? await gusSearchByNip(nip, key as string);
+        const parsed = parseGusSearch(xml);
+        status = parsed.found ? "found" : "not_found";
+        detail = { ...detail, ...parsed };
+        if (parsed.found) {
+          await pool.query(
+            `update counterparties set
+               regon = coalesce(regon, $3), krs = coalesce(krs, $4),
+               address_line1 = coalesce(address_line1, $5),
+               postal_code = coalesce(postal_code, $6),
+               city = coalesce(city, $7), updated_at = now()
+             where organization_id = $1 and id = $2`,
+            [organizationId, counterpartyId, parsed.regon, parsed.krs,
+             parsed.address, parsed.postalCode, parsed.city],
+          );
+        }
+      }
+    } else {
+      const krs = (row.krs as string | null) ?? null;
+      if (!krs) throw new CrmError("API KRS wymaga numeru KRS kontrahenta (uzupełnij z białej listy albo GUS).");
+      const payload = fixture?.krs ??
+        await fetchJson(`${KRS_BASE}/OdpisAktualny/${krs.padStart(10, "0")}?rejestr=P&format=json`);
+      const parsed = parseKrs(payload);
+      status = parsed.found ? "found" : "not_found";
+      detail = { ...detail, ...parsed };
+      if (parsed.found) {
+        await pool.query(
+          `update counterparties set
+             legal_form = coalesce(legal_form, $3),
+             regon = coalesce(regon, $4),
+             address_line1 = coalesce(address_line1, $5),
+             postal_code = coalesce(postal_code, $6),
+             city = coalesce(city, $7), updated_at = now()
+           where organization_id = $1 and id = $2`,
+          [organizationId, counterpartyId, parsed.legalForm, parsed.regon,
+           parsed.address, parsed.postalCode, parsed.city],
+        );
+      }
+    }
+  } catch (error) {
+    if (error instanceof CrmError) throw error;
+    status = "error";
+    detail = { ...detail,
+      error: error instanceof Error ? error.message : "Błąd połączenia z rejestrem." };
+  }
+
+  const previousStatus = (row.vat_status as string | null) ?? null;
+  const vatStatus = ["active", "exempt", "removed", "not_registered", "valid", "invalid"]
+    .includes(status) ? status : null;
+  const statusChanged =
+    vatStatus !== null && previousStatus !== null && previousStatus !== vatStatus;
+
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const { rows } = await client.query(
+      `insert into counterparty_verifications
+         (organization_id, counterparty_id, source, status, query_date,
+          request_id, detail, checked_by)
+       values ($1,$2,$3,$4,$5,$6,$7,$8)
+       returning id`,
+      [organizationId, counterpartyId, source, status, today, requestId,
+       JSON.stringify(detail), actorUserId],
+    );
+    if (vatStatus) {
+      await client.query(
+        `update counterparties
+            set vat_status = $3, vat_status_checked_at = now(), updated_at = now()
+          where organization_id = $1 and id = $2`,
+        [organizationId, counterpartyId, vatStatus],
+      );
+    }
+    if (statusChanged) {
+      await client.query(
+        `insert into crm_activities
+           (organization_id, counterparty_id, kind, title, body, due_at, created_by)
+         values ($1,$2,'reminder',$3,$4,now(),$5)`,
+        [organizationId, counterpartyId,
+         `Zmiana statusu VAT kontrahenta: ${row.name as string}`,
+         `Status zmienił się z „${previousStatus}” na „${vatStatus}” (źródło: ${source}, identyfikator zapytania: ${requestId ?? "brak"}). Sprawdź otwarte faktury i warunki współpracy.`,
+         actorUserId],
+      );
+    }
+    await appendAudit(client, {
+      organizationId, actor: actorUserId, action: "crm.counterparty.verified",
+      subject: counterpartyId, occurredAt: new Date().toISOString(),
+      details: { source, status, requestId: requestId ?? "" },
+    });
+    await client.query("commit");
+    return {
+      cached: false, statusChanged,
+      verification: {
+        id: rows[0].id as string, source, status, queryDate: today,
+        requestId, detail,
+      },
+    };
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function checkBankAccountWhitelist(
+  pool: Pool,
+  organizationId: string,
+  counterpartyId: string,
+  accountId: string,
+) {
+  const row = await getRow(pool, organizationId, counterpartyId);
+  if (!row?.nip) throw new CrmError("Weryfikacja rachunku na białej liście wymaga NIP kontrahenta.");
+  const { rows } = await pool.query(
+    `select id, iban from counterparty_bank_accounts
+      where organization_id = $1 and counterparty_id = $2 and id = $3`,
+    [organizationId, counterpartyId, accountId],
+  );
+  if (!rows[0]) throw new CrmError("Nie znaleziono rachunku kontrahenta.", 404);
+  const iban = String(rows[0].iban).replace(/^PL/, "");
+  const today = new Date().toISOString().slice(0, 10);
+  const fixture = await fixturePayload();
+  const payload = fixture?.whiteListCheck ??
+    await fetchJson(
+      `${WHITE_LIST_BASE}/check/nip/${row.nip as string}/bank-account/${iban}?date=${today}`,
+    ).catch((error: unknown) => {
+      throw new CrmError(
+        error instanceof Error ? error.message : "Błąd białej listy VAT.", 502,
+      );
+    });
+  const parsed = parseWhiteListCheck(payload);
+  if (parsed.assigned === null) {
+    throw new CrmError("Biała lista VAT nie zwróciła jednoznacznej odpowiedzi TAK/NIE.", 502);
+  }
+  await pool.query(
+    `update counterparty_bank_accounts
+        set whitelist_assigned = $4, whitelist_checked_at = now(),
+            whitelist_request_id = $5
+      where organization_id = $1 and counterparty_id = $2 and id = $3`,
+    [organizationId, counterpartyId, accountId, parsed.assigned, parsed.requestId],
+  );
+  return { assigned: parsed.assigned, requestId: parsed.requestId, queryDate: today };
+}
+
+/* ------------------------- activities / pipeline -------------------- */
+
+export async function listActivities(
+  pool: Pool, organizationId: string, status?: string,
+) {
+  const { rows } = await pool.query(
+    `select a.*, c.name as counterparty_name
+       from crm_activities a
+       left join counterparties c on c.id = a.counterparty_id
+      where a.organization_id = $1
+        and ($2::text is null or a.status = $2)
+      order by (a.due_at is null), a.due_at, a.created_at desc
+      limit 200`,
+    [organizationId, status ?? null],
+  );
+  return rows.map((row) => ({
+    ...activityView(row),
+    counterpartyName: (row.counterparty_name as string | null) ?? null,
+  }));
+}
+
+export async function createActivity(
+  pool: Pool, organizationId: string, actorUserId: string,
+  input: { counterpartyId?: string | null; kind: string; title: string;
+           body?: string | null; dueAt?: string | null },
+) {
+  if (!input.title?.trim()) throw new CrmError("Podaj tytuł zadania albo notatki.");
+  if (!["note", "task", "reminder", "call", "email", "meeting"].includes(input.kind)) {
+    throw new CrmError("Nieznany rodzaj aktywności CRM.");
+  }
+  if (input.counterpartyId) {
+    const parent = await getRow(pool, organizationId, input.counterpartyId);
+    if (!parent) throw new CrmError("Nie znaleziono kontrahenta.", 404);
+  }
+  const { rows } = await pool.query(
+    `insert into crm_activities
+       (organization_id, counterparty_id, kind, title, body, due_at, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7) returning *`,
+    [organizationId, input.counterpartyId ?? null, input.kind,
+     input.title.trim(), input.body ?? null, input.dueAt ?? null, actorUserId],
+  );
+  return activityView(rows[0] as Record<string, unknown>);
+}
+
+export async function updateActivityStatus(
+  pool: Pool, organizationId: string, id: string, status: string,
+) {
+  if (!["open", "done", "cancelled"].includes(status)) {
+    throw new CrmError("Nieznany status aktywności.");
+  }
+  const { rows } = await pool.query(
+    `update crm_activities
+        set status = $3,
+            completed_at = case when $3 = 'done' then now() else null end,
+            updated_at = now()
+      where organization_id = $1 and id = $2
+      returning *`,
+    [organizationId, id, status],
+  );
+  if (!rows[0]) throw new CrmError("Nie znaleziono aktywności.", 404);
+  return activityView(rows[0] as Record<string, unknown>);
+}
+
+export async function listOpportunities(pool: Pool, organizationId: string) {
+  const { rows } = await pool.query(
+    `select o.*, c.name as counterparty_name
+       from crm_opportunities o
+       left join counterparties c on c.id = o.counterparty_id
+      where o.organization_id = $1
+      order by o.expected_close_date nulls last, o.created_at desc
+      limit 200`,
+    [organizationId],
+  );
+  const opportunities = rows.map((row) => ({
+    ...opportunityView(row),
+    counterpartyName: (row.counterparty_name as string | null) ?? null,
+  }));
+  return { opportunities, summary: pipelineSummary(opportunities) };
+}
+
+const STAGE_PROBABILITY: Record<string, number> = {
+  lead: 10, qualified: 25, offer: 50, negotiation: 75, won: 100, lost: 0,
+};
+
+export async function createOpportunity(
+  pool: Pool, organizationId: string, actorUserId: string,
+  input: { counterpartyId?: string | null; title: string; stage?: string;
+           valueMinor?: number; currency?: string;
+           probabilityPct?: number | null; expectedCloseDate?: string | null },
+) {
+  if (!input.title?.trim()) throw new CrmError("Podaj tytuł szansy sprzedaży.");
+  const stage = input.stage ?? "lead";
+  if (!(stage in STAGE_PROBABILITY)) throw new CrmError("Nieznany etap pipeline.");
+  if (input.counterpartyId) {
+    const parent = await getRow(pool, organizationId, input.counterpartyId);
+    if (!parent) throw new CrmError("Nie znaleziono kontrahenta.", 404);
+  }
+  const { rows } = await pool.query(
+    `insert into crm_opportunities
+       (organization_id, counterparty_id, title, stage, value_minor, currency,
+        probability_pct, expected_close_date, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning *`,
+    [organizationId, input.counterpartyId ?? null, input.title.trim(), stage,
+     input.valueMinor ?? 0, (input.currency ?? "PLN").toUpperCase().slice(0, 3),
+     input.probabilityPct ?? STAGE_PROBABILITY[stage],
+     input.expectedCloseDate ?? null, actorUserId],
+  );
+  return opportunityView(rows[0] as Record<string, unknown>);
+}
+
+export async function updateOpportunity(
+  pool: Pool, organizationId: string, id: string,
+  input: { stage?: string; valueMinor?: number;
+           probabilityPct?: number | null; expectedCloseDate?: string | null;
+           salesOrderId?: string | null; salesInvoiceId?: string | null;
+           lostReason?: string | null },
+) {
+  const { rows: current } = await pool.query(
+    "select * from crm_opportunities where organization_id = $1 and id = $2",
+    [organizationId, id],
+  );
+  if (!current[0]) throw new CrmError("Nie znaleziono szansy sprzedaży.", 404);
+  const stage = input.stage ?? (current[0].stage as string);
+  if (!(stage in STAGE_PROBABILITY)) throw new CrmError("Nieznany etap pipeline.");
+  const { rows } = await pool.query(
+    `update crm_opportunities set
+       stage = $3, value_minor = $4, probability_pct = $5,
+       expected_close_date = $6, sales_order_id = $7, sales_invoice_id = $8,
+       lost_reason = $9, updated_at = now()
+     where organization_id = $1 and id = $2
+     returning *`,
+    [organizationId, id, stage,
+     input.valueMinor ?? Number(current[0].value_minor),
+     input.probabilityPct ?? (input.stage ? STAGE_PROBABILITY[stage]
+       : Number(current[0].probability_pct)),
+     input.expectedCloseDate ?? current[0].expected_close_date,
+     input.salesOrderId ?? current[0].sales_order_id,
+     input.salesInvoiceId ?? current[0].sales_invoice_id,
+     input.lostReason ?? current[0].lost_reason],
+  );
+  return opportunityView(rows[0] as Record<string, unknown>);
+}
+
+/* --------------------- invoice guards / agents ---------------------- */
+
+export interface BuyerGuard {
+  readonly counterpartyId: string | null;
+  readonly warnings: readonly string[];
+  readonly credit: ReturnType<typeof checkCreditLimit> | null;
+}
+
+/**
+ * Pre-invoice guard: VAT-status warnings from the last registry check
+ * and the credit-limit projection. Blocking is decided by the caller
+ * (createInvoice) so the message stays in one place.
+ */
+export async function buyerGuard(
+  db: Queryable,
+  organizationId: string,
+  buyerNip: string | null,
+  newGrossBaseMinor: number,
+): Promise<BuyerGuard> {
+  if (!buyerNip || !isValidNip(buyerNip)) {
+    return { counterpartyId: null, warnings: [], credit: null };
+  }
+  const { rows } = await db.query(
+    `select ${COLUMNS} from counterparties
+      where organization_id = $1 and nip = $2 and merged_into_id is null`,
+    [organizationId, normalizeNip(buyerNip)],
+  );
+  const row = rows[0] as Record<string, unknown> | undefined;
+  if (!row) return { counterpartyId: null, warnings: [], credit: null };
+  const warnings: string[] = [];
+  const vatStatus = (row.vat_status as string | null) ?? null;
+  if (vatStatus === "removed") {
+    warnings.push("Kontrahent został wykreślony z rejestru VAT (biała lista) — zweryfikuj przed wystawieniem faktury z VAT.");
+  } else if (vatStatus === "not_registered") {
+    warnings.push("Kontrahent nie figuruje w rejestrze VAT (biała lista) — sprawdź NIP i status podatnika.");
+  } else if (vatStatus === "exempt") {
+    warnings.push("Kontrahent jest podatnikiem VAT zwolnionym (biała lista).");
+  }
+  let credit: BuyerGuard["credit"] = null;
+  if (row.credit_limit_minor !== null) {
+    const { rows: openRows } = await db.query(
+      `select coalesce(sum(greatest(
+                coalesce(i.base_gross_minor, i.gross_minor)
+                - coalesce(paid.amount, 0), 0)), 0) as open_minor
+         from sales_invoices i
+         left join lateral (
+           select sum(t.amount_minor) as amount
+             from transaction_matches m
+             join bank_transactions t on t.id = m.transaction_id
+            where m.sales_invoice_id = i.id and m.status = 'confirmed'
+              and t.amount_minor > 0 and t.currency = 'PLN'
+         ) paid on true
+        where i.organization_id = $1
+          and i.document_type in ('invoice', 'settlement')
+          -- Drafts already issued in SALDO consume the credit limit;
+          -- only rejected/error invoices release it.
+          and i.status not in ('rejected', 'error')
+          and (i.counterparty_id = $2 or i.buyer_nip = $3)`,
+      [organizationId, row.id, normalizeNip(buyerNip)],
+    );
+    credit = checkCreditLimit({
+      limitMinor: Number(row.credit_limit_minor),
+      mode: row.credit_limit_mode as "warn" | "block",
+      openMinor: Number(openRows[0].open_minor),
+      newMinor: newGrossBaseMinor,
+    });
+    if (credit.exceeded && credit.mode === "warn") {
+      warnings.push("Faktura przekracza limit kredytowy kontrahenta (tryb ostrzeżenia).");
+    }
+  }
+  return { counterpartyId: row.id as string, warnings, credit };
+}
+
+export interface CrmAgentContext {
+  readonly risky: readonly {
+    id: string; name: string; score: number | null; grade: string | null;
+    overdueMinor: number; openMinor: number;
+    concentrationPct: number | null; vatStatus: string | null;
+    creditLimitMinor: number | null; creditExceeded: boolean;
+  }[];
+  readonly overdueTasks: number;
+  readonly pipelineWeightedMinor: number;
+}
+
+export async function loadCrmAgentContext(
+  pool: Pool,
+  organizationId: string,
+): Promise<CrmAgentContext> {
+  const counterparties = await listCounterparties(pool, organizationId);
+  const risky = counterparties
+    .map((c) => ({
+      id: c.id, name: c.name, score: c.score.score, grade: c.score.grade,
+      overdueMinor: c.score.overdueMinor, openMinor: c.score.openMinor,
+      concentrationPct: c.score.concentrationPct, vatStatus: c.vatStatus,
+      creditLimitMinor: c.creditLimitMinor,
+      creditExceeded:
+        c.creditLimitMinor !== null && c.score.openMinor > c.creditLimitMinor,
+    }))
+    .filter(
+      (c) =>
+        c.overdueMinor > 0 || c.vatStatus === "removed" ||
+        c.creditExceeded || (c.concentrationPct ?? 0) >= 40 ||
+        (c.grade === "D" && c.openMinor > 0),
+    );
+  const { rows } = await pool.query(
+    `select count(*)::int as overdue from crm_activities
+      where organization_id = $1 and status = 'open'
+        and kind in ('task', 'reminder') and due_at < now()`,
+    [organizationId],
+  );
+  const { summary } = await listOpportunities(pool, organizationId);
+  return {
+    risky,
+    overdueTasks: Number(rows[0].overdue),
+    pipelineWeightedMinor: summary.weightedMinor,
+  };
+}

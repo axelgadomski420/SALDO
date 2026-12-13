@@ -1155,6 +1155,14 @@ async function purgeOrganization(
       "api_idempotency",
       "webhook_endpoints",
       "api_keys",
+      // CRM operational data (contacts, notes, pipeline, registry
+      // evidence) never survives purge; the counterparty registry
+      // itself follows the accounting legal hold below.
+      "crm_activities",
+      "crm_opportunities",
+      "counterparty_verifications",
+      "counterparty_contacts",
+      "counterparty_bank_accounts",
     ]) {
       deleted[table] = await deleteCount(
         client,
@@ -1274,6 +1282,15 @@ async function purgeOrganization(
           where organization_id = $1`,
         [organizationId],
       );
+      // Counterparties stay only as invoice counterparts under hold;
+      // personal contact fields are scrubbed.
+      await client.query(
+        `update counterparties
+            set created_by = null, email = null, phone = null,
+                website = null, notes = null
+          where organization_id = $1`,
+        [organizationId],
+      );
       report.retainedCategories = ["accounting-tax"];
     } else {
       for (const table of HELD_TABLE_DELETES) {
@@ -1300,6 +1317,19 @@ async function purgeOrganization(
           );
         }
       }
+    }
+
+    if (!accountingHeld) {
+      // Invoices/orders are gone at this point, so the registry can go.
+      await client.query(
+        "update counterparties set merged_into_id = null where organization_id = $1",
+        [organizationId],
+      );
+      deleted.counterparties = await deleteCount(
+        client,
+        "delete from counterparties where organization_id = $1",
+        [organizationId],
+      );
     }
 
     if (billingHeld) {

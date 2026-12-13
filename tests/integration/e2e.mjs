@@ -5550,4 +5550,162 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("granica tenanta: obcy użytkownik nie widzi e-commerce");
 }
 
+
+// ---------------------------------------------------------------------------
+// CRM + counterparties: invoice auto-creates the buyer card, registry
+// verification stores evidence (fixture payloads, no network), credit
+// limit in block mode refuses an invoice, CSV import dedupes, merge,
+// task + pipeline, tenant boundary. Verification steps need the app
+// started with SALDO_CRM_FIXTURE_FILE and SALDO_E2E_CRM_FIXTURE=1 here.
+{
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E CRM Sp. z o.o. ${runId}`,
+      nip: randomNip(),
+      taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create CRM organization");
+  const crmOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, crmOrgId);
+  const buyerNip = "5261040828";
+  const invoicePayload = (netMinor) => ({
+    organizationId: crmOrgId,
+    sellerName: `E2E CRM Sp. z o.o. ${runId}`,
+    sellerNip: "1234567883",
+    sellerAddressLine1: "ul. Testowa 1, 00-001 Warszawa",
+    buyerName: "E2E Klient CRM Sp. z o.o.",
+    buyerNip,
+    issueDate: "2026-12-12",
+    paymentDueDate: "2026-12-26",
+    lines: [{ name: "Usługa CRM", unit: "szt", quantityMilli: 1000, unitNetMinor: netMinor, vatRate: "23" }],
+  });
+  r = await alice.request("/api/invoices", { method: "POST", json: invoicePayload(10000) });
+  expectStatus(r, 201, "invoice for CRM buyer");
+  r = await alice.request(`/api/crm?organizationId=${crmOrgId}`);
+  expectStatus(r, 200, "CRM list after invoice");
+  const buyer = r.data.counterparties.find((c) => c.nip === buyerNip);
+  assert.ok(buyer, `auto-created counterparty: ${JSON.stringify(r.data.counterparties)}`);
+  assert.equal(buyer.source, "sales-invoice");
+  ok("CRM: faktura z NIP automatycznie tworzy kartę kontrahenta");
+
+  if (process.env.SALDO_E2E_CRM_FIXTURE === "1") {
+    r = await alice.request("/api/crm", {
+      method: "POST",
+      json: { organizationId: crmOrgId, action: "verify", counterpartyId: buyer.id, source: "mf-white-list", force: true },
+    });
+    expectStatus(r, 200, "white list fixture verification");
+    assert.equal(r.data.result.verification.status, "active");
+    assert.equal(r.data.result.verification.requestId, "e2e-fixture-request-1");
+    assert.equal(r.data.result.verification.detail.fixture, true);
+    r = await alice.request(`/api/crm?organizationId=${crmOrgId}&id=${buyer.id}`);
+    expectStatus(r, 200, "counterparty 360 after verification");
+    assert.equal(r.data.counterparty.vatStatus, "active");
+    assert.equal(r.data.counterparty.krs, "0000123456");
+    assert.ok(r.data.bankAccounts.length >= 1, "white-list account on card");
+    assert.equal(r.data.bankAccounts[0].whitelistAssigned, true);
+    assert.ok(r.data.salesInvoices.length >= 1, "invoice history on 360 card");
+    ok("CRM: biała lista VAT (fixture) zapisuje dowód z requestId, rachunek i status czynny");
+
+    r = await alice.request("/api/crm", {
+      method: "POST",
+      json: { organizationId: crmOrgId, action: "verify", counterpartyId: buyer.id, source: "gus-bir", force: true },
+    });
+    expectStatus(r, 200, "GUS without key");
+    assert.equal(r.data.result.verification.status, "not_configured");
+    ok("CRM: GUS bez klucza jawnie nieskonfigurowane, bez atrapy wyniku");
+  } else {
+    console.log("skip - CRM registry fixture (ustaw SALDO_CRM_FIXTURE_FILE w aplikacji i SALDO_E2E_CRM_FIXTURE=1)");
+  }
+
+  // Credit limit block: 100 zł limit, invoice gross 1230 zł must refuse.
+  r = await alice.request("/api/crm", {
+    method: "POST",
+    json: {
+      organizationId: crmOrgId, action: "update", id: buyer.id,
+      name: buyer.name, nip: buyerNip, kind: "customer",
+      paymentTermsDays: 30, creditLimitMinor: 10000, creditLimitMode: "block",
+      segment: "hurt", tags: "vip",
+    },
+  });
+  expectStatus(r, 200, "set credit limit block");
+  r = await alice.request("/api/invoices", { method: "POST", json: invoicePayload(100000) });
+  expectStatus(r, 422, "invoice over credit limit blocked");
+  assert.match(r.data.error, /limit kredytowy/);
+  ok("CRM: limit kredytowy w trybie blokady odrzuca fakturę (422)");
+
+  // CSV import: duplicate buyer skipped, new supplier created, bad NIP row error.
+  const supplierNip = randomNip();
+  r = await alice.request("/api/crm", {
+    method: "POST",
+    json: {
+      organizationId: crmOrgId, action: "import-csv",
+      csv: [
+        "nazwa;nip;rodzaj;miasto",
+        `E2E Klient CRM Sp. z o.o.;${buyerNip};klient;Warszawa`,
+        `E2E Dostawca CRM;${supplierNip};dostawca;Kraków`,
+        "Zły;1234567890;klient;Gdańsk",
+      ].join("\n"),
+    },
+  });
+  expectStatus(r, 200, "CRM CSV import");
+  assert.equal(r.data.result.created, 1);
+  assert.equal(r.data.result.skippedDuplicates, 1);
+  assert.equal(r.data.result.errors.length, 1);
+  ok("CRM: import CSV z deduplikacją po NIP i błędem wiersza");
+
+  // Merge a name-only duplicate into the buyer card.
+  r = await alice.request("/api/crm", {
+    method: "POST",
+    json: { organizationId: crmOrgId, action: "create", name: "E2E Klient CRM (duplikat)", kind: "customer" },
+  });
+  expectStatus(r, 201, "create duplicate card");
+  const duplicateId = r.data.counterparty.id;
+  r = await alice.request("/api/crm", {
+    method: "POST",
+    json: { organizationId: crmOrgId, action: "merge", sourceId: duplicateId, targetId: buyer.id },
+  });
+  expectStatus(r, 200, "merge duplicate");
+  r = await alice.request(`/api/crm?organizationId=${crmOrgId}`);
+  assert.ok(!r.data.counterparties.some((c) => c.id === duplicateId), "merged card hidden");
+  ok("CRM: scalanie duplikatu w kartę docelową");
+
+  // Task + pipeline opportunity with weighted value.
+  r = await alice.request("/api/crm", {
+    method: "POST",
+    json: {
+      organizationId: crmOrgId, action: "activity-create",
+      counterpartyId: buyer.id, kind: "task",
+      title: "Zadzwoń w sprawie limitu", dueAt: "2026-12-20",
+    },
+  });
+  expectStatus(r, 201, "create CRM task");
+  const taskId = r.data.activity.id;
+  r = await alice.request("/api/crm", {
+    method: "POST",
+    json: {
+      organizationId: crmOrgId, action: "opportunity-create",
+      counterpartyId: buyer.id, title: "Wdrożenie SALDO PRO",
+      stage: "offer", valueMinor: 200000, expectedCloseDate: "2027-01-31",
+    },
+  });
+  expectStatus(r, 201, "create opportunity");
+  assert.equal(r.data.opportunity.probabilityPct, 50);
+  r = await alice.request(`/api/crm?organizationId=${crmOrgId}`);
+  assert.equal(r.data.pipeline.weightedMinor, 100000);
+  assert.ok(r.data.activities.some((a) => a.id === taskId && a.status === "open"));
+  r = await alice.request("/api/crm", {
+    method: "POST",
+    json: { organizationId: crmOrgId, action: "activity-status", id: taskId, status: "done" },
+  });
+  expectStatus(r, 200, "complete CRM task");
+  ok("CRM: zadanie i pipeline ofert z wartością ważoną 50%");
+
+  r = await bob.request(`/api/crm?organizationId=${crmOrgId}`);
+  expectStatus(r, 404, "CRM tenant boundary");
+  ok("granica tenanta: obcy użytkownik nie widzi CRM");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

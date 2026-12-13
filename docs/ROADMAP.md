@@ -112,6 +112,17 @@
       i dane VIU-DO, WSTO_EE tylko poniżej progu, OSS poza JPK_V7;
       bez żywych kont platform (właściciel), odświeżanie OAuth Allegro
       i prowizje z Billing API poza zakresem
+- [x] CRM i kontrahenci (migracja 0020, docs/CRM_COUNTERPARTIES.md):
+      kartoteka z kontaktami/adresami/rachunkami, dedupe po NIP/VAT UE
+      i scalanie, import CSV, auto-karty z faktur/zamówień, weryfikacja
+      biała lista VAT MF (host wykazpodatnikowvat od 15.10.2026, limity
+      100/5000) z requestId i check rachunku, VIES z numerem
+      konsultacji (MS_UNAVAILABLE ≠ nieważny), GUS BIR za kluczem
+      (bez klucza not_configured), KRS API, cache 24 h i alert zmiany
+      statusu, scoring płatniczy DSO/opóźnienia/koncentracja, limit
+      kredytowy warn/block przy fakturze, notatki/zadania/oś czasu,
+      pipeline ofert, ustalenia GUARDIAN/SCOUT, UI /crm PL/EN;
+      kampanie i plik płaski MF poza zakresem
 - [ ] KSeF: sesje wsadowe, korekta zbiorcza, załączniki, tryb
       offline24/awaryjny, harmonogram synchronizacji
 - [x] Adapter bankowy w trybie odczytu: Salt Edge AIS v6 za interfejsem

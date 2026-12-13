@@ -712,6 +712,40 @@ const ORG_AREAS: readonly {
             from ecommerce_settings where organization_id = $1`,
   },
   {
+    file: "data/counterparties.json",
+    sql: `select id, kind, name, nip, vat_eu, regon, krs, legal_form,
+                 country, address_line1, address_line2, postal_code, city,
+                 email, phone, website, tags, segment, payment_terms_days,
+                 credit_limit_minor, credit_limit_mode, vat_status,
+                 vat_status_checked_at, source, notes, created_at
+            from counterparties where organization_id = $1
+             and merged_into_id is null
+           order by name`,
+  },
+  {
+    file: "data/counterparty-verifications.json",
+    sql: `select id, counterparty_id, source, status,
+                 query_date::text as query_date, request_id, detail,
+                 created_at
+            from counterparty_verifications where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/crm-activities.json",
+    sql: `select id, counterparty_id, kind, title, body, due_at, status,
+                 completed_at, created_at
+            from crm_activities where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/crm-opportunities.json",
+    sql: `select id, counterparty_id, title, stage, value_minor, currency,
+                 probability_pct, expected_close_date::text as expected_close_date,
+                 sales_order_id, sales_invoice_id, lost_reason, created_at
+            from crm_opportunities where organization_id = $1
+           order by created_at`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

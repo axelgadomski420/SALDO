@@ -152,7 +152,8 @@ export interface FindingEvidence {
     | "fixed-asset"
     | "payroll"
     | "financial-statement"
-    | "inventory-item";
+    | "inventory-item"
+    | "counterparty";
   readonly id: string;
   readonly label: string;
 }
@@ -196,6 +197,19 @@ export interface AgentExtras {
   readonly statements?: StatementAgentContext | null;
   /** Annual tax return readiness (CIT-8/PIT) for the TAX agent. */
   readonly annualTax?: AnnualTaxAgentContext | null;
+  /** CRM counterparty risk context; absent in pure-domain tests. */
+  readonly crm?: CrmAgentContext;
+}
+
+export interface CrmAgentContext {
+  readonly risky: readonly {
+    id: string; name: string; score: number | null; grade: string | null;
+    overdueMinor: number; openMinor: number;
+    concentrationPct: number | null; vatStatus: string | null;
+    creditLimitMinor: number | null; creditExceeded: boolean;
+  }[];
+  readonly overdueTasks: number;
+  readonly pipelineWeightedMinor: number;
 }
 
 export interface AnnualTaxAgentContext {
@@ -1461,6 +1475,80 @@ export function payrollFindings(
   return findings;
 }
 
+/** GUARDIAN/SCOUT: counterparty payment risk from CRM scoring. */
+export function crmFindings(extras: AgentExtras): FindingDraft[] {
+  const ctx = extras.crm;
+  if (!ctx) return [];
+  const findings: FindingDraft[] = [];
+  for (const c of ctx.risky) {
+    if (c.vatStatus === "removed") {
+      findings.push({
+        agentId: "guardian",
+        type: "counterparty-vat-removed",
+        severity: "critical",
+        title: `Kontrahent wykreślony z rejestru VAT: ${c.name}`,
+        description: `Ostatnia weryfikacja na białej liście VAT pokazuje wykreślenie kontrahenta ${c.name}. Otwarte należności: ${zl(c.openMinor)}.`,
+        evidence: [{ kind: "counterparty", id: c.id, label: c.name }],
+        recommendation:
+          "Wstrzymaj sprzedaż z VAT do wyjaśnienia statusu i zweryfikuj kontrahenta ponownie w CRM.",
+        dedupeKey: `guardian:crm-vat-removed:${c.id}`,
+      });
+    }
+    if (c.creditExceeded) {
+      findings.push({
+        agentId: "guardian",
+        type: "counterparty-credit-exceeded",
+        severity: "warning",
+        title: `Limit kredytowy przekroczony: ${c.name}`,
+        description: `Otwarte należności ${zl(c.openMinor)} przekraczają limit kredytowy ${zl(c.creditLimitMinor ?? 0)} kontrahenta ${c.name}.`,
+        evidence: [{ kind: "counterparty", id: c.id, label: c.name }],
+        recommendation:
+          "Rozlicz zaległości, zażądaj przedpłaty albo świadomie podnieś limit w CRM.",
+        dedupeKey: `guardian:crm-credit:${c.id}`,
+      });
+    }
+    if (c.overdueMinor > 0 && (c.grade === "D" || c.grade === "C")) {
+      findings.push({
+        agentId: "scout",
+        type: "counterparty-payment-risk",
+        severity: c.grade === "D" ? "warning" : "info",
+        title: `Ryzyko płatnicze kontrahenta: ${c.name}`,
+        description: `Scoring płatniczy ${c.score ?? "—"}/100 (ocena ${c.grade}), należności po terminie ${zl(c.overdueMinor)} z otwartych ${zl(c.openMinor)}.`,
+        evidence: [{ kind: "counterparty", id: c.id, label: c.name }],
+        recommendation:
+          "Skróć termin płatności, rozważ zaliczkę ZAL albo limit kredytowy w trybie blokady.",
+        dedupeKey: `scout:crm-risk:${c.id}`,
+      });
+    }
+    if ((c.concentrationPct ?? 0) >= 40) {
+      findings.push({
+        agentId: "scout",
+        type: "counterparty-concentration",
+        severity: "warning",
+        title: `Koncentracja przychodów: ${c.name}`,
+        description: `Kontrahent ${c.name} odpowiada za ${c.concentrationPct}% przychodów z ostatnich 365 dni — utrata tego klienta byłaby krytyczna dla płynności.`,
+        evidence: [{ kind: "counterparty", id: c.id, label: c.name }],
+        recommendation:
+          "Dywersyfikuj bazę klientów i zabezpiecz warunki współpracy umową z terminem wypowiedzenia.",
+        dedupeKey: `scout:crm-concentration:${c.id}`,
+      });
+    }
+  }
+  if (ctx.overdueTasks > 0) {
+    findings.push({
+      agentId: "scout",
+      type: "crm-tasks-overdue",
+      severity: "info",
+      title: "Zaległe zadania CRM",
+      description: `${ctx.overdueTasks} zadań/przypomnień CRM jest po terminie. Ważony pipeline ofert: ${zl(ctx.pipelineWeightedMinor)}.`,
+      evidence: [{ kind: "counterparty", id: "crm-tasks", label: "Zadania CRM" }],
+      recommendation: "Przejrzyj zadania w CRM i domknij zaległe kontakty z klientami.",
+      dedupeKey: "scout:crm-tasks-overdue",
+    });
+  }
+  return findings;
+}
+
 export function runAgentRules(
   agentId: AgentId,
   twin: DigitalTwin,
@@ -1473,7 +1561,7 @@ export function runAgentRules(
     case "future":
       return futureFindings(twin, forecast);
     case "guardian":
-      return guardianFindings(twin, extras);
+      return [...guardianFindings(twin, extras), ...crmFindings(extras).filter((f) => f.agentId === "guardian")];
     case "tax":
       return [...taxFindings(twin, extras), ...annualTaxFindings(twin, extras)];
     case "accountant":
@@ -1481,7 +1569,7 @@ export function runAgentRules(
     case "ngo":
       return ngoFindings(twin, extras);
     case "scout":
-      return extras.scout ? scoutFindings(extras.scout.signals) : [];
+      return [...(extras.scout ? scoutFindings(extras.scout.signals) : []), ...crmFindings(extras).filter((f) => f.agentId === "scout")];
     case "payroll":
       return payrollFindings(twin, extras);
     case "legal":

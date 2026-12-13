@@ -207,6 +207,15 @@ wypłat, webhooki z podpisem HMAC, polling, synchronizacja stanów oraz
 OSS/WSTO (próg 42 000 zł, rejestr stawek UE ze źródłami, ewidencja
 i dane do VIU-DO, WSTO_EE tylko poniżej progu) — ekran /ecommerce,
 szczegóły w [docs/ECOMMERCE.md](docs/ECOMMERCE.md).
+CRM i kontrahenci: kartoteka z kontaktami, adresami i rachunkami,
+deduplikacja i scalanie, import CSV, automatyczne karty z faktur
+i zamówień, weryfikacja biała lista VAT (nowy adres MF od 10.2026)
+z identyfikatorem zapytania, VIES z numerem konsultacji, GUS BIR
+za kluczem (bez klucza jawnie nieskonfigurowane) i KRS, scoring
+płatniczy z jawnymi składnikami, limity kredytowe warn/block przy
+fakturze, notatki/zadania/przypomnienia, oś czasu i pipeline ofert —
+ekran /crm, szczegóły w
+[docs/CRM_COUNTERPARTIES.md](docs/CRM_COUNTERPARTIES.md).
 Kolektyw domykają OPERATOR i LEARNING: OPERATOR wykonuje
 z kolejki wyłącznie bezpieczne operacje wewnętrzne (odświeżanie ustaleń,
 propozycje dekretacji, briefing, raport miesięczny, ocena prognoz, kursy

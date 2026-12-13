@@ -36,6 +36,7 @@ import {
 import { getConnection } from "@/server/ksef/connections";
 import { emitWebhookEvent } from "@/server/publicApi/service";
 import { credentialKey, decryptCredential } from "@/server/ksef/credentials";
+import { buyerGuard, ensureCounterparty } from "@/server/crm/service";
 
 export class InvoiceError extends Error {
   readonly status: number;
@@ -301,6 +302,26 @@ export async function createInvoice(
       await client.query("select pg_advisory_xact_lock(hashtext($1))", [
         `invoice-numbering:${organizationId}:${issueYear}`,
       ]);
+      // CRM guard: credit limit (block mode) and VAT-status warnings
+      // from the last registry check; auto-create/link the buyer card.
+      const guard = await buyerGuard(
+        client, organizationId, invoice.buyerNip,
+        conversion.grossPlnMinor ?? totals.grossMinor,
+      );
+      if (guard.credit?.exceeded && guard.credit.mode === "block") {
+        throw new InvoiceError(
+          422,
+          "Faktura przekracza limit kredytowy kontrahenta (tryb blokady). Rozlicz otwarte należności albo podnieś limit w CRM.",
+          "error.creditLimitExceeded",
+        );
+      }
+      const counterpartyId =
+        guard.counterpartyId ??
+        (await ensureCounterparty(client, organizationId, {
+          name: invoice.buyerName, nip: invoice.buyerNip,
+          kind: "customer", source: "sales-invoice",
+          addressLine1: invoice.buyerAddressLine1,
+        }));
       const { rows: maxRows } = await client.query(
         `select coalesce(max(sequence), 0) as max_sequence
            from sales_invoices
@@ -319,8 +340,8 @@ export async function createInvoice(
             sale_date, payment_due_date, currency, fx_rate_micro,
             fx_rate_date, fx_table_no, base_net_minor, base_vat_minor,
             base_gross_minor, exemption_basis, net_minor, vat_minor,
-            gross_minor, created_by)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
+            gross_minor, created_by, counterparty_id)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)
          returning ${INVOICE_COLUMNS}`,
         [
           organizationId,
@@ -350,6 +371,7 @@ export async function createInvoice(
           totals.vatMinor,
           totals.grossMinor,
           input.actorUserId,
+          counterpartyId,
         ],
       );
       const row = rows[0] as SalesInvoiceRow;
@@ -386,6 +408,7 @@ export async function createInvoice(
           number,
           grossMinor: String(totals.grossMinor),
           buyerNip: invoice.buyerNip ?? "",
+          crmWarnings: guard.warnings.join(" | "),
         },
       });
       await client.query("commit");

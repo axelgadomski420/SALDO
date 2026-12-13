@@ -54,7 +54,13 @@ tenanta), e-commerce i OSS (połączenie Shopify bez poświadczeń jawnie
 nieskonfigurowane i polling 409, import fixture zamówienia DE B2C
 i deduplikacja, automatyzacja: faktura OSS 19% o brutto zamówienia,
 WZ/COGS, ewidencja OSS i dane VIU-DO, faktura OSS poza podglądem JPK,
-granica tenanta) oraz P0-13 onboarding (świeża organizacja, kreator
+granica tenanta), CRM i kontrahenci (faktura tworzy kartę nabywcy,
+weryfikacja białej listy VAT na fixture z dowodem requestId i rachunkiem,
+GUS bez klucza jawnie nieskonfigurowane, limit kredytowy block odrzuca
+fakturę 422, import CSV z deduplikacją, scalanie duplikatu, zadanie
+i pipeline z wartością ważoną, granica tenanta; kroki weryfikacji
+wymagają SALDO_CRM_FIXTURE_FILE w aplikacji i SALDO_E2E_CRM_FIXTURE=1
+w teście — bez sieci do rejestrów) oraz P0-13 onboarding (świeża organizacja, kreator
 z zapisywanym postępem i pomijaniem, import historycznych faktur CSV:
 podgląd, wszystko-albo-nic z Evidence ID, import częściowy, deduplikacja
 wobec bazy, faktura `imported` z zablokowaną wysyłką do KSeF, saldo
@@ -118,6 +124,7 @@ i `npm run test:integration`.
 | `SALDO_E2E_PLATFORM_ADMIN_EMAIL` | e-mail na allowliście `PLATFORM_ADMIN_EMAILS` aplikacji; włącza scenariusz panelu systemowego i alertu testowego |
 | `SALDO_E2E_ALERT_CAPTURE_URL` | adres fake'a webhooka alertów (`node tests/helpers/fake-alert-webhook.mjs <port>`); aplikacja musi mieć `ALERT_WEBHOOK_URL=<fake>/alerts` |
 | `SALDO_E2E_WEBHOOK_CAPTURE` | `1` włącza scenariusz webhooka document.created na lokalny capture server; aplikacja musi działać z `SALDO_WEBHOOK_ALLOW_LOOPBACK_TEST=true` (tylko testy) |
+| `SALDO_CRM_FIXTURE_FILE` + `SALDO_E2E_CRM_FIXTURE=1` | włącza kroki weryfikacji CRM na fixture odpowiedzi rejestrów (biała lista/VIES/KRS) w aplikacji; bez tego kroki są pomijane, e2e nie woła rejestrów po sieci |
 | `STORAGE_BACKEND=s3` + `S3_*` | opcjonalnie cały scenariusz na magazynie S3; lokalnie wystarczy fake protokołu z `tests/helpers/fake-s3.mjs` (weryfikuje podpisy SigV4), produkcyjnie prawdziwy bucket |
 
 Klucze dostawców (KSeF token, Salt Edge, AI) celowo **nie** są ustawiane —
