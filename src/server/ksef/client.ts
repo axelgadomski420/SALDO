@@ -51,6 +51,8 @@ export interface InvoiceMetadata {
   readonly invoiceNumber: string;
   readonly issueDate: string;
   readonly permanentStorageDate: string;
+  readonly acquisitionDate?: string | null;
+  readonly invoicingDate?: string | null;
   readonly seller?: { readonly nip: string; readonly name?: string | null };
   readonly invoiceHash?: string;
 }

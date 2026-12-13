@@ -791,7 +791,7 @@ export function calculateZus(input: {
 
 /* ------------------------- FA XML purchase parser ---------------------- */
 
-export const FA_PARSER_VERSION = "fa-xml-1";
+export const FA_PARSER_VERSION = "fa-xml-2";
 
 export interface PurchaseInvoiceExtraction {
   readonly sellerName: string | null;
@@ -807,6 +807,16 @@ export interface PurchaseInvoiceExtraction {
   readonly grossMinor: number;
   /** Per-field summary amounts as found (P_13_x / P_14_x), grosze. */
   readonly vatBreakdown: Readonly<Record<string, number>>;
+  /** RodzajFaktury: VAT/ZAL/ROZ or KOR/KOR_ZAL/KOR_ROZ. */
+  readonly invoiceKind: string | null;
+  readonly isCorrection: boolean;
+  readonly correctionReason: string | null;
+  readonly correctionType: number | null;
+  readonly correctedInvoiceNumber: string | null;
+  readonly correctedIssueDate: string | null;
+  readonly correctedKsefNumber: string | null;
+  /** Number of DaneFaKorygowanej entries (>1 = collective correction). */
+  readonly correctedCount: number;
 }
 
 export type FaParseResult =
@@ -899,6 +909,14 @@ export function parseFaPurchaseInvoice(xml: string): FaParseResult {
   }
   if (netMinor === null && vatMinor !== null) netMinor = grossMinor - vatMinor;
   if (vatMinor === null && netMinor !== null) vatMinor = grossMinor - netMinor;
+  const invoiceKind = tagText(fa, "RodzajFaktury");
+  const isCorrection = invoiceKind === "KOR" || invoiceKind === "KOR_ZAL" ||
+    invoiceKind === "KOR_ROZ";
+  // Formal correction (party data only): P_13/P_14 omitted, P_15 = 0.
+  if (isCorrection && grossMinor === 0 && netMinor === null && vatMinor === null) {
+    netMinor = 0;
+    vatMinor = 0;
+  }
   if (netMinor === null || vatMinor === null) {
     return {
       ok: false,
@@ -929,6 +947,18 @@ export function parseFaPurchaseInvoice(xml: string): FaParseResult {
       vatMinor,
       grossMinor,
       vatBreakdown,
+      invoiceKind,
+      isCorrection,
+      correctionReason: tagText(fa, "PrzyczynaKorekty"),
+      correctionType: (() => {
+        const raw = tagText(fa, "TypKorekty");
+        const value = raw === null ? NaN : Number(raw);
+        return [1, 2, 3].includes(value) ? value : null;
+      })(),
+      correctedInvoiceNumber: tagText(fa, "NrFaKorygowanej"),
+      correctedIssueDate: validDate(tagText(fa, "DataWystFaKorygowanej")),
+      correctedKsefNumber: tagText(fa, "NrKSeFFaKorygowanej"),
+      correctedCount: (fa.match(/<(?:[A-Za-z0-9_]+:)?DaneFaKorygowanej[\s>]/g) ?? []).length,
     },
   };
 }

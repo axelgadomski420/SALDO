@@ -21,6 +21,7 @@ export const VAT_RATES: readonly VatRate[] = ["23", "8", "5", "0", "zw"];
 
 export type SalesInvoiceStatus =
   | "draft"
+  | "issued_offline"
   | "sending"
   | "sent"
   | "accepted"
@@ -137,6 +138,156 @@ export function computeInvoice(
   };
 }
 
+
+export type CorrectionType = 1 | 2 | 3;
+export type CorrectionDirection = "in_minus" | "in_plus" | "mixed" | "formal";
+
+export interface CorrectionComputation {
+  readonly before: InvoiceTotals;
+  readonly after: InvoiceTotals;
+  /** Signed differences (after - before), per VAT rate and in total. */
+  readonly summaries: readonly VatSummary[];
+  readonly netMinor: number;
+  readonly vatMinor: number;
+  readonly grossMinor: number;
+  readonly direction: CorrectionDirection;
+}
+
+/**
+ * Deterministic correction arithmetic. FA(3) P_13/P_14/P_15 on a KOR
+ * invoice are signed differences, never the after-state (art. 106j
+ * ust. 2 pkt 5 VAT Act; MF KSeF handbook part II). A correction to zero
+ * therefore carries negative differences equal to the original amounts.
+ */
+export function computeCorrection(
+  beforeLines: readonly InvoiceLineInput[],
+  afterLines: readonly InvoiceLineInput[],
+): CorrectionComputation {
+  const before = computeInvoice(beforeLines);
+  const after = computeInvoice(afterLines);
+  const summaries: VatSummary[] = [];
+  for (const vatRate of VAT_RATES) {
+    const b = before.summaries.find((summary) => summary.vatRate === vatRate);
+    const a = after.summaries.find((summary) => summary.vatRate === vatRate);
+    if (!b && !a) continue;
+    const netMinor = (a?.netMinor ?? 0) - (b?.netMinor ?? 0);
+    const vatMinor = (a?.vatMinor ?? 0) - (b?.vatMinor ?? 0);
+    if (netMinor !== 0 || vatMinor !== 0) {
+      summaries.push({ vatRate, netMinor, vatMinor });
+    }
+  }
+  const netMinor = after.netMinor - before.netMinor;
+  const vatMinor = after.vatMinor - before.vatMinor;
+  const grossMinor = after.grossMinor - before.grossMinor;
+  const signs = new Set(
+    summaries.flatMap((summary) => [summary.netMinor, summary.vatMinor])
+      .filter((value) => value !== 0)
+      .map((value) => Math.sign(value)),
+  );
+  const direction: CorrectionDirection =
+    grossMinor === 0 && netMinor === 0 && vatMinor === 0
+      ? "formal"
+      : signs.size > 1
+        ? "mixed"
+        : grossMinor < 0 || (grossMinor === 0 && netMinor < 0)
+          ? "in_minus"
+          : "in_plus";
+  return { before, after, summaries, netMinor, vatMinor, grossMinor, direction };
+}
+
+/**
+ * VAT settlement date for a sales correction (art. 29a VAT Act, rules
+ * from 2026-02-01; see docs/KSEF_CORRECTIONS.md):
+ * - in minus via KSeF: issue/submission of the structured correction;
+ * - in minus outside KSeF: only once the buyer confirmed receipt
+ *   (null = not yet settleable, never guessed);
+ * - in plus / mixed: the date the cause arose — TypKorekty 1 maps to
+ *   the original tax point, 2 to the correction issue date, 3 needs an
+ *   explicit cause date;
+ * - formal (zero difference): issue date, no VAT effect.
+ */
+export function correctionSettlementDate(input: {
+  direction: CorrectionDirection;
+  typKorekty: CorrectionType;
+  issueDate: string;
+  originalTaxPointDate: string;
+  causeDate: string | null;
+  path: "ksef" | "offline";
+  buyerConfirmationDate: string | null;
+}): string | null {
+  if (input.direction === "formal") return input.issueDate;
+  if (input.direction === "in_minus") {
+    if (input.path === "ksef") return input.issueDate;
+    return input.buyerConfirmationDate;
+  }
+  if (input.typKorekty === 1) return input.originalTaxPointDate;
+  if (input.typKorekty === 2) return input.issueDate;
+  return input.causeDate;
+}
+
+/** Validate after-state correction lines: zero quantity/price is allowed
+ * (a removed line / correction to zero), negatives are not — the sign
+ * lives in the difference, not in the after-state. */
+export function validateCorrectionLines(raw: unknown):
+  | { ok: true; lines: InvoiceLineInput[] }
+  | { ok: false; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+  if (!Array.isArray(raw)) {
+    return { ok: false, errors: { lines: "Podaj pozycje po korekcie." } };
+  }
+  if (raw.length > MAX_LINES) {
+    return {
+      ok: false,
+      errors: { lines: `Korekta może mieć najwyżej ${MAX_LINES} pozycji.` },
+    };
+  }
+  const lines: InvoiceLineInput[] = [];
+  raw.forEach((item, index) => {
+    const line = (item ?? {}) as Record<string, unknown>;
+    const name = text(line.name, 256);
+    const unit = text(line.unit, 50) || null;
+    const quantityMilli =
+      typeof line.quantityMilli === "number" ? line.quantityMilli : NaN;
+    const unitNetMinor =
+      typeof line.unitNetMinor === "number" ? line.unitNetMinor : NaN;
+    const vatRate = line.vatRate;
+    if (!name) errors[`lines.${index}.name`] = "Podaj nazwę pozycji.";
+    if (
+      !Number.isSafeInteger(quantityMilli) ||
+      quantityMilli < 0 ||
+      quantityMilli > MAX_QUANTITY_MILLI
+    ) {
+      errors[`lines.${index}.quantity`] =
+        "Ilość po korekcie nie może być ujemna (0 = pozycja usunięta).";
+    }
+    if (
+      !Number.isSafeInteger(unitNetMinor) ||
+      unitNetMinor < 0 ||
+      unitNetMinor > MAX_UNIT_NET_MINOR
+    ) {
+      errors[`lines.${index}.price`] =
+        "Cena netto po korekcie nie może być ujemna.";
+    }
+    if (typeof vatRate !== "string" || !VAT_RATES.includes(vatRate as VatRate)) {
+      errors[`lines.${index}.vatRate`] = "Wybierz stawkę VAT: 23, 8, 5, 0 albo zw.";
+    }
+    lines.push({
+      name,
+      unit,
+      quantityMilli,
+      unitNetMinor,
+      vatRate: vatRate as VatRate,
+    });
+  });
+  return Object.keys(errors).length > 0
+    ? { ok: false, errors }
+    : { ok: true, lines };
+}
+
+export function isCorrectionDate(value: unknown): value is string {
+  return typeof value === "string" && isRealDate(value);
+}
+
 /** Parse a decimal quantity string ("1", "1.5", "2,25") into milli-units. */
 export function parseQuantityMilli(raw: string): number | null {
   const match = /^(\d{1,9})(?:[.,](\d{1,3}))?$/.exec(raw.trim());
@@ -161,13 +312,15 @@ export function formatMinor(minor: number): string {
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 }
 
-/** Milli-units → decimal string without trailing zeros ("1.5", "2"). */
+/** Milli-units → decimal string without trailing zeros ("1.5", "2", "-0.5"). */
 export function formatQuantityMilli(milli: number): string {
-  const whole = Math.floor(milli / 1000);
-  const fraction = String(milli % 1000)
+  const sign = milli < 0 ? "-" : "";
+  const abs = Math.abs(milli);
+  const whole = Math.floor(abs / 1000);
+  const fraction = String(abs % 1000)
     .padStart(3, "0")
     .replace(/0+$/, "");
-  return fraction ? `${whole}.${fraction}` : `${whole}`;
+  return fraction ? `${sign}${whole}.${fraction}` : `${sign}${whole}`;
 }
 
 function isRealDate(value: string): boolean {
@@ -357,6 +510,12 @@ export function sendDecision(status: SalesInvoiceStatus):
         reason:
           "Faktura historyczna zaimportowana spoza SALDO — nie wysyłamy jej do KSeF, bo została już wystawiona w poprzednim systemie.",
       };
+    case "issued_offline":
+      return {
+        action: "blocked",
+        reason:
+          "Korekta została już wystawiona poza KSeF (ścieżka offline) — nie wysyłamy jej ponownie do KSeF, aby nie utworzyć duplikatu.",
+      };
   }
 }
 
@@ -410,25 +569,17 @@ function addressXml(line1: string, line2: string | null): string {
   ].join("");
 }
 
-/**
- * Generate the FA(3) XML for a validated invoice. Element order follows the
- * XSD sequence: Naglowek, Podmiot1, Podmiot2 (with mandatory JST/GV), Fa
- * (KodWaluty, P_1, P_2, P_6, P_13/P_14 summaries, P_15, Adnotacje,
- * RodzajFaktury, FaWiersz). Foreign currency: KodWaluty carries the
- * invoice currency, P_14_xW the VAT converted to PLN and each line
- * KursWaluty. Foreign-currency XML has not been XSD-validated here.
- */
-export function generateFa3Xml(
-  invoice: SalesInvoiceInput & { readonly number: string },
-  createdAt: Date,
+function summariesXml(
+  summaries: readonly VatSummary[],
+  currency: CurrencyCode,
+  fxRateMicro: number | null | undefined,
 ): string {
-  const totals = computeInvoice(invoice.lines);
-  const summaries = totals.summaries
+  return summaries
     .map((summary) => {
       const fields = SUMMARY_FIELDS[summary.vatRate];
       const vatPlnMinor =
-        invoice.currency !== "PLN" && fields.vat && invoice.fxRateMicro
-          ? convertToPlnMinor(summary.vatMinor, invoice.currency ?? "PLN", invoice.fxRateMicro)
+        currency !== "PLN" && fields.vat && fxRateMicro
+          ? convertToPlnMinor(summary.vatMinor, currency, fxRateMicro)
           : null;
       return [
         element(fields.net, formatMinor(summary.netMinor)),
@@ -439,29 +590,163 @@ export function generateFa3Xml(
       ].join("");
     })
     .join("");
+}
 
-  const exemption = invoice.lines.some((line) => line.vatRate === "zw")
+function faWierszXml(
+  line: ComputedInvoiceLine,
+  ordinal: number,
+  currency: CurrencyCode,
+  fxRateMicro: number | null | undefined,
+  stanPrzed: boolean,
+): string {
+  return [
+    "<FaWiersz>",
+    element("NrWierszaFa", ordinal),
+    element("P_7", line.name),
+    ...(line.unit ? [element("P_8A", line.unit)] : []),
+    element("P_8B", formatQuantityMilli(line.quantityMilli)),
+    element("P_9A", formatMinor(line.unitNetMinor)),
+    element("P_11", formatMinor(line.netMinor)),
+    element("P_12", P12_VALUE[line.vatRate]),
+    ...(currency !== "PLN" && fxRateMicro
+      ? [element("KursWaluty", (fxRateMicro / 1_000_000).toFixed(6))]
+      : []),
+    ...(stanPrzed ? [element("StanPrzed", 1)] : []),
+    "</FaWiersz>",
+  ].join("");
+}
+
+export interface CorrectionXmlData {
+  readonly reason: string | null;
+  readonly typKorekty: CorrectionType;
+  /** Root original invoice (DaneFaKorygowanej always points at it). */
+  readonly correctedNumber: string;
+  readonly correctedIssueDate: string;
+  readonly correctedKsefNumber: string | null;
+  readonly beforeLines: readonly InvoiceLineInput[];
+  /** Party data before correction, when seller/buyer data is corrected. */
+  readonly sellerBefore?: {
+    readonly name: string;
+    readonly nip: string;
+    readonly addressLine1: string;
+    readonly addressLine2: string | null;
+  } | null;
+  readonly buyerBefore?: {
+    readonly name: string;
+    readonly nip: string | null;
+    readonly addressLine1: string | null;
+    readonly addressLine2: string | null;
+  } | null;
+}
+
+function buildFa3Xml(
+  invoice: SalesInvoiceInput & { readonly number: string },
+  createdAt: Date,
+  correction: CorrectionXmlData | null,
+): string {
+  const currency = invoice.currency ?? "PLN";
+  const computed = correction
+    ? computeCorrection(correction.beforeLines, invoice.lines)
+    : null;
+  const totals = computed ? computed.after : computeInvoice(invoice.lines);
+  const formal = computed?.direction === "formal";
+  // Formal correction: P_13/P_14 omitted, P_15 = 0.00 (MF handbook).
+  const summaries = formal
+    ? ""
+    : summariesXml(
+        computed ? computed.summaries : totals.summaries,
+        currency,
+        invoice.fxRateMicro,
+      );
+  const p15 = computed ? computed.grossMinor : totals.grossMinor;
+
+  const exemption = invoice.lines.some((line) => line.vatRate === "zw") ||
+    (correction?.beforeLines.some((line) => line.vatRate === "zw") ?? false)
     ? `<Zwolnienie>${element("P_19", 1)}${element("P_19A", invoice.exemptionBasis ?? "")}</Zwolnienie>`
     : `<Zwolnienie>${element("P_19N", 1)}</Zwolnienie>`;
 
-  const lines = totals.lines
-    .map((line, index) =>
-      [
-        "<FaWiersz>",
-        element("NrWierszaFa", index + 1),
-        element("P_7", line.name),
-        ...(line.unit ? [element("P_8A", line.unit)] : []),
-        element("P_8B", formatQuantityMilli(line.quantityMilli)),
-        element("P_9A", formatMinor(line.unitNetMinor)),
-        element("P_11", formatMinor(line.netMinor)),
-        element("P_12", P12_VALUE[line.vatRate]),
-        ...(invoice.currency !== "PLN" && invoice.fxRateMicro
-          ? [element("KursWaluty", (invoice.fxRateMicro / 1_000_000).toFixed(6))]
+  let lines = "";
+  if (!formal) {
+    if (computed && correction) {
+      // Before/after method: StanPrzed rows carry the pre-correction
+      // state, plain rows the corrected state; summaries stay signed
+      // differences. Zero after-lines are kept so a correction to zero
+      // shows the removed position explicitly.
+      const beforeRows = computed.before.lines.map((line, index) =>
+        faWierszXml(line, index + 1, currency, invoice.fxRateMicro, true),
+      );
+      const afterRows = computed.after.lines.map((line, index) =>
+        faWierszXml(
+          line,
+          computed.before.lines.length + index + 1,
+          currency,
+          invoice.fxRateMicro,
+          false,
+        ),
+      );
+      lines = [...beforeRows, ...afterRows].join("");
+    } else {
+      lines = totals.lines
+        .map((line, index) =>
+          faWierszXml(line, index + 1, currency, invoice.fxRateMicro, false),
+        )
+        .join("");
+    }
+  }
+
+  const correctionBlock = correction
+    ? [
+        ...(correction.reason
+          ? [element("PrzyczynaKorekty", correction.reason)]
           : []),
-        "</FaWiersz>",
-      ].join(""),
-    )
-    .join("");
+        element("TypKorekty", correction.typKorekty),
+        "<DaneFaKorygowanej>",
+        element("DataWystFaKorygowanej", correction.correctedIssueDate),
+        element("NrFaKorygowanej", correction.correctedNumber),
+        ...(correction.correctedKsefNumber
+          ? [
+              element("NrKSeF", 1),
+              element("NrKSeFFaKorygowanej", correction.correctedKsefNumber),
+            ]
+          : [element("NrKSeFN", 1)]),
+        "</DaneFaKorygowanej>",
+        ...(correction.sellerBefore
+          ? [
+              "<Podmiot1K>",
+              "<DaneIdentyfikacyjne>",
+              element("NIP", correction.sellerBefore.nip),
+              element("Nazwa", correction.sellerBefore.name),
+              "</DaneIdentyfikacyjne>",
+              addressXml(
+                correction.sellerBefore.addressLine1,
+                correction.sellerBefore.addressLine2,
+              ),
+              "</Podmiot1K>",
+            ]
+          : []),
+        ...(correction.buyerBefore
+          ? [
+              "<Podmiot2K>",
+              "<DaneIdentyfikacyjne>",
+              correction.buyerBefore.nip
+                ? element("NIP", correction.buyerBefore.nip)
+                : element("BrakID", 1),
+              element("Nazwa", correction.buyerBefore.name),
+              "</DaneIdentyfikacyjne>",
+              ...(correction.buyerBefore.addressLine1
+                ? [
+                    addressXml(
+                      correction.buyerBefore.addressLine1,
+                      correction.buyerBefore.addressLine2,
+                    ),
+                  ]
+                : []),
+              element("IDNabywcy", "SALDO-KOR"),
+              "</Podmiot2K>",
+            ]
+          : []),
+      ].join("")
+    : "";
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -487,16 +772,17 @@ export function generateFa3Xml(
     ...(invoice.buyerAddressLine1
       ? [addressXml(invoice.buyerAddressLine1, invoice.buyerAddressLine2)]
       : []),
+    ...(correction?.buyerBefore ? [element("IDNabywcy", "SALDO-KOR")] : []),
     element("JST", 2),
     element("GV", 2),
     "</Podmiot2>",
     "<Fa>",
-    element("KodWaluty", invoice.currency ?? "PLN"),
+    element("KodWaluty", currency),
     element("P_1", invoice.issueDate),
     element("P_2", invoice.number),
     ...(invoice.saleDate ? [element("P_6", invoice.saleDate)] : []),
     summaries,
-    element("P_15", formatMinor(totals.grossMinor)),
+    element("P_15", formatMinor(p15)),
     "<Adnotacje>",
     element("P_16", 2),
     element("P_17", 2),
@@ -507,9 +793,41 @@ export function generateFa3Xml(
     element("P_23", 2),
     `<PMarzy>${element("P_PMarzyN", 1)}</PMarzy>`,
     "</Adnotacje>",
-    element("RodzajFaktury", "VAT"),
+    element("RodzajFaktury", correction ? "KOR" : "VAT"),
+    correctionBlock,
     lines,
     "</Fa>",
     "</Faktura>",
   ].join("");
+}
+
+/**
+ * Generate the FA(3) XML for a validated invoice. Element order follows the
+ * XSD sequence: Naglowek, Podmiot1, Podmiot2 (with mandatory JST/GV), Fa
+ * (KodWaluty, P_1, P_2, P_6, P_13/P_14 summaries, P_15, Adnotacje,
+ * RodzajFaktury, FaWiersz). Foreign currency: KodWaluty carries the
+ * invoice currency, P_14_xW the VAT converted to PLN and each line
+ * KursWaluty. Foreign-currency XML has not been XSD-validated here.
+ */
+export function generateFa3Xml(
+  invoice: SalesInvoiceInput & { readonly number: string },
+  createdAt: Date,
+): string {
+  return buildFa3Xml(invoice, createdAt, null);
+}
+
+/**
+ * Generate the FA(3) XML for a corrective invoice (RodzajFaktury=KOR).
+ * `invoice.lines` is the after-state; summaries and P_15 are signed
+ * differences; rows use the before/after (StanPrzed) method.
+ * DaneFaKorygowanej points at the root original invoice, with
+ * NrKSeF/NrKSeFFaKorygowanej when it was issued in KSeF and NrKSeFN=1
+ * when it was issued outside KSeF. See docs/KSEF_CORRECTIONS.md.
+ */
+export function generateCorrectionFa3Xml(
+  invoice: SalesInvoiceInput & { readonly number: string },
+  correction: CorrectionXmlData,
+  createdAt: Date,
+): string {
+  return buildFa3Xml(invoice, createdAt, correction);
 }

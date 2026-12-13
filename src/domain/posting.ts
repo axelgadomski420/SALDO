@@ -19,7 +19,9 @@ export type ProposalSourceType =
   | "bank-match"
   | "public-law"
   | "bank-fee"
-  | "fx-difference";
+  | "fx-difference"
+  | "sales-correction"
+  | "purchase-correction";
 
 export interface ProposalEvidence {
   readonly kind: "sales-invoice" | "document" | "transaction";
@@ -195,6 +197,123 @@ export function salesInvoiceProposal(input: {
     counterpartyKey: counterpartyKey(input.buyerNip, input.buyerName),
     counterpartyLabel: input.buyerName,
     costAccountCode: null,
+  };
+}
+
+/**
+ * Sales correction proposal: signed difference lines (in minus flips
+ * sides — reversed posting), entry date = VAT settlement date.
+ */
+export function salesCorrectionProposal(input: {
+  invoiceId: string;
+  number: string;
+  correctedNumber: string | null;
+  buyerName: string;
+  buyerNip: string | null;
+  entryDate: string;
+  netMinor: number;
+  vatMinor: number;
+  grossMinor: number;
+  direction: string | null;
+  status: string;
+  xmlDocumentId: string | null;
+  xmlEvidenceId: string | null;
+}): ProposalDraft {
+  const confirmed = ["accepted", "issued_offline", "imported"].includes(input.status);
+  return {
+    sourceType: "sales-correction",
+    sourceId: input.invoiceId,
+    sourceKey: `sales-correction:${input.invoiceId}`,
+    entryDate: input.entryDate,
+    period: periodOf(input.entryDate),
+    description: `Faktura korygująca ${input.number} do ${input.correctedNumber ?? "faktury pierwotnej"} — ${input.buyerName}`,
+    lines: compact([
+      signedLine(CORE_ACCOUNTS.receivables, "debit", input.grossMinor),
+      signedLine(CORE_ACCOUNTS.revenue, "credit", input.netMinor),
+      signedLine(CORE_ACCOUNTS.vatOutput, "credit", input.vatMinor),
+    ]),
+    justification:
+      `Korekta sprzedaży (${input.direction ?? "różnica"}): linie ze znakiem różnicy — ` +
+      `in minus odwraca strony dekretacji faktury pierwotnej. Data wpisu = okres rozliczenia VAT korekty (art. 29a).` +
+      (confirmed
+        ? input.status === "issued_offline"
+          ? " Korekta wystawiona poza KSeF (ścieżka offline)."
+          : " Korekta przyjęta w KSeF."
+        : " UWAGA: korekta nie ma jeszcze potwierdzenia — dekretacja na decyzję użytkownika."),
+    evidence: [
+      {
+        kind: "sales-invoice",
+        id: input.invoiceId,
+        label: `Korekta ${input.number}`,
+        evidenceId: input.xmlEvidenceId,
+      },
+      ...(input.xmlDocumentId
+        ? [{
+            kind: "document" as const,
+            id: input.xmlDocumentId,
+            label: "XML korekty (KOR)",
+            evidenceId: input.xmlEvidenceId,
+          }]
+        : []),
+    ],
+    confidence: confirmed ? 0.98 : 0.6,
+    counterpartyKey: counterpartyKey(input.buyerNip, input.buyerName),
+    counterpartyLabel: input.buyerName,
+    costAccountCode: null,
+  };
+}
+
+/**
+ * Purchase correction proposal: signed difference lines, entry date =
+ * input-VAT settlement (receipt) date. Only for confirmed corrections.
+ */
+export function purchaseCorrectionProposal(input: {
+  documentId: string;
+  evidenceId: string;
+  invoiceNumber: string | null;
+  correctedInvoiceNumber: string | null;
+  sellerName: string | null;
+  sellerNip: string | null;
+  date: string;
+  netMinor: number;
+  vatMinor: number;
+  grossMinor: number;
+  learnedAccountCode?: string | null;
+}): ProposalDraft {
+  const suggestion = suggestCostAccount({
+    sellerName: input.sellerName,
+    text: input.invoiceNumber,
+    learnedAccountCode: input.learnedAccountCode ?? null,
+  });
+  const label = input.invoiceNumber ?? input.evidenceId;
+  return {
+    sourceType: "purchase-correction",
+    sourceId: input.documentId,
+    sourceKey: `purchase-correction:${input.documentId}`,
+    entryDate: input.date,
+    period: periodOf(input.date),
+    description: `Korekta zakupowa ${label} do ${input.correctedInvoiceNumber ?? "faktury pierwotnej"}${input.sellerName ? ` — ${input.sellerName}` : ""}`,
+    lines: compact([
+      signedLine(suggestion.accountCode, "debit", input.netMinor),
+      signedLine(CORE_ACCOUNTS.vatInput, "debit", input.vatMinor),
+      signedLine(CORE_ACCOUNTS.payables, "credit", input.grossMinor),
+    ]),
+    justification:
+      `Korekta zakupu: linie ze znakiem różnicy — in minus odwraca strony dekretacji ` +
+      `(konto kosztowe ${suggestion.accountCode}; ${suggestion.reason}). ` +
+      `Data wpisu = okres otrzymania korekty (art. 86 ust. 19a). Korekta potwierdzona przez użytkownika.`,
+    evidence: [
+      {
+        kind: "document",
+        id: input.documentId,
+        label: `Korekta zakupowa ${label}`,
+        evidenceId: input.evidenceId,
+      },
+    ],
+    confidence: Math.min(0.95, suggestion.confidence + 0.2),
+    counterpartyKey: counterpartyKey(input.sellerNip, input.sellerName),
+    counterpartyLabel: input.sellerName,
+    costAccountCode: suggestion.accountCode,
   };
 }
 

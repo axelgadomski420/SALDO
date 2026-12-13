@@ -75,6 +75,7 @@ export async function loadTwinBundle(
                 i.payment_due_date::text as payment_due_date,
                 coalesce(i.base_gross_minor, i.gross_minor) as gross_minor,
                 coalesce(i.base_vat_minor, i.vat_minor) as vat_minor, i.status,
+                i.document_type, i.correction_root_invoice_id,
                 coalesce(sum(t.amount_minor) filter (
                   where m.status = 'confirmed' and t.amount_minor > 0
                     and t.currency = 'PLN'), 0)
@@ -129,18 +130,36 @@ export async function loadTwinBundle(
     matchStatus: row.match_status as string,
   }));
 
-  const invoiceInputs = invoices.rows.map((row) => ({
-    id: row.id as string,
-    number: row.number as string,
-    buyerName: row.buyer_name as string,
-    buyerNip: (row.buyer_nip as string | null) ?? null,
-    issueDate: row.issue_date as string,
-    paymentDueDate: (row.payment_due_date as string | null) ?? null,
-    grossMinor: Number(row.gross_minor),
-    vatMinor: Number(row.vat_minor),
-    status: row.status as string,
-    paidMinor: Number(row.paid_minor),
-  }));
+  // Effective corrections adjust the root receivable; correction rows
+  // are not independent open items (no double counting). Pending
+  // corrections do not move receivables until issued/accepted.
+  const correctionByRoot = new Map<string, { gross: number; vat: number }>();
+  for (const row of invoices.rows) {
+    if (row.document_type !== "correction") continue;
+    if (!["accepted", "issued_offline", "imported"].includes(row.status as string)) continue;
+    const rootId = row.correction_root_invoice_id as string;
+    const entry = correctionByRoot.get(rootId) ?? { gross: 0, vat: 0 };
+    entry.gross += Number(row.gross_minor);
+    entry.vat += Number(row.vat_minor);
+    correctionByRoot.set(rootId, entry);
+  }
+  const invoiceInputs = invoices.rows
+    .filter((row) => row.document_type !== "correction")
+    .map((row) => {
+      const correction = correctionByRoot.get(row.id as string);
+      return {
+        id: row.id as string,
+        number: row.number as string,
+        buyerName: row.buyer_name as string,
+        buyerNip: (row.buyer_nip as string | null) ?? null,
+        issueDate: row.issue_date as string,
+        paymentDueDate: (row.payment_due_date as string | null) ?? null,
+        grossMinor: Number(row.gross_minor) + (correction?.gross ?? 0),
+        vatMinor: Number(row.vat_minor) + (correction?.vat ?? 0),
+        status: row.status as string,
+        paidMinor: Number(row.paid_minor),
+      };
+    });
 
   const orgContext = await organizationContext(pool, organizationId);
   // GRANT FIREWALL (NGO only; undefined for other kinds): restricted
@@ -315,9 +334,13 @@ export async function loadTwinBundle(
     scout: scoutContext,
     legal: legalContext,
     transactions: txInputs,
-    problematicInvoices: invoiceInputs
-      .filter((i) => i.status === "rejected" || i.status === "needs_reconciliation")
-      .map((i) => ({ id: i.id, number: i.number, status: i.status })),
+    problematicInvoices: invoices.rows
+      .filter((row) => ["rejected", "needs_reconciliation"].includes(row.status as string))
+      .map((row) => ({
+        id: row.id as string,
+        number: row.number as string,
+        status: row.status as string,
+      })),
     pendingDocumentsOld: input.documents
       .filter(
         (d) =>

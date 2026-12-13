@@ -4077,6 +4077,194 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   r = await alice.request("/taxes/jpk");
   expectStatus(r, 200, "JPK screen loads");
   ok("JPK: ekran /taxes/jpk działa, API wymaga sesji");
+
+  // KSeF corrections: imported sales invoice -> offline in-minus KOR ->
+  // XML -> buyer confirmation settles VAT in March -> JPK/register ->
+  // posting proposals; purchase KOR from XML -> confirmation queue.
+  r = await alice.request(`/api/invoices/${jpkInvoice.id}/correction`, {
+    method: "POST",
+    json: {
+      organizationId: jpkOrgId,
+      reason: "Opust cenowy po sprzedaży (e2e)",
+      issueDate: "2026-03-10",
+      afterLines: [{
+        name: "Pozycja z importu historycznego", unit: null, quantityMilli: 1000,
+        unitNetMinor: 150000, vatRate: "23",
+      }],
+    },
+  });
+  expectStatus(r, 201, "create sales correction");
+  const salesCorrection = r.data.invoice;
+  assert.equal(salesCorrection.number, "KOR/2026/1");
+  assert.equal(salesCorrection.documentType, "correction");
+  assert.equal(salesCorrection.correctionPath, "offline",
+    "imported original without KSeF number -> explicit offline path");
+  assert.equal(salesCorrection.correctionDirection, "in_minus");
+  assert.equal(salesCorrection.grossMinor, -61500);
+  assert.equal(salesCorrection.vatSettlementDate, null,
+    "offline in minus settles only after buyer confirmation");
+  r = await alice.request(`/api/invoices/${jpkInvoice.id}/correction`, {
+    method: "POST",
+    json: {
+      organizationId: jpkOrgId, reason: "Równoległa korekta (e2e)",
+      issueDate: "2026-03-11",
+      afterLines: [{
+        name: "Pozycja z importu historycznego", unit: null, quantityMilli: 1000,
+        unitNetMinor: 140000, vatRate: "23",
+      }],
+    },
+  });
+  expectStatus(r, 409, "parallel pending correction blocked");
+  ok("korekta sprzedaży: KOR/2026/1 in minus, ścieżka offline, równoległa zablokowana");
+
+  r = await alice.request(
+    `/api/invoices/${salesCorrection.id}/xml?organizationId=${jpkOrgId}`,
+  );
+  expectStatus(r, 200, "correction XML download");
+  assert.match(r.text, /<RodzajFaktury>KOR<\/RodzajFaktury>/);
+  assert.match(r.text, /<PrzyczynaKorekty>Opust cenowy/);
+  assert.match(r.text, new RegExp(`<NrFaKorygowanej>JPK/${runId}/S1<\/NrFaKorygowanej>`));
+  assert.match(r.text, /<NrKSeFN>1<\/NrKSeFN>/);
+  assert.match(r.text, /<P_13_1>-500\.00<\/P_13_1>/);
+  assert.match(r.text, /<P_14_1>-115\.00<\/P_14_1>/);
+  assert.match(r.text, /<P_15>-615\.00<\/P_15>/);
+  assert.match(r.text, /<StanPrzed>1<\/StanPrzed>/);
+  ok("korekta sprzedaży: XML FA(3) KOR z różnicami ze znakiem i StanPrzed");
+
+  r = await alice.request(`/api/invoices/${salesCorrection.id}/issue-offline`, {
+    method: "POST", json: { organizationId: jpkOrgId },
+  });
+  expectStatus(r, 200, "issue correction offline");
+  assert.equal(r.data.invoice.status, "issued_offline");
+  assert.ok(r.data.invoice.xmlDocumentId, "offline KOR stored with Evidence ID");
+  r = await alice.request(`/api/tax/jpk?organizationId=${jpkOrgId}&period=2026-03`);
+  expectStatus(r, 200, "JPK March preview before confirmation");
+  assert.equal(r.data.preview.sales.length, 0,
+    "unconfirmed offline in minus not in March evidence yet");
+  assert.ok(
+    r.data.preview.issues.some((i) => i.code === "correction-unsettled"),
+    "unconfirmed correction warning",
+  );
+  r = await alice.request(`/api/invoices/${salesCorrection.id}/confirm-receipt`, {
+    method: "POST",
+    json: { organizationId: jpkOrgId, confirmationDate: "2026-03-15" },
+  });
+  expectStatus(r, 200, "confirm buyer receipt");
+  assert.equal(r.data.invoice.vatSettlementDate, "2026-03-15");
+  r = await alice.request(
+    `/api/invoices/${jpkInvoice.id}/chain?organizationId=${jpkOrgId}`,
+  );
+  expectStatus(r, 200, "correction chain");
+  assert.equal(r.data.chain.corrections.length, 1);
+  assert.equal(r.data.chain.root.number, `JPK/${runId}/S1`);
+  ok("korekta offline: VAT dopiero po potwierdzeniu odbioru, łańcuch widoczny");
+
+  r = await alice.request("/api/organizations");
+  const jpkOrg = r.data.organizations.find((o) => o.id === jpkOrgId);
+  const purchaseKorXml = `<?xml version="1.0" encoding="UTF-8"?>
+<Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
+<Naglowek><KodFormularza kodSystemowy="FA (3)" wersjaSchemy="1-0E">FA</KodFormularza><WariantFormularza>3</WariantFormularza><DataWytworzeniaFa>2026-03-12T10:00:00Z</DataWytworzeniaFa><SystemInfo>E2E</SystemInfo></Naglowek>
+<Podmiot1><DaneIdentyfikacyjne><NIP>7791011327</NIP><Nazwa>Dostawca JPK</Nazwa></DaneIdentyfikacyjne><Adres><KodKraju>PL</KodKraju><AdresL1>ul. Dostawcza 1</AdresL1></Adres></Podmiot1>
+<Podmiot2><DaneIdentyfikacyjne><NIP>${jpkOrg.nip}</NIP><Nazwa>${jpkOrg.legalName}</Nazwa></DaneIdentyfikacyjne><JST>2</JST><GV>2</GV></Podmiot2>
+<Fa><KodWaluty>PLN</KodWaluty><P_1>2026-03-12</P_1><P_2>KOR/${runId}/P1</P_2>
+<P_13_1>-200.00</P_13_1><P_14_1>-46.00</P_14_1><P_15>-246.00</P_15>
+<Adnotacje><P_16>2</P_16><P_17>2</P_17><P_18>2</P_18><P_18A>2</P_18A><Zwolnienie><P_19N>1</P_19N></Zwolnienie><NoweSrodkiTransportu><P_22N>1</P_22N></NoweSrodkiTransportu><P_23>2</P_23><PMarzy><P_PMarzyN>1</P_PMarzyN></PMarzy></Adnotacje>
+<RodzajFaktury>KOR</RodzajFaktury><PrzyczynaKorekty>Zwrot części dostawy (e2e)</PrzyczynaKorekty><TypKorekty>2</TypKorekty>
+<DaneFaKorygowanej><DataWystFaKorygowanej>2026-02-05</DataWystFaKorygowanej><NrFaKorygowanej>JPK/${runId}/P1</NrFaKorygowanej><NrKSeFN>1</NrKSeFN></DaneFaKorygowanej>
+</Fa></Faktura>`;
+  const korForm = new FormData();
+  korForm.set("organizationId", jpkOrgId);
+  korForm.set("file", new Blob([purchaseKorXml], { type: "application/xml" }),
+    "korekta-zakupowa.xml");
+  r = await alice.request("/api/documents", { method: "POST", form: korForm });
+  expectStatus(r, 201, "upload purchase correction XML");
+  r = await alice.request(`/api/tax/purchase-corrections?organizationId=${jpkOrgId}`);
+  expectStatus(r, 200, "list purchase corrections");
+  const purchaseCorrection = r.data.corrections.find(
+    (c) => c.invoiceNumber === `KOR/${runId}/P1`,
+  );
+  assert.ok(purchaseCorrection, "purchase correction recognized");
+  assert.equal(purchaseCorrection.reviewStatus, "pending");
+  assert.equal(purchaseCorrection.linked, true, "linked to original purchase");
+  assert.equal(purchaseCorrection.vatMinor, -4600);
+  r = await alice.request(
+    `/api/tax/calculation?organizationId=${jpkOrgId}&kind=vat&period=2026-03`,
+  );
+  expectStatus(r, 200, "March VAT before purchase confirmation");
+  assert.equal(r.data.calculation.excessMinor, 11500,
+    "only sales correction settled; pending purchase correction excluded");
+  r = await alice.request("/api/tax/purchase-corrections", {
+    method: "POST",
+    json: {
+      organizationId: jpkOrgId, documentId: purchaseCorrection.documentId,
+      action: "confirm", receivedDate: "2026-03-12",
+    },
+  });
+  expectStatus(r, 200, "confirm purchase correction");
+  assert.equal(r.data.correction.reviewStatus, "confirmed");
+  assert.equal(r.data.correction.vatSettlementDate, "2026-03-12");
+  r = await alice.request(
+    `/api/tax/calculation?organizationId=${jpkOrgId}&kind=vat&period=2026-03`,
+  );
+  assert.equal(r.data.calculation.amountMinor, 0);
+  assert.equal(r.data.calculation.excessMinor, 6900,
+    "March: output -115, input -46, excess 69");
+  ok("korekta zakupowa: kolejka potwierdzenia, VAT naliczony w okresie otrzymania");
+
+  r = await alice.request(`/api/tax/jpk?organizationId=${jpkOrgId}&period=2026-03`);
+  expectStatus(r, 200, "JPK March preview with corrections");
+  assert.equal(r.data.preview.blockers, 0, JSON.stringify(r.data.preview.issues));
+  assert.equal(r.data.preview.sales.length, 1);
+  assert.equal(r.data.preview.purchases.length, 1);
+  assert.equal(r.data.preview.declaration.fields.P_38, -115);
+  assert.equal(r.data.preview.declaration.fields.P_48, -46);
+  assert.equal(r.data.preview.declaration.fields.P_51, 0);
+  assert.equal(r.data.preview.declaration.fields.P_53, 69);
+  r = await alice.request("/api/tax/jpk", {
+    method: "POST",
+    json: { organizationId: jpkOrgId, action: "generate", period: "2026-03" },
+  });
+  expectStatus(r, 200, "generate March JPK with corrections");
+  r = await alice.request(
+    `/api/tax/jpk/download?organizationId=${jpkOrgId}&fileId=${r.data.file.id}`,
+  );
+  assert.match(r.text, /<tns:K_19>-500\.00<\/tns:K_19>/);
+  assert.match(r.text, /<tns:K_20>-115\.00<\/tns:K_20>/);
+  assert.match(r.text, /<tns:K_43>-46\.00<\/tns:K_43>/);
+  ok("JPK marca: korekty ze znakiem w ewidencji i deklaracji");
+
+  r = await alice.request("/api/accounting/proposals/generate", {
+    method: "POST", json: { organizationId: jpkOrgId },
+  });
+  expectStatus(r, 200, "generate proposals incl. corrections");
+  r = await alice.request(
+    `/api/accounting/proposals?organizationId=${jpkOrgId}&status=proposed`,
+  );
+  const salesKorProposal = r.data.proposals.find(
+    (p) => p.sourceType === "sales-correction",
+  );
+  assert.ok(salesKorProposal, "sales correction proposal exists");
+  assert.equal(salesKorProposal.period, "2026-03");
+  assert.deepEqual(
+    salesKorProposal.lines.map((l) => [l.accountCode, l.debitMinor, l.creditMinor]),
+    [["200", 0, 61500], ["700", 50000, 0], ["221", 11500, 0]],
+  );
+  const purchaseKorProposal = r.data.proposals.find(
+    (p) => p.sourceType === "purchase-correction",
+  );
+  assert.ok(purchaseKorProposal, "purchase correction proposal exists");
+  assert.equal(purchaseKorProposal.period, "2026-03");
+  r = await alice.request(
+    `/api/accounting/registers?organizationId=${jpkOrgId}&period=2026-03`,
+  );
+  expectStatus(r, 200, "March registers with corrections");
+  assert.equal(r.data.registers.vatSales.totalVatMinor, -11500);
+  assert.equal(r.data.registers.vatPurchases.totalVatMinor, -4600);
+  assert.equal(r.data.registers.receivables.totalOpenMinor, 184500,
+    "receivable reduced by correction: 2460 - 615");
+  assert.equal(r.data.registers.payables.totalOpenMinor, 98400,
+    "payable reduced by correction: 1230 - 246");
+  ok("dekretacja i rejestry: odwrócone linie korekt, rozrachunki po korektach");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

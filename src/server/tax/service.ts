@@ -351,23 +351,34 @@ export async function loadTaxData(
   await ensurePurchaseExtractions(pool, organizationId);
   const [sales, purchases, documents, transactions] = await Promise.all([
     pool.query(
-      `select id, number, coalesce(sale_date, issue_date)::text as date,
+      `select id, number,
+              (case when document_type = 'correction'
+                    then vat_settlement_date
+                    else coalesce(sale_date, issue_date) end)::text as date,
               coalesce(base_net_minor, net_minor) as net_minor,
               coalesce(base_vat_minor, vat_minor) as vat_minor, status
          from sales_invoices
         where organization_id = $1
-          and status in ('draft', 'sending', 'sent', 'accepted', 'needs_reconciliation', 'imported')
+          and ((document_type = 'invoice'
+                and status in ('draft', 'sending', 'sent', 'accepted',
+                               'needs_reconciliation', 'imported'))
+               or (document_type = 'correction'
+                   and status in ('accepted', 'issued_offline', 'imported')
+                   and vat_settlement_date is not null))
         order by date`,
       [organizationId],
     ),
     pool.query(
       `select p.document_id, d.evidence_id, p.invoice_number, p.seller_name,
-              coalesce(p.sale_date, p.issue_date)::text as date,
+              (case when p.document_type = 'correction'
+                    then p.vat_settlement_date
+                    else coalesce(p.sale_date, p.issue_date) end)::text as date,
               p.base_net_minor as net_minor, p.base_vat_minor as vat_minor,
               p.base_gross_minor as gross_minor, p.currency
          from purchase_invoice_data p
          join documents d on d.id = p.document_id
         where p.organization_id = $1 and p.extraction_status = 'extracted'
+          and p.review_status = 'confirmed'
         order by date nulls last`,
       [organizationId],
     ),

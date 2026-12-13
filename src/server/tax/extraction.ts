@@ -48,6 +48,7 @@ export async function extractPurchaseInvoiceForDocument(
   organizationId: string,
   documentId: string,
   bytes?: Uint8Array,
+  options?: { receivedDate?: string | null },
 ): Promise<ExtractionOutcome> {
   const existing = await pool.query(
     "select extraction_status from purchase_invoice_data where document_id = $1",
@@ -97,6 +98,33 @@ export async function extractPurchaseInvoiceForDocument(
     return "not-purchase";
   }
 
+  // Correction linkage: original by its KSeF number first, then by
+  // seller NIP + corrected invoice number. Unlinked corrections stay
+  // pending and surface as ACCOUNTANT/GUARDIAN findings.
+  let originalDocumentId: string | null = null;
+  if (value.isCorrection) {
+    if (value.correctedKsefNumber) {
+      const { rows: byKsef } = await pool.query(
+        `select id from documents
+          where organization_id = $1 and ksef_number = $2 and id <> $3`,
+        [organizationId, value.correctedKsefNumber, documentId],
+      );
+      originalDocumentId = (byKsef[0] as { id: string } | undefined)?.id ?? null;
+    }
+    if (!originalDocumentId && value.correctedInvoiceNumber) {
+      const { rows: byNumber } = await pool.query(
+        `select document_id from purchase_invoice_data
+          where organization_id = $1 and invoice_number = $2
+            and document_type = 'invoice' and document_id <> $3
+            and ($4::text is null or seller_nip = $4)
+          order by extracted_at asc limit 1`,
+        [organizationId, value.correctedInvoiceNumber, documentId, value.sellerNip],
+      );
+      originalDocumentId =
+        (byNumber[0] as { document_id: string } | undefined)?.document_id ?? null;
+    }
+  }
+  const receivedDate = options?.receivedDate ?? null;
   const fx = await purchaseFxFields(pool, {
     currency: value.currency,
     issueDate: value.issueDate,
@@ -112,8 +140,13 @@ export async function extractPurchaseInvoiceForDocument(
         fx_rate_micro, fx_rate_date, fx_table_no, base_net_minor,
         base_vat_minor, base_gross_minor,
         net_minor, vat_minor, gross_minor, vat_breakdown,
-        extraction_status, extraction_error, parser_version)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'extracted',null,$21)
+        extraction_status, extraction_error, parser_version,
+        document_type, correction_reason, correction_type,
+        corrected_invoice_number, corrected_issue_date,
+        corrected_ksef_number, original_document_id, review_status,
+        received_date, vat_settlement_date)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'extracted',null,$21,
+             $22,$23,$24,$25,$26,$27,$28,$29,$30,$31)
      on conflict (document_id) do nothing`,
     [
       documentId,
@@ -137,6 +170,20 @@ export async function extractPurchaseInvoiceForDocument(
       value.grossMinor,
       JSON.stringify(value.vatBreakdown),
       FA_PARSER_VERSION,
+      value.isCorrection ? "correction" : "invoice",
+      value.correctionReason,
+      value.correctionType,
+      value.correctedInvoiceNumber,
+      value.correctedIssueDate,
+      value.correctedKsefNumber,
+      originalDocumentId,
+      // Corrections wait for human confirmation before they move input
+      // VAT or accounting; ordinary KSeF purchase invoices do not.
+      value.isCorrection ? "pending" : "confirmed",
+      receivedDate,
+      // Settlement date is fixed at confirmation (receipt period);
+      // store the known receipt date as the provisional value.
+      value.isCorrection ? receivedDate : null,
     ],
   );
   return "extracted";

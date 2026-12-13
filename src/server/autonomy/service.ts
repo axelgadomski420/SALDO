@@ -540,6 +540,7 @@ export async function getOperation(
 }
 
 interface SubjectPlan {
+  signedAmountMinor?: number;
   readonly subjectType: string;
   readonly subjectId: string;
   readonly amountMinor: number;
@@ -599,7 +600,11 @@ async function planSubject(
     };
   }
 
-  if (action === "send-invoice-ksef" || action === "send-receivable-reminder") {
+  if (
+    action === "send-invoice-ksef" ||
+    action === "send-correction-ksef" ||
+    action === "send-receivable-reminder"
+  ) {
     const { rows } = await pool.query(
       `select i.*, d.evidence_id as xml_evidence_id
          from sales_invoices i
@@ -617,26 +622,63 @@ async function planSubject(
         evidenceId: (invoice.xml_evidence_id as string | null) ?? null,
       },
     ];
-    if (action === "send-invoice-ksef") {
+    if (action === "send-invoice-ksef" || action === "send-correction-ksef") {
+      const isCorrection = invoice.document_type === "correction";
+      if (action === "send-correction-ksef" && !isCorrection) {
+        throw new AutonomyError(
+          422,
+          "Akcja send-correction-ksef dotyczy wyłącznie faktury korygującej (KOR).",
+        );
+      }
+      if (action === "send-invoice-ksef" && isCorrection) {
+        throw new AutonomyError(
+          422,
+          "To jest faktura korygująca — użyj akcji send-correction-ksef (osobny limit mandatu).",
+        );
+      }
+      if (isCorrection && invoice.correction_path !== "ksef") {
+        throw new AutonomyError(
+          422,
+          "Korekta ścieżki offline nie jest wysyłana do KSeF — mandat jej nie obejmuje.",
+        );
+      }
       const { rows: conn } = await pool.query(
         `select status from ksef_connections where organization_id = $1`,
         [organizationId],
       );
+      const grossMinor = Number(
+        invoice.base_gross_minor ?? invoice.gross_minor,
+      );
       return {
-        subjectType: "sales-invoice",
+        subjectType: isCorrection ? "sales-correction" : "sales-invoice",
         subjectId,
-        amountMinor: Number(invoice.gross_minor),
+        // Mandate limits use the absolute difference; a formal
+        // correction (zero difference) still needs a positive amount
+        // for the operation record.
+        amountMinor: Math.max(1, Math.abs(grossMinor)),
+        signedAmountMinor: grossMinor,
         counterpartyNip: (invoice.buyer_nip as string | null) ?? null,
         counterpartyLabel: invoice.buyer_name as string,
         confidence: 1,
         plan: {
           number: invoice.number,
           buyerName: invoice.buyer_name,
-          grossMinor: Number(invoice.gross_minor),
-          netMinor: Number(invoice.net_minor),
-          vatMinor: Number(invoice.vat_minor),
+          grossMinor,
+          netMinor: Number(invoice.base_net_minor ?? invoice.net_minor),
+          vatMinor: Number(invoice.base_vat_minor ?? invoice.vat_minor),
           issueDate: String(invoice.issue_date).slice(0, 10),
           currentStatus: invoice.status,
+          ...(isCorrection
+            ? {
+                correctedNumber: invoice.corrected_number,
+                correctedKsefNumber: invoice.corrected_ksef_number,
+                correctionDirection: invoice.correction_direction,
+                correctionReason: invoice.correction_reason,
+                vatSettlementDate: invoice.vat_settlement_date
+                  ? String(invoice.vat_settlement_date).slice(0, 10)
+                  : null,
+              }
+            : {}),
         },
         evidence,
         evidenceComplete: true,
@@ -783,7 +825,7 @@ export async function createOperation(
   if (!isAutonomyAction(input.action)) {
     throw new AutonomyError(
       422,
-      `Nieznana albo zakazana akcja autonomii „${String(input.action)}”. Dozwolone: post-proposal, send-invoice-ksef, send-receivable-reminder, prepare-payment-package. Płatności bankowe nigdy nie są wykonywane przez SALDO.`,
+      `Nieznana albo zakazana akcja autonomii „${String(input.action)}”. Dozwolone: post-proposal, send-invoice-ksef, send-correction-ksef, send-receivable-reminder, prepare-payment-package. Płatności bankowe nigdy nie są wykonywane przez SALDO.`,
     );
   }
   const action = input.action;
@@ -817,6 +859,7 @@ export async function createOperation(
   const simulation = simulateImpact({
     action,
     amountMinor: subject.amountMinor,
+    signedAmountMinor: subject.signedAmountMinor,
     freeCashMinor,
     proposalSourceType: subject.proposalSourceType,
   });
@@ -1487,7 +1530,10 @@ export async function executeOperation(
       };
     }
 
-    if (operation.action === "send-invoice-ksef") {
+    if (
+      operation.action === "send-invoice-ksef" ||
+      operation.action === "send-correction-ksef"
+    ) {
       const row = await sendInvoiceToKsef(pool, {
         organizationId: input.organizationId,
         actorUserId,
@@ -1638,7 +1684,8 @@ export async function executeOperation(
     const current = await getOperation(pool, input.organizationId, input.operationId);
     if (current?.status === "executing") {
       const ambiguous =
-        operation.action === "send-invoice-ksef" &&
+        (operation.action === "send-invoice-ksef" ||
+          operation.action === "send-correction-ksef") &&
         /needs_reconciliation|niejednoznaczn/i.test(message);
       await finishOperation(
         pool,

@@ -220,6 +220,17 @@ autoryzujące, np. Klient JPK_WEB) odbywa się poza SALDO, a status
 złożenia jest zapisem użytkownika. Szczegóły i źródła MF:
 [docs/JPK_V7.md](docs/JPK_V7.md).
 
+Działają też **korekty KSeF i faktury korygujące** (migracja 0012):
+korekta sprzedaży KOR z numeracją KOR, różnicami ze znakiem
+(P_13/P_14/P_15), StanPrzed, łańcuchem korekt, wysyłką adapterem KSeF
+i jawną ścieżką poza KSeF dla oryginałów bez numeru KSeF; korekta
+zakupu rozpoznawana z XML KSeF/uploadu, powiązana z oryginałem
+i potwierdzana w kolejce przed skutkiem w VAT naliczonym. Tax Engine,
+rejestry VAT, JPK, dekretacja, rozrachunki i twin uwzględniają korekty
+we właściwych okresach (art. 29a/86 ustawy o VAT), a wysyłka korekty
+jest akcją mandatową PCAFE. Szczegóły i źródła MF:
+[docs/KSEF_CORRECTIONS.md](docs/KSEF_CORRECTIONS.md).
+
 Świadomie **nie** udajemy, że działają integracje, których jeszcze nie
 ma: deklaracje roczne
 pojawią się jako rzeczywiste moduły, a nie atrapy. Żadne fikcyjne dane nie są prezentowane
@@ -271,6 +282,7 @@ npm run typecheck
 - [Uwierzytelnianie i członkowie](docs/AUTH.md)
 - [Audyt gotowości i plan na produkcję](docs/PRODUCTION_PLAN.md)
 - [KSeF](docs/KSEF.md)
+- [Korekty KSeF](docs/KSEF_CORRECTIONS.md)
 - [Digital Twin, Future i agenci](docs/DIGITAL_TWIN.md)
 - [Tax Engine](docs/TAX_ENGINE.md)
 - [Bankowość](docs/BANKING.md)

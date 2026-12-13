@@ -50,6 +50,8 @@ export interface ReportJournalLineInput {
 }
 
 export interface ReportSalesInvoiceInput {
+  readonly documentType?: string;
+  readonly correctedNumber?: string | null;
   readonly number: string;
   readonly date: string;
   readonly dueDate: string;
@@ -65,6 +67,8 @@ export interface ReportSalesInvoiceInput {
 }
 
 export interface ReportPurchaseInvoiceInput {
+  readonly documentType?: string;
+  readonly originalEvidenceId?: string | null;
   readonly number: string | null;
   readonly date: string;
   readonly dueDate: string | null;
@@ -470,7 +474,7 @@ function plForPeriod(input: ReportInput, period: ReportPeriod): PlTotals {
     (i) =>
       i.date >= period.from &&
       i.date <= period.to &&
-      ["sent", "accepted", "needs_reconciliation", "draft", "imported"].includes(i.status),
+      ["sent", "accepted", "needs_reconciliation", "draft", "imported", "issued_offline"].includes(i.status),
   );
   const purchases = input.purchaseInvoices.filter(
     (p) => p.date >= period.from && p.date <= period.to && p.netMinor !== null,
@@ -543,9 +547,20 @@ function ledgerBalances(
 }
 
 function openReceivableItems(input: ReportInput, asOf: string) {
+  const correctionByRoot = new Map<string, number>();
+  for (const i of input.salesInvoices) {
+    if (i.documentType !== "correction" || !i.correctedNumber) continue;
+    if (!["accepted", "issued_offline", "imported"].includes(i.status)) continue;
+    if (i.date > asOf) continue;
+    correctionByRoot.set(
+      i.correctedNumber,
+      (correctionByRoot.get(i.correctedNumber) ?? 0) + i.grossMinor,
+    );
+  }
   return input.salesInvoices
     .filter(
       (i) =>
+        i.documentType !== "correction" &&
         i.date <= asOf &&
         ["sent", "accepted", "needs_reconciliation", "imported"].includes(i.status),
     )
@@ -554,20 +569,32 @@ function openReceivableItems(input: ReportInput, asOf: string) {
       counterpartyNip: i.buyerNip,
       number: i.number,
       dueDate: i.dueDate,
-      openMinor: i.grossMinor - i.paidMinor,
+      openMinor: i.grossMinor + (correctionByRoot.get(i.number) ?? 0) - i.paidMinor,
     }))
     .filter((i) => i.openMinor > 0);
 }
 
 function openPayableItems(input: ReportInput, asOf: string) {
+  const correctionByOriginal = new Map<string, number>();
+  for (const p of input.purchaseInvoices) {
+    if (p.documentType !== "correction" || !p.originalEvidenceId) continue;
+    if (p.date > asOf) continue;
+    correctionByOriginal.set(
+      p.originalEvidenceId,
+      (correctionByOriginal.get(p.originalEvidenceId) ?? 0) + (p.grossMinor ?? 0),
+    );
+  }
   return input.purchaseInvoices
-    .filter((p) => p.date <= asOf && p.grossMinor !== null)
+    .filter((p) => p.documentType !== "correction" && p.date <= asOf && p.grossMinor !== null)
     .map((p) => ({
       counterpartyName: p.sellerName ?? "Dostawca",
       counterpartyNip: p.sellerNip,
       number: p.number ?? p.evidenceId ?? "—",
       dueDate: p.dueDate ?? p.date,
-      openMinor: (p.grossMinor ?? 0) - p.paidMinor,
+      openMinor:
+        (p.grossMinor ?? 0) +
+        (p.evidenceId ? (correctionByOriginal.get(p.evidenceId) ?? 0) : 0) -
+        p.paidMinor,
     }))
     .filter((i) => i.openMinor > 0);
 }

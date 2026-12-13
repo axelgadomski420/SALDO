@@ -149,8 +149,11 @@ export async function loadReportInput(
       [organizationId, period.to],
     ),
     pool.query(
-      `select i.number, i.buyer_name, i.buyer_nip,
-              coalesce(i.sale_date, i.issue_date)::text as date,
+      `select i.number, i.buyer_name, i.buyer_nip, i.document_type,
+              i.corrected_number,
+              (case when i.document_type = 'correction'
+                    then coalesce(i.vat_settlement_date, i.issue_date)
+                    else coalesce(i.sale_date, i.issue_date) end)::text as date,
               coalesce(i.payment_due_date, i.issue_date + 14)::text as due_date,
               coalesce(i.base_net_minor, i.net_minor) as net_minor,
               coalesce(i.base_vat_minor, i.vat_minor) as vat_minor,
@@ -172,13 +175,20 @@ export async function loadReportInput(
          left join transaction_matches m on m.sales_invoice_id = i.id
          left join bank_transactions t on t.id = m.transaction_id
         where i.organization_id = $1
-          and coalesce(i.sale_date, i.issue_date) <= $2::date
+          and (i.document_type = 'invoice'
+               or i.status in ('accepted', 'issued_offline', 'imported'))
+          and (case when i.document_type = 'correction'
+                    then coalesce(i.vat_settlement_date, i.issue_date)
+                    else coalesce(i.sale_date, i.issue_date) end) <= $2::date
         group by i.id`,
       [organizationId, period.to],
     ),
     pool.query(
-      `select p.invoice_number, p.seller_name, p.seller_nip,
-              coalesce(p.sale_date, p.issue_date, p.extracted_at::date)::text as date,
+      `select p.invoice_number, p.seller_name, p.seller_nip, p.document_type,
+              od.evidence_id as original_evidence_id,
+              (case when p.document_type = 'correction'
+                    then coalesce(p.vat_settlement_date, p.received_date, p.issue_date)
+                    else coalesce(p.sale_date, p.issue_date, p.extracted_at::date) end)::text as date,
               p.base_net_minor as net_minor, p.base_vat_minor as vat_minor,
               p.base_gross_minor as gross_minor, d.evidence_id,
               p.currency, p.gross_minor as original_gross_minor,
@@ -196,12 +206,16 @@ export async function loadReportInput(
                   and t.booking_date <= $2::date), 0) as paid_original_minor
          from purchase_invoice_data p
          join documents d on d.id = p.document_id
+         left join documents od on od.id = p.original_document_id
          left join transaction_matches m on m.document_id = p.document_id
          left join bank_transactions t on t.id = m.transaction_id
         where p.organization_id = $1
           and p.extraction_status = 'extracted'
-          and coalesce(p.sale_date, p.issue_date, p.extracted_at::date) <= $2::date
-        group by p.document_id, d.evidence_id`,
+          and p.review_status = 'confirmed'
+          and (case when p.document_type = 'correction'
+                    then coalesce(p.vat_settlement_date, p.received_date, p.issue_date)
+                    else coalesce(p.sale_date, p.issue_date, p.extracted_at::date) end) <= $2::date
+        group by p.document_id, d.evidence_id, od.evidence_id`,
       [organizationId, period.to],
     ),
     pool.query(
@@ -285,6 +299,8 @@ export async function loadReportInput(
         vatMinor: Number(row.vat_minor),
         grossMinor: Number(row.gross_minor),
         status: row.status as string,
+        documentType: row.document_type as string,
+        correctedNumber: (row.corrected_number as string | null) ?? null,
         paidMinor: Number(row.paid_minor),
         currency: row.currency as string,
         openOriginalMinor: Math.max(
@@ -304,6 +320,8 @@ export async function loadReportInput(
         vatMinor: row.vat_minor === null ? null : Number(row.vat_minor),
         grossMinor: row.gross_minor === null ? null : Number(row.gross_minor),
         paidMinor: Number(row.paid_minor),
+        documentType: row.document_type as string,
+        originalEvidenceId: (row.original_evidence_id as string | null) ?? null,
         evidenceId: (row.evidence_id as string | null) ?? null,
         currency: (row.currency as string | null) ?? null,
         openOriginalMinor:

@@ -265,6 +265,13 @@ export interface AccountingAgentContext {
   /** VAT register vs Tax Engine for the checked period; null = unknown. */
   readonly vatRegisterDifferenceMinor: number | null;
   readonly vatPeriod: string;
+  /** Corrective invoices needing attention (pending/unlinked/unsettled). */
+  readonly corrections?: readonly {
+    readonly kind: string;
+    readonly id: string;
+    readonly label: string;
+    readonly detail: string;
+  }[];
 }
 
 export interface TaxAgentContext {
@@ -558,6 +565,27 @@ export function guardianFindings(
           ? "Użyj odświeżenia statusu na ekranie faktur."
           : "Sprawdź powód odrzucenia i wystaw korektę/nowa fakturę.",
       dedupeKey: `guardian:invoice-problem:${invoice.id}`,
+    });
+  }
+
+  const guardCorrections = extras.accounting?.corrections ?? [];
+  const riskyCorrections = guardCorrections.filter((c) =>
+    c.kind === "sales-unsettled" || c.kind === "purchase-unlinked");
+  if (riskyCorrections.length > 0) {
+    findings.push({
+      agentId: "guardian",
+      type: "corrections-risk",
+      severity: "warning",
+      title: "Korekty z ryzykiem rozliczenia VAT",
+      description: `${riskyCorrections.length} korekt wymaga uwagi GUARDIAN: ${riskyCorrections.map((c) => `${c.label} (${c.detail})`).join(", ")}. Przedwczesne ujęcie obniżenia VAT albo korekta bez oryginału grozi błędną deklaracją.`,
+      evidence: riskyCorrections.slice(0, 10).map((c) => ({
+        kind: "invoice" as const,
+        id: c.id,
+        label: c.label,
+      })),
+      recommendation:
+        "Nie ujmuj tych korekt w VAT do czasu potwierdzenia odbioru / powiązania z fakturą pierwotną.",
+      dedupeKey: "guardian:corrections-risk",
     });
   }
 
@@ -886,6 +914,64 @@ export function accountantFindings(
           ? "Rozstrzygnij propozycje z tego okresu, a potem zamknij okres."
           : "Zamknij okres, aby zabezpieczyć księgi przed wstecznymi zmianami.",
       dedupeKey: `accountant:period-to-close:${period.period}`,
+    });
+  }
+
+  const corrections = accounting.corrections ?? [];
+  const pendingCorrections = corrections.filter((c) =>
+    c.kind === "sales-pending" || c.kind === "purchase-pending");
+  if (pendingCorrections.length > 0) {
+    findings.push({
+      agentId: "accountant",
+      type: "corrections-pending",
+      severity: "warning",
+      title: "Korekty oczekujące na rozstrzygnięcie",
+      description: `${pendingCorrections.length} faktur korygujących czeka: ${pendingCorrections.map((c) => `${c.label} (${c.detail})`).join(", ")}. Do czasu rozstrzygnięcia nie wchodzą do ewidencji VAT ani dekretacji.`,
+      evidence: pendingCorrections.slice(0, 10).map((c) => ({
+        kind: "invoice" as const,
+        id: c.id,
+        label: c.label,
+      })),
+      recommendation:
+        "Wyślij/wystaw korekty sprzedażowe albo potwierdź korekty zakupowe z datą otrzymania na ekranie faktur.",
+      dedupeKey: "accountant:corrections-pending",
+    });
+  }
+  const unlinkedCorrections = corrections.filter((c) =>
+    c.kind === "purchase-unlinked" || c.detail.includes("niepowiązana"));
+  if (unlinkedCorrections.length > 0) {
+    findings.push({
+      agentId: "accountant",
+      type: "corrections-unlinked",
+      severity: "warning",
+      title: "Korekty zakupowe bez powiązania z oryginałem",
+      description: `${unlinkedCorrections.length} korekt zakupowych nie ma w SALDO faktury pierwotnej: ${unlinkedCorrections.map((c) => c.label).join(", ")}. Rozrachunki z dostawcą mogą być zawyżone, a korekta może dotyczyć faktury spoza systemu.`,
+      evidence: unlinkedCorrections.slice(0, 10).map((c) => ({
+        kind: "document" as const,
+        id: c.id,
+        label: c.label,
+      })),
+      recommendation:
+        "Zsynchronizuj/wgraj fakturę pierwotną albo zweryfikuj numer i NIP na korekcie przed potwierdzeniem.",
+      dedupeKey: "accountant:corrections-unlinked",
+    });
+  }
+  const unsettledCorrections = corrections.filter((c) => c.kind === "sales-unsettled");
+  if (unsettledCorrections.length > 0) {
+    findings.push({
+      agentId: "accountant",
+      type: "corrections-unsettled",
+      severity: "warning",
+      title: "Korekty in minus bez potwierdzenia odbioru",
+      description: `${unsettledCorrections.length} korekt wystawionych poza KSeF (${unsettledCorrections.map((c) => c.label).join(", ")}) nie ma potwierdzenia odbioru przez nabywcę — obniżenie VAT nie może jeszcze wejść do ewidencji (art. 29a ust. 13a).`,
+      evidence: unsettledCorrections.slice(0, 10).map((c) => ({
+        kind: "invoice" as const,
+        id: c.id,
+        label: c.label,
+      })),
+      recommendation:
+        "Uzyskaj potwierdzenie odbioru od nabywcy i zapisz jego datę na ekranie faktur.",
+      dedupeKey: "accountant:corrections-unsettled",
     });
   }
 

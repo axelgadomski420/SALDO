@@ -860,11 +860,18 @@ async function matchCandidates(
 ): Promise<CandidateWithTarget[]> {
   const candidates: CandidateWithTarget[] = [];
   const { rows: invoices } = await pool.query(
-    `select id, number, buyer_name, gross_minor, issue_date
-       from sales_invoices
-      where organization_id = $1
-        and status in ('draft', 'sent', 'accepted', 'imported')
-      order by created_at desc limit 500`,
+    `select i.id, i.number, i.buyer_name,
+            i.gross_minor + coalesce((select sum(c.gross_minor)
+              from sales_invoices c
+             where c.organization_id = i.organization_id
+               and c.correction_root_invoice_id = i.id
+               and c.status in ('accepted', 'issued_offline', 'imported')), 0)
+              as gross_minor,
+            i.issue_date
+       from sales_invoices i
+      where i.organization_id = $1 and i.document_type = 'invoice'
+        and i.status in ('draft', 'sent', 'accepted', 'imported')
+      order by i.created_at desc limit 500`,
     [organizationId],
   );
   for (const row of invoices as {
@@ -874,6 +881,7 @@ async function matchCandidates(
     gross_minor: string | number;
     issue_date: string;
   }[]) {
+    if (Number(row.gross_minor) <= 0) continue;
     candidates.push({
       candidate: {
         kind: "sales_invoice",
@@ -893,11 +901,19 @@ async function matchCandidates(
   const seenPurchaseDocuments = new Set<string>();
   const { rows: purchases } = await pool.query(
     `select p.document_id, p.invoice_number, p.seller_name,
-            p.issue_date::text as issue_date, p.gross_minor, d.evidence_id
+            p.issue_date::text as issue_date,
+            p.gross_minor + coalesce((select sum(c.gross_minor)
+              from purchase_invoice_data c
+             where c.organization_id = p.organization_id
+               and c.original_document_id = p.document_id
+               and c.document_type = 'correction'
+               and c.review_status = 'confirmed'), 0) as gross_minor,
+            d.evidence_id
        from purchase_invoice_data p
        join documents d on d.id = p.document_id
       where p.organization_id = $1 and p.extraction_status = 'extracted'
-        and p.gross_minor is not null and p.gross_minor > 0
+        and p.document_type = 'invoice' and p.review_status = 'confirmed'
+        and p.gross_minor is not null
         and (p.currency is null or p.currency = 'PLN')
       order by p.issue_date desc nulls last limit 500`,
     [organizationId],
@@ -905,6 +921,7 @@ async function matchCandidates(
   for (const row of purchases as Record<string, unknown>[]) {
     const documentId = row.document_id as string;
     seenPurchaseDocuments.add(documentId);
+    if (Number(row.gross_minor) <= 0) continue;
     candidates.push({
       candidate: {
         kind: "purchase_document",

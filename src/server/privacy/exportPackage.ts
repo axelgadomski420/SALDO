@@ -175,7 +175,12 @@ const ORG_AREAS: readonly {
                  issue_date, sale_date, payment_due_date, currency,
                  exemption_basis, net_minor, vat_minor, gross_minor, status, source, import_document_id,
                  ksef_number, ksef_status_code, ksef_status_description,
-                 xml_document_id, upo_document_id, created_by, created_at, updated_at
+                 xml_document_id, upo_document_id, created_by, created_at, updated_at,
+                 document_type, correction_of_invoice_id,
+                 correction_root_invoice_id, correction_reason, correction_type,
+                 correction_direction, correction_path, correction_before,
+                 corrected_number, corrected_issue_date, corrected_ksef_number,
+                 vat_settlement_date, buyer_confirmation_date
             from sales_invoices where organization_id = $1 order by created_at`,
   },
   {
@@ -190,7 +195,11 @@ const ORG_AREAS: readonly {
     sql: `select document_id, seller_name, seller_nip, buyer_name, buyer_nip,
                  invoice_number, issue_date, sale_date, currency, net_minor,
                  vat_minor, gross_minor, vat_breakdown, extraction_status,
-                 extraction_error, parser_version, extracted_at
+                 extraction_error, parser_version, extracted_at,
+                 document_type, correction_reason, correction_type,
+                 corrected_invoice_number, corrected_issue_date,
+                 corrected_ksef_number, original_document_id, review_status,
+                 received_date, vat_settlement_date, reviewed_by, reviewed_at
             from purchase_invoice_data where organization_id = $1`,
   },
   {

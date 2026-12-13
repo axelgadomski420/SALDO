@@ -31,6 +31,7 @@ import { isValidEmail, isValidNip, normalizeNip } from "./organizations.ts";
 export const AUTONOMY_ACTIONS = [
   "post-proposal",
   "send-invoice-ksef",
+  "send-correction-ksef",
   "send-receivable-reminder",
   "prepare-payment-package",
 ] as const;
@@ -40,6 +41,7 @@ export type AutonomyAction = (typeof AUTONOMY_ACTIONS)[number];
 export const AUTONOMY_ACTION_LABELS: Record<AutonomyAction, string> = {
   "post-proposal": "Księgowanie propozycji dekretacji",
   "send-invoice-ksef": "Wysyłka faktury sprzedażowej do KSeF",
+  "send-correction-ksef": "Wysyłka faktury korygującej (KOR) do KSeF",
   "send-receivable-reminder": "Przypomnienie o należności (e-mail)",
   "prepare-payment-package":
     "Przygotowanie pakietu płatności (bez wykonania przelewu)",
@@ -49,6 +51,7 @@ export const AUTONOMY_ACTION_LABELS: Record<AutonomyAction, string> = {
 export const EXECUTABLE_ACTIONS: readonly AutonomyAction[] = [
   "post-proposal",
   "send-invoice-ksef",
+  "send-correction-ksef",
   "send-receivable-reminder",
 ];
 
@@ -722,6 +725,8 @@ export interface ImpactSimulation {
 export function simulateImpact(input: {
   action: AutonomyAction;
   amountMinor: number;
+  /** Signed amount for corrections (in minus is negative). */
+  signedAmountMinor?: number;
   freeCashMinor: number | null;
   proposalSourceType?: string | null;
 }): ImpactSimulation {
@@ -736,14 +741,24 @@ export function simulateImpact(input: {
       );
       if (input.proposalSourceType === "sales-invoice") {
         receivablesDeltaMinor = input.amountMinor;
+      } else if (input.proposalSourceType === "sales-correction") {
+        receivablesDeltaMinor = input.signedAmountMinor ?? input.amountMinor;
       } else if (input.proposalSourceType === "purchase-invoice") {
         payablesDeltaMinor = input.amountMinor;
+      } else if (input.proposalSourceType === "purchase-correction") {
+        payablesDeltaMinor = input.signedAmountMinor ?? input.amountMinor;
       }
       break;
     case "send-invoice-ksef":
       receivablesDeltaMinor = input.amountMinor;
       notes.push(
         "Wysyłka do KSeF tworzy należność brutto; gotówka zmieni się dopiero po zapłacie kontrahenta.",
+      );
+      break;
+    case "send-correction-ksef":
+      receivablesDeltaMinor = input.signedAmountMinor ?? input.amountMinor;
+      notes.push(
+        "Wysyłka korekty KOR zmienia należność o różnicę brutto ze znakiem (in minus obniża należność); limit mandatu liczony od wartości bezwzględnej różnicy.",
       );
       break;
     case "send-receivable-reminder":

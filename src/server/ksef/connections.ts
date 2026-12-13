@@ -63,6 +63,26 @@ export async function organizationNip(
 export type IngestResult = "stored" | "duplicate";
 
 /**
+ * Receipt date of a structured invoice = day the KSeF number was
+ * assigned (art. 106na ust. 3 VAT Act), Europe/Warsaw. Drives the
+ * input-VAT settlement period of purchase corrections (art. 86
+ * ust. 19a). Falls back to permanent-storage / invoicing timestamps.
+ */
+function receivedDateOf(metadata: InvoiceMetadata): string | null {
+  const raw =
+    metadata.acquisitionDate ?? metadata.permanentStorageDate ?? metadata.invoicingDate;
+  if (!raw) return null;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Warsaw",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+/**
  * Accept one downloaded invoice XML through the same pipeline as uploads:
  * validation, SHA-256 dedupe, Evidence ID, storage, audit. Idempotent by
  * KSeF number first, then by content hash.
@@ -85,6 +105,7 @@ export async function ingestKsefInvoice(
   if (existing.rows.length > 0) {
     await extractPurchaseInvoiceForDocument(
       pool, organizationId, (existing.rows[0] as { id: string }).id, input.xml,
+      { receivedDate: receivedDateOf(metadata) },
     ).catch(() => undefined);
     return "duplicate";
   }
@@ -110,6 +131,7 @@ export async function ingestKsefInvoice(
     );
     await extractPurchaseInvoiceForDocument(
       pool, organizationId, (byHash.rows[0] as { id: string }).id, input.xml,
+      { receivedDate: receivedDateOf(metadata) },
     ).catch(() => undefined);
     return "duplicate";
   }
@@ -162,6 +184,7 @@ export async function ingestKsefInvoice(
       await client.query("commit");
       await extractPurchaseInvoiceForDocument(
         pool, organizationId, storedId, input.xml,
+        { receivedDate: receivedDateOf(metadata) },
       ).catch(() => undefined);
       return "stored";
     } catch (error) {

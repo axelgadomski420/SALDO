@@ -26,8 +26,10 @@ import {
   fxDifferenceProposal,
   linesBalanced,
   publicLawProposal,
+  purchaseCorrectionProposal,
   purchaseInvoiceProposal,
   reversalLines,
+  salesCorrectionProposal,
   salesInvoiceProposal,
   type ProposalDraft,
 } from "@/domain/posting";
@@ -324,17 +326,48 @@ export async function generateProposals(
             coalesce(i.base_net_minor, i.net_minor) as net_minor,
             coalesce(i.base_vat_minor, i.vat_minor) as vat_minor,
             coalesce(i.base_gross_minor, i.gross_minor) as gross_minor,
-            i.status, i.xml_document_id,
+            i.status, i.xml_document_id, i.document_type,
+            i.corrected_number, i.correction_direction,
+            i.vat_settlement_date::text as vat_settlement_date,
             d.evidence_id as xml_evidence_id
        from sales_invoices i
        left join documents d on d.id = i.xml_document_id
       where i.organization_id = $1
-        and ($2::uuid is null and i.status in ('sent', 'accepted', 'imported')
+        and ($2::uuid is null and (
+               (i.document_type = 'invoice'
+                and i.status in ('sent', 'accepted', 'imported'))
+               or (i.document_type = 'correction'
+                   and i.status in ('accepted', 'issued_offline', 'imported')
+                   and i.vat_settlement_date is not null))
              or i.id = $2)
       order by i.issue_date`,
     [organizationId, input.salesInvoiceId ?? null],
   );
   for (const row of sales.rows as Record<string, unknown>[]) {
+    if (row.document_type === "correction") {
+      // Formal correction (zero difference) has nothing to post.
+      if (Number(row.gross_minor) === 0 && Number(row.net_minor) === 0) continue;
+      drafts.push(
+        salesCorrectionProposal({
+          invoiceId: row.id as string,
+          number: row.number as string,
+          correctedNumber: (row.corrected_number as string | null) ?? null,
+          buyerName: row.buyer_name as string,
+          buyerNip: (row.buyer_nip as string | null) ?? null,
+          entryDate:
+            (row.vat_settlement_date as string | null) ??
+            (row.issue_date as string),
+          netMinor: Number(row.net_minor),
+          vatMinor: Number(row.vat_minor),
+          grossMinor: Number(row.gross_minor),
+          direction: (row.correction_direction as string | null) ?? null,
+          status: row.status as string,
+          xmlDocumentId: (row.xml_document_id as string | null) ?? null,
+          xmlEvidenceId: (row.xml_evidence_id as string | null) ?? null,
+        }),
+      );
+      continue;
+    }
     drafts.push(
       salesInvoiceProposal({
         invoiceId: row.id as string,
@@ -358,14 +391,19 @@ export async function generateProposals(
   if (!input.salesInvoiceId) {
     const purchases = await pool.query(
       `select p.document_id, d.evidence_id, p.invoice_number, p.seller_name,
-              p.seller_nip,
-              coalesce(p.sale_date, p.issue_date)::text as date,
+              p.seller_nip, p.document_type, p.corrected_invoice_number,
+              (case when p.document_type = 'correction'
+                    then p.vat_settlement_date
+                    else coalesce(p.sale_date, p.issue_date) end)::text as date,
               p.base_net_minor as net_minor, p.base_vat_minor as vat_minor,
               p.base_gross_minor as gross_minor
          from purchase_invoice_data p
          join documents d on d.id = p.document_id
         where p.organization_id = $1 and p.extraction_status = 'extracted'
-          and coalesce(p.sale_date, p.issue_date) is not null
+          and p.review_status = 'confirmed'
+          and (case when p.document_type = 'correction'
+                    then p.vat_settlement_date
+                    else coalesce(p.sale_date, p.issue_date) end) is not null
           and p.base_net_minor is not null and p.base_gross_minor is not null
         order by date`,
       [organizationId],
@@ -375,6 +413,26 @@ export async function generateProposals(
         (row.seller_nip as string | null) ?? null,
         (row.seller_name as string | null) ?? null,
       );
+      if (row.document_type === "correction") {
+        if (Number(row.gross_minor) === 0 && Number(row.net_minor) === 0) continue;
+        drafts.push(
+          purchaseCorrectionProposal({
+            documentId: row.document_id as string,
+            evidenceId: row.evidence_id as string,
+            invoiceNumber: (row.invoice_number as string | null) ?? null,
+            correctedInvoiceNumber:
+              (row.corrected_invoice_number as string | null) ?? null,
+            sellerName: (row.seller_name as string | null) ?? null,
+            sellerNip: (row.seller_nip as string | null) ?? null,
+            date: row.date as string,
+            netMinor: Number(row.net_minor),
+            vatMinor: Number(row.vat_minor ?? 0),
+            grossMinor: Number(row.gross_minor),
+            learnedAccountCode: key ? (rules.get(key) ?? null) : null,
+          }),
+        );
+        continue;
+      }
       drafts.push(
         purchaseInvoiceProposal({
           documentId: row.document_id as string,
@@ -1255,6 +1313,28 @@ const FA_RATE_BY_FIELD: Record<string, string> = {
 
 function aggregateConvertedLines(rows: Record<string, unknown>[]): VatRateTotal[] {
   const byRate = new Map<string, { rate: string; netMinor: number; vatMinor: number }>();
+  // Correction lines are the after-state: subtract the before snapshot
+  // once per correction invoice so register rate totals are differences.
+  const beforeSubtracted = new Set<string>();
+  for (const row of rows) {
+    if (row.document_type === "correction" && !beforeSubtracted.has(row.invoice_id as string)) {
+      beforeSubtracted.add(row.invoice_id as string);
+      const currency = (row.currency as string | null) ?? "PLN";
+      const fx = row.fx_rate_micro === null ? null : Number(row.fx_rate_micro);
+      const convert = (amount: number) =>
+        currency === "PLN" || !fx ? amount : Math.round((amount * fx) / 1_000_000);
+      const summaries = (row.correction_before as {
+        summaries?: { vatRate: string; netMinor: number; vatMinor: number }[];
+      } | null)?.summaries ?? [];
+      for (const summary of summaries) {
+        const current = byRate.get(summary.vatRate) ??
+          { rate: summary.vatRate, netMinor: 0, vatMinor: 0 };
+        current.netMinor -= convert(summary.netMinor);
+        current.vatMinor -= convert(summary.vatMinor);
+        byRate.set(summary.vatRate, current);
+      }
+    }
+  }
   for (const row of rows) {
     const rate = row.vat_rate as string;
     const currency = (row.currency as string | null) ?? "PLN";
@@ -1343,47 +1423,73 @@ export async function loadRegisters(
     await Promise.all([
       pool.query(
         `select i.id, i.number, i.buyer_name, i.buyer_nip,
-                coalesce(i.sale_date, i.issue_date)::text as date,
+                (case when i.document_type = 'correction'
+                      then i.vat_settlement_date
+                      else coalesce(i.sale_date, i.issue_date) end)::text as date,
                 coalesce(i.base_net_minor, i.net_minor) as net_minor,
                 coalesce(i.base_vat_minor, i.vat_minor) as vat_minor,
                 coalesce(i.base_gross_minor, i.gross_minor) as gross_minor,
-                i.status, d.evidence_id
+                i.status, i.document_type, d.evidence_id
            from sales_invoices i
            left join documents d on d.id = i.xml_document_id
           where i.organization_id = $1
-            and i.status in ('draft', 'sending', 'sent', 'accepted',
-                             'needs_reconciliation', 'imported')
-            and coalesce(i.sale_date, i.issue_date) >= $2::date
-            and coalesce(i.sale_date, i.issue_date) < $3::date
+            and ((i.document_type = 'invoice'
+                  and i.status in ('draft', 'sending', 'sent', 'accepted',
+                                   'needs_reconciliation', 'imported'))
+                 or (i.document_type = 'correction'
+                     and i.status in ('accepted', 'issued_offline', 'imported')
+                     and i.vat_settlement_date is not null))
+            and (case when i.document_type = 'correction'
+                      then i.vat_settlement_date
+                      else coalesce(i.sale_date, i.issue_date) end) >= $2::date
+            and (case when i.document_type = 'correction'
+                      then i.vat_settlement_date
+                      else coalesce(i.sale_date, i.issue_date) end) < $3::date
           order by date`,
         [organizationId, start, end],
       ),
       pool.query(
         `select l.vat_rate, l.net_minor, l.vat_minor,
-                i.currency, i.fx_rate_micro
+                i.currency, i.fx_rate_micro, i.id as invoice_id,
+                i.document_type, i.correction_before
            from sales_invoice_lines l
            join sales_invoices i on i.id = l.invoice_id
           where i.organization_id = $1
-            and i.status in ('draft', 'sending', 'sent', 'accepted',
-                             'needs_reconciliation', 'imported')
-            and coalesce(i.sale_date, i.issue_date) >= $2::date
-            and coalesce(i.sale_date, i.issue_date) < $3::date
+            and ((i.document_type = 'invoice'
+                  and i.status in ('draft', 'sending', 'sent', 'accepted',
+                                   'needs_reconciliation', 'imported'))
+                 or (i.document_type = 'correction'
+                     and i.status in ('accepted', 'issued_offline', 'imported')
+                     and i.vat_settlement_date is not null))
+            and (case when i.document_type = 'correction'
+                      then i.vat_settlement_date
+                      else coalesce(i.sale_date, i.issue_date) end) >= $2::date
+            and (case when i.document_type = 'correction'
+                      then i.vat_settlement_date
+                      else coalesce(i.sale_date, i.issue_date) end) < $3::date
           `,
         [organizationId, start, end],
       ),
       pool.query(
         `select p.document_id, d.evidence_id, p.invoice_number, p.seller_name,
-                p.seller_nip,
-                coalesce(p.sale_date, p.issue_date)::text as date,
+                p.seller_nip, p.document_type,
+                (case when p.document_type = 'correction'
+                      then p.vat_settlement_date
+                      else coalesce(p.sale_date, p.issue_date) end)::text as date,
                 p.base_net_minor as net_minor, p.base_vat_minor as vat_minor,
                 p.base_gross_minor as gross_minor, p.vat_breakdown,
                 p.currency, p.fx_rate_micro
            from purchase_invoice_data p
            join documents d on d.id = p.document_id
           where p.organization_id = $1 and p.extraction_status = 'extracted'
+            and p.review_status = 'confirmed'
             and p.base_gross_minor is not null
-            and coalesce(p.sale_date, p.issue_date) >= $2::date
-            and coalesce(p.sale_date, p.issue_date) < $3::date
+            and (case when p.document_type = 'correction'
+                      then p.vat_settlement_date
+                      else coalesce(p.sale_date, p.issue_date) end) >= $2::date
+            and (case when p.document_type = 'correction'
+                      then p.vat_settlement_date
+                      else coalesce(p.sale_date, p.issue_date) end) < $3::date
           order by date`,
         [organizationId, start, end],
       ),
@@ -1411,7 +1517,9 @@ export async function loadRegisters(
         netMinor: Number(row.net_minor),
         vatMinor: Number(row.vat_minor),
         grossMinor: Number(row.gross_minor),
-        source: `faktura sprzedażowa (${row.status as string})`,
+        source: row.document_type === "correction"
+          ? `faktura korygująca (${row.status as string})`
+          : `faktura sprzedażowa (${row.status as string})`,
         evidenceId: (row.evidence_id as string | null) ?? null,
       }),
     ),
@@ -1431,7 +1539,9 @@ export async function loadRegisters(
       netMinor,
       vatMinor,
       grossMinor: Number(row.gross_minor ?? netMinor + vatMinor),
-      source: "faktura zakupowa (potwierdzona ekstrakcja)",
+      source: row.document_type === "correction"
+        ? "korekta zakupowa (potwierdzona)"
+        : "faktura zakupowa (potwierdzona ekstrakcja)",
       evidenceId: row.evidence_id as string,
     });
     purchaseBreakdowns.push(
@@ -1555,16 +1665,26 @@ export async function loadRegisters(
     pool.query(
       `select i.number, i.buyer_name, i.buyer_nip,
               coalesce(i.payment_due_date, i.issue_date + 14)::text as due_date,
-              i.gross_minor - coalesce(sum(t.amount_minor) filter (
+              i.gross_minor
+              + coalesce((select sum(c.gross_minor) from sales_invoices c
+                           where c.organization_id = i.organization_id
+                             and c.correction_root_invoice_id = i.id
+                             and c.status in ('accepted', 'issued_offline', 'imported')), 0)
+              - coalesce(sum(t.amount_minor) filter (
                 where m.status = 'confirmed' and t.amount_minor > 0), 0)
                 as open_minor
          from sales_invoices i
          left join transaction_matches m on m.sales_invoice_id = i.id
          left join bank_transactions t on t.id = m.transaction_id
-        where i.organization_id = $1
+        where i.organization_id = $1 and i.document_type = 'invoice'
           and i.status in ('sent', 'accepted', 'needs_reconciliation', 'draft', 'imported')
         group by i.id
-       having i.gross_minor - coalesce(sum(t.amount_minor) filter (
+       having i.gross_minor
+              + coalesce((select sum(c.gross_minor) from sales_invoices c
+                           where c.organization_id = i.organization_id
+                             and c.correction_root_invoice_id = i.id
+                             and c.status in ('accepted', 'issued_offline', 'imported')), 0)
+              - coalesce(sum(t.amount_minor) filter (
                 where m.status = 'confirmed' and t.amount_minor > 0), 0) > 0
         order by due_date`,
       [organizationId],
@@ -1572,7 +1692,13 @@ export async function loadRegisters(
     pool.query(
       `select p.invoice_number, p.seller_name, p.seller_nip,
               coalesce(p.sale_date, p.issue_date)::text as due_date,
-              p.gross_minor + coalesce(sum(t.amount_minor) filter (
+              p.gross_minor
+              + coalesce((select sum(c.gross_minor) from purchase_invoice_data c
+                           where c.organization_id = p.organization_id
+                             and c.original_document_id = p.document_id
+                             and c.document_type = 'correction'
+                             and c.review_status = 'confirmed'), 0)
+              + coalesce(sum(t.amount_minor) filter (
                 where m.status = 'confirmed' and t.amount_minor < 0), 0)
                 as open_minor,
               d.evidence_id
@@ -1581,9 +1707,16 @@ export async function loadRegisters(
          left join transaction_matches m on m.document_id = p.document_id
          left join bank_transactions t on t.id = m.transaction_id
         where p.organization_id = $1 and p.extraction_status = 'extracted'
+          and p.document_type = 'invoice' and p.review_status = 'confirmed'
           and p.gross_minor is not null
         group by p.document_id, d.evidence_id
-       having p.gross_minor + coalesce(sum(t.amount_minor) filter (
+       having p.gross_minor
+              + coalesce((select sum(c.gross_minor) from purchase_invoice_data c
+                           where c.organization_id = p.organization_id
+                             and c.original_document_id = p.document_id
+                             and c.document_type = 'correction'
+                             and c.review_status = 'confirmed'), 0)
+              + coalesce(sum(t.amount_minor) filter (
                 where m.status = 'confirmed' and t.amount_minor < 0), 0) > 0
         order by due_date nulls last`,
       [organizationId],
@@ -1750,7 +1883,7 @@ export async function loadAccountingAgentContext(
   asOf: string,
 ) {
   const currentPeriod = asOf.slice(0, 7);
-  const [proposals, unposted, periods] = await Promise.all([
+  const [proposals, unposted, periods, corrections] = await Promise.all([
     pool.query(
       `select id, description, created_at, period from posting_proposals
         where organization_id = $1 and status = 'proposed'
@@ -1762,12 +1895,50 @@ export async function loadAccountingAgentContext(
          from purchase_invoice_data p
          join documents d on d.id = p.document_id
         where p.organization_id = $1 and p.extraction_status = 'extracted'
+          and p.review_status = 'confirmed'
           and not exists (
             select 1 from posting_proposals pp
              where pp.organization_id = p.organization_id
-               and pp.source_key = 'purchase-invoice:' || p.document_id::text
+               and pp.source_key in ('purchase-invoice:' || p.document_id::text,
+                                     'purchase-correction:' || p.document_id::text)
                and pp.status in ('proposed', 'approved', 'posted'))
         order by d.received_at limit 100`,
+      [organizationId],
+    ),
+    pool.query(
+      `select kind, id, label, detail from (
+         select 'sales-pending' as kind, i.id::text as id, i.number as label,
+                i.status as detail, i.created_at as at
+           from sales_invoices i
+          where i.organization_id = $1 and i.document_type = 'correction'
+            and i.status in ('draft', 'sending', 'sent', 'needs_reconciliation', 'error')
+         union all
+         select 'sales-unsettled', i.id::text, i.number,
+                'brak potwierdzenia odbioru', i.created_at
+           from sales_invoices i
+          where i.organization_id = $1 and i.document_type = 'correction'
+            and i.status = 'issued_offline' and i.vat_settlement_date is null
+         union all
+         select 'purchase-pending', p.document_id::text,
+                coalesce(p.invoice_number, d.evidence_id),
+                case when p.original_document_id is null
+                     then 'niepowiązana z oryginałem'
+                     else 'oczekuje potwierdzenia' end,
+                d.received_at
+           from purchase_invoice_data p
+           join documents d on d.id = p.document_id
+          where p.organization_id = $1 and p.document_type = 'correction'
+            and p.review_status = 'pending'
+         union all
+         select 'purchase-unlinked', p.document_id::text,
+                coalesce(p.invoice_number, d.evidence_id),
+                'potwierdzona, bez oryginału w SALDO', d.received_at
+           from purchase_invoice_data p
+           join documents d on d.id = p.document_id
+          where p.organization_id = $1 and p.document_type = 'correction'
+            and p.review_status = 'confirmed'
+            and p.original_document_id is null
+       ) c order by at limit 100`,
       [organizationId],
     ),
     pool.query(
@@ -1819,5 +1990,11 @@ export async function loadAccountingAgentContext(
     ),
     vatRegisterDifferenceMinor,
     vatPeriod: currentPeriod,
+    corrections: (corrections.rows as Record<string, unknown>[]).map((row) => ({
+      kind: row.kind as string,
+      id: row.id as string,
+      label: row.label as string,
+      detail: row.detail as string,
+    })),
   };
 }

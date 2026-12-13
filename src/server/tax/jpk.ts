@@ -212,14 +212,19 @@ async function loadRows(
     const invoiceResult = await pool.query(
       `select id, number, buyer_name, buyer_nip,
               issue_date::text as issue_date, sale_date::text as sale_date,
-              status, ksef_number, currency,
+              status, ksef_number, currency, document_type,
+              correction_before, vat_settlement_date::text as vat_settlement_date,
               coalesce(fx_rate_micro, 1000000) as fx_rate_micro,
               jpk_gtu_codes, jpk_procedure_codes, jpk_document_code,
               jpk_ksef_marker, jpk_counterparty_country
          from sales_invoices
         where organization_id = $1
-          and coalesce(sale_date, issue_date) between $2 and $3
-        order by coalesce(sale_date, issue_date), number`,
+          and (case when document_type = 'correction'
+                    then vat_settlement_date
+                    else coalesce(sale_date, issue_date) end) between $2 and $3
+        order by (case when document_type = 'correction'
+                       then vat_settlement_date
+                       else coalesce(sale_date, issue_date) end), number`,
       [organizationId, start, end],
     );
     for (const row of invoiceResult.rows as Record<string, unknown>[]) {
@@ -245,24 +250,55 @@ async function loadRows(
         [row.id],
       );
       const rateMicro = BigInt(row.fx_rate_micro as string | number);
-      const convert = (minor: number) =>
-        Number((BigInt(minor) * rateMicro + 500000n) / 1000000n);
+      // Signed-safe conversion: correction differences are negative.
+      const convert = (minor: number) => {
+        const product = BigInt(minor) * rateMicro;
+        const rounded = product >= 0n
+          ? (product + 500000n) / 1000000n
+          : -((-product + 500000n) / 1000000n);
+        return Number(rounded);
+      };
       const amounts: Record<string, number> = {};
+      // Correction rows carry after-state lines; JPK evidence needs the
+      // signed difference per rate (after summaries - before snapshot).
+      const isCorrection = row.document_type === "correction";
+      const afterByRate = new Map<string, { net: number; vat: number }>();
       for (const line of lines.rows as Record<string, unknown>[]) {
-        const mapping = RATE_TO_K[line.vat_rate as string];
-        if (!mapping) {
-          error("sales-rate", `Faktura ${number} ma nieobsługiwaną stawkę VAT „${String(line.vat_rate)}”.`);
-          continue;
-        }
-        amounts[mapping[0]] = (amounts[mapping[0]] ?? 0) + convert(Number(line.net_minor));
-        if (mapping[1]) {
-          amounts[mapping[1]] = (amounts[mapping[1]] ?? 0) + convert(Number(line.vat_minor));
-        }
-        if (line.vat_rate === "0") {
+        const rate = line.vat_rate as string;
+        const entry = afterByRate.get(rate) ?? { net: 0, vat: 0 };
+        entry.net += Number(line.net_minor);
+        entry.vat += Number(line.vat_minor);
+        afterByRate.set(rate, entry);
+        if (rate === "0" && !isCorrection) {
           warning(
             "sales-zero-rate",
             `Faktura ${number}: stawka 0% wykazana w K_13 (sprzedaż krajowa). WDT/eksport (K_21/K_22) nie są rozróżniane automatycznie — zweryfikuj ręcznie.`,
           );
+        }
+      }
+      const beforeSummaries = isCorrection
+        ? ((row.correction_before as {
+            summaries?: { vatRate: string; netMinor: number; vatMinor: number }[];
+          } | null)?.summaries ?? [])
+        : [];
+      const rates = new Set([
+        ...afterByRate.keys(),
+        ...beforeSummaries.map((summary) => summary.vatRate),
+      ]);
+      for (const rate of rates) {
+        const mapping = RATE_TO_K[rate];
+        if (!mapping) {
+          error("sales-rate", `Faktura ${number} ma nieobsługiwaną stawkę VAT „${rate}”.`);
+          continue;
+        }
+        const after = afterByRate.get(rate) ?? { net: 0, vat: 0 };
+        const before = beforeSummaries.find((summary) => summary.vatRate === rate);
+        const netDiff = after.net - (before?.netMinor ?? 0);
+        const vatDiff = after.vat - (before?.vatMinor ?? 0);
+        if (isCorrection && netDiff === 0 && vatDiff === 0) continue;
+        amounts[mapping[0]] = (amounts[mapping[0]] ?? 0) + convert(netDiff);
+        if (mapping[1]) {
+          amounts[mapping[1]] = (amounts[mapping[1]] ?? 0) + convert(vatDiff);
         }
       }
       const gtu = (row.jpk_gtu_codes as string[]) ?? [];
@@ -319,12 +355,19 @@ async function loadRows(
               p.extraction_status, p.jpk_document_code, p.jpk_ksef_marker,
               p.jpk_receipt_date::text as jpk_receipt_date,
               p.jpk_fixed_asset, p.jpk_imp, p.jpk_counterparty_country,
+              p.document_type, p.review_status,
+              p.received_date::text as received_date,
               d.ksef_number, d.evidence_id
          from purchase_invoice_data p
          join documents d on d.id = p.document_id
         where p.organization_id = $1
-          and coalesce(p.sale_date, p.issue_date) between $2 and $3
-        order by coalesce(p.sale_date, p.issue_date), p.invoice_number`,
+          and (case when p.document_type = 'correction'
+                    then coalesce(p.vat_settlement_date, p.received_date)
+                    else coalesce(p.sale_date, p.issue_date) end) between $2 and $3
+        order by (case when p.document_type = 'correction'
+                       then coalesce(p.vat_settlement_date, p.received_date)
+                       else coalesce(p.sale_date, p.issue_date) end),
+                 p.invoice_number`,
       [organizationId, start, end],
     );
     for (const row of purchaseResult.rows as Record<string, unknown>[]) {
@@ -334,6 +377,16 @@ async function loadRows(
           "purchase-unconfirmed",
           `Dokument zakupu ${label} nie ma potwierdzonej ekstrakcji — potwierdź dane w kolejce weryfikacji przed generowaniem JPK.`,
         );
+        continue;
+      }
+      if (row.document_type === "correction" && row.review_status === "pending") {
+        error(
+          "purchase-correction-pending",
+          `Korekta zakupowa ${label} czeka na potwierdzenie — potwierdź ją (z datą otrzymania) przed generowaniem JPK, inaczej VAT naliczony okresu byłby niekompletny.`,
+        );
+        continue;
+      }
+      if (row.document_type === "correction" && row.review_status === "rejected") {
         continue;
       }
       if (row.base_gross_minor === null) {
@@ -366,7 +419,10 @@ async function loadRows(
         counterpartyName: row.seller_name as string,
         documentNumber: row.invoice_number as string,
         issueDate: row.issue_date as string,
-        receiptDate: (row.jpk_receipt_date as string | null) ?? null,
+        receiptDate:
+          (row.received_date as string | null) ??
+          (row.jpk_receipt_date as string | null) ??
+          null,
         ksefNumber,
         ksefMarker: ksefNumber ? null : marker,
         documentCode,
@@ -378,6 +434,18 @@ async function loadRows(
     }
   }
 
+  const unsettled = await pool.query(
+    `select number from sales_invoices
+      where organization_id = $1 and document_type = 'correction'
+        and status = 'issued_offline' and vat_settlement_date is null`,
+    [organizationId],
+  );
+  for (const row of unsettled.rows as { number: string }[]) {
+    warning(
+      "correction-unsettled",
+      `Korekta ${row.number} wystawiona poza KSeF nie ma potwierdzenia odbioru przez nabywcę — jej obniżenie VAT nie wchodzi jeszcze do ewidencji (art. 29a ust. 13a).`,
+    );
+  }
   const unresolved = await pool.query(
     `select count(*)::int as count from document_extractions
       where organization_id = $1

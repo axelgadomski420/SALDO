@@ -36,8 +36,14 @@
       (AES-256-CBC, klucz RSA-OAEP), status i UPO do pipeline'u dokumentów,
       idempotencja i uzgadnianie niejednoznacznych wyników, ekran faktur;
       szczegóły w docs/KSEF.md
-- [ ] KSeF: sesje wsadowe, korekty (KOR/ZAL/ROZ), waluty obce, załączniki,
-      tryb offline, harmonogram synchronizacji
+- [x] KSeF: korekty faktur podstawowych (KOR, migracja 0012,
+      docs/KSEF_CORRECTIONS.md): różnice ze znakiem, StanPrzed, łańcuch
+      korekt, ścieżka poza KSeF, korekty zakupowe z kolejką
+      potwierdzenia, rozliczenie VAT art. 29a/86 w Tax Engine,
+      rejestrach, JPK i dekretacji, akcja mandatowa send-correction-ksef
+- [ ] KSeF: sesje wsadowe, korekty zaliczkowe/rozliczające
+      (KOR_ZAL/KOR_ROZ), korekta zbiorcza, załączniki, tryb offline24/
+      awaryjny, harmonogram synchronizacji
 - [x] Adapter bankowy w trybie odczytu: Salt Edge AIS v6 za interfejsem
       BankingProvider (zgoda przez redirect, rachunki/salda/transakcje),
       import wyciągów MT940/CSV przez pipeline dokumentów, kategoryzacja
