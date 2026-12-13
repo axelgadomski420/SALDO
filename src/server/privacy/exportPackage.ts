@@ -680,6 +680,38 @@ const ORG_AREAS: readonly {
             from inventory_settings where organization_id = $1`,
   },
   {
+    file: "data/shop-connections.json",
+    sql: `select id, platform, name, shop_url, external_shop_id, status,
+                 last_sync_at, last_error, created_at
+            from shop_connections where organization_id = $1
+           order by platform, name`,
+  },
+  {
+    file: "data/shop-orders.json",
+    sql: `select id, connection_id, platform, external_id, external_number,
+                 status, buyer_name, buyer_country, shipping_country,
+                 currency, ordered_at, total_gross_minor, commission_minor,
+                 refunded_minor, invoice_id, automation_status, created_at
+            from shop_orders where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/oss-records.json",
+    sql: `select id, shop_order_id, invoice_id, country, treatment,
+                 sale_date::text as sale_date, quarter, currency, net_minor,
+                 vat_minor, gross_minor, net_pln_minor, vat_pln_minor,
+                 rate_bps, created_at
+            from oss_records where organization_id = $1
+           order by sale_date, created_at`,
+  },
+  {
+    file: "data/ecommerce-settings.json",
+    sql: `select b2c_document_mode, auto_invoice, auto_wz, ksef_via_mandate,
+                 oss_registered, oss_threshold_pln_minor,
+                 prior_year_wsto_net_pln_minor, updated_at
+            from ecommerce_settings where organization_id = $1`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

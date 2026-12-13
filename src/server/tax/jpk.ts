@@ -216,7 +216,7 @@ async function loadRows(
               status, ksef_number, currency, document_type,
               correction_before, vat_settlement_date::text as vat_settlement_date,
               coalesce(fx_rate_micro, 1000000) as fx_rate_micro,
-              jpk_gtu_codes, jpk_procedure_codes, jpk_document_code,
+              jpk_gtu_codes, jpk_procedure_codes, jpk_document_code, vat_treatment,
               jpk_ksef_marker, jpk_counterparty_country
          from sales_invoices
         where organization_id = $1
@@ -235,6 +235,9 @@ async function loadRows(
     for (const row of invoiceResult.rows as Record<string, unknown>[]) {
       const status = row.status as string;
       const number = row.number as string;
+      // OSS destination-taxed sales are reported in VIU-DO, never in
+      // JPK_V7 (WSTO_EE marks only below-threshold Polish-taxed WSTO).
+      if (row.vat_treatment === "oss") continue;
       if (["draft", "sending", "needs_reconciliation"].includes(status)) {
         error(
           "sales-undecided",

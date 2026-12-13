@@ -5380,4 +5380,174 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("granica tenanta: obcy użytkownik nie widzi magazynu");
 }
 
+
+// ---------------------------------------------------------------------------
+// E-commerce + OSS: Shopify connection without credentials is explicitly
+// not_configured and polling refuses; fixture order (DE B2C) imports with
+// deduplication; automation issues an OSS 19% invoice equal to the order
+// gross, WZ/COGS from inventory and an OSS record with VIU-DO data; the
+// OSS invoice stays out of JPK_V7.
+{
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E Sklep Sp. z o.o. ${runId}`,
+      nip: randomNip(),
+      taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create e-commerce organization");
+  const shopOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, shopOrgId);
+
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: { organizationId: shopOrgId, action: "warehouse-create", code: "MAG", name: "Magazyn główny" },
+  });
+  expectStatus(r, 201, "shop warehouse");
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: {
+      organizationId: shopOrgId, action: "products-import",
+      csv: "sku;nazwa;jednostka;vat;cena_netto;gtu;poziom_alarmowy\nSKU-KUBEK;Kubek SALDO;szt.;23;100,00;;1\n",
+    },
+  });
+  expectStatus(r, 200, "shop product import");
+  r = await alice.request(`/api/inventory?organizationId=${shopOrgId}`);
+  const shopProduct = r.data.products.find((p) => p.sku === "SKU-KUBEK");
+  assert.ok(shopProduct, "shop product listed");
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: {
+      organizationId: shopOrgId, action: "movement", movementType: "PZ",
+      productId: shopProduct.id, occurredOn: "2026-12-01",
+      quantityMilli: 5000, unitCostMinor: 6000,
+    },
+  });
+  expectStatus(r, 201, "shop stock receipt PZ");
+
+  r = await alice.request("/api/ecommerce", {
+    method: "POST",
+    json: {
+      organizationId: shopOrgId, action: "connection-create",
+      platform: "shopify", name: "Sklep DE", shopUrl: "https://sklep-de.example.pl",
+    },
+  });
+  expectStatus(r, 201, "create shop connection without credentials");
+  assert.equal(r.data.connection.status, "not_configured");
+  assert.equal(r.data.connection.hasCredentials, false);
+  const shopConnectionId = r.data.connection.id;
+  r = await alice.request("/api/ecommerce", {
+    method: "POST",
+    json: { organizationId: shopOrgId, action: "poll", connectionId: shopConnectionId },
+  });
+  expectStatus(r, 409, "polling without credentials refused explicitly");
+  ok("e-commerce: połączenie bez poświadczeń jawnie nieskonfigurowane, polling odrzucony (409)");
+
+  r = await alice.request("/api/ecommerce", {
+    method: "POST",
+    json: {
+      organizationId: shopOrgId, action: "settings",
+      b2cDocumentMode: "b2c_invoice", autoInvoice: false, autoWz: true,
+      ksefViaMandate: false, ossRegistered: true,
+      priorYearWstoNetPlnMinor: 0,
+    },
+  });
+  expectStatus(r, 200, "e-commerce settings OSS registered");
+
+  const shopifyOrder = {
+    id: 450789469, order_number: 1001, name: "#1001",
+    email: "anna@example.de", currency: "PLN",
+    financial_status: "paid", fulfillment_status: null,
+    total_price: "130.90", total_discounts: "0.00", total_tax: "20.90",
+    created_at: "2026-12-10T09:00:00+01:00",
+    customer: { first_name: "Anna", last_name: "Müller", email: "anna@example.de" },
+    billing_address: {
+      name: "Anna Müller", address1: "Hauptstr. 5", city: "Berlin",
+      zip: "10115", country_code: "DE",
+    },
+    shipping_address: {
+      name: "Anna Müller", address1: "Hauptstr. 5", city: "Berlin",
+      zip: "10115", country_code: "DE",
+    },
+    line_items: [{
+      id: 466157049, title: "Kubek SALDO", quantity: 1, price: "119.00",
+      sku: "SKU-KUBEK", product_id: 632910392, variant_id: 808950810,
+      tax_lines: [{ price: "19.00", rate: 0.19, title: "VAT" }],
+    }],
+    shipping_lines: [{ title: "DHL", price: "11.90", tax_lines: [{ price: "1.90", rate: 0.19 }] }],
+    note_attributes: [], refunds: [],
+  };
+  r = await alice.request("/api/ecommerce", {
+    method: "POST",
+    json: {
+      organizationId: shopOrgId, action: "order-import",
+      connectionId: shopConnectionId, payload: shopifyOrder,
+    },
+  });
+  expectStatus(r, 201, "import Shopify fixture order");
+  assert.equal(r.data.created, true);
+  assert.equal(r.data.order.shippingCountry, "DE");
+  assert.equal(r.data.order.totalGrossMinor, 13090);
+  const shopOrderId = r.data.order.id;
+  r = await alice.request("/api/ecommerce", {
+    method: "POST",
+    json: {
+      organizationId: shopOrgId, action: "order-import",
+      connectionId: shopConnectionId, payload: shopifyOrder,
+    },
+  });
+  expectStatus(r, 200, "re-import same order deduplicated");
+  assert.equal(r.data.created, false);
+  assert.equal(r.data.order.id, shopOrderId);
+  ok("e-commerce: import zamówienia fixture z deduplikacją po zewnętrznym ID");
+
+  r = await alice.request("/api/ecommerce", {
+    method: "POST",
+    json: {
+      organizationId: shopOrgId, action: "order-automate",
+      orderId: shopOrderId, issueDate: "2026-12-10",
+      forceInvoice: true, issueWz: true,
+    },
+  });
+  expectStatus(r, 200, "automate DE B2C order");
+  assert.equal(r.data.result.treatment, "oss", JSON.stringify(r.data.result));
+  assert.equal(r.data.result.invoice.grossMinor, 13090);
+  assert.equal(r.data.result.invoice.netMinor, 11000);
+  assert.equal(r.data.result.invoice.vatMinor, 2090);
+  assert.ok(r.data.result.wz, "WZ issued from inventory");
+  assert.equal(r.data.result.wz.totalCogsMinor, 6000);
+  ok("e-commerce: faktura OSS 19% o brutto zamówienia + WZ i COGS z magazynu");
+
+  r = await alice.request(`/api/ecommerce?organizationId=${shopOrgId}`);
+  expectStatus(r, 200, "e-commerce state with OSS record");
+  assert.equal(r.data.orders.length, 1);
+  const ossRow = r.data.oss.rows.find(
+    (row) => row.country === "DE" && row.treatment === "oss",
+  );
+  assert.ok(ossRow, `OSS record row: ${JSON.stringify(r.data.oss.rows)}`);
+  assert.equal(ossRow.rateBps, 1900);
+  assert.equal(ossRow.netPlnMinor, 11000);
+  assert.equal(ossRow.vatPlnMinor, 2090);
+  assert.ok(
+    r.data.oss.viuDo.some((q) => q.quarter === "2026-Q4" && q.dueDate === "2027-01-31"),
+    `VIU-DO quarter data: ${JSON.stringify(r.data.oss.viuDo)}`,
+  );
+  ok("OSS: ewidencja DE 19% i dane do VIU-DO za 2026-Q4 (termin 2027-01-31)");
+
+  // OSS destination-taxed sales never enter JPK_V7 (VIU-DO instead).
+  r = await alice.request(`/api/tax/jpk?organizationId=${shopOrgId}&period=2026-12`);
+  expectStatus(r, 200, "JPK preview with OSS invoice present");
+  assert.ok(
+    !r.data.preview.issues.some((i) => i.code === "sales-rate"),
+    `no foreign-rate JPK issue: ${JSON.stringify(r.data.preview.issues)}`,
+  );
+  ok("OSS: faktura opodatkowana w DE poza JPK_V7 (bez błędu stawki zagranicznej)");
+
+  r = await bob.request(`/api/ecommerce?organizationId=${shopOrgId}`);
+  expectStatus(r, 404, "e-commerce tenant boundary");
+  ok("granica tenanta: obcy użytkownik nie widzi e-commerce");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

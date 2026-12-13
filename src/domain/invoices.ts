@@ -18,6 +18,21 @@ import { isValidNip, normalizeNip } from "./organizations.ts";
 
 export type VatRate = "23" | "8" | "5" | "0" | "zw";
 export const VAT_RATES: readonly VatRate[] = ["23", "8", "5", "0", "zw"];
+/**
+ * A line rate is a Polish VatRate for domestic/WSTO-PL sales, or a
+ * destination-country OSS rate string ("19", "25.5") for OSS sales.
+ * Manual invoice validation still restricts input to Polish rates;
+ * only the e-commerce OSS automation creates foreign-rate lines.
+ */
+export type LineVatRate = VatRate | (string & {});
+
+/** Basis points of a rate string: "23" -> 2300, "25.5" -> 2550, "zw" -> 0. */
+export function vatRateBps(rate: string): number {
+  if (rate === "zw") return 0;
+  const match = /^(\d{1,2})(?:\.(\d))?$/.exec(rate);
+  if (!match) return 0;
+  return Number(match[1]) * 100 + Number(match[2] ?? "0") * 10;
+}
 
 export type SalesInvoiceStatus =
   | "draft"
@@ -37,7 +52,7 @@ export interface InvoiceLineInput {
   readonly quantityMilli: number;
   /** Net unit price in grosze. */
   readonly unitNetMinor: number;
-  readonly vatRate: VatRate;
+  readonly vatRate: LineVatRate;
   /** Stocked product this line issues from the warehouse, when picked. */
   readonly productId?: string | null;
   /** FA(3) GTU code (GTU_01–GTU_13) from the product card, when set. */
@@ -51,7 +66,7 @@ export interface ComputedInvoiceLine extends InvoiceLineInput {
 }
 
 export interface VatSummary {
-  readonly vatRate: VatRate;
+  readonly vatRate: LineVatRate;
   readonly netMinor: number;
   readonly vatMinor: number;
 }
@@ -112,9 +127,8 @@ export function computeLine(line: InvoiceLineInput): ComputedInvoiceLine {
       1000n,
     ),
   );
-  const ratePercent = line.vatRate === "zw" ? 0 : Number(line.vatRate);
   const vatMinor = Number(
-    divRoundHalfUp(BigInt(netMinor) * BigInt(ratePercent), 100n),
+    divRoundHalfUp(BigInt(netMinor) * BigInt(vatRateBps(line.vatRate)), 10000n),
   );
   return { ...line, netMinor, vatMinor, grossMinor: netMinor + vatMinor };
 }
@@ -124,7 +138,13 @@ export function computeInvoice(
 ): InvoiceTotals {
   const computed = lines.map(computeLine);
   const summaries: VatSummary[] = [];
-  for (const vatRate of VAT_RATES) {
+  const presentRates = [
+    ...VAT_RATES.filter((rate) => computed.some((line) => line.vatRate === rate)),
+    ...[...new Set(computed.map((line) => line.vatRate))].filter(
+      (rate) => !(VAT_RATES as readonly string[]).includes(rate),
+    ),
+  ];
+  for (const vatRate of presentRates) {
     const inRate = computed.filter((line) => line.vatRate === vatRate);
     if (inRate.length === 0) continue;
     summaries.push({
@@ -234,18 +254,18 @@ export interface AdvanceAllocation {
 
 function summariesByRate(
   summaries: readonly VatSummary[],
-): Map<VatRate, VatSummary> {
+): Map<string, VatSummary> {
   return new Map(summaries.map((summary) => [summary.vatRate, summary]));
 }
 
 /** VAT contained in a gross amount at a rate (art. 106f ust. 1 pkt 3). */
-export function vatFromGrossMinor(grossMinor: number, vatRate: VatRate): number {
-  const ratePercent = vatRate === "zw" ? 0 : Number(vatRate);
-  if (ratePercent === 0) return 0;
+export function vatFromGrossMinor(grossMinor: number, vatRate: LineVatRate): number {
+  const rateBps = vatRateBps(vatRate);
+  if (rateBps === 0) return 0;
   return Number(
     divRoundHalfUp(
-      BigInt(grossMinor) * BigInt(ratePercent),
-      BigInt(100 + ratePercent),
+      BigInt(grossMinor) * BigInt(rateBps),
+      BigInt(10000 + rateBps),
     ),
   );
 }
@@ -278,7 +298,7 @@ export function allocateAdvance(input: {
   const prior = summariesByRate(input.priorSummaries);
   const completesOrder = priorGross + input.advanceGrossMinor === orderGross;
 
-  let grossByRate: Map<VatRate, number>;
+  let grossByRate: Map<string, number>;
   if (completesOrder) {
     grossByRate = new Map(
       input.orderSummaries.map((s) => [
@@ -303,7 +323,7 @@ export function allocateAdvance(input: {
     let distributed = shares.reduce((sum, s) => sum + s.floor, 0);
     const byRemainder = [...shares].sort((a, b) =>
       a.remainder === b.remainder
-        ? VAT_RATES.indexOf(a.vatRate) - VAT_RATES.indexOf(b.vatRate)
+        ? VAT_RATES.indexOf(a.vatRate as VatRate) - VAT_RATES.indexOf(b.vatRate as VatRate)
         : a.remainder > b.remainder
           ? -1
           : 1,
@@ -313,7 +333,7 @@ export function allocateAdvance(input: {
       share.floor += 1;
       distributed += 1;
     }
-    grossByRate = new Map(shares.map((s) => [s.vatRate, s.floor]));
+    grossByRate = new Map(shares.map((s) => [s.vatRate as string, s.floor]));
   }
 
   const summaries: VatSummary[] = [];
@@ -748,7 +768,7 @@ function element(name: string, value: string | number): string {
 }
 
 /** FA(3) P_12 value per rate; domestic 0% is "0 KR" in FA(3). */
-const P12_VALUE: Record<VatRate, string> = {
+const P12_VALUE: Record<string, string> = {
   "23": "23",
   "8": "8",
   "5": "5",
@@ -757,7 +777,7 @@ const P12_VALUE: Record<VatRate, string> = {
 };
 
 /** FA(3) summary fields per rate (net P_13_x, VAT P_14_x when applicable). */
-const SUMMARY_FIELDS: Record<VatRate, { net: string; vat: string | null }> = {
+const SUMMARY_FIELDS: Record<string, { net: string; vat: string | null }> = {
   "23": { net: "P_13_1", vat: "P_14_1" },
   "8": { net: "P_13_2", vat: "P_14_2" },
   "5": { net: "P_13_3", vat: "P_14_3" },
@@ -782,7 +802,12 @@ function summariesXml(
 ): string {
   return summaries
     .map((summary) => {
-      const fields = SUMMARY_FIELDS[summary.vatRate];
+      // Foreign OSS rates aggregate into P_13_5/P_14_5 (special
+      // procedure of chapter 6a, dział XII VAT Act — FA(3) schema).
+      const fields = SUMMARY_FIELDS[summary.vatRate] ?? {
+        net: "P_13_5",
+        vat: "P_14_5",
+      };
       const vatPlnMinor =
         currency !== "PLN" && fields.vat && fxRateMicro
           ? convertToPlnMinor(summary.vatMinor, currency, fxRateMicro)
@@ -813,7 +838,7 @@ function faWierszXml(
     element("P_8B", formatQuantityMilli(line.quantityMilli)),
     element("P_9A", formatMinor(line.unitNetMinor)),
     element("P_11", formatMinor(line.netMinor)),
-    element("P_12", P12_VALUE[line.vatRate]),
+    element("P_12", P12_VALUE[line.vatRate] ?? line.vatRate),
     ...(currency !== "PLN" && fxRateMicro
       ? [element("KursWaluty", (fxRateMicro / 1_000_000).toFixed(6))]
       : []),
@@ -872,7 +897,7 @@ function zamowienieWierszXml(
     element("P_9AZ", formatMinor(line.unitNetMinor)),
     element("P_11NettoZ", formatMinor(line.netMinor)),
     element("P_11VatZ", formatMinor(line.vatMinor)),
-    element("P_12Z", P12_VALUE[line.vatRate]),
+    element("P_12Z", P12_VALUE[line.vatRate] ?? line.vatRate),
     ...(line.gtuCode ? [element("GTUZ", line.gtuCode)] : []),
     ...(stanPrzed ? [element("StanPrzedZ", 1)] : []),
     "</ZamowienieWiersz>",

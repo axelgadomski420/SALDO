@@ -50,7 +50,11 @@ PZ z potwierdzonej faktury zakupowej i blokada duplikatu, blokada stanu
 ujemnego, zamówienie → ZAL z XML FA(3) i VAT marca → ROZ z VAT tylko od
 reszty w rejestrach kwietnia i blokada szkicu w podglądzie JPK, WZ i propozycja COGS Wn 731/Ma 330,
 dekretacja ZAL/ROZ przez 241, alert niskiego stanu SCOUT, granica
-tenanta) oraz P0-13 onboarding (świeża organizacja, kreator
+tenanta), e-commerce i OSS (połączenie Shopify bez poświadczeń jawnie
+nieskonfigurowane i polling 409, import fixture zamówienia DE B2C
+i deduplikacja, automatyzacja: faktura OSS 19% o brutto zamówienia,
+WZ/COGS, ewidencja OSS i dane VIU-DO, faktura OSS poza podglądem JPK,
+granica tenanta) oraz P0-13 onboarding (świeża organizacja, kreator
 z zapisywanym postępem i pomijaniem, import historycznych faktur CSV:
 podgląd, wszystko-albo-nic z Evidence ID, import częściowy, deduplikacja
 wobec bazy, faktura `imported` z zablokowaną wysyłką do KSeF, saldo

@@ -100,6 +100,18 @@
       SCOUT, zapasy w bilansie/twinie, UI /inventory PL/EN, import
       produktów CSV; bez ZaliczkaCzesciowa (ten sam miesiąc / wiele
       zaliczek na jednej ZAL), XML bez walidacji XSD
+- [x] Integracja e-commerce (migracja 0019, docs/ECOMMERCE.md):
+      połączenia Allegro/Shopify/WooCommerce z szyfrowanymi
+      poświadczeniami i jawnym statusem bez kluczy, import zamówień
+      z deduplikacją po zewnętrznym ID, faktura B2B/B2C (paragon /
+      faktura na żądanie), WZ i COGS z magazynu, prowizja kosztem
+      z dokumentem, rozliczenie wypłat propozycjami, webhooki HMAC
+      Shopify/Woo + polling (Allegro dziennik zdarzeń), synchronizacja
+      stanów kolejką OPERATOR z idempotencją i konfliktami, OSS/WSTO:
+      próg 42 000 zł, rejestr stawek UE ze źródłem i datą, ewidencja
+      i dane VIU-DO, WSTO_EE tylko poniżej progu, OSS poza JPK_V7;
+      bez żywych kont platform (właściciel), odświeżanie OAuth Allegro
+      i prowizje z Billing API poza zakresem
 - [ ] KSeF: sesje wsadowe, korekta zbiorcza, załączniki, tryb
       offline24/awaryjny, harmonogram synchronizacji
 - [x] Adapter bankowy w trybie odczytu: Salt Edge AIS v6 za interfejsem

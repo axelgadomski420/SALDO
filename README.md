@@ -200,6 +200,13 @@ faktury zaliczkowe ZAL i rozliczeniowe ROZ w FA(3) z korektami
 KOR_ZAL/KOR_ROZ i VAT okresów bez podwójnego liczenia — ekran
 /inventory, szczegóły w
 [docs/INVENTORY_ADVANCES.md](docs/INVENTORY_ADVANCES.md).
+E-commerce: połączenia Allegro/Shopify/WooCommerce z szyfrowanymi
+poświadczeniami (bez kluczy jawnie nieskonfigurowane), import zamówień
+z deduplikacją, faktura B2B/B2C z WZ i COGS, prowizje i rozliczenie
+wypłat, webhooki z podpisem HMAC, polling, synchronizacja stanów oraz
+OSS/WSTO (próg 42 000 zł, rejestr stawek UE ze źródłami, ewidencja
+i dane do VIU-DO, WSTO_EE tylko poniżej progu) — ekran /ecommerce,
+szczegóły w [docs/ECOMMERCE.md](docs/ECOMMERCE.md).
 Kolektyw domykają OPERATOR i LEARNING: OPERATOR wykonuje
 z kolejki wyłącznie bezpieczne operacje wewnętrzne (odświeżanie ustaleń,
 propozycje dekretacji, briefing, raport miesięczny, ocena prognoz, kursy

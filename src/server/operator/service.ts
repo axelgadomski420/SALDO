@@ -777,6 +777,56 @@ async function executeTask(
       }
       break;
     }
+    case "ecommerce-sync": {
+      const { listConnections, pollShopOrders, EcommerceError } = await import(
+        "@/server/ecommerce/service"
+      );
+      const connections = await listConnections(pool, organizationId);
+      const configured = connections.filter((c) => c.hasCredentials && c.status !== "disabled");
+      if (configured.length === 0) {
+        throw new BlockedTaskError(
+          "Żaden sklep nie ma poświadczeń — synchronizacja zamówień e-commerce zablokowana jawnie, nic nie pobrano.",
+        );
+      }
+      let imported = 0;
+      let duplicates = 0;
+      for (const connection of configured) {
+        try {
+          const report = await pollShopOrders(pool, {
+            organizationId,
+            actorUserId,
+            connectionId: connection.id,
+          });
+          imported += report.imported;
+          duplicates += report.duplicates;
+        } catch (error) {
+          if (error instanceof EcommerceError && error.status === 409) {
+            throw new BlockedTaskError(error.message);
+          }
+          throw error;
+        }
+      }
+      outcome = {
+        result: { connections: configured.length, imported, duplicates },
+        verifyNote: `Zweryfikowano: polling sklepów zakończony (nowe zamówienia ${imported}, duplikaty ${duplicates}).`,
+      };
+      break;
+    }
+    case "ecommerce-stock-sync": {
+      const { enqueueStockSync, processStockSync } = await import(
+        "@/server/ecommerce/service"
+      );
+      const enqueued = await enqueueStockSync(pool, {
+        organizationId,
+        actorUserId: "agent:operator",
+      });
+      const processed = await processStockSync(pool, organizationId);
+      outcome = {
+        result: { ...enqueued, ...processed },
+        verifyNote: `Synchronizacja stanów: zakolejkowano ${enqueued.queued}, wysłano ${processed.sent}, zablokowano ${processed.blocked}, konflikty ${processed.conflict}, błędy ${processed.failed}.`,
+      };
+      break;
+    }
     case "depreciation-monthly": {
       const { runDepreciation } = await import("@/server/assets/service");
       const period =

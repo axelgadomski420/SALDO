@@ -397,7 +397,7 @@ export default function InvoicesPage() {
           unit: line.unit ?? "",
           quantity: formatQuantityMilli(line.quantityMilli),
           unitNet: formatMinor(line.unitNetMinor),
-          vatRate: line.vatRate,
+          vatRate: line.vatRate as VatRate,
           productId: "",
         })),
       );

@@ -1600,6 +1600,7 @@ export async function loadRegisters(
            from sales_invoice_lines l
            join sales_invoices i on i.id = l.invoice_id
           where i.organization_id = $1
+            and i.vat_treatment <> 'oss'
             and ((i.document_type in ('invoice', 'advance', 'settlement')
                   and i.status in ('draft', 'sending', 'sent', 'accepted',
                                    'needs_reconciliation', 'imported'))

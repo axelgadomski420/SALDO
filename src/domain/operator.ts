@@ -30,6 +30,8 @@ export const OPERATOR_TASK_KINDS = [
   "purge-deleted",
   "pcafe-execute",
   "depreciation-monthly",
+  "ecommerce-sync",
+  "ecommerce-stock-sync",
 ] as const;
 
 export type OperatorTaskKind = (typeof OPERATOR_TASK_KINDS)[number];
@@ -57,6 +59,10 @@ export const OPERATOR_TASK_LABELS: Record<OperatorTaskKind, string> = {
     "Wykonanie zatwierdzonej operacji PCAFE z jednorazowym tokenem (mandat Etapu IV albo akceptacja człowieka)",
   "depreciation-monthly":
     "Miesięczne odpisy amortyzacyjne środków trwałych i propozycje dekretacji (księgowanie nadal wymaga człowieka albo mandatu)",
+  "ecommerce-sync":
+    "Pobieranie zamówień ze sklepów Allegro/Shopify/WooCommerce (polling; bez poświadczeń zadanie zablokowane jawnie)",
+  "ecommerce-stock-sync":
+    "Synchronizacja stanów magazynowych do platform sklepowych z kolejki (idempotencja, konflikty jawne)",
 };
 
 /** Kinds that must never run without a Stage IV mandate. */

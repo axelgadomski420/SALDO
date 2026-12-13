@@ -394,7 +394,9 @@ export async function loadTaxData(
                     then coalesce(advance_received_date, issue_date)
                     else coalesce(sale_date, issue_date) end)::text as date,
               coalesce(base_net_minor, net_minor) as net_minor,
-              coalesce(base_vat_minor, vat_minor) as vat_minor, status,
+              (case when vat_treatment = 'oss' then 0
+                    else coalesce(base_vat_minor, vat_minor) end) as vat_minor,
+              status,
               (case
                  when document_type = 'advance' then 0
                  when document_type = 'settlement'

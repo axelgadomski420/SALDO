@@ -884,7 +884,7 @@ interface CorrectionBeforeSnapshot {
   netMinor: number;
   vatMinor: number;
   grossMinor: number;
-  summaries: { vatRate: VatRate; netMinor: number; vatMinor: number }[];
+  summaries: { vatRate: string; netMinor: number; vatMinor: number }[];
 }
 
 function snapshotOf(
@@ -1171,7 +1171,7 @@ export async function createCorrection(
   const rootSnapshot = root.advance_snapshot as AdvanceSnapshot | null;
   // Effective incremental summaries: root document + effective corrections.
   const effectiveSummaries = (): VatSummary[] => {
-    const byRate = new Map<VatRate, { netMinor: number; vatMinor: number }>();
+    const byRate = new Map<string, { netMinor: number; vatMinor: number }>();
     const add = (summaries: readonly VatSummary[]) => {
       for (const summary of summaries) {
         const current = byRate.get(summary.vatRate) ?? { netMinor: 0, vatMinor: 0 };
@@ -1193,7 +1193,7 @@ export async function createCorrection(
     after: readonly VatSummary[],
     beforeSummaries: readonly VatSummary[],
   ): VatSummary[] => {
-    const byRate = new Map<VatRate, { netMinor: number; vatMinor: number }>();
+    const byRate = new Map<string, { netMinor: number; vatMinor: number }>();
     for (const summary of after) {
       byRate.set(summary.vatRate, { netMinor: summary.netMinor, vatMinor: summary.vatMinor });
     }
@@ -1831,7 +1831,7 @@ async function priorAdvances(
       order by created_at`,
     [organizationId, orderId],
   );
-  const byRate = new Map<VatRate, { netMinor: number; vatMinor: number }>();
+  const byRate = new Map<string, { netMinor: number; vatMinor: number }>();
   const refs: AdvanceInvoiceRef[] = [];
   const advanceIds: string[] = [];
   let netMinor = 0;
