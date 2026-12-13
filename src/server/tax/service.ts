@@ -1272,3 +1272,20 @@ export async function loadTaxContext(
     nextObligation,
   };
 }
+
+/** Full-year income data for annual PIT returns (JDG). */
+export async function annualIncomeData(
+  pool: Pool,
+  organizationId: string,
+  year: number,
+): Promise<IncomeData> {
+  const data = await loadTaxData(pool, organizationId);
+  return incomeData(data, {
+    period: `${year}-12`,
+    year,
+    startDate: `${year}-01-01`,
+    endDate: `${year}-12-31`,
+    lastMonth: `${year}-12`,
+    monthsElapsed: 12,
+  });
+}

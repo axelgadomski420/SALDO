@@ -612,6 +612,27 @@ const ORG_AREAS: readonly {
            order by fiscal_year`,
   },
   {
+    file: "data/annual-tax-returns.json",
+    sql: `select id, form, tax_year, status, version, parent_id,
+                 correction_reason, payload, approved_at, filed_at,
+                 upo_document_id, created_at
+            from annual_tax_returns where organization_id = $1
+           order by tax_year, form, version`,
+  },
+  {
+    file: "data/annual-tax-adjustments.json",
+    sql: `select id, form, tax_year, kind, category, amount_minor,
+                 justification, evidence_id, created_at
+            from annual_tax_adjustments where organization_id = $1
+           order by tax_year, created_at`,
+  },
+  {
+    file: "data/tax-losses.json",
+    sql: `select id, loss_year, source, amount_minor, deducted_minor,
+                 one_off_used, note, created_at
+            from tax_losses where organization_id = $1 order by loss_year`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

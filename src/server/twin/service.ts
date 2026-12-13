@@ -29,6 +29,7 @@ import { fixedAssetsNetMinor } from "@/server/assets/service";
 import { payrollContext } from "@/server/payroll/service";
 import { jpkReadiness } from "@/server/tax/jpk";
 import { statementReadiness } from "@/server/statements/service";
+import { annualReturnReadiness } from "@/server/tax/annual";
 import {
   loadLegalContext,
   loadScoutContext,
@@ -365,6 +366,9 @@ export async function loadTwinBundle(
 
   const extras: AgentExtras = {
     statements: await statementReadiness(pool, organizationId, asOf).catch(
+      () => null,
+    ),
+    annualTax: await annualReturnReadiness(pool, organizationId, asOf).catch(
       () => null,
     ),
     accounting: accountingContext,

@@ -4966,6 +4966,150 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   r = await bob.request(`/api/statements?organizationId=${stmtOrgId}&year=2025`);
   expectStatus(r, 404, "statements tenant boundary");
   ok("granica tenanta: obcy użytkownik nie widzi sprawozdań");
+
+  // Annual returns: company books -> CIT-8 with NKUP + loss -> XML ->
+  // owner MFA approval -> filed; JDG PIT-36L.
+  r = await stmtOwner.request("/api/tax/annual", {
+    method: "POST",
+    json: {
+      organizationId: stmtOrgId, action: "adjustment-add", form: "cit-8",
+      year: 2025, kind: "nkup", category: "representation",
+      amountMinor: 500000, justification: "Reprezentacja e2e",
+      evidenceId: "EV-2025-E2E",
+    },
+  });
+  expectStatus(r, 201, "CIT-8 NKUP adjustment");
+  r = await stmtOwner.request("/api/tax/annual", {
+    method: "POST",
+    json: {
+      organizationId: stmtOrgId, action: "adjustment-add", form: "cit-8",
+      year: 2025, kind: "advance-paid", category: "other",
+      amountMinor: 445000, justification: "Zaliczki CIT e2e",
+    },
+  });
+  expectStatus(r, 201, "CIT-8 advance adjustment");
+  r = await stmtOwner.request("/api/tax/annual", {
+    method: "POST",
+    json: {
+      organizationId: stmtOrgId, action: "loss-add", year: 2025,
+      lossYear: 2023, source: "other", amountMinor: 2000000,
+      deductedMinor: 0, note: "Strata e2e",
+    },
+  });
+  expectStatus(r, 201, "loss register entry");
+  r = await stmtOwner.request(
+    `/api/tax/annual?organizationId=${stmtOrgId}&form=cit-8&year=2025`,
+  );
+  expectStatus(r, 200, "CIT-8 preview");
+  // books 80k/20k, NKUP 5k -> income 65k, loss cap 10k -> base 55k,
+  // tax 19% = 10,450, advances 4,450 -> payable 6,000
+  assert.equal(r.data.preview.computation.summary.revenueMinor, 8000000);
+  assert.equal(r.data.preview.computation.summary.baseMinor, 5500000);
+  assert.equal(r.data.preview.computation.summary.taxMinor, 1045000);
+  assert.equal(r.data.preview.computation.summary.payableMinor, 600000);
+  assert.ok(
+    r.data.preview.computation.controls
+      .filter((c) => c.severity === "blocker")
+      .every((c) => c.ok),
+    "CIT-8 no blocking controls",
+  );
+  ok("CIT-8 z ksiąg spółki: NKUP i strata 50% dają dopłatę 6 000 zł");
+  r = await stmtOwner.request("/api/tax/annual", {
+    method: "POST",
+    json: { organizationId: stmtOrgId, action: "create", form: "cit-8", year: 2025 },
+  });
+  expectStatus(r, 201, "create CIT-8 draft");
+  const cit8Id = r.data.annualReturn.id;
+  r = await stmtOwner.request(
+    `/api/tax/annual?organizationId=${stmtOrgId}&id=${cit8Id}&format=xml`,
+  );
+  expectStatus(r, 200, "CIT-8 XML export");
+  assert.match(r.text, /CIT-8 \(34\)/);
+  assert.match(r.text, /<P_53>80000\.00<\/P_53>/);
+  assert.match(r.text, /<P_259>6000<\/P_259>/);
+  ok("XML e-Deklaracji CIT-8 z pozycjami P_53 i P_259");
+  r = await stmtOwner.request("/api/tax/annual", {
+    method: "POST",
+    json: { organizationId: stmtOrgId, action: "approve", id: cit8Id, mfaCode: "000000" },
+  });
+  expectStatus(r, 401, "CIT-8 approval requires MFA");
+  r = await stmtOwner.request("/api/tax/annual", {
+    method: "POST",
+    json: {
+      organizationId: stmtOrgId, action: "approve", id: cit8Id,
+      mfaCode: stmtRecovery[1],
+    },
+  });
+  expectStatus(r, 200, "CIT-8 approved with MFA");
+  assert.equal(r.data.annualReturn.status, "approved");
+  r = await stmtOwner.request("/api/tax/annual", {
+    method: "POST",
+    json: { organizationId: stmtOrgId, action: "mark-filed", id: cit8Id },
+  });
+  expectStatus(r, 200, "CIT-8 marked filed");
+  assert.equal(r.data.annualReturn.status, "filed");
+  ok("zatwierdzenie CIT-8 owner+MFA i oznaczenie złożenia");
+  r = await bob.request(`/api/tax/annual?organizationId=${stmtOrgId}&form=cit-8&year=2025`);
+  expectStatus(r, 404, "annual returns tenant boundary");
+  ok("granica tenanta: obcy użytkownik nie widzi deklaracji rocznych");
+
+  r = await stmtOwner.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "jdg", legalName: `E2E JDG Liniowy ${runId}`,
+      nip: randomNip(), taxRegime: "kpir",
+    },
+  });
+  expectStatus(r, 201, "create JDG for PIT-36L");
+  const jdgOrgId = r.data.organization.id;
+  await activateBillingIfFake(stmtOwner, jdgOrgId);
+  r = await stmtOwner.request("/api/tax/settings", {
+    method: "PUT",
+    json: {
+      organizationId: jdgOrgId,
+      settings: {
+        incomeTaxForm: "pit-flat", vatPayer: true, vatPeriod: "monthly",
+        incomeTaxPeriod: "monthly", zusVariant: "full",
+        zusSicknessInsurance: true, zusEmployer: false,
+        businessStartDate: "2024-01-01",
+      },
+    },
+  });
+  expectStatus(r, 200, "JDG flat tax settings");
+  r = await stmtOwner.request("/api/invoices", {
+    method: "POST",
+    json: {
+      organizationId: jdgOrgId,
+      sellerName: `E2E JDG Liniowy ${runId}`,
+      sellerNip: randomNip(),
+      sellerAddressLine1: "ul. Testowa 1, 00-001 Warszawa",
+      buyerName: "E2E Nabywca Sp. z o.o.",
+      buyerNip: "1234567883",
+      issueDate: "2025-06-15",
+      paymentDueDate: "2025-06-29",
+      lines: [
+        { name: "Usługa roczna", unit: "szt", quantityMilli: 1000, unitNetMinor: 10000000, vatRate: "23" },
+      ],
+    },
+  });
+  expectStatus(r, 201, "JDG 2025 invoice");
+  r = await stmtOwner.request("/api/tax/annual", {
+    method: "POST",
+    json: {
+      organizationId: jdgOrgId, action: "adjustment-add", form: "pit-36l",
+      year: 2025, kind: "zus-social", category: "other",
+      amountMinor: 1000000, justification: "Składki społeczne e2e",
+    },
+  });
+  expectStatus(r, 201, "PIT-36L ZUS adjustment");
+  r = await stmtOwner.request(
+    `/api/tax/annual?organizationId=${jdgOrgId}&year=2025`,
+  );
+  expectStatus(r, 200, "PIT-36L preview");
+  assert.equal(r.data.preview.computation.form, "pit-36l");
+  assert.equal(r.data.preview.computation.summary.revenueMinor, 10000000);
+  assert.equal(r.data.preview.computation.summary.taxMinor, 1710000);
+  ok("PIT-36L JDG: przychód 100 000 zł, ZUS 10 000 zł, podatek 17 100 zł");
 } else {
   console.log("skip - financial statements (ustaw SALDO_E2E_DATABASE_URL)");
 }

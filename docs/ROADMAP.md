@@ -76,6 +76,18 @@
       owner+MFA i korektami-wersjami, JDG bez atrapy, ACCOUNTANT/LEGAL
       i briefing, UI /statements PL/EN; bez podpisu i wysyłki KRS,
       XML bez walidacji XSD
+- [x] Deklaracje roczne CIT-8/PIT (migracja 0017,
+      docs/ANNUAL_TAX_RETURNS.md): CIT-8 z ksiąg z korektami NKUP
+      i dochodami zwolnionymi z uzasadnieniem/dowodem, CIT-8/O dane,
+      rejestr strat 5 lat/50%/jednorazowo 5 mln zł, stawka 9/19%
+      z weryfikacją małego podatnika, zaliczki z kalendarza/korekt;
+      PIT-36/PIT-36L/PIT-28 JDG z ZUS, ulgami PIT/O i PIT/B, ryczałt
+      per stawka; kontrole (okresy, sprawozdanie, zaliczki, straty
+      wygasające), XML e-Deklaracji strukturalny/HTML,
+      draft/approved/filed owner+MFA, korekty-wersje, UPO ręczne,
+      agent TAX i briefing, UI /taxes/annual PL/EN; bez wysyłki
+      e-Deklaracji, XML bez walidacji XSD, wspólne rozliczenie
+      małżonków poza zakresem
 - [ ] KSeF: sesje wsadowe, korekty zaliczkowe/rozliczające
       (KOR_ZAL/KOR_ROZ), korekta zbiorcza, załączniki, tryb offline24/
       awaryjny, harmonogram synchronizacji

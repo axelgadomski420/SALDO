@@ -185,6 +185,13 @@ przepływy, kontrole, zamknięcie roku, XML strukturalny MF,
 zatwierdzenie owner+MFA; podpis i KRS poza systemem) — ekran
 /statements, szczegóły w
 [docs/FINANCIAL_STATEMENTS.md](docs/FINANCIAL_STATEMENTS.md).
+Deklaracje roczne CIT-8 z ksiąg (korekty NKUP, dochody zwolnione,
+CIT-8/O, rejestr strat 5 lat/50%, stawka 9/19% z weryfikacją małego
+podatnika) oraz PIT-36/PIT-36L/PIT-28 dla JDG (ZUS, ulgi PIT/O,
+PIT/B), kontrole kompletności, XML e-Deklaracji strukturalny,
+zatwierdzenie owner+MFA; podpis i wysyłka poza systemem — ekran
+/taxes/annual, szczegóły w
+[docs/ANNUAL_TAX_RETURNS.md](docs/ANNUAL_TAX_RETURNS.md).
 Kolektyw domykają OPERATOR i LEARNING: OPERATOR wykonuje
 z kolejki wyłącznie bezpieczne operacje wewnętrzne (odświeżanie ustaleń,
 propozycje dekretacji, briefing, raport miesięczny, ocena prognoz, kursy

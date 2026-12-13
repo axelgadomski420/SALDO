@@ -128,6 +128,12 @@ export interface BriefingInput {
     readonly status: string | null;
     readonly blockers: number;
   } | null;
+  readonly annualTaxReadiness?: {
+    readonly form: string;
+    readonly year: number;
+    readonly deadline: string;
+    readonly status: string;
+  } | null;
   readonly reviewQueueCount: number;
   readonly needsReconciliationCount: number;
   /** Categories whose last-30d outflow grew vs the previous 30d. */
@@ -467,6 +473,16 @@ function attentionSection(input: BriefingInput): BriefingItem[] {
     items.push({
       text: phraseFor(input.language ?? "pl", "[LEGAL] {0} — termin {1}{2}. Informacja compliance, nie porada prawna; szczegóły na ekranie SCOUT i LEGAL.", translatePhrase(input.language ?? "pl", deadline.title), formatDateFor(input.language ?? "pl", deadline.dueDate), deadline.status === "overdue" ? phraseFor(input.language ?? "pl", "(przeterminowany)") : ""),
       severity: deadline.status === "overdue" ? "critical" : "warning",
+    });
+  }
+  if (input.annualTaxReadiness && input.annualTaxReadiness.status !== "filed") {
+    const at = input.annualTaxReadiness;
+    items.push({
+      text:
+        input.language === "en"
+          ? `[TAX] Annual return ${at.form.toUpperCase()} for ${at.year}: ${at.status}, filing deadline ${at.deadline}. Signing and e-Deklaracje filing happen outside SALDO.`
+          : `[TAX] Deklaracja roczna ${at.form.toUpperCase()} za ${at.year}: ${at.status}, termin złożenia ${at.deadline}. Podpis i wysyłka e-Deklaracji odbywają się poza SALDO.`,
+      severity: at.status === "missing" ? "warning" : "info",
     });
   }
   if (input.statementReadiness && input.statementReadiness.status !== "filed") {

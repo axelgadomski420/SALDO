@@ -42,7 +42,10 @@ i rollback), uczciwe statusy integracji
 i ponowne logowanie, sprawozdania finansowe (księgi roku spółki →
 sprawozdanie mikro z równoważącym się bilansem → XML MF → zatwierdzenie
 owner+MFA → oznaczenie złożenia KRS, granica tenanta; wymaga
-SALDO_E2E_DATABASE_URL do seedowania ksiąg) oraz P0-13 onboarding (świeża organizacja, kreator
+SALDO_E2E_DATABASE_URL do seedowania ksiąg), deklaracje roczne
+(księgi spółki → CIT-8 z NKUP i stratą → XML e-Deklaracji →
+zatwierdzenie owner+MFA → złożenie; JDG PIT-36L z ZUS; granica
+tenanta) oraz P0-13 onboarding (świeża organizacja, kreator
 z zapisywanym postępem i pomijaniem, import historycznych faktur CSV:
 podgląd, wszystko-albo-nic z Evidence ID, import częściowy, deduplikacja
 wobec bazy, faktura `imported` z zablokowaną wysyłką do KSeF, saldo

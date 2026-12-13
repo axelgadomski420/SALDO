@@ -193,6 +193,20 @@ export interface AgentExtras {
   readonly payroll?: PayrollAgentContext;
   /** Financial-statement readiness; absent for JDG without full books. */
   readonly statements?: StatementAgentContext | null;
+  /** Annual tax return readiness (CIT-8/PIT) for the TAX agent. */
+  readonly annualTax?: AnnualTaxAgentContext | null;
+}
+
+export interface AnnualTaxAgentContext {
+  readonly form: string;
+  readonly year: number;
+  readonly deadline: string;
+  readonly status: string;
+  readonly payableMinor: number | null;
+  readonly expiringLosses: readonly {
+    readonly lossYear: number;
+    readonly remainingMinor: number;
+  }[];
 }
 
 export interface StatementAgentContext {
@@ -903,6 +917,43 @@ export function taxFindings(
   return findings;
 }
 
+export function annualTaxFindings(
+  twin: DigitalTwin,
+  extras: AgentExtras,
+): FindingDraft[] {
+  const annual = extras.annualTax;
+  if (!annual || annual.status === "filed") return [];
+  const findings: FindingDraft[] = [];
+  const days = diffDays(twin.asOf, annual.deadline);
+  if (days <= 90) {
+    findings.push({
+      agentId: "tax",
+      type: "annual-return-readiness",
+      severity: days < 0 ? "critical" : days <= 30 ? "warning" : "info",
+      title: `Deklaracja roczna ${annual.form.toUpperCase()} za ${annual.year}: ${annual.status}`,
+      description: `Termin złożenia: ${annual.deadline}. Status w SALDO: ${annual.status}${annual.payableMinor !== null ? `, dopłata ${zl(annual.payableMinor)}` : ""}. Podpis i wysyłka e-Deklaracji odbywają się poza SALDO.`,
+      evidence: [],
+      recommendation:
+        "Otwórz ekran Deklaracje roczne: uzupełnij korekty NKUP/ulgi i zaliczki, zatwierdź z MFA, wyeksportuj XML i wgraj UPO po złożeniu.",
+      dedupeKey: `tax:annual:${annual.form}:${annual.year}:${annual.status}`,
+    });
+  }
+  for (const loss of annual.expiringLosses) {
+    findings.push({
+      agentId: "tax",
+      type: "loss-expiring",
+      severity: "warning",
+      title: `Strata z ${loss.lossYear} r. wygasa po rozliczeniu za ${annual.year} r.`,
+      description: `Pozostała do odliczenia strata: ${zl(loss.remainingMinor)}. Odliczenie jest możliwe w 5 kolejnych latach, co do zasady do 50% straty rocznie albo jednorazowo do 5 mln zł.`,
+      evidence: [],
+      recommendation:
+        "Sprawdź w rejestrze strat, czy tegoroczny dochód pozwala odliczyć stratę przed wygaśnięciem.",
+      dedupeKey: `tax:loss-expiring:${loss.lossYear}`,
+    });
+  }
+  return findings;
+}
+
 /**
  * SALDO ACCOUNTANT: posting queue hygiene, unposted documents, period
  * closing, overdue settlements and VAT register consistency. The agent
@@ -1423,7 +1474,7 @@ export function runAgentRules(
     case "guardian":
       return guardianFindings(twin, extras);
     case "tax":
-      return taxFindings(twin, extras);
+      return [...taxFindings(twin, extras), ...annualTaxFindings(twin, extras)];
     case "accountant":
       return accountantFindings(twin, extras);
     case "ngo":

@@ -980,6 +980,9 @@ async function anonymizeAuditChain(
 }
 
 const HELD_TABLE_DELETES: readonly string[] = [
+  "annual_tax_returns",
+  "annual_tax_adjustments",
+  "tax_losses",
   "financial_statements",
   "statement_year_closings",
   "statement_account_mappings",
@@ -1220,6 +1223,10 @@ async function purgeOrganization(
         ["fixed_asset_inventories", "completed_by"],
         ["tax_obligations", "completed_by"],
         ["onboarding_imports", "created_by"],
+        ["annual_tax_returns", "prepared_by"],
+        ["annual_tax_returns", "approved_by"],
+        ["annual_tax_adjustments", "created_by"],
+        ["tax_losses", "created_by"],
         ["financial_statements", "prepared_by"],
         ["financial_statements", "approved_by"],
         ["statement_year_closings", "created_by"],
