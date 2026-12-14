@@ -68,7 +68,16 @@ ustawieniach organizacji/fakturze, agregacja REGON + biała lista
 rejestrami i alertami GUARDIAN; migracja 0046,
 docs/NIP_GUS_VERIFICATION.md; środowisko testowe GUS zweryfikowane
 na żywo 2026-12-14, produkcja IMPLEMENTED_BUT_UNVERIFIED bez
-klucza właściciela) i tożsamości wizualne profili
+klucza właściciela), PODTYPY FOUNDATION: fundacja rodzinna
+(beneficjenci z grupą podatkową i proporcją mienia, spis mienia,
+fundusz założycielski min. 100 000 zł, świadczenia z CIT 15%
+art. 24q i PIT 0/10/15% wg grup policzonym co do grosza, audyt
+co 4 lata, katalog działalności art. 5 z ostrzeżeniem 25%),
+fundacje zwykłe i stowarzyszenia (składki członkowskie) — podtypy
+w ramach jednego profilu FOUNDATION bez zmiany ceny, OPP jako
+cecha; migracja 0048, docs/FAMILY_FOUNDATION_NGO.md; stawka 19%
+od 2027 świadomie niezakodowana (ustawa podpisana, nieogłoszona
+w Dz.U. na dzień weryfikacji) i tożsamości wizualne profili
 (akcent/ikona/etykieta per PRIVATE/JDG/COMPANY/FOUNDATION,
 pasek profilu, poziomy autonomii 0–5 z kolorem i nazwą,
 kontrasty AA w testach; docs/PROFILE_THEMES.md),
@@ -85,3 +94,11 @@ i JustSend), IDENTITY usługi państwowe (mojeID/mObywatel/e-dowód
 po umowie), POST OFFICE i e-Doręczenia (umowy), GRANT INTELLIGENCE
 (wyszukiwanie konkursów), płatności PIS,
 wyszukiwanie semantyczne pamięci (embeddingi).
+
+Uzupełnienie braków kodowych (migracja 0047, 2026-12-14):
+moduły operacyjne z docs/OPERATIONS_MODULES.md — rezerwacje
+budżetu AI, egzekwowanie kontraktów agentów, reaper zadań,
+skan AV uploadów, retencja z jobem i panelem admina, rejestr
+naruszeń RODO 72 h, month-close, raport tygodniowy, aktywacja
+per profil; parametry podatkowe 2027 częściowo (ogłoszone),
+F-11C twardy limit ulgi na dziecko.

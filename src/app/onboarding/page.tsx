@@ -216,6 +216,7 @@ export default function OnboardingPage() {
 
   // Create-organization form (first run, no organization yet).
   const [newKind, setNewKind] = useState("jdg");
+  const [newNgoSubtype, setNewNgoSubtype] = useState("foundation");
   const [newName, setNewName] = useState("");
   const [newNip, setNewNip] = useState("");
   const [newRegime, setNewRegime] = useState("kpir");
@@ -365,6 +366,20 @@ export default function OnboardingPage() {
           language: newLanguage,
         }),
       });
+      if (newKind === "ngo") {
+        // Podtyp w ramach jednego profilu FOUNDATION — bez nowego profilu.
+        await fetchJson(
+          `/api/foundation?organizationId=${encodeURIComponent(data.organization.id)}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              action: "profile",
+              subtype: newNgoSubtype,
+            }),
+          },
+        ).catch(() => undefined);
+      }
       setOrganizations((prev) => [...prev, data.organization]);
       setOrganizationId(data.organization.id);
       await loadState(data.organization.id);
@@ -530,6 +545,17 @@ export default function OnboardingPage() {
               <option value="ngo">{KIND_LABELS.ngo}</option>
             </select>
           </label>
+          {newKind === "ngo" && (
+            <label className="field">
+              <span>{ph("Podtyp organizacji (profil FOUNDATION)")}</span>
+              <select value={newNgoSubtype} onChange={(e) => setNewNgoSubtype(e.target.value)}>
+                <option value="foundation">{ph("Fundacja")}</option>
+                <option value="family_foundation">{ph("Fundacja rodzinna")}</option>
+                <option value="association_registered">{ph("Stowarzyszenie rejestrowe")}</option>
+                <option value="association_ordinary">{ph("Stowarzyszenie zwykłe")}</option>
+              </select>
+            </label>
+          )}
           <label className="field">
             <span>{ph("Nazwa")}</span>
             <input required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={ph("np. Jan Kowalski Usługi IT")} />

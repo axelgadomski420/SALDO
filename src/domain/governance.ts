@@ -17,6 +17,7 @@ export type GovernanceBodyKind =
   | "foundation_council"
   | "audit_committee"
   | "founder"
+  | "beneficiaries_assembly"
   | "other";
 
 export const GOVERNANCE_BODY_LABELS_PL: Record<GovernanceBodyKind, string> = {
@@ -27,6 +28,7 @@ export const GOVERNANCE_BODY_LABELS_PL: Record<GovernanceBodyKind, string> = {
   foundation_council: "Rada fundacji",
   audit_committee: "Komisja rewizyjna",
   founder: "Fundator",
+  beneficiaries_assembly: "Zgromadzenie beneficjentów",
   other: "Inny organ",
 };
 
@@ -41,6 +43,8 @@ export type ResolutionSubjectKind =
   | "shareholder_loan"
   | "annual_report"
   | "representation"
+  | "benefit_decision"
+  | "family_audit"
   | "other";
 
 export const RESOLUTION_SUBJECT_LABELS_PL: Record<ResolutionSubjectKind, string> = {
@@ -54,6 +58,8 @@ export const RESOLUTION_SUBJECT_LABELS_PL: Record<ResolutionSubjectKind, string>
   shareholder_loan: "Pożyczka wspólnika",
   annual_report: "Sprawozdanie roczne fundacji",
   representation: "Reprezentacja",
+  benefit_decision: "Świadczenie na rzecz beneficjenta fundacji rodzinnej",
+  family_audit: "Audyt fundacji rodzinnej",
   other: "Inna uchwała",
 };
 

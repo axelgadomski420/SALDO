@@ -513,6 +513,7 @@ export const PROFILE_DASHBOARDS: Record<ProfileId, readonly DashboardSection[]> 
   FOUNDATION: [
     { id: "grants", titlePl: "Granty i projekty", href: "/ngo", emptyNextStepPl: "Dodaj pierwszy projekt grantowy z budżetem." },
     { id: "firewall", titlePl: "Grant Firewall", href: "/ngo", emptyNextStepPl: "Oznacz środki ograniczone, aby oddzielić je od wolnej gotówki." },
+    { id: "family-foundation", titlePl: "Fundacja rodzinna, podtypy i składki", href: "/foundation", emptyNextStepPl: "Wybierz podtyp organizacji i dodaj beneficjentów albo składki członkowskie." },
     { id: "ledger", titlePl: "Księgowość fundacji", href: "/accounting", emptyNextStepPl: "Wgraj dokumenty kosztowe projektów." },
     { id: "reporting", titlePl: "Sprawozdawczość", href: "/statements", emptyNextStepPl: "Przygotuj sprawozdanie wariantu NGO." },
     { id: "cases", titlePl: "Sprawy", href: "/cases", emptyNextStepPl: "Opisz sprawę w COMMAND CENTER." },

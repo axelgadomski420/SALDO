@@ -209,8 +209,12 @@ r = await alice.request("/api/documents", {
 });
 expectStatus(r, 201, "upload pdf");
 assert.match(r.data.document.evidenceId, /^EV-\d{4}-[0-9A-Z-]{19}$/);
+// SEC-06: środowisko e2e działa z polityką AV_UNSCANNED_POLICY=
+// accept_flagged i bez skanera — dokument jest jawnie oznaczony jako
+// przyjęty bez skanu, nigdy jako czysty po skanie.
+assert.equal(r.data.document.avScanStatus, "accepted_unscanned");
 const documentId = r.data.document.id;
-ok(`upload PDF przyjęty, Evidence ID ${r.data.document.evidenceId}`);
+ok(`upload PDF przyjęty, Evidence ID ${r.data.document.evidenceId}, status AV: accepted_unscanned (SEC-06)`);
 
 r = await alice.request("/api/documents", {
   method: "POST",
@@ -6750,9 +6754,13 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   });
   expectStatus(r, 201, "child relief");
   assert.equal(r.data.calculation.taxBaseMinor, 6798400);
-  assert.equal(r.data.calculation.childReliefMinor, 111204);
+  // F-11C: dochód 67 984 zł > limit 56 000 zł dla jednego dziecka przy
+  // rozliczeniu indywidualnym (art. 27f ust. 1 i 2a) — ulga jest
+  // twardo zablokowana, a nie tylko oznaczona ostrzeżeniem.
+  assert.equal(r.data.calculation.childReliefMinor, 0);
+  assert.equal(r.data.calculation.childReliefBlocked, true);
   assert.ok(r.data.calculation.overpaymentMinor > 0);
-  ok("PIT-37: dwóch pracodawców, ulga na dziecko, nadpłata co do grosza");
+  ok("PIT-37: dwóch pracodawców, ulga na jedno dziecko zablokowana limitem dochodu (F-11C), nadpłata co do grosza");
 
   r = await pitUser.request(
     `/api/personal-tax?organizationId=${pitOrgId}&id=${pitReturnId}&format=xml`,
@@ -8826,7 +8834,223 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
       "disabled announcement hidden",
     );
     ok("ADMIN: komunikat systemowy opublikowany, widoczny i wyłączony dopiero po potwierdzeniu z powodem");
+
+    // Produkcja — uzupełnienie braków (migracja 0047): retencja
+    // dry-run w panelu admina, rejestr naruszeń RODO 72 h,
+    // month-close i aktywacja per profil.
+    r = await panelAdmin.request("/api/admin/actions", {
+      method: "POST",
+      json: { action: "retention-dry-run" },
+    });
+    expectStatus(r, 200, "retention dry-run");
+    assert.ok(Array.isArray(r.data.results) && r.data.results.length >= 5, "retention categories reported");
+    assert.ok(r.data.results.every((c) => c.deleted === 0), "dry-run deletes nothing");
+    ok("GAPS: retencja dry-run w panelu admina liczy kategorie i niczego nie usuwa");
+
+    r = await panelAdmin.request("/api/admin/actions", {
+      method: "POST",
+      json: { action: "retention-execute" },
+    });
+    expectStatus(r, 400, "retention execute requires confirmation");
+    ok("GAPS: wykonanie retencji bez potwierdzenia i powodu odrzucone (akcja niebezpieczna)");
+
+    r = await panelUser.request("/api/privacy/breaches", {
+      method: "POST",
+      json: {
+        organizationId: panelOrgId, title: `E2E incydent ${runId}`,
+        description: "Testowy wpis rejestru naruszeń", detectedAt: "2026-12-10T10:00:00Z",
+      },
+    });
+    expectStatus(r, 201, "breach incident create");
+    const breachId = r.data.incident.id;
+    assert.equal(r.data.incident.deadlineAt.slice(0, 10), "2026-12-13");
+    r = await panelUser.request(`/api/privacy/breaches?organizationId=${panelOrgId}`);
+    expectStatus(r, 200, "breach incident list");
+    assert.ok(r.data.incidents.some((i) => i.id === breachId), "incident listed");
+    r = await panelUser.request("/api/privacy/breaches", {
+      method: "PATCH",
+      json: { organizationId: panelOrgId, incidentId: breachId, status: "notified", riskLevel: "low" },
+    });
+    expectStatus(r, 400, "breach notified without high risk rejected");
+    r = await panelUser.request("/api/privacy/breaches", {
+      method: "PATCH",
+      json: { organizationId: panelOrgId, incidentId: breachId, status: "notified", riskLevel: "high" },
+    });
+    expectStatus(r, 200, "breach notified with high risk");
+    ok("GAPS: rejestr naruszeń RODO — termin 72 h liczony, zgłoszenie wymaga oceny ryzyka high");
+
+    r = await panelUser.request(`/api/operations/month-close?organizationId=${panelOrgId}&period=2026-11`);
+    expectStatus(r, 200, "month-close checklist");
+    assert.equal(r.data.checklist.items.length, 6);
+    assert.equal(typeof r.data.checklist.readyToClose, "boolean");
+    r = await panelUser.request(`/api/operations/activation?organizationId=${panelOrgId}`);
+    expectStatus(r, 200, "activation checklist");
+    assert.ok(r.data.checklist.profile, "activation profile present");
+    assert.ok(r.data.checklist.items.length >= 5, "activation steps present");
+    ok("GAPS: month-close one-click i adaptacyjna aktywacja per profil z rzeczywistych danych");
   }
+}
+
+// 5h. FOUNDATION SUBTYPES: fundacja rodzinna w ramach profilu FOUNDATION
+//     (bez nowego profilu): beneficjenci, spis mienia, swiadczenie z
+//     wyliczeniem CIT/PIT co do grosza, alert audytu co 4 lata, skladki
+//     stowarzyszenia po zmianie podtypu.
+{
+  const frNip = randomNip();
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "ngo",
+      legalName: `E2E Fundacja Rodzinna ${runId}`,
+      nip: frNip,
+      taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create family foundation organization");
+  const frOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, frOrgId);
+  const frQ = `organizationId=${frOrgId}`;
+
+  r = await alice.request(`/api/foundation?${frQ}`, {
+    method: "POST",
+    json: {
+      action: "profile",
+      subtype: "family_foundation",
+      registrationDate: "2023-06-01",
+      statutoryAuditRequired: false,
+    },
+  });
+  expectStatus(r, 200, "set family foundation subtype");
+  ok("FR: podtyp fundacja rodzinna ustawiony w profilu FOUNDATION (bez nowego profilu)");
+
+  r = await alice.request(`/api/foundation?${frQ}`, {
+    method: "POST",
+    json: {
+      action: "asset",
+      name: "Środki pieniężne na fundusz",
+      kind: "cash",
+      valueMinor: 10000000,
+      contributedBy: "Jan Fundator",
+      contributionDate: "2023-06-01",
+      coversFoundingFund: true,
+    },
+  });
+  expectStatus(r, 201, "add founding asset");
+
+  r = await alice.request(`/api/foundation?${frQ}`, {
+    method: "POST",
+    json: {
+      action: "beneficiary",
+      fullName: "Anna Fundatorowa",
+      taxGroup: "zero",
+      relationship: "małżonka fundatora",
+      proportionBps: 10000,
+      shareBps: 5000,
+    },
+  });
+  expectStatus(r, 201, "add beneficiary");
+  const frBeneficiaryId = r.data.id;
+
+  r = await alice.request(`/api/foundation?${frQ}`);
+  expectStatus(r, 200, "get foundation");
+  assert.equal(r.data.subtype, "family_foundation");
+  assert.equal(r.data.foundingFund.met, true, "fundusz założycielski 100 000 zł pokryty");
+  assert.equal(r.data.auditDueDate, "2027-06-01", "audyt co 4 lata od rejestracji");
+  assert.ok(
+    r.data.obligations.some((o) => o.kind === "family_foundation_audit"),
+    "obowiązek audytu na liście",
+  );
+  ok("FR: fundusz założycielski spełniony, termin audytu 2027-06-01 w obowiązkach");
+
+  r = await alice.request(`/api/foundation?${frQ}`, {
+    method: "POST",
+    json: {
+      action: "benefit",
+      beneficiaryId: frBeneficiaryId,
+      kind: "benefit",
+      benefitDate: "2026-03-15",
+      amountMinor: 10000000,
+      status: "planned",
+    },
+  });
+  expectStatus(r, 201, "add benefit");
+  // 100 000 zł, grupa zero, proporcja 100%: CIT 15 000 zł, PIT 0, wpłata do 20.04.2026
+  assert.equal(r.data.calculation.citMinor, 1500000, "CIT 15% co do grosza");
+  assert.equal(r.data.calculation.pitMinor, 0, "PIT grupy zero = 0");
+  assert.equal(r.data.calculation.taxDueDate, "2026-04-20");
+  ok("FR: świadczenie 100 000 zł — CIT 15 000 zł, PIT 0 zł, termin 2026-04-20");
+
+  r = await alice.request(`/api/foundation?${frQ}`, {
+    method: "POST",
+    json: {
+      action: "benefit-plan",
+      beneficiaryId: frBeneficiaryId,
+      benefitDate: "2026-03-15",
+      amountMinor: 10000000,
+    },
+  });
+  expectStatus(r, 200, "benefit plan");
+  assert.ok(
+    r.data.scenarios.some((s) => s.key === "next_year" && s.result === null),
+    "scenariusz 2027 bez reguł — jawny brak",
+  );
+  ok("FR: planowanie scenariuszy — rok 2027 jawnie bez zweryfikowanych reguł");
+
+  r = await alice.request(`/api/foundation?${frQ}`, {
+    method: "POST",
+    json: {
+      action: "benefit",
+      beneficiaryId: frBeneficiaryId,
+      kind: "benefit",
+      benefitDate: "2027-02-01",
+      amountMinor: 1000000,
+      status: "planned",
+    },
+  });
+  expectStatus(r, 422, "benefit 2027 rejected without verified rules");
+  ok("FR: świadczenie w 2027 odrzucone — brak ogłoszonych reguł, zero ekstrapolacji");
+
+  r = await alice.request("/api/governance", {
+    method: "POST",
+    json: {
+      organizationId: frOrgId,
+      action: "body",
+      kind: "beneficiaries_assembly",
+      name: "Zgromadzenie beneficjentów",
+      termYears: null,
+    },
+  });
+  expectStatus(r, 201, "beneficiaries assembly body");
+  ok("FR: zgromadzenie beneficjentów działa jako organ governance");
+
+  const listResponse = await alice.request(
+    `/api/foundation?${frQ}&document=beneficiary-list`,
+  );
+  expectStatus(listResponse, 200, "beneficiary list document");
+  assert.match(listResponse.text, /Anna Fundatorowa/, "lista zawiera beneficjenta");
+  ok("FR: lista beneficjentów generowana jako dokument");
+
+  // Zmiana podtypu na stowarzyszenie: skladki czlonkowskie w tym samym profilu.
+  r = await alice.request(`/api/foundation?${frQ}`, {
+    method: "POST",
+    json: { action: "profile", subtype: "association_registered" },
+  });
+  expectStatus(r, 200, "switch subtype to association");
+  r = await alice.request(`/api/foundation?${frQ}`, {
+    method: "POST",
+    json: {
+      action: "dues",
+      memberName: "Piotr Członek",
+      periodYear: 2026,
+      amountMinor: 12000,
+      paidDate: "2026-01-15",
+    },
+  });
+  expectStatus(r, 201, "add membership dues");
+  r = await alice.request(`/api/foundation?${frQ}`);
+  assert.equal(r.data.duesTotals.paidMinor, 12000);
+  assert.equal(r.data.duesTotals.unpaidMinor, 0);
+  ok("FR: stowarzyszenie po zmianie podtypu — składki członkowskie ewidencjonowane");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

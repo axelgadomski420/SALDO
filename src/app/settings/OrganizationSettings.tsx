@@ -9,6 +9,7 @@ import { useT } from "../i18n-client";
 interface Organization {
   id: string;
   legalName: string;
+  kind?: string;
   nip?: string | null;
   role: string;
   baseCurrency?: string;
@@ -41,6 +42,33 @@ export default function OrganizationSettings() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [gusPreview, setGusPreview] = useState<GusOrgPreview | null>(null);
+  const [ngoSubtype, setNgoSubtype] = useState("foundation");
+
+  async function loadSubtype(orgId: string) {
+    const response = await fetch(`/api/foundation?organizationId=${encodeURIComponent(orgId)}`);
+    const data = (await response.json().catch(() => ({}))) as { subtype?: string };
+    if (response.ok && data.subtype) setNgoSubtype(data.subtype);
+  }
+
+  async function saveSubtype() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/foundation?organizationId=${encodeURIComponent(organizationId)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "profile", subtype: ngoSubtype }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(data.error ?? t("common.error"));
+      setNotice(ph("Zapisano podtyp organizacji (profil FOUNDATION)."));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("common.error"));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const selectedOrg = organizations.find((o) => o.id === organizationId);
 
@@ -142,6 +170,7 @@ export default function OrganizationSettings() {
         const first = orgs[0]?.id ?? "";
         setOrganizationId(first);
         await loadSettings(first);
+        if (orgs[0]?.kind === "ngo") await loadSubtype(first);
       })
       .catch((e: Error) => setError(e.message));
   }, [loadSettings]);
@@ -186,6 +215,8 @@ export default function OrganizationSettings() {
                 void loadSettings(e.target.value).catch((err: Error) =>
                   setError(err.message),
                 );
+                const org = organizations.find((o) => o.id === e.target.value);
+                if (org?.kind === "ngo") void loadSubtype(e.target.value);
               }}
             >
               {organizations.map((org) => (
@@ -211,6 +242,23 @@ export default function OrganizationSettings() {
           <button className="button" type="button" disabled={busy} onClick={() => void save()}>
             {t("settings.save")}
           </button>
+          {selectedOrg?.kind === "ngo" && (
+            <div>
+              <h3>{ph("Podtyp organizacji (profil FOUNDATION)")}</h3>
+              <label className="field">
+                <span>{ph("Podtyp")}</span>
+                <select value={ngoSubtype} onChange={(e) => setNgoSubtype(e.target.value)}>
+                  <option value="foundation">{ph("Fundacja")}</option>
+                  <option value="family_foundation">{ph("Fundacja rodzinna")}</option>
+                  <option value="association_registered">{ph("Stowarzyszenie rejestrowe")}</option>
+                  <option value="association_ordinary">{ph("Stowarzyszenie zwykłe")}</option>
+                </select>
+              </label>
+              <button className="button" type="button" disabled={busy} onClick={() => void saveSubtype()}>
+                {ph("Zapisz podtyp")}
+              </button>
+            </div>
+          )}
           <div>
             <h3>{ph("Dane rejestrowe z GUS REGON")}</h3>
             <p>

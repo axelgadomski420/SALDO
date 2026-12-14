@@ -66,6 +66,7 @@ export default async function HomePage() {
           <a href="/statements">{translatePhrase(languageOf(locale), "Sprawozdania finansowe")}</a>
           <a href="/taxes/annual">{translatePhrase(languageOf(locale), "Deklaracje roczne")}</a>
           <a href="/ngo">SALDO FOUNDATION</a>
+          <a href="/foundation">{translatePhrase(languageOf(locale), "Fundacja rodzinna i podtypy")}</a>
           <a href="/agents">{tr("nav.agents")}</a>
           <a href="/strategy">{tr("nav.strategy")}</a>
           <a href="/scout-legal">{translatePhrase(languageOf(locale), "SCOUT i LEGAL")}</a>

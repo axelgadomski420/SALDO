@@ -3216,3 +3216,181 @@ alter table counterparty_verifications
   add constraint counterparty_verifications_source_check
   check (source in ('mf-white-list', 'vies', 'gus-bir', 'krs',
                     'nip-checksum', 'ceidg', 'combined'));
+-- 0047: Uzupełnienie braków kodowych z audytu produkcyjnego
+-- (docs/PRODUCTION_GAPS_AUDIT.md): rezerwacje budżetu AI (F-03),
+-- status skanowania AV dokumentów (SEC-06), przebiegi retencji,
+-- rejestr naruszeń RODO (72 h), raporty wartości tygodniowej.
+
+-- F-03: rezerwacja kosztu AI PRZED wywołaniem dostawcy. Rezerwacja
+-- zajmuje budżet na czas wywołania (TTL), potem jest rozliczana
+-- faktycznym kosztem albo zwalniana; wygasłe rezerwacje nie blokują
+-- budżetu. Dzięki temu równoległe wywołania nie przekroczą limitu.
+create table ai_budget_reservations (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id) on delete cascade,
+  estimated_cost_micro_usd bigint not null check (estimated_cost_micro_usd >= 0),
+  actual_cost_micro_usd bigint,
+  status text not null default 'reserved'
+    check (status in ('reserved', 'settled', 'released', 'expired')),
+  expires_at timestamptz not null,
+  settled_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index ai_budget_reservations_active_idx
+  on ai_budget_reservations (organization_id, status, expires_at);
+
+-- SEC-06: wynik skanowania antywirusowego dokumentu. Brak
+-- skonfigurowanego skanera = status 'not_configured' (jawny, nigdy
+-- 'clean'); zainfekowany plik dostaje status dokumentu 'rejected'
+-- (kwarantanna: bajty nie trafiają do dalszego przetwarzania).
+alter table documents
+  add column av_scan_status text not null default 'not_configured'
+    check (av_scan_status in
+      ('not_configured', 'pending', 'clean', 'infected', 'error', 'accepted_unscanned')),
+  add column av_scanned_at timestamptz,
+  add column av_engine text,
+  add column av_detail text;
+
+-- Retencja w praktyce: przebieg joba czyszczącego (dry-run albo
+-- wykonanie) z podsumowaniem per kategoria. Kategorie objęte aktywnym
+-- legal hold nigdy nie są czyszczone — hold wygrywa zawsze.
+create table retention_runs (
+  id uuid primary key default gen_random_uuid(),
+  mode text not null check (mode in ('dry_run', 'execute')),
+  initiated_by uuid references users(id) on delete set null,
+  trigger text not null default 'manual'
+    check (trigger in ('manual', 'scheduler')),
+  summary jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+-- Rejestr naruszeń ochrony danych (RODO art. 33): incydent ze statusem
+-- oceny ryzyka i terminem 72 h od wykrycia. SALDO liczy termin
+-- i oznacza przekroczenia; zgłoszenie do UODO pozostaje decyzją
+-- i działaniem właściciela/administratora (brak wysyłki z systemu).
+create table gdpr_breach_incidents (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id) on delete cascade,
+  title text not null,
+  description text not null default '',
+  detected_at timestamptz not null default now(),
+  deadline_at timestamptz not null,
+  status text not null default 'detected'
+    check (status in ('detected', 'assessing', 'notified', 'no_notification_needed', 'closed')),
+  risk_level text not null default 'unknown'
+    check (risk_level in ('unknown', 'low', 'high')),
+  data_categories text not null default '',
+  subjects_count integer,
+  reported_by uuid references users(id) on delete set null,
+  resolution_note text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index gdpr_breach_incidents_org_idx
+  on gdpr_breach_incidents (organization_id, detected_at desc);
+
+-- Tygodniowy raport wartości SALDO dla właściciela organizacji:
+-- jeden raport na organizację i tydzień ISO, generowany z prawdziwych
+-- danych (zadania, ustalenia, dokumenty, terminy), kanał: powiadomienie
+-- + ten rekord jako dowód wygenerowania.
+create table weekly_value_reports (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id) on delete cascade,
+  week_start date not null,
+  summary jsonb not null,
+  created_at timestamptz not null default now(),
+  unique (organization_id, week_start)
+);
+
+-- Podtypy profilu FOUNDATION i fundacja rodzinna (migration 0048 snapshot).
+create table ngo_profiles (
+  organization_id uuid primary key references organizations(id),
+  subtype text not null default 'foundation'
+    check (subtype in ('foundation', 'family_foundation',
+      'association_registered', 'association_ordinary')),
+  registration_date date,
+  statutory_audit_required boolean not null default false,
+  last_audit_date date,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table family_beneficiaries (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  full_name text not null,
+  tax_group text not null
+    check (tax_group in ('founder', 'zero', 'one', 'two', 'other')),
+  relationship text,
+  proportion_bps integer not null default 0
+    check (proportion_bps between 0 and 10000),
+  share_bps integer check (share_bps is null or share_bps between 0 and 10000),
+  status text not null default 'active'
+    check (status in ('active', 'removed')),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index family_beneficiaries_org_idx
+  on family_beneficiaries (organization_id, status);
+create unique index family_beneficiaries_id_org_unique
+  on family_beneficiaries (id, organization_id);
+
+create table family_assets (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  name text not null,
+  kind text not null
+    check (kind in ('cash', 'real_estate', 'shares', 'securities', 'other')),
+  value_minor bigint not null check (value_minor > 0),
+  contributed_by text not null,
+  contribution_date date not null,
+  covers_founding_fund boolean not null default false,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now()
+);
+create index family_assets_org_idx
+  on family_assets (organization_id, contribution_date);
+
+create table family_benefits (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  beneficiary_id uuid not null,
+  kind text not null default 'benefit'
+    check (kind in ('benefit', 'dissolution', 'hidden_profit')),
+  benefit_date date not null,
+  amount_minor bigint not null check (amount_minor > 0),
+  tax_group_snapshot text not null,
+  proportion_bps_snapshot integer not null,
+  cit_rate_bps integer not null,
+  cit_minor bigint not null,
+  pit_preferred_minor bigint not null,
+  pit_preferred_rate_bps integer not null,
+  pit_standard_minor bigint not null,
+  pit_minor bigint not null,
+  tax_due_date date not null,
+  rules_version text not null,
+  legal_basis text not null,
+  status text not null default 'planned'
+    check (status in ('planned', 'paid')),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  foreign key (beneficiary_id, organization_id)
+    references family_beneficiaries (id, organization_id)
+);
+create index family_benefits_org_idx
+  on family_benefits (organization_id, benefit_date desc);
+
+create table ngo_dues (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id),
+  member_name text not null,
+  period_year integer not null check (period_year between 1990 and 2100),
+  amount_minor bigint not null check (amount_minor > 0),
+  paid_date date,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now()
+);
+create index ngo_dues_org_idx
+  on ngo_dues (organization_id, period_year, member_name);
