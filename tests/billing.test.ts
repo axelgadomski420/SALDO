@@ -28,29 +28,29 @@ import { createFakeStripe } from "./helpers/fake-stripe.mjs";
 
 const DAY = 24 * 3600_000;
 
-test("PRO pricing 2026-12-14: gross personal/company, net JDG/NGO pending", () => {
+test("PRO pricing 3.0: all four profiles gross 99/149/499/499", () => {
   assert.deepEqual(
     PLANS.map((p) => [p.id, p.priceBasis, p.monthlyNet.minor, p.monthlyGross.minor]),
     [
-      ["personal-pro", "gross", 12114, 14900],
-      ["jdg-pro", "net", 15900, 19557],
+      ["personal-pro", "gross", 8049, 9900],
+      ["jdg-pro", "gross", 12114, 14900],
       ["spolka-pro", "gross", 40569, 49900],
-      ["ngo-pro", "net", 49900, 61377],
+      ["ngo-pro", "gross", 40569, 49900],
     ],
   );
   assert.equal(planForOrganizationKind("personal").id, "personal-pro");
   assert.equal(planForOrganizationKind("jdg").id, "jdg-pro");
   assert.equal(planForOrganizationKind("company").id, "spolka-pro");
   assert.equal(planForOrganizationKind("ngo").id, "ngo-pro");
-  assert.equal(vatMinorForNet(15900), 3657);
-  assert.equal(grossMinorForNet(15900), 19557);
+  assert.equal(netMinorForGross(9900), 8049);
+  assert.equal(vatMinorForGross(9900), 1851);
   assert.equal(netMinorForGross(14900), 12114);
   assert.equal(vatMinorForGross(14900), 2786);
   assert.equal(netMinorForGross(49900), 40569);
   assert.equal(vatMinorForGross(49900), 9331);
-  // Stripe charging: gross plans inclusive, net plans exclusive.
+  // Stripe charging: all profiles gross, tax-inclusive.
   assert.deepEqual(stripePriceForPlan(planForOrganizationKind("personal")), {
-    unitAmountMinor: 14900,
+    unitAmountMinor: 9900,
     taxBehavior: "inclusive",
   });
   assert.deepEqual(stripePriceForPlan(planForOrganizationKind("company")), {
@@ -58,8 +58,12 @@ test("PRO pricing 2026-12-14: gross personal/company, net JDG/NGO pending", () =
     taxBehavior: "inclusive",
   });
   assert.deepEqual(stripePriceForPlan(planForOrganizationKind("jdg")), {
-    unitAmountMinor: 15900,
-    taxBehavior: "exclusive",
+    unitAmountMinor: 14900,
+    taxBehavior: "inclusive",
+  });
+  assert.deepEqual(stripePriceForPlan(planForOrganizationKind("ngo")), {
+    unitAmountMinor: 49900,
+    taxBehavior: "inclusive",
   });
 });
 
@@ -241,7 +245,7 @@ test("stripe client against fake protocol: auth, idempotency, checkout", async (
           price_data: {
             currency: "pln", unit_amount: 15900, tax_behavior: "exclusive",
             recurring: { interval: "month" },
-            product_data: { name: "SALDO JDG PRO" },
+            product_data: { name: "SALDO JDG" },
           },
         }],
       },

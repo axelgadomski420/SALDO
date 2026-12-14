@@ -148,7 +148,7 @@ interface ImportPreview {
 }
 
 const KIND_LABELS: Record<string, string> = {
-  get personal() { return ph("Osoba prywatna — SALDO PRO 149 zł brutto/mies."); },
+  get personal() { return ph("Osoba prywatna — SALDO PRIVATE 99 zł brutto/mies."); },
   get jdg() { return ph("JDG — jednoosobowa działalność"); },
   get company() { return ph("Spółka"); },
   get ngo() { return ph("NGO — fundacja lub stowarzyszenie"); },

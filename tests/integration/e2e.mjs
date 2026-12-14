@@ -1090,12 +1090,12 @@ assert.ok(r.data.period > "2026-12", `reversal period ${r.data.period} after clo
 ok("korekta po zamknięciu okresu trafia wpisem odwracającym do otwartego okresu");
 
 
-// 5g. NGO PRO: grant project, budget, tranche, cost allocation with
+// 5g. SALDO FOUNDATION: grant project, budget, tranche, cost allocation with
 //     eligibility, Grant Firewall in twin, donation, report, NGO agent
 r = await alice.request(`/api/ngo/projects?organizationId=${orgId}`);
 expectStatus(r, 422, "ngo module on JDG organization");
-assert.match(r.data.error, /NGO PRO/, "explicit message, no fake module");
-ok("moduł NGO PRO dla organizacji JDG: jawny komunikat zamiast atrapy");
+assert.match(r.data.error, /SALDO FOUNDATION/, "explicit message, no fake module");
+ok("moduł SALDO FOUNDATION dla organizacji JDG: jawny komunikat zamiast atrapy");
 
 const ngoNip = randomNip();
 r = await alice.request("/api/organizations", {
@@ -2533,10 +2533,10 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   r = await payer.request(`/api/billing?organizationId=${billingOrgId}`);
   expectStatus(r, 200, "billing status");
   assert.equal(r.data.billing.configured, true);
-  assert.equal(r.data.billing.plan.netMinor, 15900);
-  assert.equal(r.data.billing.plan.grossMinor, 19557);
+  assert.equal(r.data.billing.plan.netMinor, 12114);
+  assert.equal(r.data.billing.plan.grossMinor, 14900);
   assert.equal(r.data.billing.access.writable, false, "no trial, no subscription: read-only");
-  ok("billing: cennik JDG PRO 159 zł netto / 195,57 zł brutto, brak subskrypcji = read-only");
+  ok("billing: cennik SALDO JDG 149 zł brutto, brak subskrypcji = read-only");
 
   const invoicePayload = {
     organizationId: billingOrgId,
@@ -6499,11 +6499,11 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   expectStatus(r, 200, "personal billing");
   assert.equal(r.data.billing.plan.id, "personal-pro");
   assert.equal(r.data.billing.plan.priceBasis, "gross");
-  assert.equal(r.data.billing.plan.priceMinor, 14900);
-  assert.equal(r.data.billing.plan.netMinor, 12114);
-  assert.equal(r.data.billing.plan.vatMinor, 2786);
-  assert.equal(r.data.billing.plan.grossMinor, 14900);
-  ok("osoba prywatna: konto personal, SALDO PRO 149 zł brutto (121,14 + 27,86 VAT)");
+  assert.equal(r.data.billing.plan.priceMinor, 9900);
+  assert.equal(r.data.billing.plan.netMinor, 8049);
+  assert.equal(r.data.billing.plan.vatMinor, 1851);
+  assert.equal(r.data.billing.plan.grossMinor, 9900);
+  ok("osoba prywatna: konto personal, SALDO PRIVATE 99 zł brutto (80,49 + 18,51 VAT)");
 
   const future = new Date(Date.now() + 10 * 24 * 3600_000)
     .toISOString().slice(0, 10);
@@ -6943,6 +6943,94 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   expectStatus(r, 404, "case templates tenant boundary");
   ok("granica tenanta szablonów spraw: inna organizacja dostaje 404");
 
+  // MASTER BUILD PROMPT 3.0 Etap A: pamięć, decyzje, uczenie.
+  r = await pitUser.request(`/api/memory?organizationId=${pitOrgId}`);
+  expectStatus(r, 200, "memory list");
+  const pricingDecision = r.data.currentDecisions.find(
+    (d) => d.topic === "cennik",
+  );
+  assert.ok(pricingDecision, "current pricing decision seeded");
+  assert.match(pricingDecision.content, /PRIVATE 99 zł/);
+  const supersededPricing = r.data.records.filter(
+    (d) => d.topic === "cennik" && d.status === "superseded",
+  );
+  assert.equal(supersededPricing.length, 2);
+  assert.ok(supersededPricing.every((d) => d.supersededBy));
+  ok("pamięć: rejestr decyzji, cennik 3.0 aktualny, poprzednie zastąpione");
+
+  r = await pitUser.request("/api/memory", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "create",
+      memoryType: "decision", classification: "EXPLICIT_DECISION",
+      topic: "cennik", content: `Decyzja testowa konfliktu ${runId}: PRIVATE 123 zł brutto`,
+      sourceType: "user", sourceReference: "e2e",
+      confidence: 50, verificationStatus: "unverified", importance: 2,
+    },
+  });
+  expectStatus(r, 201, "memory conflict create");
+  r = await pitUser.request(`/api/memory?organizationId=${pitOrgId}`);
+  expectStatus(r, 200, "memory conflict list");
+  assert.ok(
+    r.data.conflicts.some((c) => c.topic === "cennik"),
+    "pricing conflict detected",
+  );
+  ok("pamięć: sprzeczna aktywna decyzja tego samego tematu wykryta jako konflikt");
+
+  r = await pitUser.request("/api/memory", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "create",
+      memoryType: "user", classification: "PREFERENCE",
+      topic: "sekret", content: "password: hunter2secret",
+      sourceType: "user", sourceReference: "e2e",
+      confidence: 50, verificationStatus: "unverified", importance: 1,
+    },
+  });
+  expectStatus(r, 422, "memory secret rejected");
+  ok("pamięć: skaner odrzuca sekrety przed zapisem");
+
+  r = await pitUser.request("/api/memory", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "proposal-create",
+      title: `Usprawnienie e2e ${runId}`,
+      problem: "Powtarzalny błąd klasyfikacji dokumentów",
+      cause: "Brak reguły dla nowego nadawcy",
+      proposal: "Dodać regułę klasyfikacji z progiem dowodów",
+      scope: "process", evidence: "e2e",
+    },
+  });
+  expectStatus(r, 201, "learning proposal create");
+  const proposalId = r.data.proposal.id;
+  for (const stage of ["review", "test"]) {
+    r = await pitUser.request("/api/memory", {
+      method: "POST",
+      json: { organizationId: pitOrgId, action: "proposal-transition", id: proposalId, stage },
+    });
+    expectStatus(r, 200, `proposal ${stage}`);
+  }
+  r = await pitUser.request("/api/memory", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "proposal-transition", id: proposalId, stage: "approve" },
+  });
+  expectStatus(r, 422, "approve without test result blocked");
+  r = await pitUser.request("/api/memory", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "proposal-transition",
+      id: proposalId, stage: "approve",
+      testResult: "test regresyjny e2e: PASS",
+    },
+  });
+  expectStatus(r, 200, "proposal approve with test result");
+  assert.equal(r.data.proposal.stage, "approve");
+  ok("uczenie: propozycja PROPOSE→REVIEW→TEST→APPROVE, zatwierdzenie wymaga wyniku testu");
+
+  r = await alice.request(`/api/memory?organizationId=${pitOrgId}`);
+  expectStatus(r, 404, "memory tenant boundary");
+  ok("granica tenanta pamięci: inna organizacja dostaje 404");
+
   r = await alice.request("/api/organizations", {
     method: "POST",
     json: {
@@ -6959,7 +7047,7 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   assert.equal(r.data.billing.plan.priceMinor, 49900);
   assert.equal(r.data.billing.plan.netMinor, 40569);
   assert.equal(r.data.billing.plan.vatMinor, 9331);
-  ok("spółka z o.o.: SALDO PRO 499 zł brutto (405,69 + 93,31 VAT)");
+  ok("spółka z o.o.: SALDO COMPANY 499 zł brutto (405,69 + 93,31 VAT)");
 
   r = await alice.request(`/api/cases?organizationId=${orgId}&caseId=${caseId}`);
   expectStatus(r, 404, "case tenant boundary");

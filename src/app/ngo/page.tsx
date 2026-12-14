@@ -227,7 +227,7 @@ export default function NgoPage() {
         setError(
           caught instanceof Error
             ? caught.message
-            : ph("Nie udało się wczytać modułu NGO PRO."),
+            : ph("Nie udało się wczytać modułu SALDO FOUNDATION."),
         );
       }
     })();
@@ -270,7 +270,7 @@ export default function NgoPage() {
       </header>
 
       <section className="hero">
-        <p className="eyebrow">{ph("SALDO NGO PRO · 499 zł netto/mies.")}</p>
+        <p className="eyebrow">{ph("SALDO FOUNDATION · 499 zł brutto/mies.")}</p>
         <h1>{ph("Projekty grantowe z Grant Firewall.")}</h1>
         <p className="lede">
           {ph("Środki dotacji o określonym przeznaczeniu nie są ogólną gotówką organizacji. SALDO oddziela gotówkę zastrzeżoną projektowo od swobodnej w Digital Twin, prognozie płynności i briefingu, a kwalifikowalność każdego kosztu sprawdza deterministycznie: okres projektu, kategoria, potwierdzone źródło i limit linii budżetowej.")}</p>
@@ -305,9 +305,9 @@ export default function NgoPage() {
 
       {selectedOrg && selectedOrg.kind !== "ngo" ? (
         <section className="panel">
-          <h2>{ph("NGO PRO wymaga organizacji NGO")}</h2>
+          <h2>{ph("SALDO FOUNDATION wymaga organizacji NGO")}</h2>
           <p className="status-empty">
-            {ph("Funkcje NGO PRO (projekty grantowe, Grant Firewall, darowizny) są dostępne dla fundacji i stowarzyszeń. Wybrana organizacja ma inny rodzaj, więc SALDO nie pokazuje tu atrapy modułu — załóż organizację NGO, aby korzystać z pakietu NGO PRO.")}</p>
+            {ph("Funkcje SALDO FOUNDATION (projekty grantowe, Grant Firewall, darowizny) są dostępne dla fundacji i stowarzyszeń. Wybrana organizacja ma inny rodzaj, więc SALDO nie pokazuje tu atrapy modułu — załóż organizację NGO, aby korzystać z profilu SALDO FOUNDATION.")}</p>
         </section>
       ) : null}
 

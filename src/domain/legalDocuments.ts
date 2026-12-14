@@ -52,7 +52,7 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
       {
         heading: "3. Pakiety i płatności",
         body: [
-          "Pakiety PRO miesięcznie: SALDO PRO osoba prywatna 149 zł brutto (z VAT), SALDO PRO spółka z o.o. 499 zł brutto (z VAT), SALDO JDG PRO 159 zł netto i SALDO NGO PRO 499 zł netto (VAT doliczany zgodnie z prawem). Plan wynika z rodzaju konta.",
+          "Profile PRO miesięcznie, ceny brutto (z VAT): SALDO PRIVATE 99 zł, SALDO JDG 149 zł, SALDO COMPANY (spółka z o.o.) 499 zł, SALDO FOUNDATION (fundacja) 499 zł. Profil wynika z rodzaju konta.",
           "Płatności obsługuje Stripe. Okres próbny: [LICZBA DNI / BRAK — decyzja właściciela]. Po nieudanej płatności obowiązuje okres łaski [LICZBA DNI], potem dostęp tylko do odczytu i eksportu; dane nie są kasowane za brak płatności.",
           "Anulowanie subskrypcji działa na koniec bieżącego okresu rozliczeniowego. Faktury abonamentowe wystawia [PODMIOT] za pośrednictwem Stripe. [PRAWNIK: zweryfikować zasady zwrotów i odstąpienia.]",
         ],

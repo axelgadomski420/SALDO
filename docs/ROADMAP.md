@@ -366,8 +366,7 @@ w docs/I18N_CURRENCIES.md).
 
 - [x] Etap A: audyt kodu i macierz integracji (`docs/MASTER_AUDIT.md`)
 - [x] Etap B: plan transformacji P0/P1/P2 (`docs/TRANSFORMATION_PLAN.md`)
-- [x] Etap D: cennik brutto — osoba prywatna 149 zł brutto, spółka z o.o.
-      499 zł brutto; JDG/NGO netto bez zmian, decyzja do potwierdzenia;
+- [x] Etap D: cennik brutto (zastąpiony cennikiem 3.0 poniżej);
       snapshot cen subskrypcji chroni historię
 - [x] Etap C1 fundament (migracja 0025, `docs/CASES_MAILBOX.md`): konto
       osoby prywatnej, sprawy z terminami typowanymi i planem działań,
@@ -390,3 +389,18 @@ w docs/I18N_CURRENCIES.md).
 - [ ] C5 dashboard obywatela
 - [ ] e-Doręczenia i Poczta Polska po umowach, IDENTITY, LEGAL
       INTELLIGENCE, CONTRACT+SIGN (AutoSignly), autonomia spraw
+
+## MASTER BUILD PROMPT 3.0 (2026-12-14)
+
+- [x] Etap A pamięć i fundament (migracja 0029,
+      `docs/knowledge/`): cennik profili PRIVATE 99 / JDG 149 /
+      COMPANY 499 / FOUNDATION 499 zł brutto, EXPERIENCE & MEMORY
+      ENGINE z rejestrem decyzji i wykrywaniem konfliktów,
+      propozycje uczenia PROPOSE→ROLLBACK, Learning Quality
+      Score, UI `/memory` PL/EN, rejestr własności/IP
+- [ ] Etap B produkt: dashboardy profili, COMMAND CENTER
+- [ ] Etap C inteligencja: agenci MEMORY/EXPERIENCE/GOVERNMENT,
+      RED TEAM, Future obywatela
+- [ ] Etap D integracje: AutoSignly SIGN, JustSend SMS, CEIDG/KRS,
+      e-Deklaracje/JPK bramka, e-Doręczenia/Poczta po umowach
+- [ ] Etap E autonomia i skalowanie: staging UE, CI, pilot, DR

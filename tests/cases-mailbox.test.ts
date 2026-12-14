@@ -134,6 +134,15 @@ test("no old company price remains in UI, API, docs or config", () => {
     if (!/\.(ts|tsx|md|example)$/.test(path) && !path.endsWith(".env.example")) {
       return;
     }
+    // Superseded price history lives only in the decision registry
+    // (seed + decision log) and the dated master audit.
+    if (
+      path === "src/domain/memory.ts" ||
+      path === "docs/knowledge/DECISION_LOG.md" ||
+      path === "docs/MASTER_AUDIT.md"
+    ) {
+      return;
+    }
     const text = readFileSync(path, "utf8");
     // The old net company price and its gross must not survive anywhere
     // customer-facing; historical migrations are excluded by root choice.

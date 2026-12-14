@@ -205,7 +205,7 @@ export default function IntelligenceStatus() {
         {" · "}
         <Link href="/taxes">{ph("Podatki i terminy")}</Link>
         {" · "}
-        <Link href="/ngo">{ph("NGO PRO i Grant Firewall")}</Link>
+        <Link href="/ngo">{ph("SALDO FOUNDATION i Grant Firewall")}</Link>
       </p>
     </div>
   );

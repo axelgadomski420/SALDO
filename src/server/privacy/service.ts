@@ -1195,6 +1195,8 @@ async function purgeOrganization(
       "sales_settings",
       // Cases/mailbox/alerts are personal correspondence data and
       // never survive purge (documents follow legal hold below).
+      "learning_proposals",
+      "memory_records",
       "zus_decisions",
       "zus_estimates",
       "zus_contributions",

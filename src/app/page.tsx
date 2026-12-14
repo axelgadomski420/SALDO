@@ -30,6 +30,7 @@ export default async function HomePage() {
           <a href="/cases/templates">{translatePhrase(languageOf(locale), "Szablony spraw i pism")}</a>
           <a href="/personal/tax">{translatePhrase(languageOf(locale), "PIT osoby prywatnej")}</a>
           <a href="/personal/zus">{translatePhrase(languageOf(locale), "ZUS obywatela")}</a>
+          <a href="/memory">{translatePhrase(languageOf(locale), "Pamięć i uczenie")}</a>
           <a href="/mailbox">{translatePhrase(languageOf(locale), "Skrzynka korespondencji")}</a>
           <a href="/invoices">{tr("nav.invoices")}</a>
           <a href="/documents">{tr("nav.documents")}</a>
@@ -48,7 +49,7 @@ export default async function HomePage() {
           <a href="/reports">{tr("nav.reports")}</a>
           <a href="/statements">{translatePhrase(languageOf(locale), "Sprawozdania finansowe")}</a>
           <a href="/taxes/annual">{translatePhrase(languageOf(locale), "Deklaracje roczne")}</a>
-          <a href="/ngo">NGO PRO</a>
+          <a href="/ngo">SALDO FOUNDATION</a>
           <a href="/agents">{tr("nav.agents")}</a>
           <a href="/strategy">{tr("nav.strategy")}</a>
           <a href="/scout-legal">{translatePhrase(languageOf(locale), "SCOUT i LEGAL")}</a>

@@ -1,0 +1,20 @@
+# MODULE_STATUS — SALDO
+
+Wersja: 2026-12-14. Źródło: `src/modules/registry.ts` (status
+foundation tylko przy rzeczywistym kodzie) i `docs/MASTER_AUDIT.md`.
+
+Działa w kodzie i testach lokalnych (fundament): księgowość i
+dekretacja, VAT/JPK_V7, KSeF FA(3)/KOR/ZAL/ROZ, Tax Engine,
+CIT-8/PIT roczny, kadry i płace, środki trwałe, sprawozdania,
+magazyn, e-commerce OSS, CRM, windykacja, oferty, PWA/WCAG,
+banki AIS + agent BANKING, samouczenie agentów, sprawy/MAILBOX,
+PIT i ZUS obywatela, szablony spraw, pamięć i propozycje uczenia
+(Etap A 3.0), billing Stripe, RODO eksport/usuwanie, API publiczne
+i webhooki, autonomia mandatowa PCAFE.
+
+Planowane/niepełne: SALDO BRAIN (koordynacja), API ARCHITECT,
+CONTRACT INTELLIGENCE + SIGN (adapter AutoSignly), LEGAL
+INTELLIGENCE (monitoring źródeł), IDENTITY (mojeID/e-dowód),
+POST OFFICE i e-Doręczenia (umowy), GRANT INTELLIGENCE
+(wyszukiwanie konkursów), płatności PIS, SMS JustSend (adapter),
+wyszukiwanie semantyczne pamięci (embeddingi).

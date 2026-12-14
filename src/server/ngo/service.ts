@@ -25,7 +25,7 @@ import {
 import { appendAudit } from "@/server/audit";
 
 /**
- * SALDO NGO PRO service: grant projects, budget lines, tranches, cost
+ * SALDO FOUNDATION service: grant projects, budget lines, tranches, cost
  * allocations with deterministic eligibility, donations and reporting
  * deadlines. Available only to kind=ngo organizations — other kinds get
  * an explicit message, never a fake empty module. Every mutation is
@@ -57,7 +57,7 @@ export async function requireNgoOrganization(
   if (row.kind !== "ngo") {
     throw new NgoError(
       422,
-      "Funkcje NGO PRO (projekty grantowe, Grant Firewall, darowizny) są dostępne dla organizacji NGO (fundacje i stowarzyszenia). Ta organizacja ma inny rodzaj — załóż organizację NGO, aby korzystać z pakietu NGO PRO 499 zł netto/mies.",
+      "Funkcje SALDO FOUNDATION (projekty grantowe, Grant Firewall, darowizny) są dostępne dla organizacji NGO (fundacje i stowarzyszenia). Ta organizacja ma inny rodzaj — załóż organizację NGO, aby korzystać z profilu SALDO FOUNDATION 499 zł brutto/mies.",
     );
   }
   return { id: row.id, legalName: row.legal_name };

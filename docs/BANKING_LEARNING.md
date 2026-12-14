@@ -215,5 +215,5 @@ ograniczony i jawny; krytyczne ustalenia nigdy nie są obniżane przez tuning.
 - Dedupe identycznych transakcji — ograniczenie opisane wyżej.
 - Płatności poza zakresem bez licencji; `execute-payment` pozostaje
   zakazane w autonomii.
-- Cennik PRO: osoba prywatna 149 zł brutto, spółka z o.o. 499 zł brutto, JDG 159 zł netto, NGO 499 zł netto (decyzja 2026-12-14)
+- Cennik PRO brutto: PRIVATE 99 zł, JDG 149 zł, COMPANY 499 zł, FOUNDATION 499 zł (MASTER BUILD PROMPT 3.0, 2026-12-14)
   miesięcznie.

@@ -1,5 +1,5 @@
 /**
- * SALDO NGO PRO — grant projects, budget lines, cost allocations,
+ * SALDO FOUNDATION — grant projects, budget lines, cost allocations,
  * donations and the GRANT FIREWALL.
  *
  * Restricted grant money is never treated as general cash: the firewall
@@ -816,7 +816,7 @@ Wartość dotacji: ${zlHtml(report.grantAmountMinor)} · Transze otrzymane: ${zl
 <table><thead><tr><th>Data</th><th>Opis</th><th>Kategoria</th><th>Źródło</th><th>Kwota</th><th>Evidence ID</th></tr></thead>
 <tbody>${costRows}</tbody></table>
 <p><strong>Razem: ${zlHtml(report.totalEligibleMinor)}</strong></p>
-<p><small>Wygenerowano przez SALDO NGO PRO z potwierdzonych dokumentów i alokacji. Raport wymaga weryfikacji przed wysłaniem do grantodawcy.</small></p>
+<p><small>Wygenerowano przez SALDO FOUNDATION z potwierdzonych dokumentów i alokacji. Raport wymaga weryfikacji przed wysłaniem do grantodawcy.</small></p>
 </body></html>`;
 }
 

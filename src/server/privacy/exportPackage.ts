@@ -958,6 +958,25 @@ const ORG_AREAS: readonly {
            order by created_at`,
   },
   {
+    file: "data/memory-records.json",
+    sql: `select id, memory_type, classification, topic, content,
+                 source_type, source_reference, confidence,
+                 verification_status, importance,
+                 valid_from::text as valid_from,
+                 valid_until::text as valid_until, status,
+                 superseded_by, seed_key, created_at, updated_at
+            from memory_records where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/learning-proposals.json",
+    sql: `select id, title, problem, cause, proposal, scope, stage,
+                 cycle_step, evidence, test_result, metrics,
+                 created_at, updated_at
+            from learning_proposals where organization_id = $1
+           order by created_at`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

@@ -9,20 +9,23 @@ nigdy nie udaje płatności.
 ## Cennik (decyzja właściciela 2026-12-14)
 
 Ceny w groszach w kodzie (`src/domain/pricing.ts`, wersja cennika
-`2026-12-14`). Prezentacja dla klienta jest brutto tam, gdzie decyzja
-ustaliła cenę brutto; rozliczenie netto/VAT/brutto jest jawne:
+`2026-12-14-v3`, MASTER BUILD PROMPT 3.0). Jeden produkt, cztery
+profile PRO; prezentacja i obciążenie brutto, rozliczenie
+netto/VAT/brutto jawne:
 
 | Plan | Konto | Podstawa | Netto | VAT 23% | Brutto |
 | --- | --- | --- | ---: | ---: | ---: |
-| SALDO PRO — osoba prywatna | `personal` | **brutto** | 121,14 zł | 27,86 zł | **149,00 zł** |
-| SALDO PRO — spółka z o.o. | `company` | **brutto** | 405,69 zł | 93,31 zł | **499,00 zł** |
-| SALDO JDG PRO | `jdg` | netto (decyzja do potwierdzenia) | 159,00 zł | 36,57 zł | 195,57 zł |
-| SALDO NGO PRO | `ngo` | netto (decyzja do potwierdzenia) | 499,00 zł | 114,77 zł | 613,77 zł |
+| SALDO PRIVATE | `personal` | **brutto** | 80,49 zł | 18,51 zł | **99,00 zł** |
+| SALDO JDG | `jdg` | **brutto** | 121,14 zł | 27,86 zł | **149,00 zł** |
+| SALDO COMPANY (sp. z o.o.) | `company` | **brutto** | 405,69 zł | 93,31 zł | **499,00 zł** |
+| SALDO FOUNDATION (fundacja) | `ngo` | **brutto** | 405,69 zł | 93,31 zł | **499,00 zł** |
 
-Plan wynika z rodzaju konta; zmiana na plan innego rodzaju jest
-odrzucana. Plany brutto są obciążane kwotą brutto z
+Profil wynika z rodzaju konta; zmiana na profil innego rodzaju jest
+odrzucana. Wszystkie profile są obciążane kwotą brutto z
 `tax_behavior=inclusive` — Stripe Tax dzieli netto/VAT wewnątrz ceny
-brutto. Plany netto zachowują `tax_behavior=exclusive` (VAT na wierzch).
+brutto. Identyfikatory planów (`personal-pro` itd.) zachowano dla
+ciągłości historycznych subskrypcji; snapshot ceny chroni aktywne
+subskrypcje przed cichą zmianą.
 Wiążąca kwota VAT pochodzi z faktury Stripe i zależy od sytuacji
 podatkowej klienta (np. odwrotne obciążenie w UE); podział 23% powyżej
 jest polską stawką standardową. Wyłączenie Stripe Tax

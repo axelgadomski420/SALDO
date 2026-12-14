@@ -37,7 +37,7 @@ i odwracalne. Profilu firmy pominąć nie można.
    przebieg agentów analitycznych (CFO, FUTURE, GUARDIAN, TAX, ACCOUNTANT,
    dla NGO także NGO; bez AI), ustawienia briefingu, wygenerowanie
    pierwszego briefingu oraz status okresu próbnego/subskrypcji PRO
-   (cennik 2026-12-14: osoba prywatna 149 zł brutto, spółka z o.o. 499 zł brutto, JDG 159 zł netto, NGO 499 zł netto).
+   (cennik 3.0: PRIVATE 99 zł, JDG 149 zł, COMPANY 499 zł, FOUNDATION 499 zł brutto).
 
 ## Checklista aktywacji
 

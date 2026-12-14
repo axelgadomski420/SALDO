@@ -1435,7 +1435,7 @@ export function ngoFindings(
           days < 0
             ? `Przeterminowane sprawozdanie: ${deadline.title}`
             : `Termin sprawozdania grantowego: ${deadline.title}`,
-        description: `Projekt „${deadline.projectName}”: ${deadline.title} — termin ${deadline.dueDate}${days < 0 ? ` minął ${-days} dni temu` : ` za ${days} dni`}. Raport rozliczeniowy wygenerujesz na ekranie NGO PRO.`,
+        description: `Projekt „${deadline.projectName}”: ${deadline.title} — termin ${deadline.dueDate}${days < 0 ? ` minął ${-days} dni temu` : ` za ${days} dni`}. Raport rozliczeniowy wygenerujesz na ekranie SALDO FOUNDATION.`,
         evidence: [
           { kind: "grant-deadline", id: deadline.id, label: deadline.title },
         ],

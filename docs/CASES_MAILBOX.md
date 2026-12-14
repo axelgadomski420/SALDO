@@ -8,9 +8,9 @@ accountant zarządzają, viewer/agent tylko odczyt; agent nie wysyła pism).
 ## Konto osoby prywatnej
 
 Rodzaj organizacji `personal`, reżim podatkowy `none`, NIP opcjonalny.
-Plan: SALDO PRO osoba prywatna **149 zł brutto/mies.** (121,14 netto +
-27,86 VAT). Spółka z o.o.: **499 zł brutto** (405,69 + 93,31 VAT).
-JDG 159 zł netto i NGO 499 zł netto bez zmian — decyzja do potwierdzenia.
+Profil: SALDO PRIVATE **99 zł brutto/mies.** (80,49 netto + 18,51 VAT).
+Pozostałe profile: JDG 149 zł, COMPANY i FOUNDATION 499 zł brutto
+(MASTER BUILD PROMPT 3.0).
 Szczegóły i migracja cen: `docs/BILLING.md`.
 
 ## Sprawy

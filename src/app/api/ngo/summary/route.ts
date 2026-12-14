@@ -4,7 +4,7 @@ import { ngoSummary } from "@/server/ngo/service";
 import { loadTwinBundle } from "@/server/twin/service";
 import { localizePayload } from "@/server/http";
 
-/** NGO PRO overview: Grant Firewall, projects, donations, deadlines. */
+/** SALDO FOUNDATION overview: Grant Firewall, projects, donations, deadlines. */
 export async function GET(request: Request) {
   const guard = await ngoGuard(request, "ngo:read");
   if (!guard.ok) return guard.response;

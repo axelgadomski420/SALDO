@@ -6,10 +6,9 @@ import { planById, type Plan, type PlanId } from "./pricing.ts";
  * Billing domain (P0-8): fixed PRO pricing, subscription access states,
  * trial/grace evaluation and Stripe webhook signature verification.
  *
- * Pricing (owner decision 2026-12-14): osoba prywatna 149 zł BRUTTO,
- * spółka z o.o. 499 zł BRUTTO monthly — charged tax-inclusive via
- * Stripe Tax. JDG PRO 159 zł netto and NGO PRO 499 zł netto keep their
- * previous basis pending an owner decision (tax-exclusive). The Polish
+ * Pricing (owner decision 2026-12-14, MASTER BUILD PROMPT 3.0):
+ * PRIVATE 99 zł, JDG 149 zł, COMPANY 499 zł, FOUNDATION 499 zł BRUTTO
+ * monthly — charged tax-inclusive via Stripe Tax. The Polish
  * standard 23% rate splits net/VAT for display; binding amounts come
  * from the Stripe invoice.
  */

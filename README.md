@@ -33,9 +33,9 @@ opcjonalne szyfrowanie) i odtwarzanie z bramkami bezpieczeństwa opisuje
 [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md). Działają też płatności
 i subskrypcje PRO przez Stripe Billing (Checkout, portal klienta,
 webhooki z weryfikacją podpisu, okres próbny i łaski, bramkowanie zapisu
-402 z dostępem read-only i eksportem; cennik: osoba prywatna 149 zł
-brutto, spółka z o.o. 499 zł brutto, JDG 159 zł netto i NGO 499 zł
-netto (decyzja do potwierdzenia), rozliczenie VAT przez Stripe Tax;
+402 z dostępem read-only i eksportem; cennik brutto: PRIVATE 99 zł,
+JDG 149 zł, COMPANY 499 zł, FOUNDATION 499 zł (MASTER BUILD PROMPT
+3.0), rozliczenie VAT przez Stripe Tax;
 bez kluczy Stripe
 jawny status nieskonfigurowania). Szczegóły i źródła:
 [docs/BILLING.md](docs/BILLING.md).
@@ -340,6 +340,10 @@ PIT osoby prywatnej C2: `docs/PERSONAL_PIT.md`, kreator `/personal/tax`.
 ZUS obywatela C3: `docs/PERSONAL_ZUS.md`, ekran `/personal/zus`.
 Szablony spraw i pism C4: `docs/CASE_TEMPLATES.md`, katalog procedur
 `/cases/templates`.
+Pamięć i uczenie (MASTER BUILD PROMPT 3.0, Etap A): dokumentacja
+projektu `docs/knowledge/`, rejestr decyzji i propozycje uczenia
+w UI `/memory`; cennik czterech profili PRIVATE/JDG/COMPANY/
+FOUNDATION brutto, snapshot chroni historyczne subskrypcje.
 e-Doręczenia i Poczta Polska są jawnie zablokowane do czasu umów —
 pismo jest przygotowane, nadanie ręczne wymaga dowodu.
 
@@ -347,12 +351,12 @@ pismo jest przygotowane, nadanie ręczne wymaga dowodu.
 
 | Pakiet | Cena |
 | --- | --- |
-| SALDO PRO — osoba prywatna | **149 zł brutto** (121,14 netto + 27,86 VAT) |
-| SALDO PRO — spółka z o.o. | **499 zł brutto** (405,69 netto + 93,31 VAT) |
-| SALDO JDG PRO | 159 zł netto (decyzja do potwierdzenia) |
-| SALDO NGO PRO | 499 zł netto (decyzja do potwierdzenia) |
+| SALDO PRIVATE | **99 zł brutto** (80,49 netto + 18,51 VAT) |
+| SALDO JDG | **149 zł brutto** (121,14 netto + 27,86 VAT) |
+| SALDO COMPANY (sp. z o.o.) | **499 zł brutto** (405,69 netto + 93,31 VAT) |
+| SALDO FOUNDATION (fundacja) | **499 zł brutto** (405,69 netto + 93,31 VAT) |
 
-Wszystkie pakiety korzystają z tego samego rdzenia inteligencji. Różnice
+Wszystkie profile korzystają z tego samego rdzenia inteligencji. Różnice
 wynikają z rodzaju organizacji, zakresu obsługi, limitów operacyjnych
 i odpowiedzialności prawnej. Ceny bazowe zmienia wyłącznie właściciel produktu.
 

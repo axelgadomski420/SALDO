@@ -28,7 +28,7 @@ import {
  * Billing service (P0-8): subscription state, Checkout/Portal sessions,
  * cancellation and Stripe webhook application. Amounts always come from
  * the price list in code (src/domain/pricing.ts): gross-priced plans
- * (osoba prywatna 149 zł, spółka z o.o. 499 zł brutto) charge the gross
+ * (PRIVATE 99 zł, JDG 149 zł, COMPANY i FOUNDATION 499 zł brutto) charge the gross
  * amount with tax_behavior=inclusive; net-priced plans (JDG, NGO —
  * owner decision pending) charge net with tax_behavior=exclusive.
  * Historical subscriptions keep their stored price snapshot: webhook

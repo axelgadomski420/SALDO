@@ -1,0 +1,32 @@
+# INTEGRATION_REGISTER — SALDO
+
+Wersja: 2026-12-14. Pełna macierz 26 integracji ze źródłami,
+kosztami, limitami i wymaganiami: `docs/MASTER_AUDIT.md`.
+Statusy wyłącznie ze słownika audytu.
+
+- IMPLEMENTED_AND_VERIFIED: biała lista VAT, NBP API.
+- IMPLEMENTED_BUT_UNVERIFIED: KSeF, REGON/GUS BIR, VIES,
+  Salt Edge, Kontomatik, Stripe, Allegro, Shopify, WooCommerce,
+  AI providers, SMTP, S3, Sentry.
+- DOCUMENTED_NOT_IMPLEMENTED: e-Deklaracje (bramka), CEIDG API,
+  KRS otwarte API, AutoSignly/SALDO SIGN, JustSend SMS.
+- ACCESS_REQUIRES_AGREEMENT: eZUS, e-Doręczenia, Poczta Polska,
+  mObywatel, mojeID, e-dowód.
+- NO_PUBLIC_API: e-Urząd Skarbowy/Twój e-PIT, CRBR.
+- BLOCKED: ePUAP (korespondencja ogólna od 1.01.2026).
+
+AutoSignly (zweryfikowano oficjalnie 2026-12-14, autosignly.eu):
+publiczne REST API v1 (`app.autosignly.eu/api/publics/v1`),
+sandbox, webhooki; PAYG netto/podpisującego: SES od 0,25–0,30 zł,
+SES z weryfikacją SMS 0,60–0,70 zł (+ SMS od 0,18 zł), QES
+0,99–1,99 zł własnym certyfikatem. Środkowy poziom to nie eIDAS
+AES bez pisemnego potwierdzenia. W SALDO: brak kodu adaptera,
+status DOCUMENTED_NOT_IMPLEMENTED.
+
+JustSend (zweryfikowano oficjalnie 2026-12-14, justsend.pl):
+API wysyłki/odbioru SMS i raportów doręczenia, klucz API z panelu,
+prepaid min. 50 zł, 50 SMS na start. Ceny netto/SMS: BASIC 0,07
+(nadawca numeryczny), UNIQUE 0,08, DYNAMIC 0,09 (własny nadpis do
+11 znaków), zagraniczny UE/UK 0,35, Voice 0,15; VAT 23% doliczany.
+Historyczne „ok. 0,09 zł” odpowiada wariantowi DYNAMIC. W SALDO:
+brak kodu adaptera, status DOCUMENTED_NOT_IMPLEMENTED.

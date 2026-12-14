@@ -10,7 +10,7 @@ import { PLANS, planById } from "../src/domain/pricing.ts";
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
-test("pricing is exactly the owner price list 2026-12-14", () => {
+test("pricing is exactly the owner price list 3.0: PRIVATE 99, JDG 149, COMPANY 499, FOUNDATION 499 gross", () => {
   assert.deepEqual(
     PLANS.map((p) => [
       p.name,
@@ -21,13 +21,14 @@ test("pricing is exactly the owner price list 2026-12-14", () => {
       p.monthlyGross.minor,
     ]),
     [
-      ["SALDO PRO — osoba prywatna", "gross", 14900, 12114, 2786, 14900],
-      ["SALDO JDG PRO", "net", 15900, 15900, 3657, 19557],
-      ["SALDO PRO — spółka z o.o.", "gross", 49900, 40569, 9331, 49900],
-      ["SALDO NGO PRO", "net", 49900, 49900, 11477, 61377],
+      ["SALDO PRIVATE", "gross", 9900, 8049, 1851, 9900],
+      ["SALDO JDG", "gross", 14900, 12114, 2786, 14900],
+      ["SALDO COMPANY", "gross", 49900, 40569, 9331, 49900],
+      ["SALDO FOUNDATION", "gross", 49900, 40569, 9331, 49900],
     ],
   );
-  assert.equal(planById("personal-pro").monthlyGross.minor, 14900);
+  assert.equal(planById("personal-pro").monthlyGross.minor, 9900);
+  assert.deepEqual(PLANS.map((p) => p.profile), ["PRIVATE", "JDG", "COMPANY", "FOUNDATION"]);
   assert.equal(planById("spolka-pro").monthlyGross.minor, 49900);
 });
 
