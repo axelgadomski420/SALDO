@@ -128,3 +128,32 @@ na później: checklist zamknięcia miesiąca one-click (month-close
 z księgowości/podatków/spraw), tygodniowy raport wartości SALDO
 dla właściciela, adaptacyjna checklista aktywacji per profil,
 panel operatora naruszeń RODO po decyzji o procesie.
+
+UZUPEŁNIENIE BRAKÓW KODOWYCH ZROBIONE 2026-12-14 (migracja 0047,
+docs/OPERATIONS_MODULES.md, docs/TAX_RULES_2027.md): F-03
+rezerwacje budżetu AI, F-05 runWithContract (timeout/retry
+kontraktów, finding contract_timeout), F-11C twardy limit ulgi
+na jedno dziecko wg art. 27f ust. 1 i 2a (scenariusz C2 był
+sprzeczny z ustawą — testy poprawione), F-15 parametry 2027
+z ogłoszonych źródeł (płaca minimalna Dz.U. 2026 poz. 1213,
+prognozowane przeciętne M.P. 2026 poz. 1098; pełne reguły roczne
+2027 nadal jawnie niedostępne do obwieszczenia GUS I 2027
+i limitów EUR), SEC-06 skan AV (ClamAV/REST, kwarantanna,
+polityka AV_UNSCANNED_POLICY), F-18 reaper zadań operatora,
+job retencji + dry-run/execute w panelu admina (legal hold
+wygrywa), rejestr naruszeń RODO 72 h (założenie procesowe:
+zgłoszenie po ocenie ryzyka, właściciel poza systemem),
+month-close one-click, tygodniowy raport wartości, aktywacja
+per profil, CSP nonce dla script-src. XSD: decyzja NIE
+z powodem (brak silnika w stacku). RLS: krok przygotowawczy
+withOrganizationContext (SET LOCAL app.organization_id).
+Nadal kodowe otwarte: SEC-07, F-14/F-22, FE-02…FE-05, wyjątek
+F-11C dla jedynaka z niepełnosprawnością (brak danej).
+
+FUNDACJA RODZINNA — MONITORING OGŁOSZENIA: ustawa z 5.11.2026 r.
+(druk 3148, CIT 19% od 2027) podpisana 27.11.2026, na 14.12.2026
+nieogłoszona w Dz.U. Po ogłoszeniu: dodać wersję reguł FR-2027
+(stawka 19% od pierwszego roku podatkowego po 31.12.2026, test
+2 lat zbycia mienia, najem krótkoterminowy, CFC/exit, ukryte zyski)
+przez LEGAL INTELLIGENCE; historyczne wyliczenia zostają na
+snapshocie FR-2026.1. Szczegóły: docs/FAMILY_FOUNDATION_NGO.md.

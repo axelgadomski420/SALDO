@@ -412,5 +412,39 @@ export function healthMinimumMinor(periodMonth: string): number | null {
   if (periodMonth === "2025-01") return 286_34;
   if (periodMonth >= "2025-02" && periodMonth <= "2026-01") return 314_96;
   if (periodMonth >= "2026-02" && periodMonth <= "2027-01") return 432_54;
+  // Rok składkowy 2027: minimum = 9% minimalnego wynagrodzenia
+  // 4 950 zł (Dz.U. 2026 poz. 1213) = 445,50 zł, od lutego 2027.
+  if (periodMonth >= "2027-02" && periodMonth <= "2028-01") return 445_50;
   return null;
 }
+
+/**
+ * F-15 — parametry na 2027 ogłoszone do dnia weryfikacji
+ * (2026-12-14, raport: docs/TAX_RULES_2027.md). Tylko wartości ze
+ * źródłem w Dzienniku Ustaw / Monitorze Polskim. Pełny zestaw reguł
+ * rocznych 2027 (taxYearRules) NIE jest zarejestrowany, dopóki nie
+ * zostaną ogłoszone: kwoty zdrowotne ryczałtu (zależne od przeciętnego
+ * wynagrodzenia za IV kwartał 2026 — obwieszczenie GUS dopiero
+ * w styczniu 2027) oraz limity EUR dla CIT/ryczałtu (kurs NBP z
+ * pierwszego dnia roboczego października 2026 niezweryfikowany
+ * w oficjalnym obwieszczeniu na potrzeby tego rejestru). Silnik dla
+ * tych obszarów zwraca jawny brak reguł — bez ekstrapolacji.
+ */
+export const ANNOUNCED_2027 = {
+  minimumWageMinor: 495_000,
+  minimumHourlyMinor: 3_230,
+  projectedAverageWageMinor: 1_003_300,
+  contributionCapMinor: 30_099_000,
+  fullSocialBaseMinor: 601_980,
+  preferentialSocialBaseMinor: 148_500,
+  healthMinimumFromFebMinor: 44_550,
+  sources: [
+    "Rozporządzenie RM z 14.09.2026 r. w sprawie wysokości minimalnego wynagrodzenia za pracę oraz wysokości minimalnej stawki godzinowej w 2027 r. (Dz.U. 2026 poz. 1213, ogłoszone 15.09.2026)",
+    "Obwieszczenie MRPiPS z 3.11.2026 r. w sprawie prognozowanego przeciętnego wynagrodzenia w 2027 r.: 10 033 zł (M.P. 2026 poz. 1098)",
+  ],
+  notYetAnnounced: [
+    "składka zdrowotna ryczałtu 2027 (obwieszczenie GUS o przeciętnym wynagrodzeniu za IV kwartał 2026, spodziewane w styczniu 2027)",
+    "limity EUR 2027 dla małego podatnika CIT i limitu ryczałtu (kurs NBP — do weryfikacji w obwieszczeniu MF)",
+    "limit odliczenia składki zdrowotnej na podatku liniowym 2027 (obwieszczenie MF)",
+  ],
+} as const;

@@ -1,9 +1,11 @@
 /**
  * HTTP security headers applied by middleware to every response.
  *
- * CSP notes: Next.js injects inline bootstrap scripts/styles, so
- * 'unsafe-inline' is required for script-src/style-src until nonce-based
- * CSP is wired through the root layout. Everything else is locked down:
+ * CSP notes: script-src uses a per-request nonce + 'strict-dynamic'
+ * (middleware generates the nonce; Next.js stamps its inline bootstrap
+ * scripts). style-src keeps 'unsafe-inline' — inline styles are not a
+ * script vector and Next/React emit them without nonces. Everything
+ * else is locked down:
  * no framing, no plugins, no external origins. 'unsafe-eval' is added
  * only in development (React Refresh). HSTS is sent only when the request
  * actually arrived over HTTPS — directly, or via a proxy the operator
@@ -13,6 +15,16 @@
 export interface SecurityHeaderOptions {
   readonly isHttps: boolean;
   readonly isDev: boolean;
+  /**
+   * Per-request CSP nonce (production gaps increment). When present,
+   * script-src drops 'unsafe-inline' in favour of the nonce +
+   * 'strict-dynamic' — Next.js reads the nonce from the CSP header
+   * and stamps its inline bootstrap scripts with it. style-src keeps
+   * 'unsafe-inline': Next/React still inject inline style attributes
+   * and <style> tags without nonces, and styles are not a script
+   * execution vector. Without a nonce the previous policy is kept.
+   */
+  readonly nonce?: string;
 }
 
 export function securityHeaders(
@@ -20,7 +32,9 @@ export function securityHeaders(
 ): Record<string, string> {
   const scriptSrc = options.isDev
     ? "'self' 'unsafe-inline' 'unsafe-eval'"
-    : "'self' 'unsafe-inline'";
+    : options.nonce
+      ? `'self' 'nonce-${options.nonce}' 'strict-dynamic'`
+      : "'self' 'unsafe-inline'";
   const csp = [
     "default-src 'self'",
     `script-src ${scriptSrc}`,

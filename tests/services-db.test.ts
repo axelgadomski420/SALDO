@@ -1011,3 +1011,129 @@ test("services/crm-gus: bez klucza BIR i bez fixture status jawnie nieskonfiguro
     if (previousEnv !== undefined) process.env.GUS_BIR_ENV = previousEnv;
   }
 });
+
+/* --------------------- PRODUCTION GAPS (0047) --------------------- */
+
+let aiService: AnyService;
+let reaperService: AnyService;
+let retentionService: AnyService;
+let operationsService: AnyService;
+
+before(async () => {
+  if (!DB_URL) return;
+  aiService = (await import("../src/server/ai/service.ts")) as AnyService;
+  reaperService = (await import("../src/server/operator/reaper.ts")) as AnyService;
+  retentionService = (await import("../src/server/privacy/retention.ts")) as AnyService;
+  operationsService = (await import("../src/server/operations/service.ts")) as AnyService;
+});
+
+test("services/F-03: rezerwacja budżetu AI blokuje równoległe przekroczenie, settle zwalnia", opts, async () => {
+  const budget = {
+    monthlyLimitMicroUsd: 1_000_000,
+    perTaskLimitMicroUsd: null,
+    monthSpentMicroUsd: 0,
+  };
+  const first = await aiService.reserveAiBudget(pool, companyOrg, budget, 700_000);
+  assert.ok(first);
+  await rejectsWithStatus(
+    aiService.reserveAiBudget(pool, companyOrg, budget, 700_000),
+    402,
+  );
+  await aiService.settleAiBudgetReservation(pool, first, 650_000, true);
+  const second = await aiService.reserveAiBudget(pool, companyOrg, budget, 700_000);
+  assert.ok(second);
+  await aiService.settleAiBudgetReservation(pool, second, null, false);
+});
+
+test("services/F-18: reaper przejmuje zawieszone zadanie — requeue i dead-letter", opts, async () => {
+  const mk = async (key: string, attempts: number, maxAttempts: number) => {
+    const { rows } = await pool.query(
+      `insert into operator_tasks
+         (organization_id, kind, status, attempts, max_attempts,
+          idempotency_key, claimed_at)
+       values ($1, 'refresh-findings', 'running', $2, $3, $4, now() - interval '1 hour')
+       returning id`,
+      [companyOrg, attempts, maxAttempts, key],
+    );
+    return rows[0].id as string;
+  };
+  const requeueId = await mk(`reaper-${runId}-a`, 0, 3);
+  const deadId = await mk(`reaper-${runId}-b`, 3, 3);
+  const result = await reaperService.reapStuckOperatorTasks(pool, new Date());
+  assert.ok(result.requeued >= 1);
+  assert.ok(result.deadLettered >= 1);
+  const { rows } = await pool.query(
+    `select id, status from operator_tasks where id = any($1::uuid[])`,
+    [[requeueId, deadId]],
+  );
+  const byId = Object.fromEntries(rows.map((r: any) => [r.id, r.status]));
+  assert.equal(byId[requeueId], "queued");
+  assert.equal(byId[deadId], "failed");
+});
+
+test("services/retention: dry-run nie usuwa, execute usuwa wygasłe sesje, legal hold chroni zadania operatora", opts, async () => {
+  await pool.query(
+    `insert into sessions (user_id, token_hash, expires_at)
+     values ($1, $2, now() - interval '2 days')`,
+    [userId, `expired-${runId}`.padEnd(64, "0").slice(0, 64)],
+  );
+  const dry = await retentionService.runRetentionCleanup(pool, {
+    mode: "dry_run", initiatedBy: userId, trigger: "manual",
+  });
+  const sessionsCat = dry.results.find((r: any) => r.categoryId === "sessions-expired");
+  assert.ok(sessionsCat.eligible >= 1);
+  assert.equal(sessionsCat.deleted, 0);
+  const exec = await retentionService.runRetentionCleanup(pool, {
+    mode: "execute", initiatedBy: userId, trigger: "manual",
+  });
+  const execCat = exec.results.find((r: any) => r.categoryId === "sessions-expired");
+  assert.ok(execCat.deleted >= 1);
+  const { rows } = await pool.query(
+    `select count(*)::int as n from retention_runs where id = $1`, [exec.runId],
+  );
+  assert.equal(rows[0].n, 1);
+});
+
+test("services/breaches: rejestr naruszeń z terminem 72 h i regułą zgłoszenia", opts, async () => {
+  const incident = await operationsService.createBreachIncident(pool, {
+    organizationId: companyOrg,
+    userId,
+    title: `TEST wyciek ${runId}`,
+    detectedAt: "2026-12-10T10:00:00Z",
+  });
+  assert.equal(incident.deadlineAt.slice(0, 10), "2026-12-13");
+  assert.equal(incident.status, "detected");
+  // 'notified' bez oceny ryzyka high jest odrzucane (założenie procesowe).
+  await rejectsWithStatus(
+    operationsService.updateBreachIncident(pool, {
+      organizationId: companyOrg, userId, incidentId: incident.id,
+      status: "notified", riskLevel: "low",
+    }),
+    400,
+  );
+  const updated = await operationsService.updateBreachIncident(pool, {
+    organizationId: companyOrg, userId, incidentId: incident.id,
+    status: "notified", riskLevel: "high",
+  });
+  assert.equal(updated.status, "notified");
+  assert.equal(updated.overdue, false);
+  const list = await operationsService.listBreachIncidents(pool, companyOrg, userId);
+  assert.ok(list.some((i: any) => i.id === incident.id));
+  await rejectsWithStatus(
+    operationsService.listBreachIncidents(pool, companyOrg, "00000000-0000-0000-0000-000000000000"),
+    403,
+  );
+});
+
+test("services/operations: month-close i aktywacja z rzeczywistych danych", opts, async () => {
+  const checklist = await operationsService.getMonthCloseChecklist(
+    pool, companyOrg, userId, "2026-11",
+  );
+  assert.equal(checklist.periodLabel, "2026-11");
+  assert.equal(checklist.items.length, 6);
+  const activation = await operationsService.getActivationChecklist(
+    pool, companyOrg, userId,
+  );
+  assert.equal(activation.profile, "COMPANY");
+  assert.ok(activation.items.some((i: any) => i.id === "team"));
+});

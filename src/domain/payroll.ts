@@ -126,6 +126,44 @@ const PARAMS: Readonly<Record<number, PayrollYearParams>> = {
       "ZUS: terminy DRA 15./20. dzień; MF podatki.gov.pl: PIT-4R/PIT-11",
     ],
   },
+  2027: {
+    year: 2027,
+    minimumWageMinor: 495_000,
+    minimumHourlyMinor: 3_230,
+    // 30 x prognozowane przeciętne wynagrodzenie 10 033 zł.
+    contributionCapMinor: 30_099_000,
+    ratesBps: {
+      pensionEmployee: 976,
+      pensionEmployer: 976,
+      disabilityEmployee: 150,
+      disabilityEmployer: 650,
+      sicknessEmployee: 245,
+      accidentEmployerDefault: 167,
+      health: 900,
+      labourFund: 245,
+      fgsp: 10,
+    },
+    pit: {
+      thresholdMinor: 12_000_000,
+      lowerRateBps: 1200,
+      upperRateBps: 3200,
+      monthlyReductionMinor: 30_000,
+      kupStandardMinor: 25_000,
+      kupCommuterMinor: 30_000,
+      kupAnnualCapMinor: 300_000,
+      kupCommuterAnnualCapMinor: 360_000,
+      youthExemptionLimitMinor: 8_552_800,
+      creativeKupAnnualCapMinor: 12_000_000,
+    },
+    ppk: { employeeBasicBps: 200, employerBasicBps: 150 },
+    sources: [
+      "rozporządzenie RM z 14.09.2026 ws. minimalnego wynagrodzenia 2027 (Dz.U. 2026 poz. 1213): 4 950 zł, stawka godzinowa 32,30 zł",
+      "obwieszczenie MRPiPS z 3.11.2026 ws. prognozowanego przeciętnego wynagrodzenia 2027: 10 033 zł (M.P. 2026 poz. 1098) — limit 30-krotności 300 990 zł",
+      "ustawa o systemie ubezpieczeń społecznych art. 19, 22 (ISAP) — stopy składek bez zmian",
+      "ustawa o PIT art. 22, 27, 31b, 32, 41 w brzmieniu obowiązującym (skala 12%/32%, próg 120 000 zł)",
+      "ustawa o PPK art. 27 (ISAP)",
+    ],
+  },
 };
 
 export function payrollParams(year: number): PayrollYearParams | null {

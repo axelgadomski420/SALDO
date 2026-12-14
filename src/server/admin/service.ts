@@ -14,6 +14,7 @@ import { getPool } from "@/server/db";
 import { checkReadiness } from "@/server/health";
 import { databaseNotConfigured, jsonError } from "@/server/http";
 import { validateProductionConfig } from "@/server/productionGuard";
+import { runRetentionCleanup } from "@/server/privacy/retention";
 
 /**
  * Panel administratora platformy (migracja 0045): kokpit operacyjny
@@ -577,6 +578,40 @@ export async function performAdminAction(
         metadata: { previousStatus: task.status },
       });
       return { ok: true, action: validation.action, taskId };
+    }
+    case "retention-dry-run": {
+      const result = await runRetentionCleanup(pool, {
+        mode: "dry_run",
+        initiatedBy: adminUser.id,
+        trigger: "manual",
+      });
+      await writeAudit(pool, adminUser, {
+        action: "admin.retention-dry-run",
+        targetType: "retention_run",
+        targetId: result.runId,
+        reason,
+        metadata: {
+          eligible: result.results.reduce((a, r) => a + r.eligible, 0),
+        },
+      });
+      return { ok: true, action: validation.action, ...result };
+    }
+    case "retention-execute": {
+      const result = await runRetentionCleanup(pool, {
+        mode: "execute",
+        initiatedBy: adminUser.id,
+        trigger: "manual",
+      });
+      await writeAudit(pool, adminUser, {
+        action: "admin.retention-execute",
+        targetType: "retention_run",
+        targetId: result.runId,
+        reason,
+        metadata: {
+          deleted: result.results.reduce((a, r) => a + r.deleted, 0),
+        },
+      });
+      return { ok: true, action: validation.action, ...result };
     }
     case "global-kill-switch": {
       const disabled = body.disabled === true;

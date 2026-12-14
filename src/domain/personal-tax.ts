@@ -65,6 +65,12 @@ const BASE = {
 export const PERSONAL_PIT_PARAMS: Readonly<Record<number, PersonalPitParams>> = {
   2025: { ...BASE, year: 2025, ikzeCapMinor: 1_040_760, ikzeSelfEmployedCapMinor: 1_561_140 },
   2026: { ...BASE, year: 2026, ikzeCapMinor: 1_130_400, ikzeSelfEmployedCapMinor: 1_695_600 },
+  // 2027: skala PIT bez zmian w ustawie w brzmieniu obowiązującym
+  // (projekt zmiany skali zawetowany w 2026 r., nie jest prawem);
+  // limity IKZE z obwieszczenia o prognozowanym przeciętnym
+  // wynagrodzeniu 10 033 zł (M.P. 2026 poz. 1098): 1,2x / 1,8x
+  // przeciętnego prognozowanego wynagrodzenia miesięcznego.
+  2027: { ...BASE, year: 2027, ikzeCapMinor: 1_203_960, ikzeSelfEmployedCapMinor: 1_805_940 },
 };
 
 export type IncomeKind =
@@ -131,6 +137,8 @@ export interface PersonalPitResult {
   readonly taxBaseMinor: number;
   readonly taxBeforeChildMinor: number;
   readonly childReliefMinor: number;
+  /** F-11C: true when the one-child relief was hard-blocked by the statutory income limit (art. 27f ust. 1). */
+  readonly childReliefBlocked?: boolean;
   readonly childRefundMinor: number;
   readonly taxMinor: number;
   readonly advancesMinor: number;
@@ -364,16 +372,41 @@ export function calculatePersonalPit(input: PersonalPitInput): PersonalPitResult
     }
   }
 
-  // Child relief income limit only with exactly one child.
+  // Child relief income limit (F-11C, art. 27f ust. 1 ustawy o PIT):
+  // with exactly one child the relief is a HARD statutory limit, not a
+  // warning. The limit is tested against DOCHÓD (revenue minus costs
+  // and social contributions, before other deductions) — for joint
+  // filing the spouses' incomes are summed. When the income exceeds
+  // the limit the relief does not apply at all: it is blocked (zeroed)
+  // and reported explicitly instead of silently overstating the relief.
   const childrenCount = (input.reliefs ?? [])
     .filter((r) => r.kind === "children")
     .reduce((a, r) => a + (r.childrenMonths?.length ?? 0), 0);
-  if (childrenCount === 1) {
+  let childReliefBlocked = false;
+  if (childrenCount === 1 && child > 0) {
     const limit = mode === "joint" || mode === "single_parent"
       ? p.childIncomeLimitCoupleMinor
       : p.childIncomeLimitSingleMinor;
-    if (base > limit) {
-      warnings.push("Dochód przekracza limit ulgi na jedno dziecko — zweryfikuj prawo do ulgi (art. 27f).");
+    // Dochód w rozumieniu art. 27f ust. 2a: dochody ze skali oraz
+    // kapitałowe (art. 30b) pomniejszone o zapłacone składki
+    // społeczne. (Wyjątek: jedynak z niepełnosprawnością — art. 27f
+    // ust. 2e — nie jest liczony, bo formularz nie zbiera tej danej;
+    // patrz docs/TAX_RULES_2027.md i audyt F-11C.)
+    let incomeForLimit =
+      main.part.income - main.part.social + capitalTax(input.sources, p).income;
+    if (mode === "joint" && input.spouse) {
+      const spousePart = scalePart(input.spouse.sources, p);
+      incomeForLimit +=
+        spousePart.income -
+        spousePart.social +
+        capitalTax(input.spouse.sources, p).income;
+    }
+    if (incomeForLimit > limit) {
+      child = 0;
+      childReliefBlocked = true;
+      warnings.push(
+        `Ulga na jedno dziecko ZABLOKOWANA: dochód ${incomeForLimit} gr przekracza ustawowy limit ${limit} gr (art. 27f ust. 1 ustawy o PIT) — ulga nie przysługuje.`,
+      );
     }
   }
 
@@ -416,6 +449,7 @@ export function calculatePersonalPit(input: PersonalPitInput): PersonalPitResult
     taxBaseMinor: roundZl(base),
     taxBeforeChildMinor: taxBeforeChild,
     childReliefMinor: child,
+    childReliefBlocked,
     childRefundMinor: childRefund,
     taxMinor: totalTax,
     advancesMinor: advances,

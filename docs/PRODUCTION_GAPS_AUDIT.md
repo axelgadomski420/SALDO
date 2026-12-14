@@ -42,47 +42,64 @@ hosting UE, CI, token KSeF, klucze dostawców, prawnik, pilot.
 
 ## Otwarte braki kodowe (zweryfikowane, nadal otwarte)
 
-### P1/P2 — przed lub tuż po starcie pilota
+### Uzupełnione 2026-12-14 (migracja 0047, docs/OPERATIONS_MODULES.md)
 
-- **F-03** budżet AI bez rezerwacji kosztu przed wywołaniem
-  (przekroczenie możliwe przy współbieżności) — `docs/MASTER_EXCELLENCE_AUDIT.md`.
-- **F-05** kontrakty agentów: timeout/retry z kontraktu nieegzekwowane
-  w runtime.
-- **F-11C** limit ulgi na jedno dziecko w PIT tylko ostrzega zamiast
-  blokować zawyżoną ulgę.
-- **F-15** horyzont reguł podatkowych 2026; brak procesu alertu na
-  reguły 2027 (LEGAL INTELLIGENCE częściowo pokrywa monitoring).
-- **SEC-06/07** brak skanowania antywirusowego uploadów; limity ciała
-  żądania omijane przy chunked w webhookach/multipart.
-- **RLS** odroczone świadomie (plan w `docs/SECURITY.md`): composite
-  FK z migracji 0039 jest drugą linią obrony; RLS wymaga osobnej roli
-  aplikacji i kontekstu per transakcja.
-- **Rate limiting** jest w PostgreSQL (SEC-05 naprawione), ale cache
-  i kolejki wieloinstancyjne przed skalą wymagają Redisa.
-- **CSP** z `unsafe-inline` do czasu przejścia na nonce.
-- **Powiadomienia**: alert o żądaniach RODO po terminie tylko jako
-  licznik w kokpicie admina, bez kanału do administratora.
-- **Procedura naruszenia ochrony danych** (72 h do UODO, rejestr
-  naruszeń) — wymaga decyzji właściciela o procesie, potem moduł.
-- **Retencja w praktyce**: brak joba czyszczącego po okresach
-  retencji poza legal hold (polityka i hold istnieją).
+- **F-03 ZROBIONE**: rezerwacja budżetu AI przed wywołaniem
+  (rezerwacja → rozliczenie faktycznym kosztem / zwrot, TTL,
+  blokada advisory per organizacja) — równoległe wywołania nie
+  przekroczą limitu.
+- **F-05 ZROBIONE**: `runWithContract` egzekwuje timeout/retry
+  kontraktów agentów; timeout = failed run + finding
+  `contract_timeout`.
+- **F-11C ZROBIONE**: limit ulgi na jedno dziecko to twarda
+  walidacja wg art. 27f ust. 1 i 2a (dochód: skala + kapitałowe
+  minus składki społeczne; małżonkowie łącznie). Skutek uboczny:
+  historyczny scenariusz C2 był sprzeczny z ustawą — testy
+  zaktualizowane (docs/TAX_RULES_2027.md). Otwarte: wyjątek dla
+  jedynaka z niepełnosprawnością (brak danej w formularzu).
+- **F-15 CZĘŚCIOWO**: ogłoszone parametry 2027 wdrożone (płaca
+  minimalna 4 950 zł Dz.U. 2026 poz. 1213; prognozowane przeciętne
+  10 033 zł M.P. 2026 poz. 1098; zdrowotne minimum od lutego 2027;
+  IKZE; lista płac 2027). Pełny zestaw reguł rocznych 2027 nadal
+  jawnie niedostępny do ogłoszenia zdrowotnego ryczałtu (GUS,
+  styczeń 2027) i limitów EUR — raport: docs/TAX_RULES_2027.md.
+- **SEC-06 ZROBIONE**: skan AV uploadów (ClamAV/REST za
+  konfiguracją), kwarantanna zainfekowanych, polityka operatora
+  dla nieskanowanych, dowód skanu w metadanych dokumentu.
+  SEC-07 (limity ciała przy chunked) — nadal otwarte.
+- **F-18 ZROBIONE**: reaper zadań operatora (job `task-reaper`,
+  lease 15 min, requeue/dead-letter z audytem).
+- **Retencja ZROBIONE**: job czyszczący + dry-run/wykonanie
+  w panelu admina z audytem; legal hold zawsze wygrywa.
+- **Procedura naruszeń ZROBIONA jako rejestr**: incydenty z liczeniem
+  72 h i statusami; założenie procesowe udokumentowane (zgłoszenie
+  po ocenie ryzyka, właściciel poza systemem; brak wysyłek do UODO).
+  Decyzja właściciela o procesie nadal formalnie otwarta.
+- **CSP nonce ZROBIONE** dla script-src (nonce per żądanie
+  + strict-dynamic); style-src bez zmian (uzasadnienie w
+  docs/OPERATIONS_MODULES.md).
+- **Rekomendacje NEXT_ACTIONS ZROBIONE**: month-close one-click,
+  tygodniowy raport wartości, adaptacyjna aktywacja per profil.
+- **RLS**: krok przygotowawczy wykonany (`withOrganizationContext`,
+  SET LOCAL app.organization_id); polityki nadal świadomie
+  wyłączone wg planu w docs/SECURITY.md.
+- **XSD**: decyzja udokumentowana — nie wdrożono (brak silnika XSD
+  w stacku; półśrodek gorszy od braku), rewizja na stagingu.
+- **Redis / embeddingi**: bez kroków kodowych, z powodami
+  w docs/OPERATIONS_MODULES.md.
 
-### P3 — jakość i skala
+### Nadal otwarte (kod)
 
-- **F-18** workflow bez lease/reapera zawieszonych zadań `running`
-  (health wykrywa, brak automatycznego reclaimu).
+- **SEC-07** limity ciała żądania przy chunked w webhookach/multipart.
 - **F-14/F-22** ścieżki float w pobocznych obliczeniach, duplikacje
   SCOUT vs twin.
 - **FE-02…FE-05** loading/error boundaries per sekcja, duplikacja
-  `fetchJson` w komponentach klienckich, parsowanie kwot w formularzach.
-- **A11Y-01** audyt a11y to statyczny skan; axe i czytnik ekranu do
-  weryfikacji na stagingu.
-- **TEST** testy obciążeniowe tylko lokalna symulacja warstwy
-  decyzyjnej; produkcyjny load test wymaga stagingu.
-- **XSD** brak walidacji XSD dla JPK/e-sprawozdań/e-Deklaracji/FA(3).
-- **Pamięć** wyszukiwanie semantyczne bez providera embeddingów.
-- Test przeglądarkowy banera cookies (zachowanie klienta) na stagingu;
-  zrzuty pomocy dla 6 nowszych zadań z konta szkoleniowego.
+  `fetchJson`, parsowanie kwot w formularzach.
+- **A11Y-01 / TEST** weryfikacje wymagające stagingu (axe, czytnik
+  ekranu, load test, test przeglądarkowy banera cookies).
+- **Powiadomienia**: alert o żądaniach RODO po terminie tylko jako
+  licznik w kokpicie admina, bez kanału do administratora.
+- Zrzuty pomocy dla 6 nowszych zadań z konta szkoleniowego.
 
 ## Demo — inwentaryzacja po audycie
 

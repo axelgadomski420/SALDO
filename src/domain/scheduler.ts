@@ -102,6 +102,33 @@ export const SYSTEM_JOBS: readonly SystemJob[] = [
     timeoutSeconds: 300,
   },
   {
+    // F-18: reaper reclaims operator tasks stuck in `running` past
+    // their lease (requeue or dead-letter with audit).
+    id: "task-reaper",
+    label: "Reaper zawieszonych zadań operatora (F-18)",
+    schedule: { kind: "interval", minutes: 5 },
+    missedPolicy: "skip",
+    timeoutSeconds: 120,
+  },
+  {
+    // Retention in practice: daily cleanup of expired operational
+    // categories; an active legal hold always wins (service checks).
+    id: "retention-cleanup",
+    label: "Czyszczenie retencyjne po okresach retencji",
+    schedule: { kind: "daily", hour: 3, minute: 50 },
+    missedPolicy: "run-once-late",
+    timeoutSeconds: 600,
+  },
+  {
+    // Weekly value report for organization owners (Mondays inside
+    // the handler; the unique key makes other days a no-op record).
+    id: "weekly-value-report",
+    label: "Tygodniowy raport wartości SALDO dla właścicieli",
+    schedule: { kind: "daily", hour: 7, minute: 10 },
+    missedPolicy: "skip",
+    timeoutSeconds: 600,
+  },
+  {
     // Etap E: delegated autonomy re-drives approved PCAFE operations
     // inside auto-execute mandates (level 4-5, kill switch supreme).
     // Skipping a missed slot is safe: operations stay approved and the

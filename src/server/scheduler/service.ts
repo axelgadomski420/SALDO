@@ -16,6 +16,9 @@ import { runBriefingCron } from "@/server/briefing/service";
 import { logEvent } from "@/server/logger";
 import { captureError, monitoringStatus, raiseAlert } from "@/server/monitoring/service";
 import { processOperatorTasks } from "@/server/operator/service";
+import { reapStuckOperatorTasks } from "@/server/operator/reaper";
+import { generateWeeklyValueReports } from "@/server/briefing/weeklyValue";
+import { runRetentionCleanup } from "@/server/privacy/retention";
 import { purgeDueDeletions } from "@/server/privacy/service";
 import { runMonthlyReportsCron } from "@/server/reports/service";
 import { processDueWebhookDeliveries } from "@/server/publicApi/service";
@@ -143,6 +146,26 @@ const HANDLERS: Record<string, JobHandler> = {
   // delegated autonomy only queues PCAFE execution inside mandates.
   "proactive-detection": async (pool, now) => {
     const result = await runProactiveDetection(pool, now);
+    return { ...result };
+  },
+  "task-reaper": async (pool, now) => {
+    const result = await reapStuckOperatorTasks(pool, now);
+    return { ...result };
+  },
+  "retention-cleanup": async (pool) => {
+    const result = await runRetentionCleanup(pool, {
+      mode: "execute",
+      initiatedBy: null,
+      trigger: "scheduler",
+    });
+    return {
+      runId: result.runId,
+      deleted: result.results.reduce((a, r) => a + r.deleted, 0),
+      categories: result.results.length,
+    };
+  },
+  "weekly-value-report": async (pool, now) => {
+    const result = await generateWeeklyValueReports(pool, now);
     return { ...result };
   },
   "delegated-autonomy": async (pool, now) => {

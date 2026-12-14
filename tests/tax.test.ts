@@ -76,7 +76,7 @@ test("health minimum follows the Feb–Jan contribution year", () => {
   assert.equal(healthMinimumMinor("2026-01"), 314_96);
   assert.equal(healthMinimumMinor("2026-02"), 432_54);
   assert.equal(healthMinimumMinor("2027-01"), 432_54);
-  assert.equal(healthMinimumMinor("2027-02"), null);
+  assert.equal(healthMinimumMinor("2027-02"), 445_50); // ogłoszone: 9% x 4 950 zł (Dz.U. 2026 poz. 1213)
 });
 
 test("rounding to full złoty: below 50 gr down, 50 gr and above up", () => {

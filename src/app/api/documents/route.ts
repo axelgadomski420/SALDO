@@ -20,6 +20,11 @@ import {
   membershipRole,
   type DocumentRow,
 } from "@/server/documents/documents";
+import {
+  avUnscannedPolicy,
+  scanBytes,
+} from "@/server/documents/antivirus";
+import { avUploadDecision } from "@/domain/runtime-guards";
 import { getDocumentStorage } from "@/server/documents/storage";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { extractPurchaseInvoiceForDocument } from "@/server/tax/extraction";
@@ -131,6 +136,18 @@ export const POST = withApiErrors(async function POST(request: Request) {
   if (!validation.ok) return await jsonError(validation.status, validation.error);
   const { detected } = validation;
 
+  // SEC-06: antivirus scan before anything is stored. Infected files
+  // are quarantined (never written to storage); unscanned files follow
+  // the operator policy and are flagged, never shown as clean.
+  const avScan = await scanBytes(bytes);
+  const avDecision = avUploadDecision({
+    scanStatus: avScan.status,
+    unscannedPolicy: avUnscannedPolicy(),
+  });
+  if (!avDecision.store) {
+    return await jsonError(422, avDecision.reason ?? "Plik odrzucony przez skaner antywirusowy.");
+  }
+
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const decision = decideUpload(await findByHash(organizationId, sha256));
   if (decision.action === "duplicate") {
@@ -166,8 +183,10 @@ export const POST = withApiErrors(async function POST(request: Request) {
       const { rows } = await client.query(
         `insert into documents
            (organization_id, evidence_id, kind, original_filename, mime_type,
-            size_bytes, status, storage_key, sha256, source, uploaded_by)
-         values ($1, $2, 'unclassified', $3, $4, $5, 'received', $6, $7, 'upload', $8)
+            size_bytes, status, storage_key, sha256, source, uploaded_by,
+            av_scan_status, av_scanned_at, av_engine, av_detail)
+         values ($1, $2, 'unclassified', $3, $4, $5, 'received', $6, $7, 'upload', $8,
+                 $9, $10, $11, $12)
          returning ${DOCUMENT_COLUMNS}`,
         [
           organizationId,
@@ -178,6 +197,12 @@ export const POST = withApiErrors(async function POST(request: Request) {
           storageKey,
           sha256,
           user.id,
+          avDecision.documentAvStatus,
+          avScan.status === "clean" || avScan.status === "infected"
+            ? new Date().toISOString()
+            : null,
+          avScan.engine,
+          avScan.detail,
         ],
       );
       const document = rows[0] as DocumentRow;

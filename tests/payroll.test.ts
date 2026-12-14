@@ -134,11 +134,14 @@ test("payroll: youth exemption, health cap, contribution cap, PPK", () => {
 });
 
 test("payroll: unknown year and B2B are explicit errors, never guesses", () => {
-  assert.equal(payrollParams(2027), null);
+  assert.equal(payrollParams(2028), null);
   assert.throws(
-    () => calculatePayroll({ year: 2027, contractKind: "employment", grossMinor: 100_000 }),
+    () => calculatePayroll({ year: 2028, contractKind: "employment", grossMinor: 100_000 }),
     /Brak zweryfikowanych parametrów/,
   );
+  // 2027 ma zweryfikowane parametry (Dz.U. 2026 poz. 1213, M.P. 2026 poz. 1098).
+  const p2027 = calculatePayroll({ year: 2027, contractKind: "employment", grossMinor: 495_000, pit2ReductionMinor: 30_000 });
+  assert.equal(p2027.netMinor, 370_393);
   assert.throws(
     () => calculatePayroll({ year: 2026, contractKind: "b2b", grossMinor: 100_000 }),
     /poza listą płac/,

@@ -22,6 +22,10 @@ import {
   type Sensitivity,
   type TaskClass,
 } from "@/domain/ai";
+import {
+  AI_RESERVATION_TTL_MS,
+  checkWithReservations,
+} from "@/domain/runtime-guards";
 import { appendAudit } from "@/server/audit";
 import {
   chatCompletion,
@@ -481,6 +485,77 @@ export async function loadBudget(
   };
 }
 
+/**
+ * F-03: reserve the estimated cost BEFORE any provider call. The
+ * check-and-insert runs in one transaction under an advisory lock per
+ * organization, counting month spend + all still-active reservations,
+ * so parallel calls cannot jointly overspend the monthly budget.
+ * Returns the reservation id, or throws AiServiceError 402.
+ */
+export async function reserveAiBudget(
+  pool: Pool,
+  organizationId: string,
+  budget: Budget,
+  estimateMicroUsd: number,
+): Promise<string> {
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    await client.query("select pg_advisory_xact_lock(hashtext($1))", [
+      `ai-budget:${organizationId}`,
+    ]);
+    await client.query(
+      `update ai_budget_reservations set status = 'expired'
+        where organization_id = $1 and status = 'reserved' and expires_at < now()`,
+      [organizationId],
+    );
+    const { rows } = await client.query(
+      `select coalesce(sum(estimated_cost_micro_usd), 0) as reserved
+         from ai_budget_reservations
+        where organization_id = $1 and status = 'reserved' and expires_at >= now()`,
+      [organizationId],
+    );
+    const check = checkWithReservations({
+      monthlyLimitMicroUsd: budget.monthlyLimitMicroUsd,
+      monthSpentMicroUsd: budget.monthSpentMicroUsd,
+      activeReservedMicroUsd: Number((rows[0] as { reserved: string }).reserved),
+      estimateMicroUsd: estimateMicroUsd,
+    });
+    if (!check.ok) {
+      await client.query("rollback");
+      throw new AiServiceError(check.reason ?? "Budżet AI przekroczony.", 402);
+    }
+    const inserted = await client.query(
+      `insert into ai_budget_reservations
+         (organization_id, estimated_cost_micro_usd, expires_at)
+       values ($1, $2, now() + ($3 || ' milliseconds')::interval)
+       returning id`,
+      [organizationId, estimateMicroUsd, String(AI_RESERVATION_TTL_MS)],
+    );
+    await client.query("commit");
+    return (inserted.rows[0] as { id: string }).id;
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function settleAiBudgetReservation(
+  pool: Pool,
+  reservationId: string,
+  actualCostMicroUsd: number | null,
+  ok: boolean,
+): Promise<void> {
+  await pool.query(
+    `update ai_budget_reservations
+        set status = $2, actual_cost_micro_usd = $3, settled_at = now()
+      where id = $1 and status = 'reserved'`,
+    [reservationId, ok ? "settled" : "released", actualCostMicroUsd],
+  );
+}
+
 async function recordUsage(
   pool: Pool,
   input: {
@@ -711,6 +786,43 @@ export async function complete(pool: Pool, input: CompleteInput) {
     throw new AiServiceError(decision.reason, 402);
   }
 
+  // F-03: reserve the worst candidate estimate before calling any
+  // provider; settled with the actual cost on success, released on
+  // failure. Unknown price (null) reserves 0 — the per-call gate above
+  // already blocks unknown prices under a finite budget unless the
+  // operator explicitly allowed them.
+  const reservationEstimate = Math.max(
+    0,
+    ...candidates.map(
+      (candidate) =>
+        costMicroUsd(candidate, estimatedPromptTokens, maxCompletionTokens) ?? 0,
+    ),
+  );
+  const reservationId = await reserveAiBudget(
+    pool,
+    input.organizationId,
+    budget,
+    reservationEstimate,
+  ).catch(async (error) => {
+    if (error instanceof AiServiceError && error.status === 402) {
+      await recordUsage(pool, {
+        organizationId: input.organizationId,
+        actorUserId: input.actorUserId,
+        taskClass: input.taskClass,
+        sensitivity: input.sensitivity,
+        provider: candidates[0].provider,
+        modelId: candidates[0].modelId,
+        promptTokens: null,
+        completionTokens: null,
+        costMicroUsd: reservationEstimate,
+        status: "blocked",
+        latencyMs: null,
+        error: error.message,
+      });
+    }
+    throw error;
+  });
+
   const configById = new Map(configs.map((config) => [config.id, config]));
   const { result, model, attempts } = await executeWithFallback(
     candidates,
@@ -754,6 +866,8 @@ export async function complete(pool: Pool, input: CompleteInput) {
 
   if (!result || !model) {
     const lastError = attempts[attempts.length - 1]?.error;
+    await settleAiBudgetReservation(pool, reservationId, null, false)
+      .catch(() => undefined);
     throw new AiServiceError(
       lastError ?? "Wszyscy kandydaci AI zakończyli się błędem.",
       502,
@@ -765,6 +879,8 @@ export async function complete(pool: Pool, input: CompleteInput) {
     result.promptTokens ?? estimatedPromptTokens,
     result.completionTokens ?? 0,
   );
+  await settleAiBudgetReservation(pool, reservationId, actualCost, true)
+    .catch(() => undefined);
   await recordUsage(pool, {
     organizationId: input.organizationId,
     actorUserId: input.actorUserId,

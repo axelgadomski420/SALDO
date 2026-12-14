@@ -185,9 +185,17 @@ export async function middleware(request: NextRequest) {
     request.headers.get("x-forwarded-proto"),
     trustProxy,
   );
+  const isDev = process.env.NODE_ENV === "development";
+  // CSP nonce per request (production gaps increment): generated in
+  // middleware, carried in the CSP header; Next.js applies it to its
+  // inline scripts. Dev keeps the relaxed policy for React Refresh.
+  const nonce = isDev
+    ? undefined
+    : Buffer.from(crypto.randomUUID()).toString("base64");
   const headers = securityHeaders({
     isHttps,
-    isDev: process.env.NODE_ENV === "development",
+    isDev,
+    nonce,
   });
   const { pathname } = request.nextUrl;
   const method = request.method;

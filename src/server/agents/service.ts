@@ -20,6 +20,10 @@ import { loadTwinBundle } from "@/server/twin/service";
 import { emitWebhookEvent } from "@/server/publicApi/service";
 import { createHash } from "node:crypto";
 import { buildAgentContracts, contractForAgent } from "@/domain/brain";
+import {
+  ContractTimeoutError,
+  runWithContract,
+} from "@/domain/runtime-guards";
 
 /**
  * Agent runner: executes the deterministic rule agents over the twin,
@@ -106,11 +110,16 @@ export async function runAgents(
     ));
     const runId = (runRows[0] as { id: string }).id;
     try {
-      const ruleDrafts = runAgentRules(
-        agentId,
-        bundle.twin,
-        bundle.forecast,
-        bundle.extras,
+      // F-05: the contract's timeout and retry policy are enforced at
+      // runtime, not just declared. A timeout after all attempts is an
+      // explicit failed run (and a finding below), never a hang.
+      const { value: ruleDrafts } = await runWithContract(contract, () =>
+        runAgentRules(
+          agentId,
+          bundle.twin,
+          bundle.forecast,
+          bundle.extras,
+        ),
       );
       // Collective learning: verified experiences of this agent's
       // competence may adjust priority within explicit bounds, always
@@ -248,6 +257,29 @@ export async function runAgents(
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Nieznany błąd agenta.";
+      if (error instanceof ContractTimeoutError) {
+        // F-05: a contract timeout is also a finding for the operator,
+        // not only a failed run row.
+        await pool
+          .query(
+            `insert into agent_findings
+               (organization_id, run_id, agent_id, type, severity, title,
+                description, evidence, recommendation, dedupe_key)
+             values ($1,$2,$3,'contract_timeout','warning',$4,$5,'[]'::jsonb,$6,$7)
+             on conflict (organization_id, dedupe_key)
+               where status in ('open', 'acknowledged') do nothing`,
+            [
+              input.organizationId,
+              runId,
+              agentId,
+              `Agent ${agentId}: przekroczenie czasu kontraktu`,
+              message,
+              "Sprawdź obciążenie i dane wejściowe agenta; kontrakt (timeout/retry) jest egzekwowany w runtime (F-05).",
+              `contract-timeout:${agentId}:${new Date().toISOString().slice(0, 10)}`,
+            ],
+          )
+          .catch(() => undefined);
+      }
       await pool
         .query(
           `update agent_runs set status = 'failed', error = $2, finished_at = now()

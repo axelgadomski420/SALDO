@@ -33,9 +33,27 @@ test("PIT-37 dwóch pracodawców z ulgą na dziecko: nadpłata", () => {
   assert.equal(result.taxBaseMinor, zl(67_984));
   // tax before child = 12%*67 984 - 3 600 = 4 558,08 -> 4 558
   assert.equal(result.taxBeforeChildMinor, zl(4_558));
-  assert.equal(result.childReliefMinor, 111_204);
-  assert.equal(result.taxMinor, zl(4_558) - 111_204);
+  // F-11C: one child and dochód 67 984 zł > 56 000 zł statutory limit
+  // for a single filer (art. 27f ust. 1 i 2a) — the relief is
+  // hard-blocked, not merely warned about. The pre-F-11C expectation
+  // (relief 1 112,04 zł granted) contradicted the Act.
+  assert.equal(result.childReliefBlocked, true);
+  assert.equal(result.childReliefMinor, 0);
+  assert.equal(result.taxMinor, zl(4_558));
   assert.ok(result.overpaymentMinor > 0);
+});
+
+test("F-11C: ulga na jedno dziecko w limicie dochodu przysługuje", () => {
+  const result = calculatePersonalPit({
+    year: 2025,
+    sources: [
+      { kind: "employment", payerName: "A", revenueMinor: zl(50_000), costsMinor: zl(3_000), socialMinor: zl(6_855), healthMinor: zl(3_883), advancesMinor: zl(2_400) },
+    ],
+    reliefs: [{ kind: "children", childrenMonths: [12] }],
+  });
+  // dochód = 50 000 - 3 000 (KUP cap 3 000) - 6 855 = 40 145 <= 56 000
+  assert.equal(result.childReliefBlocked, false);
+  assert.equal(result.childReliefMinor, 111_204);
 });
 
 test("małżonkowie: optymalizacja wspólnego rozliczenia", () => {
@@ -111,11 +129,11 @@ test("PIT-39: ulga mieszkaniowa proporcjonalna i zwolnienie po 5 latach", () => 
 
 test("rok bez parametrów: jawny brak, bez ekstrapolacji", () => {
   const result = calculatePersonalPit({
-    year: 2027,
+    year: 2028,
     sources: [{ kind: "employment", revenueMinor: zl(50_000) }],
   });
   assert.equal(result.ok, false);
-  assert.equal(result.missingRulesYear, 2027);
+  assert.equal(result.missingRulesYear, 2028);
 });
 
 test("PIT-11 parser, pismo i XML", () => {

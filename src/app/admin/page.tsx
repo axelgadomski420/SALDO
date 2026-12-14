@@ -455,6 +455,25 @@ export default function AdminPage() {
             </ul>
           </section>
 
+          <section className="panel" aria-labelledby="admin-retention-heading">
+            <h2 id="admin-retention-heading">{ph("Retencja danych")}</h2>
+            <p>{ph("Podgląd dry-run liczy rekordy po okresach retencji; wykonanie usuwa je z audytem. Aktywny legal hold zawsze wygrywa — chronione kategorie są pomijane.")}</p>
+            <button
+              type="button"
+              disabled={busy === "retention-dry-run"}
+              onClick={() => void act({ action: "retention-dry-run" }, "retention-dry-run")}
+            >
+              {ph("Podgląd czyszczenia (dry-run)")}
+            </button>{" "}
+            <button
+              type="button"
+              disabled={busy === "retention-execute"}
+              onClick={() => void act({ action: "retention-execute", ...dangerProps }, "retention-execute")}
+            >
+              {ph("Wykonaj czyszczenie retencyjne")}
+            </button>
+          </section>
+
           <section className="panel" aria-labelledby="admin-danger-heading">
             <h2 id="admin-danger-heading">{ph("Strefa niebezpieczna")}</h2>
             <label>

@@ -24,11 +24,13 @@ export const DANGEROUS_ADMIN_ACTIONS = [
   "announcement-set-active",
   "task-retry",
   "global-kill-switch",
+  "retention-execute",
 ] as const;
 
 export const ADMIN_ACTIONS = [
   "privacy-request-status",
   "announcement-create",
+  "retention-dry-run",
   ...DANGEROUS_ADMIN_ACTIONS,
 ] as const;
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
@@ -168,6 +170,13 @@ export function validateAdminAction(input: unknown): AdminActionValidation {
             "Zamknięcie żądania (completed/rejected) wymaga notatki rozstrzygnięcia o długości co najmniej 3 znaków.",
         };
       }
+      return { ok: true, action };
+    }
+    case "retention-dry-run":
+    case "retention-execute": {
+      // No payload fields: categories and periods come from the
+      // retention registry in code. retention-execute is a dangerous
+      // action (confirm + reason enforced above).
       return { ok: true, action };
     }
     default:

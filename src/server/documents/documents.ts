@@ -35,10 +35,15 @@ export interface DocumentRow {
   source: string;
   received_at: string;
   extraction_status?: string | null;
+  av_scan_status?: string;
+  av_scanned_at?: string | null;
+  av_engine?: string | null;
+  av_detail?: string | null;
 }
 
 export const DOCUMENT_COLUMNS = `id, organization_id, evidence_id, kind,
-  original_filename, mime_type, size_bytes, status, sha256, source, received_at`;
+  original_filename, mime_type, size_bytes, status, sha256, source, received_at,
+  av_scan_status, av_scanned_at, av_engine, av_detail`;
 
 export function documentMetadata(row: DocumentRow) {
   return {
@@ -54,5 +59,12 @@ export function documentMetadata(row: DocumentRow) {
     source: row.source,
     receivedAt: row.received_at,
     extractionStatus: row.extraction_status ?? null,
+    // SEC-06: scan proof travels with the document metadata; a file
+    // that was never scanned says so ('not_configured' /
+    // 'accepted_unscanned'), it is never presented as clean.
+    avScanStatus: row.av_scan_status ?? "not_configured",
+    avScannedAt: row.av_scanned_at ?? null,
+    avEngine: row.av_engine ?? null,
+    avDetail: row.av_detail ?? null,
   };
 }
