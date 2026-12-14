@@ -32,7 +32,8 @@ export type ProposalSourceType =
   | "purchase-settlement"
   | "stock-receipt"
   | "stock-issue"
-  | "stock-adjustment";
+  | "stock-adjustment"
+  | "financing-cost";
 
 export interface ProposalEvidence {
   readonly kind: "sales-invoice" | "document" | "transaction";

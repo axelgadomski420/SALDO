@@ -9473,4 +9473,133 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("KOLORY: kolor organizacji zmienialny w ustawieniach, obca rodzina odrzucona");
 }
 
+// ---------------------------------------------------------------------------
+// FINANCING (kalkulator faktoringu / pożyczki / ubezpieczeń): obliczenia
+// deterministyczne z opublikowanych taryf co do grosza wobec ręcznego
+// wyliczenia; oferta poza warunkami taryfy odrzucona z powodem; kliknięcie
+// przekierowania zapisywane bez danych wrażliwych; koszt faktycznego
+// finansowania jako propozycja dekretacji Wn 751 / Ma 130.
+{
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E Finansowanie Sp. z o.o. ${runId}`,
+      nip: randomNip(),
+      taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create financing organization");
+  const finOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, finOrgId);
+
+  // Faktura historyczna z importu CSV (status imported): 10 000,00 zł
+  // netto + 23% VAT = 12 300,00 zł brutto, termin dokładnie 30 dni od
+  // dziś (UTC, jak liczy serwer).
+  const finToday = new Date().toISOString().slice(0, 10);
+  const finDue = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  const finCsv = [
+    "numer;data wystawienia;data sprzedazy;termin platnosci;kontrahent;nip;netto;vat;brutto",
+    `FIN/${runId}/1;${finToday};${finToday};${finDue};E2E Dłużnik Sp. z o.o.;5261040828;10 000,00;2 300,00;12 300,00`,
+    "",
+  ].join("\n");
+  const finForm = new FormData();
+  finForm.set("organizationId", finOrgId);
+  finForm.set("file", new Blob([finCsv], { type: "text/csv" }), "faktury-finansowanie.csv");
+  finForm.set("kind", "sales");
+  finForm.set("mode", "all-or-nothing");
+  r = await alice.request("/api/import/invoices", { method: "POST", form: finForm });
+  expectStatus(r, 201, "import invoice for financing");
+  assert.equal(r.data.report.rowsImported, 1);
+  r = await alice.request(`/api/invoices?organizationId=${finOrgId}`);
+  expectStatus(r, 200, "list financing invoices");
+  const finInvoice = r.data.invoices.find((i) => i.number === `FIN/${runId}/1`);
+  assert.ok(finInvoice, "imported financing invoice listed");
+  assert.equal(finInvoice.grossMinor, 1230000);
+
+  r = await alice.request(`/api/financing?organizationId=${finOrgId}`);
+  expectStatus(r, 200, "financing overview");
+  const receivable = r.data.receivables.find((x) => x.invoiceId === finInvoice.id);
+  assert.ok(receivable, "invoice listed as an open receivable");
+  assert.equal(receivable.openMinor, 1230000);
+  assert.equal(receivable.daysToDue, 30);
+  assert.ok(r.data.insuranceProducts.length >= 5, "insurance scope catalog present");
+  assert.match(r.data.legalNote, /nie jest pośrednikiem kredytowym/);
+  assert.match(r.data.insuranceLegalNote, /nie sprzedaje polis/);
+  ok("FINANSOWANIE: należność 12 300,00 zł z terminem 30 dni, katalog ubezpieczeń i noty prawne");
+
+  r = await alice.request("/api/financing", {
+    method: "POST",
+    json: { organizationId: finOrgId, action: "calculate-factoring", invoiceId: finInvoice.id },
+  });
+  expectStatus(r, 200, "calculate factoring from invoice");
+  const mbank = r.data.offers.find((o) => o.providerId === "mbank");
+  const smeo = r.data.offers.find((o) => o.providerId === "smeo");
+  const pragma = r.data.offers.find((o) => o.providerId === "pragmago");
+  // Ręcznie: mBank 2% × 12 300,00 = 246,00 zł; SMEO 3,6% + 1,11% + 99 zł
+  // = 442,80 + 136,53 + 99,00 = 678,33 zł.
+  assert.equal(mbank.status, "computed");
+  assert.equal(mbank.costMinor, 24600, "mBank cost to the grosz");
+  assert.equal(smeo.status, "computed");
+  assert.equal(smeo.costMinor, 67833, "SMEO cost to the grosz incl. limit fee");
+  assert.equal(pragma.status, "estimate_minimum");
+  ok("FINANSOWANIE: faktoring z faktury — mBank 246,00 zł i SMEO 678,33 zł co do grosza, PragmaGO jako szacunek minimalny");
+
+  r = await alice.request("/api/financing", {
+    method: "POST",
+    json: { organizationId: finOrgId, action: "calculate-factoring", grossMinor: 100000, termDays: 10 },
+  });
+  expectStatus(r, 200, "calculate factoring manual short term");
+  const mbankShort = r.data.offers.find((o) => o.providerId === "mbank");
+  assert.equal(mbankShort.status, "rejected", "mBank tariff starts at 14 days");
+  assert.ok(mbankShort.conditions.some((c) => c.severity === "blocker" && !c.met));
+  ok("FINANSOWANIE: termin 10 dni odrzucony przez taryfę mBank z jawnym powodem");
+
+  r = await alice.request("/api/financing", {
+    method: "POST",
+    json: { organizationId: finOrgId, action: "calculate-loan", amountMinor: 1000000, months: 6 },
+  });
+  expectStatus(r, 200, "calculate loan");
+  const cash = r.data.offers.find((o) => o.providerId === "pragmacash");
+  const smeoLoan = r.data.offers.find((o) => o.providerId === "smeo-loan");
+  assert.equal(cash.totalCostMinor, 198000, "PragmaCash 3,3% x 6 mies. = 1 980,00 zł");
+  assert.equal(cash.schedule.length, 6);
+  assert.equal(cash.schedule[5].balanceAfterMinor, 0);
+  assert.equal(smeoLoan.status, "individual");
+  assert.equal(smeoLoan.totalCostMinor, null);
+  ok("FINANSOWANIE: pożyczka PragmaCash z harmonogramem co do grosza; SMEO bez wymyślonej ceny");
+
+  r = await alice.request("/api/financing", {
+    method: "POST",
+    json: { organizationId: finOrgId, action: "redirect-click", providerId: "mbank", productKind: "factoring" },
+  });
+  expectStatus(r, 200, "record redirect click");
+  r = await alice.request("/api/financing", {
+    method: "POST",
+    json: { organizationId: finOrgId, action: "redirect-click", providerId: "nieznany", productKind: "factoring" },
+  });
+  expectStatus(r, 422, "unknown provider click refused");
+  ok("FINANSOWANIE: kliknięcie przekierowania zapisane; nieznany dostawca odrzucony");
+
+  r = await alice.request("/api/financing", {
+    method: "POST",
+    json: {
+      organizationId: finOrgId, action: "record-cost",
+      providerLabel: "mBank", productKind: "factoring",
+      amountMinor: 24600, costDate: "2026-12-15",
+    },
+  });
+  expectStatus(r, 200, "record financing cost");
+  assert.equal(r.data.proposalCreated, true);
+  r = await alice.request(`/api/accounting/proposals?organizationId=${finOrgId}&status=proposed`);
+  expectStatus(r, 200, "list proposals after financing cost");
+  const finProposal = r.data.proposals.find((p) => p.sourceType === "financing-cost");
+  assert.ok(finProposal, "financing cost proposal exists");
+  assert.deepEqual(
+    finProposal.lines.map((l) => [l.accountCode, l.debitMinor, l.creditMinor]),
+    [["751", 24600, 0], ["130", 0, 24600]],
+  );
+  ok("FINANSOWANIE: koszt faktoringu jako propozycja dekretacji Wn 751 / Ma 130 (tylko propozycja)");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

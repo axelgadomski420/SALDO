@@ -157,3 +157,20 @@ kropki kolorów na liście organizacji w /command, atrybut
 data-org-variant w CSS. Docs: docs/PROFILE_THEMES.md; testy
 tests/org-colors.test.ts. Samouczek /help 1.3 i instrukcja
 użytkownika 1.3 (HTML+PDF) zaktualizowane o kolory i magazyn Base.
+
+Kalkulator finansowania (migracja 0052, 2026-12-15): faktoring
+(mBank, ING, NFG, SMEO, PragmaGO), pożyczka (PragmaCash/Brutto,
+SMEO) i katalog ubezpieczeń na ekranie /financing. Obliczenia
+deterministyczne w groszach z opublikowanych taryf — każda taryfa
+ze źródłem i datą weryfikacji (2026-12-14); taryfa starsza niż
+180 dni = status „do potwierdzenia u dostawcy” bez liczenia;
+stawki „od …” jako estimate_minimum z etykietą, SMEO pożyczka jako
+individual bez kwoty. Warunki brzegowe jawne: oferta odrzucona
+pokazuje powody. Bez umowy partnerskiej i bez API dostawców —
+przekierowanie zwykłym linkiem zewnętrznym, kliknięcie w audycie
+(financing_redirect_clicks, bez kwot). Ubezpieczenia wyłącznie
+porównanie zakresów z notą KNF (SALDO nie sprzedaje polis).
+Sugestia faktoringu przy należnościach przeterminowanych 14+ dni;
+koszt faktycznego finansowania jako propozycja dekretacji
+Wn 751/Ma 130 (source_type financing-cost). Docs:
+docs/FINANCING_CALCULATOR.md.

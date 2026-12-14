@@ -176,3 +176,12 @@ wymaga tokenu Base użytkownika; synchronizacja jest na żądanie
 cykliczny polling w schedulerze. Dalsze integracje magazynowe wg
 researchu: Apilo i Sellasist (publiczne REST API), Subiekt nexo
 i Comarch Optima drogą importu plików/mostka (brak web API).
+
+KALKULATOR FINANSOWANIA ZBUDOWANY (migracja 0052,
+docs/FINANCING_CALCULATOR.md): taryfy wymagają re-weryfikacji co
+najwyżej co 180 dni (po tym czasie moduł sam przechodzi w status
+„do potwierdzenia u dostawcy”) — najbliższa re-weryfikacja stawek
+faktoringu/pożyczek do połowy czerwca 2027. Ewentualna umowa
+partnerska PragmaGO (embedded finance: API/widżet) to decyzja
+właściciela — moduł działa bez niej na przekierowaniu; po podpisaniu
+ten sam ekran dostaje prawdziwe API zamiast linku.

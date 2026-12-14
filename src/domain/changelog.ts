@@ -20,6 +20,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.4",
+    date: "2026-12-15",
+    titlePl: "Kalkulator finansowania",
+    titleEn: "Financing calculator",
+    pointsPl: [
+      "Nowy ekran Finansowanie: policz koszt faktoringu dla swojej faktury u pięciu dostawców z opublikowanych taryf — ranking po pełnym koszcie, z warunkami i źródłem każdej taryfy.",
+      "Kalkulator pożyczki z harmonogramem rat; dostawca bez opublikowanej taryfy pokazuje wycenę indywidualną zamiast zgadywanej ceny.",
+      "Ubezpieczenia porównasz zakresowo z odesłaniem do ubezpieczyciela — SALDO nie sprzedaje polis. Po skorzystaniu z finansowania zarejestrujesz koszt, a SALDO przygotuje propozycję dekretacji do zatwierdzenia.",
+    ],
+    pointsEn: [
+      "New Financing screen: price factoring for your invoice across five providers from published tariffs — ranked by total cost, with conditions and the source of every tariff.",
+      "A loan calculator with an instalment schedule; a provider without a published tariff shows an individual quote instead of a guessed price.",
+      "Insurance is compared by scope with a link to the insurer — SALDO sells no policies. After using financing, record the cost and SALDO prepares a posting proposal for approval.",
+    ],
+  },
+  {
     version: "1.3",
     date: "2026-12-14",
     titlePl: "Magazyn Base i kolory organizacji",
