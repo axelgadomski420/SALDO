@@ -37,7 +37,7 @@ webhooki z weryfikacją podpisu, okres próbny i łaski, bramkowanie zapisu
 JDG 149 zł, COMPANY 499 zł, FOUNDATION 499 zł (MASTER BUILD PROMPT
 3.0), rozliczenie VAT przez Stripe Tax;
 bez kluczy Stripe
-jawny status nieskonfigurowania). Szczegóły i źródła:
+jawny status nieskonfigurowania). LEGAL INTELLIGENCE (rejestr aktów ELI API Sejmu, wpływ na profile, alerty przed wejściem w życie) i IDENTITY (profil tożsamości, reprezentacja KRS, CEIDG za tokenem, pełnomocnictwa) opisuje [docs/LEGAL_IDENTITY.md](docs/LEGAL_IDENTITY.md). Szczegóły i źródła:
 [docs/BILLING.md](docs/BILLING.md).
 Działa też warstwa RODO: eksport danych organizacji i konta (ZIP/CSV
 z manifestem Evidence ID, jednorazowy link 24 h, także w read-only),

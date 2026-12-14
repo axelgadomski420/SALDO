@@ -510,10 +510,19 @@ export async function loadLegalContext(
       [organizationId],
     ),
   ]);
+  const acts = await import("@/server/legal-identity/service")
+    .then((m) => m.upcomingLegalActs(pool, organizationId))
+    .catch(() => []);
   return {
     kind,
     obligations,
     changes,
+    acts: acts.map((act) => ({
+      id: act.id, title: act.title, stage: act.stage,
+      entryIntoForceDate: act.entryIntoForceDate,
+      sourceName: act.sourceName, sourceUrl: act.sourceUrl,
+      displayAddress: act.displayAddress,
+    })),
     documentFlags: documentRiskFlags(
       documents.rows.map((row) => ({
         id: row.id as string,

@@ -195,6 +195,7 @@ export interface FindingEvidence {
     | "donation"
     | "grant-deadline"
     | "legal-obligation"
+    | "legal-act"
     | "legal-change"
     | "external-source"
     | "operator-task"
@@ -406,6 +407,7 @@ export interface LegalAgentContext {
   readonly obligations: readonly LegalObligation[];
   readonly changes: readonly LegalChange[];
   readonly documentFlags: readonly DocumentRiskFlag[];
+  readonly acts?: readonly import("./legal.ts").LegalActFindingInput[];
 }
 
 export interface CfoReportContext {
@@ -1940,6 +1942,7 @@ export function runAgentRules(
             obligations: extras.legal.obligations,
             changes: extras.legal.changes,
             documentFlags: extras.legal.documentFlags,
+            acts: extras.legal.acts,
           })
         : [];
     case "ceo":

@@ -11,10 +11,15 @@ Wersja: 2026-12-14. Kolejność wg promptu 3.0 Część XIV.
    RED TEAM niezależna weryfikacja, GUARDIAN bramki
    (docs/SALDO_BRAIN.md). Future 4 scenariusze dla obywatela jako
    dalsze rozszerzenie.
-3. Etap D (integracje): adapter AutoSignly SIGN, adapter JustSend
-   SMS, CEIDG/KRS odczyt, bramka e-Deklaracje/JPK, e-Doręczenia i
-   Poczta po umowach, KSeF na tokenie testowym.
-4. Etap E (autonomia i skalowanie): staging UE, CI, monitoring,
+3. LEGAL INTELLIGENCE i IDENTITY ZROBIONE 2026-12-14 (migracja
+   0032, docs/LEGAL_IDENTITY.md): rejestr aktów ELI + ręczne
+   MF/ZUS/RCL z etapem legislacyjnym, wpływ na profile z dowodami,
+   alerty 90/30/7/0, reprezentacja KRS, CEIDG za tokenem,
+   pełnomocnictwa, mojeID/mObywatel ACCESS_REQUIRES_AGREEMENT.
+4. Etap D (integracje): adapter AutoSignly SIGN, adapter JustSend
+   SMS, bramka e-Deklaracje/JPK, e-Doręczenia i Poczta po umowach,
+   KSeF na tokenie testowym, token CEIDG właściciela.
+5. Etap E (autonomia i skalowanie): staging UE, CI, monitoring,
    backup PITR, pilot, disaster recovery.
 
 Plan P0–P3: P0 bezpieczeństwo/dane/błędy finansowe (staging, CI,

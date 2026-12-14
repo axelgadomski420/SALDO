@@ -38,6 +38,8 @@ export type Permission =
   | "reports:manage"
   | "legal:read"
   | "legal:manage"
+  | "identity:read"
+  | "identity:manage"
   | "operator:read"
   | "operator:manage"
   | "learning:read"
@@ -108,6 +110,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "statements:manage",
     "legal:read",
     "legal:manage",
+    "identity:read",
+    "identity:manage",
     "operator:read",
     "operator:manage",
     "autonomy:read",
@@ -170,6 +174,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "statements:manage",
     "legal:read",
     "legal:manage",
+    "identity:read",
+    "identity:manage",
     "operator:read",
     "operator:manage",
     "autonomy:read",
@@ -230,6 +236,7 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "statements:manage",
     "legal:read",
     "legal:manage",
+    "identity:read",
     "operator:read",
     "operator:manage",
     "autonomy:read",
@@ -263,10 +270,10 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "hr:read",
     "payroll:run",
   ],
-  viewer: ["command:read", "memory:read", "zus:read", "cases:read", "mailbox:read", "sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "onboarding:read", "autonomy:read"],
+  viewer: ["command:read", "memory:read", "zus:read", "cases:read", "mailbox:read", "sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "identity:read", "operator:read", "learning:read", "onboarding:read", "autonomy:read"],
   // Agents never hold standing payment or autonomy rights. Execution requires
   // a short-lived, scoped mandate token issued after Guardian verification.
-  agent: ["command:read", "memory:read", "zus:read", "cases:read", "mailbox:read", "sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read", "tax:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "autonomy:read"],
+  agent: ["command:read", "memory:read", "zus:read", "cases:read", "mailbox:read", "sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read", "tax:read", "ngo:read", "reports:read", "legal:read", "identity:read", "operator:read", "learning:read", "autonomy:read"],
 };
 
 export function can(role: Role, permission: Permission): boolean {

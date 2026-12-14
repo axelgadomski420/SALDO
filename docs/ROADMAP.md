@@ -411,6 +411,14 @@ w docs/I18N_CURRENCIES.md).
       przebiegu, MEMORY/GOVERNMENT/DOCUMENT/PAYMENT/SUPPLIER/GRANT,
       RED TEAM niezależne przeliczenie, GUARDIAN bramki,
       konflikty CEO nowych agentów, kompetencje uczenia
-- [ ] Etap D integracje: AutoSignly SIGN, JustSend SMS, CEIDG/KRS,
+- [x] LEGAL INTELLIGENCE i IDENTITY (migracja 0032,
+      `docs/LEGAL_IDENTITY.md`): rejestr aktów ELI API Sejmu i ręczne
+      zmiany MF/ZUS/RCL z etapem legislacyjnym (projekt nigdy jako
+      obowiązujące prawo), wpływ na profile regułami z dowodami,
+      alerty 90/30/7/0 dni, agent LEGAL, profil tożsamości
+      (PESEL szyfrowany/maskowany), reprezentacja z KRS, CEIDG za
+      tokenem, pełnomocnictwa z blokadą wygasłych, mojeID/mObywatel
+      ACCESS_REQUIRES_AGREEMENT, UI `/legal` i `/identity` PL/EN
+- [ ] Etap D integracje: AutoSignly SIGN, JustSend SMS,
       e-Deklaracje/JPK bramka, e-Doręczenia/Poczta po umowach
 - [ ] Etap E autonomia i skalowanie: staging UE, CI, pilot, DR

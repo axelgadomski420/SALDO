@@ -18,6 +18,7 @@ import {
   type PaymentScore,
 } from "@/domain/crm";
 import { isValidNip, normalizeNip } from "@/domain/organizations";
+import { parseCeidg, parseKrsRepresentation } from "@/domain/legal-intelligence";
 import { appendAudit } from "@/server/audit";
 
 /**
@@ -836,7 +837,7 @@ export async function addBankAccount(
 /* ----------------------------- verification ------------------------- */
 
 export type VerificationSource =
-  | "mf-white-list" | "vies" | "gus-bir" | "krs" | "nip-checksum";
+  | "mf-white-list" | "vies" | "gus-bir" | "krs" | "nip-checksum" | "ceidg";
 
 interface FixtureFile {
   whiteList?: unknown;
@@ -844,6 +845,7 @@ interface FixtureFile {
   vies?: unknown;
   gus?: string;
   krs?: unknown;
+  ceidg?: unknown;
 }
 
 async function fixturePayload(
@@ -1051,6 +1053,26 @@ export async function verifyCounterparty(
           );
         }
       }
+    } else if (source === "ceidg") {
+      const token = process.env.CEIDG_API_TOKEN?.trim();
+      if (!token && !fixture?.ceidg) {
+        status = "not_configured";
+        detail = { ...detail,
+          error: "Brak tokenu CEIDG API v3 (CEIDG_API_TOKEN). Token bezpłatny z Hurtowni Danych CEIDG: dane.biznes.gov.pl (konto Biznes.gov.pl + Profil Zaufany)." };
+      } else {
+        if (!nip) throw new CrmError("CEIDG wymaga NIP kontrahenta.");
+        const payload = fixture?.ceidg ?? await fetchJson(
+          `${process.env.SALDO_CEIDG_API_URL ?? "https://dane.biznes.gov.pl/api/ceidg/v3"}/firmy?nip=${nip}`,
+          { headers: { authorization: `Bearer ${token}` } },
+        );
+        const parsed = parseCeidg(payload);
+        status = parsed.found ? "found" : "not_found";
+        detail = { ...detail, ...parsed };
+        if (parsed.found && parsed.active === false) {
+          detail = { ...detail,
+            warning: `Działalność w CEIDG ma status ${parsed.status} — zweryfikuj przed współpracą.` };
+        }
+      }
     } else {
       const krs = (row.krs as string | null) ?? null;
       if (!krs) throw new CrmError("API KRS wymaga numeru KRS kontrahenta (uzupełnij z białej listy albo GUS).");
@@ -1058,7 +1080,9 @@ export async function verifyCounterparty(
         await fetchJson(`${KRS_BASE}/OdpisAktualny/${krs.padStart(10, "0")}?rejestr=P&format=json`);
       const parsed = parseKrs(payload);
       status = parsed.found ? "found" : "not_found";
-      detail = { ...detail, ...parsed };
+      // Representation (board, method, prokurenci) from the same extract;
+      // names are pseudonymised by the open KRS API and stored as such.
+      detail = { ...detail, ...parsed, representation: parseKrsRepresentation(payload) };
       if (parsed.found) {
         await pool.query(
           `update counterparties set

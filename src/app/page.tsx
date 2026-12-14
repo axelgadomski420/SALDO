@@ -69,6 +69,8 @@ export default async function HomePage() {
           <a href="/agents">{tr("nav.agents")}</a>
           <a href="/strategy">{tr("nav.strategy")}</a>
           <a href="/scout-legal">{translatePhrase(languageOf(locale), "SCOUT i LEGAL")}</a>
+          <a href="/legal">{translatePhrase(languageOf(locale), "Prawo i zmiany prawne")}</a>
+          <a href="/identity">{translatePhrase(languageOf(locale), "Tożsamość i reprezentacja")}</a>
           <a href="/operator">OPERATOR</a>
           <a href="/autonomy">{tr("nav.autonomy")}</a>
           <a href="/learning">LEARNING</a>

@@ -17,3 +17,4 @@ decyzje oznaczane jako superseded. Żywy rejestr: `/memory`
 | 2026-12-14 | AutoSignly = SALDO SIGN, JustSend = SMS | EXPLICIT_DECISION | aktywna |
 | 2026-12-14 | Pamięć typowana + uczenie kontrolowane z granicami | EXPLICIT_DECISION | aktywna |
 | 2026-12-14 | Przyszły transfer platformy do spółki z o.o. właściciela | REQUIREMENT | aktywna |
+| 2026-12-14 | LEGAL INTELLIGENCE + IDENTITY: ELI/KRS publiczne, CEIDG za tokenem, mojeID/mObywatel po umowie; projekt nigdy jako prawo, PESEL nie dowód tożsamości | EXPLICIT_DECISION | aktywna |

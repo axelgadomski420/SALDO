@@ -7195,6 +7195,133 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   assert.match(JSON.stringify(r.data.briefing.content), /MEMORY|GOVERNMENT|konflikt|termin/i);
   ok("briefing pokazuje ustalenia agentów BRAIN");
 
+
+  // LEGAL INTELLIGENCE + IDENTITY (migracja 0032).
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E Legal Identity Sp. z o.o. ${runId}`,
+      nip: randomNip(),
+      taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create legal-identity organization");
+  const legalOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, legalOrgId);
+
+  // Manual draft from RCL: never law in force, no entry alerts.
+  r = await alice.request("/api/legal-intelligence", {
+    method: "POST",
+    json: {
+      organizationId: legalOrgId, action: "manual-change",
+      title: "Projekt ustawy o zmianie ustawy - Kodeks spółek handlowych",
+      description: "Projekt z RCL, etap konsultacji publicznych.",
+      stage: "draft", sourceName: "RCL",
+      sourceUrl: "https://legislacja.rcl.gov.pl/projekt/e2e",
+      entryIntoForceDate: "2027-01-01",
+    },
+  });
+  expectStatus(r, 400, "draft with entry date rejected");
+  r = await alice.request("/api/legal-intelligence", {
+    method: "POST",
+    json: {
+      organizationId: legalOrgId, action: "manual-change",
+      title: "Projekt ustawy o zmianie ustawy - Kodeks spółek handlowych",
+      description: "Projekt z RCL, etap konsultacji publicznych.",
+      stage: "draft", sourceName: "RCL",
+      sourceUrl: "https://legislacja.rcl.gov.pl/projekt/e2e",
+    },
+  });
+  expectStatus(r, 201, "manual draft created");
+  assert.equal(r.data.act.stage, "draft");
+  assert.equal(r.data.alertsCreated, 0);
+  assert.ok(r.data.act.impacts.some((i) => i.profile === "COMPANY"));
+  ok("LEGAL INTELLIGENCE: projekt RCL oznaczony jako nieobowiązujący, wpływ COMPANY z dowodami, bez alertów wejścia w życie");
+
+  if (process.env.SALDO_E2E_LEGAL_FIXTURE === "1") {
+    r = await alice.request("/api/legal-intelligence", {
+      method: "POST",
+      json: { organizationId: legalOrgId, action: "fetch-eli", identifier: "DU/2026/9999" },
+    });
+    expectStatus(r, 201, "fetch ELI fixture act");
+    assert.equal(r.data.fixture, true);
+    assert.equal(r.data.act.stage, "published-not-in-force");
+    assert.equal(r.data.act.entryIntoForceDate, "2027-03-01");
+    assert.ok(r.data.act.impacts.some((i) => i.profile === "COMPANY"));
+    assert.ok(r.data.alertsCreated >= 1);
+    r = await alice.request(`/api/legal-intelligence?organizationId=${legalOrgId}`);
+    expectStatus(r, 200, "legal intelligence list");
+    assert.equal(r.data.profile, "COMPANY");
+    assert.ok(r.data.tasks.some((t) => t.status === "open" && t.dueDate === "2027-03-01"));
+    assert.ok(r.data.briefing.affectingProfile >= 1);
+    ok("LEGAL INTELLIGENCE: akt z fixture ELI -> wpływ COMPANY -> zadania alertów przed wejściem w życie");
+
+    r = await alice.request("/api/identity", {
+      method: "POST",
+      json: { organizationId: legalOrgId, action: "krs-representation", krs: "0000123456" },
+    });
+    expectStatus(r, 201, "KRS representation fixture");
+    assert.equal(r.data.representation.bodyName, "ZARZĄD");
+    assert.equal(r.data.representation.members.length, 2);
+    assert.equal(r.data.representation.prokurenci.length, 1);
+    assert.equal(r.data.representation.namesMaskedBySource, true);
+    ok("IDENTITY: reprezentacja z fixture KRS (zarząd, sposób reprezentacji, prokurent, nazwiska pseudonimizowane w źródle)");
+  } else {
+    console.log("skip - LEGAL/IDENTITY fixture (ustaw SALDO_LEGAL_FIXTURE_FILE w aplikacji i SALDO_E2E_LEGAL_FIXTURE=1)");
+  }
+
+  // Identity profile + CEIDG honest status + PoA expiry gate.
+  r = await alice.request("/api/identity", {
+    method: "POST",
+    json: {
+      organizationId: legalOrgId, action: "upsert-profile",
+      subjectKind: "organization", fullName: `E2E Legal Identity Sp. z o.o. ${runId}`,
+      nip: "5261040828", krs: "0000123456",
+      verificationMethod: "odpis KRS z Evidence ID",
+    },
+  });
+  expectStatus(r, 201, "identity profile upsert");
+  r = await alice.request("/api/identity", {
+    method: "POST",
+    json: { organizationId: legalOrgId, action: "ceidg-lookup", nip: "5261040828" },
+  });
+  expectStatus(r, 200, "CEIDG lookup");
+  assert.ok(["not_configured", "ok"].includes(r.data.status));
+  if (r.data.status === "not_configured") assert.match(r.data.instruction, /token/i);
+  r = await alice.request(`/api/identity?organizationId=${legalOrgId}`);
+  expectStatus(r, 200, "identity list");
+  assert.ok(r.data.services.some((s) => s.id === "mojeid" && s.status === "ACCESS_REQUIRES_AGREEMENT"));
+  assert.match(r.data.peselNote, /nie dowodem tożsamości/);
+  ok("IDENTITY: profil organizacji, CEIDG jawnie nieskonfigurowane bez tokenu, mojeID ACCESS_REQUIRES_AGREEMENT");
+
+  r = await alice.request("/api/identity", {
+    method: "POST",
+    json: {
+      organizationId: legalOrgId, action: "poa-create",
+      grantor: "E2E Legal Identity Sp. z o.o.", attorneyName: "Jan Testowy",
+      scope: "reprezentacja przed ZUS", validFrom: "2025-01-01",
+      validTo: "2026-01-01", evidenceId: "EV-E2E-POA-1",
+    },
+  });
+  expectStatus(r, 201, "expired PoA created");
+  const expiredPoaId = r.data.poa.id;
+  assert.equal(r.data.poa.state, "expired");
+  r = await alice.request("/api/identity", {
+    method: "POST",
+    json: { organizationId: legalOrgId, action: "poa-check", poaId: expiredPoaId },
+  });
+  expectStatus(r, 200, "expired PoA check");
+  assert.equal(r.data.usable, false);
+  assert.match(r.data.reason, /wygasło/);
+  ok("IDENTITY: wygasłe pełnomocnictwo blokuje powoływanie się na nie");
+
+  r = await bob.request(`/api/legal-intelligence?organizationId=${legalOrgId}`);
+  expectStatus(r, 404, "legal tenant boundary");
+  r = await bob.request(`/api/identity?organizationId=${legalOrgId}`);
+  expectStatus(r, 404, "identity tenant boundary");
+  ok("granica tenanta LEGAL INTELLIGENCE i IDENTITY: obcy użytkownik dostaje 404");
+
   r = await alice.request(`/api/cases?organizationId=${orgId}&caseId=${caseId}`);
   expectStatus(r, 404, "case tenant boundary");
   ok("granica tenanta sprawy: inna organizacja dostaje 404");

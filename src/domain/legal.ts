@@ -619,12 +619,24 @@ export function documentRiskFlags(
 
 /* ------------------------------ LEGAL findings ------------------------- */
 
+export interface LegalActFindingInput {
+  readonly id: string;
+  readonly title: string;
+  readonly stage: string;
+  readonly entryIntoForceDate: string | null;
+  readonly sourceName: string;
+  readonly sourceUrl: string;
+  readonly displayAddress: string | null;
+}
+
 export function legalFindings(input: {
   asOf: string;
   kind: OrganizationKind;
   obligations: readonly LegalObligation[];
   changes: readonly LegalChange[];
   documentFlags: readonly DocumentRiskFlag[];
+  /** LEGAL INTELLIGENCE acts affecting this profile (never drafts). */
+  acts?: readonly LegalActFindingInput[];
 }): FindingDraft[] {
   const findings: FindingDraft[] = [];
   for (const obligation of input.obligations) {
@@ -692,6 +704,23 @@ export function legalFindings(input: {
       recommendation:
         "Sprawdź, czy organizacja jest gotowa na zmianę przed datą wejścia w życie.",
       dedupeKey: `legal:change:${change.id ?? change.title}:${change.effectiveDate}`,
+    });
+  }
+
+  for (const act of input.acts ?? []) {
+    if (act.stage === "draft" || !act.entryIntoForceDate) continue;
+    const days = diffDays(input.asOf, act.entryIntoForceDate);
+    if (days < 0 || days > 90) continue;
+    findings.push({
+      agentId: "legal",
+      type: "legal-act-entry-upcoming",
+      severity: days <= 30 ? "warning" : "info",
+      title: `Akt wchodzi w życie ${act.entryIntoForceDate}: ${act.title}`,
+      description: `${act.displayAddress ?? act.title}. Źródło: ${act.sourceName} (${act.sourceUrl}). Wpływ na profil ustalony regułami słów kluczowych z dowodami w rejestrze LEGAL INTELLIGENCE. ${LEGAL_DISCLAIMER}`,
+      evidence: [{ kind: "legal-act", id: act.id, label: act.title }],
+      recommendation:
+        "Sprawdź zadania alertów 90/30/7/0 dni i przepisy przejściowe przed wejściem w życie.",
+      dedupeKey: `legal:act:${act.id}:${act.entryIntoForceDate}`,
     });
   }
 

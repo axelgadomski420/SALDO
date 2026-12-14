@@ -7,9 +7,11 @@ Statusy wyłącznie ze słownika audytu.
 - IMPLEMENTED_AND_VERIFIED: biała lista VAT, NBP API.
 - IMPLEMENTED_BUT_UNVERIFIED: KSeF, REGON/GUS BIR, VIES,
   Salt Edge, Kontomatik, Stripe, Allegro, Shopify, WooCommerce,
-  AI providers, SMTP, S3, Sentry.
-- DOCUMENTED_NOT_IMPLEMENTED: e-Deklaracje (bramka), CEIDG API,
-  KRS otwarte API, AutoSignly/SALDO SIGN, JustSend SMS.
+  AI providers, SMTP, S3, Sentry, ELI API Sejmu (ISAP), KRS otwarte
+  API (reprezentacja), CEIDG API v3 (za tokenem; bez tokenu jawny
+  not_configured).
+- DOCUMENTED_NOT_IMPLEMENTED: e-Deklaracje (bramka),
+  AutoSignly/SALDO SIGN, JustSend SMS.
 - ACCESS_REQUIRES_AGREEMENT: eZUS, e-Doręczenia, Poczta Polska,
   mObywatel, mojeID, e-dowód.
 - NO_PUBLIC_API: e-Urząd Skarbowy/Twój e-PIT, CRBR.
@@ -30,3 +32,14 @@ prepaid min. 50 zł, 50 SMS na start. Ceny netto/SMS: BASIC 0,07
 11 znaków), zagraniczny UE/UK 0,35, Voice 0,15; VAT 23% doliczany.
 Historyczne „ok. 0,09 zł” odpowiada wariantowi DYNAMIC. W SALDO:
 brak kodu adaptera, status DOCUMENTED_NOT_IMPLEMENTED.
+
+LEGAL INTELLIGENCE i IDENTITY (2026-12-14, migracja 0032,
+docs/LEGAL_IDENTITY.md): ELI API Sejmu publiczne bez klucza (akt po
+adresie publikacyjnym/ELI, status i daty ogłoszenia/wejścia w życie);
+KRS otwarte API MS bez klucza (odpis aktualny P/S, reprezentacja
+dzial2, nazwiska pseudonimizowane w źródle); CEIDG API v3 za
+bezpłatnym tokenem Hurtowni Danych (CEIDG_API_TOKEN), bez tokenu
+jawny not_configured; mojeID/mObywatel/e-dowód
+ACCESS_REQUIRES_AGREEMENT z instrukcjami. Projekt ustawy nigdy jako
+obowiązujące prawo; wpływ na profil regułami słów kluczowych z
+dowodami; PESEL tylko szyfrowany/maskowany, nie dowód tożsamości.

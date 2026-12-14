@@ -11,12 +11,14 @@ banki AIS + agent BANKING, samouczenie agentów, sprawy/MAILBOX,
 PIT i ZUS obywatela, szablony spraw, pamięć i propozycje uczenia
 (Etap A 3.0), COMMAND CENTER z dashboardami profili i poziomami autonomii
 (Etap B 3.0), SALDO BRAIN 21 agentów z kontraktami
-(Etap C 3.0), billing Stripe, RODO eksport/usuwanie, API publiczne
-i webhooki, autonomia mandatowa PCAFE.
+(Etap C 3.0), LEGAL INTELLIGENCE (rejestr aktów ELI, wpływ na
+profile, alerty) i IDENTITY (profil, reprezentacja KRS, CEIDG za
+tokenem, pełnomocnictwa; migracja 0032), billing Stripe, RODO
+eksport/usuwanie, API publiczne i webhooki, autonomia mandatowa PCAFE.
 
 Planowane/niepełne: API ARCHITECT,
-CONTRACT INTELLIGENCE + SIGN (adapter AutoSignly), LEGAL
-INTELLIGENCE (monitoring źródeł), IDENTITY (mojeID/e-dowód),
+CONTRACT INTELLIGENCE + SIGN (adapter AutoSignly),
+IDENTITY usługi państwowe (mojeID/mObywatel/e-dowód po umowie),
 POST OFFICE i e-Doręczenia (umowy), GRANT INTELLIGENCE
 (wyszukiwanie konkursów), płatności PIS, SMS JustSend (adapter),
 wyszukiwanie semantyczne pamięci (embeddingi).
