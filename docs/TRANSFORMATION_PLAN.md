@@ -154,8 +154,8 @@ migracja + testy + e2e.
 
 | Zadanie | Uwagi | Nakład | Dostęp |
 | --- | --- | --- | --- |
-| CEIDG/KRS/REGON odczyt w CRM | KRS API publiczne, BIR klucz, CEIDG dane publiczne | S–M | klucz GUS |
-| ePUAP skrzynka | tylko po zgłoszeniu integracji | M | ePUAP |
+| CEIDG/KRS/REGON odczyt w CRM | KRS API publiczne bez klucza, BIR klucz GUS, CEIDG token JWT (regulamin SaaS do weryfikacji) | S–M | klucz GUS, token CEIDG |
+| Bramka e-Deklaracje/JPK | SOAP We-Wy + UBD, JPK REST e-dokumenty; podpis/UPL-1, UPO jako Evidence | M | certyfikat podpisu |
 | Banki: Salt Edge/Kontomatik live | umowy, whitelist IP, go-live | M | dostawcy |
 | E-commerce live | konta Allegro/Shopify/Woo | S–M | konta sprzedawców |
 | AI providers DPA + klucze | zatwierdzenie per dostawca | S | dostawcy AI |
@@ -172,3 +172,10 @@ migracja + testy + e2e.
 4. C3 ZUS obywatela, C4 szablony spraw.
 5. e-Doręczenia/POST OFFICE po umowach; IDENTITY; CONTRACT+SIGN.
 6. LEGAL INTELLIGENCE, autonomia spraw, spółka kompletna.
+
+Uwagi z weryfikacji źródeł 2026-12-14: ePUAP jest `BLOCKED` dla ogólnej
+korespondencji (zastępują go e-Doręczenia) i nie ma go w planie; wysyłka
+do ZUS programowo wymaga certyfikacji EWD w ZUS (alternatywa: eksport
+KEDU do ePłatnika/Płatnika); e-Deklaracje/JPK mają oficjalne bramki
+z UPO i nadają się do wdrożenia bez umowy handlowej, zawsze z podpisem
+uprawnionej osoby lub pełnomocnika (UPL-1).
