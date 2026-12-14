@@ -8,3 +8,16 @@ out/
 .DS_Store
 *.tsbuildinfo
 .data/
+
+# Cloudflare / OpenNext artefakty buildu
+.open-next/
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Folder kluczy operatora NIGDY nie trafia do repo (docs/CLOUDFLARE_DEPLOY.md)
+saldo-keys/
+**/saldo-keys/
+*.pem
+*.key

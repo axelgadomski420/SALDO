@@ -1,0 +1,61 @@
+{
+  // SALDO na Cloudflare Workers przez OpenNext (@opennextjs/cloudflare).
+  // SZABLON bez sekretów — sekrety wyłącznie przez `wrangler secret put`
+  // albo panel Cloudflare. Pełna instrukcja: docs/CLOUDFLARE_DEPLOY.md.
+  //
+  // UWAGA (audyt 2026-12-14): wariant Workers wymaga adaptacji kodu
+  // (Hyperdrive zamiast DATABASE_URL wprost, SMTP przez API zamiast
+  // nodemailer, brak pg_dump/workera w tle). Wariant rekomendowany na
+  // start to hybryda: Cloudflare DNS/WAF/R2/Cron + origin w UE.
+  // Ten plik jest punktem startu wariantu Workers, nie gotowym wdrożeniem.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "saldo",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // Workers Paid jest wymagany: Free daje 10 ms CPU na wywołanie,
+  // co nie wystarcza na SSR Next.js. Paid: domyślnie 30 s CPU,
+  // konfigurowalne do 5 min przez limits.cpu_ms.
+  "limits": {
+    "cpu_ms": 30000
+  },
+  "observability": {
+    "enabled": true
+  },
+  // Zmienne jawne (nie sekrety). Sekrety: wrangler secret put NAZWA.
+  "vars": {
+    "SALDO_ENV": "production",
+    "SESSION_COOKIE_SECURE": "true",
+    // Za Cloudflare origin widzi proxy: true TYLKO gdy aplikacja jest
+    // osiągalna wyłącznie przez Cloudflare (origin ukryty / mTLS /
+    // Authenticated Origin Pulls), inaczej nagłówki da się podrobić.
+    "TRUST_PROXY": "true",
+    "STORAGE_BACKEND": "s3",
+    "S3_REGION": "auto",
+    "KSEF_ENV": "test"
+    // APP_BASE_URL ustaw na docelowy adres https://… po podpięciu domeny.
+  },
+  // Hyperdrive: pooling do zewnętrznego PostgreSQL (Neon/Supabase/UE).
+  // Utwórz: wrangler hyperdrive create saldo-db --connection-string=…
+  // i wklej zwrócone id. Kod SALDO czyta dziś DATABASE_URL — przy
+  // wariancie Workers trzeba podpiąć binding HYPERDRIVE.connectionString.
+  // "hyperdrive": [
+  //   { "binding": "HYPERDRIVE", "id": "<id-z-wrangler-hyperdrive-create>" }
+  // ],
+  // R2 jako S3: bucket dokumentów. SALDO używa własnego klienta SigV4
+  // (S3_ENDPOINT=https://<account_id>.r2.cloudflarestorage.com), więc
+  // binding R2 nie jest wymagany; klucze S3 w sekretach.
+  // "r2_buckets": [
+  //   { "binding": "DOCUMENTS", "bucket_name": "saldo-documents" }
+  // ],
+  "services": [
+    // Wymagane przez adapter OpenNext do wywołań własnego workera.
+    { "binding": "WORKER_SELF_REFERENCE", "service": "saldo" }
+  ]
+  // Domena: po dodaniu strefy w Cloudflare odkomentuj i ustaw własną.
+  // "routes": [{ "pattern": "app.twojadomena.pl", "custom_domain": true }]
+}

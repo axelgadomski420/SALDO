@@ -1,0 +1,19 @@
+{
+  // Mały worker harmonogramu: Cloudflare Cron Trigger co minutę woła
+  // POST /api/cron/dispatch aplikacji SALDO (hybryda i wariant Workers).
+  // Sekrety: wrangler secret put CRON_SECRET -c deploy/cloudflare/wrangler.cron.jsonc
+  // APP_BASE_URL ustaw w vars na adres aplikacji (bez końcowego /).
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "saldo-cron",
+  "main": "cron-worker.ts",
+  "compatibility_date": "2026-12-01",
+  "vars": {
+    "APP_BASE_URL": "https://app.twojadomena.pl"
+  },
+  "triggers": {
+    "crons": ["* * * * *"]
+  },
+  "observability": {
+    "enabled": true
+  }
+}
