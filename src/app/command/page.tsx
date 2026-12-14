@@ -2,6 +2,8 @@
 
 import { ph } from "@/app/i18n-client";
 import HelpLink from "@/app/HelpLink";
+import { PROFILE_THEMES } from "@/domain/profileThemes";
+import type { ProfileId } from "@/domain/pricing";
 import { useCallback, useEffect, useState } from "react";
 
 interface Profile {
@@ -149,11 +151,14 @@ export default function CommandPage() {
                 );
               }}
             >
-              {data.profiles.map((profile) => (
-                <option key={profile.id} value={profile.id}>
-                  {profile.profile} · {profile.legalName}
-                </option>
-              ))}
+              {data.profiles.map((profile) => {
+                const theme = PROFILE_THEMES[profile.profile as ProfileId];
+                return (
+                  <option key={profile.id} value={profile.id}>
+                    {theme ? `${theme.icon} ` : ""}{profile.profile} · {profile.legalName}
+                  </option>
+                );
+              })}
             </select>
           </label>
         ) : null}

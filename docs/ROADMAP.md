@@ -548,3 +548,22 @@ w docs/I18N_CURRENCIES.md).
       i terminem odpowiedzi 30 dni dla wszystkich praw,
       EXPECTED_MIGRATION_VERSION naprawione na 44; 682 testy,
       e2e PASS 338 kroków
+- [x] Panel administratora platformy premium i tożsamości profili
+      (2026-12-14, migracja 0045, `docs/ADMIN_PANEL.md`,
+      `docs/PROFILE_THEMES.md`): `/admin` tylko dla
+      PLATFORM_ADMIN_EMAILS — kokpit (użytkownicy, organizacje per
+      profil, MRR brutto ze snapshotów subskrypcji, triale, past
+      due, nieudane płatności, zdrowie), podgląd wsparcia wyłącznie
+      metadane, subskrypcje i webhooki Stripe, kolejka obsługi
+      żądań RODO (status, notatka, termin 30 dni), 26 integracji
+      ze statusami rejestru i flagą konfiguracji env, agenci
+      i dead-letter z ponowieniem, koszty AI/SMS/podpisów,
+      komunikaty systemowe z banerem dla zalogowanych, globalny
+      kill switch; każde wejście i akcja w platform_audit_log,
+      akcje niebezpieczne z potwierdzeniem i powodem; każdy profil
+      (PRIVATE turkus, JDG błękit, COMPANY grafit-złoto,
+      FOUNDATION zieleń) ma własny akcent, ikonę i etykietę —
+      pasek profilu stale widoczny, data-profile na <html>,
+      poziomy autonomii 0–5 z kolorem i nazwą, kontrasty ≥4,5:1
+      testowane automatycznie, kolor nigdy jedyną informacją;
+      705 testów, e2e PASS 358 kroków

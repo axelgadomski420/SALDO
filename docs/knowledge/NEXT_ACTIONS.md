@@ -47,10 +47,14 @@ fokus, Esc), rejestr żądań RODO ze statusami i terminem 30 dni,
 EXPECTED_MIGRATION_VERSION naprawione na 44.
 
 Rekomendacje po przeglądzie (bez wdrożenia, do decyzji):
-- P1: panel operatora/platform-admina do obsługi żądań RODO
-  (zmiana statusu, notatka rozstrzygnięcia, alert o żądaniach
-  po terminie) — rejestr ma już dane i terminy, brakuje widoku
-  obsługi po stronie administratora.
+- P1 ZROBIONE 2026-12-14 (migracja 0045, docs/ADMIN_PANEL.md):
+  panel platform-admina /admin z kolejką obsługi żądań RODO
+  (zmiana statusu, notatka rozstrzygnięcia, żądania po terminie
+  wyróżnione w kokpicie), komunikatami systemowymi, globalnym
+  kill switchem i audytem platformy; przy okazji tożsamości
+  wizualne profili (docs/PROFILE_THEMES.md). Otwarte z tego
+  wątku: alert o żądaniach po terminie działa w kokpicie
+  (licznik), bez osobnego kanału powiadomień do administratora.
 - P1: udokumentowana procedura naruszenia ochrony danych
   (ocena 72 h do UODO, rejestr naruszeń) jako moduł operacyjny,
   nie tylko opis — wymaga decyzji właściciela o procesie.

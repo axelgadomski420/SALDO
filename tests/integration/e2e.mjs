@@ -8592,4 +8592,164 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("RODO: rejestr żądań — żądanie ze statusem i terminem 30 dni, walidacja rodzaju");
 }
 
+// ADMIN PANEL (migracja 0045): kokpit platformy tylko dla platform
+// admina, kolejka żądań RODO z obsługą, komunikaty systemowe z banerem,
+// audyt platformy oraz tożsamości wizualne profili (data-profile, pasek).
+{
+  const panelUser = new Client();
+  const panelEmail = `e2e-panel-${runId}@example.invalid`;
+  r = await panelUser.request("/api/auth/register", {
+    method: "POST",
+    json: {
+      email: panelEmail, password: PASSWORD, displayName: "E2E Panel",
+      acceptTerms: true, acceptPrivacy: true, marketingConsent: false,
+    },
+  });
+  expectStatus(r, 201, "panel user register");
+
+  r = await panelUser.request("/api/admin/overview");
+  expectStatus(r, 403, "non-admin admin overview forbidden");
+  const anonPanel = new Client();
+  r = await anonPanel.request("/api/admin/overview");
+  expectStatus(r, 401, "anonymous admin overview unauthorized");
+  r = await anonPanel.request("/api/announcements");
+  expectStatus(r, 401, "anonymous announcements unauthorized");
+  ok("ADMIN: zwykły użytkownik 403, anonim 401 na kokpicie i komunikatach");
+
+  // Żądanie RODO użytkownika trafia do kolejki obsługi administratora.
+  r = await panelUser.request("/api/privacy/requests", {
+    method: "POST",
+    json: { type: "access", note: "E2E: kopia danych do obsługi w panelu" },
+  });
+  expectStatus(r, 201, "panel privacy request created");
+  const panelRequestId = r.data.privacyRequests[0].id;
+  ok("ADMIN: żądanie RODO użytkownika czeka w kolejce ze statusem submitted");
+
+  // Tożsamość profilu: organizacja JDG, przełączenie profilu, pasek
+  // profilu i atrybut data-profile w HTML (kolor + ikona + etykieta).
+  r = await panelUser.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "jdg", legalName: `E2E Panel Firma ${runId}`,
+      nip: randomNip(), taxRegime: "kpir",
+    },
+  });
+  expectStatus(r, 201, "panel org create");
+  const panelOrgId = r.data.organization.id;
+  r = await panelUser.request("/api/command", {
+    method: "POST",
+    json: {
+      organizationId: panelOrgId, action: "switch-profile",
+      targetOrganizationId: panelOrgId,
+    },
+  });
+  expectStatus(r, 200, "panel switch profile");
+  const homeHtml = await (
+    await fetch(`${BASE}/`, { headers: { cookie: panelUser.cookie ?? "" } })
+  ).text();
+  assert.ok(homeHtml.includes('data-profile="JDG"'), "html carries JDG profile theme");
+  assert.ok(homeHtml.includes("profile-bar"), "profile bar rendered");
+  assert.ok(homeHtml.includes("▲"), "profile bar icon present");
+  assert.ok(homeHtml.includes("Jednoosobowa działalność gospodarcza"), "profile bar text label present");
+  ok("PROFILE UI: przełączenie na JDG zmienia data-profile, akcent i etykietę paska profilu");
+
+  const panelAdminEmail = process.env.SALDO_E2E_PLATFORM_ADMIN_EMAIL;
+  if (panelAdminEmail) {
+    const panelAdmin = new Client();
+    r = await panelAdmin.request("/api/auth/register", {
+      method: "POST",
+      json: {
+        email: panelAdminEmail, password: PASSWORD,
+        displayName: "E2E Panel Admin", acceptTerms: true, acceptPrivacy: true,
+      },
+    });
+    if (r.status === 409) {
+      r = await panelAdmin.request("/api/auth/login", {
+        method: "POST", json: { email: panelAdminEmail, password: PASSWORD },
+      });
+    }
+    expectStatus(r, r.status === 201 ? 201 : 200, "panel admin auth");
+
+    r = await panelAdmin.request("/api/admin/overview");
+    expectStatus(r, 200, "panel admin overview");
+    assert.ok(r.data.cockpit.users >= 1, "cockpit users counted");
+    assert.ok(r.data.cockpit.organizationsByProfile.JDG >= 1, "cockpit JDG organizations counted");
+    assert.ok("mrrGrossMinor" in r.data.cockpit, "cockpit MRR present");
+    assert.ok(r.data.integrations.length === 26, "26 integrations in register");
+    assert.ok(
+      r.data.privacyRequests.some((request) => request.id === panelRequestId && request.status === "submitted"),
+      "privacy request visible in admin queue",
+    );
+    assert.ok(
+      r.data.audit.some((entry) => entry.action === "admin.overview.view"),
+      "overview view written to platform audit",
+    );
+    ok("ADMIN: kokpit zlicza użytkowników i profile, kolejka RODO i audyt wejścia widoczne");
+
+    // Obsługa żądania RODO: in_progress, potem completed z notatką.
+    r = await panelAdmin.request("/api/admin/actions", {
+      method: "POST",
+      json: {
+        action: "privacy-request-status", requestId: panelRequestId,
+        status: "in_progress",
+      },
+    });
+    expectStatus(r, 200, "privacy request in progress");
+    r = await panelAdmin.request("/api/admin/actions", {
+      method: "POST",
+      json: {
+        action: "privacy-request-status", requestId: panelRequestId,
+        status: "completed", resolutionNote: "E2E: eksport przygotowany i udostępniony",
+      },
+    });
+    expectStatus(r, 200, "privacy request completed");
+    r = await panelUser.request("/api/privacy/requests");
+    expectStatus(r, 200, "panel user requests after handling");
+    assert.equal(
+      r.data.privacyRequests.find((request) => request.id === panelRequestId)?.status,
+      "completed",
+    );
+    ok("ADMIN: żądanie RODO obsłużone do statusu completed, użytkownik widzi rozstrzygnięcie");
+
+    // Komunikat systemowy: publikacja, baner dla użytkownika, wyłączenie
+    // jako akcja niebezpieczna (bez potwierdzenia 400, z potwierdzeniem 200).
+    r = await panelAdmin.request("/api/admin/actions", {
+      method: "POST",
+      json: {
+        action: "announcement-create",
+        title: `E2E przerwa techniczna ${runId}`,
+        body: "W niedzielę 02:00-03:00 planowana przerwa techniczna.",
+        level: "warning", active: true,
+      },
+    });
+    expectStatus(r, 200, "announcement create");
+    const announcementId = r.data.announcementId;
+    r = await panelUser.request("/api/announcements");
+    expectStatus(r, 200, "user announcements");
+    assert.ok(
+      r.data.announcements.some((a) => a.title.includes("E2E przerwa techniczna")),
+      "announcement visible to signed-in user",
+    );
+    r = await panelAdmin.request("/api/admin/actions", {
+      method: "POST",
+      json: { action: "announcement-set-active", announcementId, active: false },
+    });
+    expectStatus(r, 400, "announcement disable without confirmation rejected");
+    r = await panelAdmin.request("/api/admin/actions", {
+      method: "POST",
+      json: {
+        action: "announcement-set-active", announcementId, active: false,
+        confirm: true, reason: "E2E: koniec przerwy technicznej",
+      },
+    });
+    expectStatus(r, 200, "announcement disable with confirmation");
+    r = await panelUser.request("/api/announcements");
+    assert.ok(
+      !r.data.announcements.some((a) => a.title.includes("E2E przerwa techniczna")),
+      "disabled announcement hidden",
+    );
+    ok("ADMIN: komunikat systemowy opublikowany, widoczny i wyłączony dopiero po potwierdzeniu z powodem");
+  }
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

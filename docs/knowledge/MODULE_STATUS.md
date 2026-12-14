@@ -57,6 +57,13 @@ kontaktem administratora/IOD z konfiguracji operatora
 kompletności 2026-12-14: zrzuty osadzone WebP data URI,
 18 zadań pomocy, rejestr żądań RODO ze statusami i terminem
 30 dni (migracja 0044),
+ADMIN PANEL platformy /admin premium (kokpit, MRR, kolejka
+obsługi żądań RODO, integracje, dead-letter, koszty, komunikaty
+systemowe, globalny kill switch, platform_audit_log; migracja
+0045, docs/ADMIN_PANEL.md) i tożsamości wizualne profili
+(akcent/ikona/etykieta per PRIVATE/JDG/COMPANY/FOUNDATION,
+pasek profilu, poziomy autonomii 0–5 z kolorem i nazwą,
+kontrasty AA w testach; docs/PROFILE_THEMES.md),
 Etap E autonomia i skalowanie (detekcja proaktywna schedulerem
 z deduplikacją/ciszą nocną, autonomia delegowana 4-5 w mandacie
 z limitami dziennymi, kolejka priorytetowa/backpressure, cache,

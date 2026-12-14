@@ -110,6 +110,7 @@ export default function SystemPage() {
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label={ph("Nawigacja")}>
           <Link href="/">{ph("Pulpit")}</Link>
+          <Link href="/admin">{ph("Panel administratora")}</Link>
           <Link href="/operator">OPERATOR</Link>
           <Link href="/settings/security">{ph("Bezpieczeństwo")}</Link>
         </nav>

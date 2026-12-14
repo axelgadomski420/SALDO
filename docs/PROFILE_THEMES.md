@@ -1,0 +1,87 @@
+# PROFILE THEMES — tożsamości wizualne profili i poziomów autonomii
+
+Źródło prawdy: `src/domain/profileThemes.ts` (`PROFILE_THEMES`,
+`AUTONOMY_LEVEL_THEMES`). Weryfikacja: `tests/profile-themes.test.ts`.
+Pasek profilu: `src/app/ProfileBar.tsx`; atrybut `data-profile` na
+`<html>` ustawia `src/app/layout.tsx`; reguły CSS na końcu
+`src/app/globals.css`.
+
+## Zasady
+
+1. **Kolor nigdy nie jest jedyną informacją** (WCAG 2.2, 1.4.1).
+   Każdy profil ma — oprócz akcentu — odrębny **znak tekstowy**
+   (ikona) i **etykietę tekstową** PL/EN. Każdy poziom autonomii ma
+   numer i nazwę tekstową; kolor chipu jest tylko sygnałem
+   redundantnym.
+2. **Kontrast ≥ 4.5:1** (WCAG 2.2 AA, 1.4.3) dla akcentu jako tekstu:
+   wariant jasny na tle jasnym `#f6f7f9` i na białej powierzchni
+   `#ffffff`; wariant ciemny na tle ciemnym `#0a0c10` i na czerni
+   `#000000` (tryb kontrastu). Liczby poniżej pochodzą z
+   `contrastRatio()` z `profileThemes.ts` i są egzekwowane testem.
+3. Paleta premium spójna z kierunkiem interfejsu SALDO (grafit,
+   głęboka czerń, chłodna biel, srebro + jeden akcent na profil).
+
+## Profile
+
+| Profil | kind | Ikona | Etykieta PL | Akcent jasny | Akcent ciemny | Rodzina |
+|---|---|---|---|---|---|---|
+| PRIVATE | personal | ● | Osoba prywatna | `#0a6e61` | `#4fd8c8` | turkus |
+| JDG | jdg | ▲ | Jednoosobowa działalność gospodarcza | `#0a5cb0` | `#79b8ff` | błękit |
+| COMPANY | company | ■ | Spółka | `#7a5c00` | `#e3b341` | grafitowo-złoty |
+| FOUNDATION | ngo | ◆ | Fundacja | `#136f2f` | `#6fdc8c` | zieleń |
+
+`accentOnLight` = akcent jasny (na białej powierzchni `#ffffff`),
+`accentOnDark` = akcent ciemny (na ciemnej powierzchni `#0a0c10`) —
+te same wartości, zweryfikowane osobno na obu tłach. `softLight` /
+`softDark` to przytłumione tła (odpowiedniki `--accent-dim`).
+
+### Zmierzony kontrast profili
+
+| Profil | jasny na `#f6f7f9` | jasny na `#ffffff` | ciemny na `#0a0c10` | ciemny na `#000000` |
+|---|---|---|---|---|
+| PRIVATE `#0a6e61` / `#4fd8c8` | 5.74 | 6.15 | 11.17 | 11.99 |
+| JDG `#0a5cb0` / `#79b8ff` | 6.18 | 6.62 | 9.43 | 10.11 |
+| COMPANY `#7a5c00` / `#e3b341` | 5.83 | 6.25 | 10.06 | 10.79 |
+| FOUNDATION `#136f2f` / `#6fdc8c` | 5.86 | 6.28 | 11.46 | 12.29 |
+
+## Poziomy autonomii
+
+Kolory rosnącej intensywności: szary → turkus → błękit → bursztyn →
+zieleń → grafit/złoty. Chip (`.autonomy-chip`) dostaje kolor przez
+zmienne inline `--lvl` (tryb jasny) i `--lvl-dark` (tryb
+ciemny/kontrast); CSS wybiera właściwą per tryb.
+
+| Poziom | Nazwa PL | Name EN | Jasny | Ciemny | na `#f6f7f9` / `#ffffff` | na `#0a0c10` / `#000000` |
+|---|---|---|---|---|---|---|
+| 0 | Obserwacja | Observation | `#4d5665` | `#9aa3b2` | 6.91 / 7.41 | 7.69 / 8.26 |
+| 1 | Doradztwo | Advice | `#0a6e61` | `#4fd8c8` | 5.74 / 6.15 | 11.17 / 11.99 |
+| 2 | Przygotowanie | Preparation | `#0a5cb0` | `#79b8ff` | 6.18 / 6.62 | 9.43 / 10.11 |
+| 3 | Akceptacja | Approval | `#7a4d00` | `#f2c94c` | 6.78 / 7.27 | 12.33 / 13.23 |
+| 4 | Delegowane wykonanie | Delegated execution | `#136f2f` | `#6fdc8c` | 5.86 / 6.28 | 11.46 / 12.29 |
+| 5 | Monitorowanie i optymalizacja | Monitoring & optimization | `#7a5c00` | `#e3b341` | 5.83 / 6.25 | 10.06 / 10.79 |
+
+## Tryby
+
+- **Jasny** (media `prefers-color-scheme: light` albo
+  `[data-theme="light"]`): reguły `:root[data-profile="…"]` ustawiają
+  `--accent`, `--accent-dim`, `--on-accent` (`#ffffff`) i `--focus`
+  na warianty jasne.
+- **Ciemny** (domyślny `:root`, także `[data-theme="dark"]`):
+  warianty ciemne; `--on-accent` to `#0a0c10`.
+- **Kontrast** (`[data-theme="contrast"]`): warianty ciemne na
+  czarnym tle `#000000`, `--on-accent: #000000`, mocniejsze
+  `--accent-dim` (0.25 alpha). `--focus` zostaje żółty `#ffff00`
+  z bazowego trybu kontrastu.
+
+## Pasek profilu
+
+`ProfileBar` (komponent serwerowy) pokazuje się tylko zalogowanemu
+użytkownikowi z aktywną organizacją (`user_active_organization`):
+chip z ikoną i etykietą profilu, nazwę organizacji, chip poziomu
+autonomii — gdy istnieje wiersz `autonomy_settings` (kolumna
+`autonomy_level`; bez wiersza chip jest pomijany, pasek nie zgaduje
+poziomu) — oraz link „Zmień profil” do `/command`, gdzie działa
+przełącznik profili. Opcje przełącznika w `/command` mają prefiks
+ikony profilu. Bez bazy, sesji albo aktywnej organizacji pasek
+zwraca `null`, a `<html>` nie dostaje atrybutu `data-profile`
+(interfejs wraca do bazowego akcentu SALDO).

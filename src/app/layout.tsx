@@ -6,8 +6,10 @@ import { normalizeTheme, THEME_COOKIE } from "@/domain/pwa";
 import { translatePhrase } from "@/domain/phrase";
 import { getPool } from "@/server/db";
 import { requestLocale } from "@/server/i18n";
+import AnnouncementBanner from "./AnnouncementBanner";
 import CookieConsent from "./CookieConsent";
 import { LocaleProvider } from "./i18n-client";
+import ProfileBar, { activeProfileContext } from "./ProfileBar";
 import PwaClient from "./PwaClient";
 import SiteFooter from "./SiteFooter";
 import "./globals.css";
@@ -52,15 +54,19 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     () => "pl-PL" as const,
   );
   const theme = normalizeTheme((await cookies()).get(THEME_COOKIE)?.value);
+  const activeProfile = await activeProfileContext().catch(() => null);
   return (
     <html
       lang={languageOf(locale)}
       data-theme={theme === "system" ? undefined : theme}
+      data-profile={activeProfile?.profile}
     >
       <body>
         <a className="skip-link" href="#main">
           {translatePhrase(languageOf(locale), "Przejdź do treści głównej")}
         </a>
+        <ProfileBar />
+        <AnnouncementBanner />
         <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
         <SiteFooter />
         <CookieConsent />

@@ -565,3 +565,233 @@ h1, h2, h3, p, li, td, th { overflow-wrap: break-word; }
   text-align: left;
   vertical-align: top;
 }
+
+/* ------------------------------------------------------------------ */
+/* Profile visual identity (docs/PROFILE_THEMES.md)                    */
+/*                                                                     */
+/* data-profile on <html> (set in layout.tsx from the active           */
+/* organization) re-skins --accent per profile. Every accent is a      */
+/* text colour with WCAG 2.2 AA contrast ≥ 4.5:1 on its theme          */
+/* backgrounds, and identity is never colour-only: the profile bar     */
+/* pairs the accent with a text-symbol icon and a text label.          */
+/* ------------------------------------------------------------------ */
+
+/* Dark theme is the :root default; these values also serve the
+   explicit dark choice. */
+:root[data-profile="PRIVATE"] {
+  --accent: #4fd8c8;
+  --accent-dim: rgba(79, 216, 200, 0.12);
+  --on-accent: #0a0c10;
+  --focus: #4fd8c8;
+}
+:root[data-profile="JDG"] {
+  --accent: #79b8ff;
+  --accent-dim: rgba(121, 184, 255, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #79b8ff;
+}
+:root[data-profile="COMPANY"] {
+  --accent: #e3b341;
+  --accent-dim: rgba(227, 179, 65, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #e3b341;
+}
+:root[data-profile="FOUNDATION"] {
+  --accent: #6fdc8c;
+  --accent-dim: rgba(111, 220, 140, 0.12);
+  --on-accent: #0a0c10;
+  --focus: #6fdc8c;
+}
+
+/* Light theme via the OS preference. */
+@media (prefers-color-scheme: light) {
+  :root[data-profile="PRIVATE"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #0a6e61;
+    --accent-dim: rgba(10, 110, 97, 0.1);
+    --on-accent: #ffffff;
+    --focus: #0a6e61;
+  }
+  :root[data-profile="JDG"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #0a5cb0;
+    --accent-dim: rgba(10, 92, 176, 0.1);
+    --on-accent: #ffffff;
+    --focus: #0a5cb0;
+  }
+  :root[data-profile="COMPANY"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #7a5c00;
+    --accent-dim: rgba(122, 92, 0, 0.1);
+    --on-accent: #ffffff;
+    --focus: #7a5c00;
+  }
+  :root[data-profile="FOUNDATION"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #136f2f;
+    --accent-dim: rgba(19, 111, 47, 0.1);
+    --on-accent: #ffffff;
+    --focus: #136f2f;
+  }
+}
+
+/* Light theme via the explicit theme choice. */
+:root[data-theme="light"][data-profile="PRIVATE"] {
+  --accent: #0a6e61;
+  --accent-dim: rgba(10, 110, 97, 0.1);
+  --on-accent: #ffffff;
+  --focus: #0a6e61;
+}
+:root[data-theme="light"][data-profile="JDG"] {
+  --accent: #0a5cb0;
+  --accent-dim: rgba(10, 92, 176, 0.1);
+  --on-accent: #ffffff;
+  --focus: #0a5cb0;
+}
+:root[data-theme="light"][data-profile="COMPANY"] {
+  --accent: #7a5c00;
+  --accent-dim: rgba(122, 92, 0, 0.1);
+  --on-accent: #ffffff;
+  --focus: #7a5c00;
+}
+:root[data-theme="light"][data-profile="FOUNDATION"] {
+  --accent: #136f2f;
+  --accent-dim: rgba(19, 111, 47, 0.1);
+  --on-accent: #ffffff;
+  --focus: #136f2f;
+}
+
+/* Contrast theme: dark accents sit on pure black (#000000). */
+:root[data-theme="contrast"][data-profile="PRIVATE"] {
+  --accent: #4fd8c8;
+  --accent-dim: rgba(79, 216, 200, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-profile="JDG"] {
+  --accent: #79b8ff;
+  --accent-dim: rgba(121, 184, 255, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-profile="COMPANY"] {
+  --accent: #e3b341;
+  --accent-dim: rgba(227, 179, 65, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-profile="FOUNDATION"] {
+  --accent: #6fdc8c;
+  --accent-dim: rgba(111, 220, 140, 0.25);
+  --on-accent: #000000;
+}
+
+/* Profile bar (ProfileBar.tsx): soft profile tint, 3px accent edge,
+   icon + text label, organization name, autonomy chip, switch link. */
+.profile-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 20px;
+  background: var(--accent-dim);
+  border-left: 3px solid var(--accent);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.profile-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.profile-bar-org { font-weight: 600; }
+.profile-bar-switch {
+  color: var(--accent);
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 2px;
+  font-weight: 600;
+}
+
+/* Autonomy chip: the level colour arrives inline as --lvl (light
+   theme value) and --lvl-dark; the number and name are always text,
+   so colour stays a redundant cue. Dark is the default theme. */
+.autonomy-chip {
+  display: inline-flex;
+  align-items: center;
+  color: var(--lvl-dark, var(--lvl, var(--accent)));
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not([data-theme="contrast"]) .autonomy-chip {
+    color: var(--lvl, var(--accent));
+  }
+}
+:root[data-theme="light"] .autonomy-chip {
+  color: var(--lvl, var(--accent));
+}
+:root[data-theme="contrast"] .autonomy-chip {
+  color: var(--lvl-dark, var(--lvl, var(--accent)));
+}
+
+@media (forced-colors: active) {
+  .profile-bar { border-bottom: 1px solid ButtonText; }
+  .profile-chip, .autonomy-chip { border: 1px solid ButtonText; }
+}
+@media print {
+  .profile-bar { display: none !important; }
+}
+
+/* --- Platform admin cockpit + system announcements (migracja 0045) --- */
+.form-notice {
+  border: 1px solid var(--accent);
+  background: var(--accent-dim);
+  border-radius: 10px;
+  padding: 10px 14px;
+  line-height: 1.5;
+}
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.admin-stat {
+  border: 1px solid var(--border, rgba(127, 140, 160, 0.35));
+  border-top: 3px solid var(--accent);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--surface, transparent);
+}
+.admin-stat-value { font-size: 26px; font-weight: 750; margin: 0; }
+.admin-stat-label { color: var(--muted); margin: 4px 0 0; font-size: 13px; }
+.admin-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.admin-table th, .admin-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border, rgba(127, 140, 160, 0.3));
+  vertical-align: top;
+}
+.admin-table tr[data-overdue] { outline: 2px solid #d64545; outline-offset: -2px; }
+.admin-profile-list { display: flex; flex-wrap: wrap; gap: 18px; list-style: none; padding: 0; }
+.announcement-stack { display: grid; gap: 8px; padding: 10px 16px 0; }
+.announcement-banner {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  border: 1px solid var(--border, rgba(127, 140, 160, 0.4));
+  border-left: 6px solid var(--accent);
+  border-radius: 10px; padding: 10px 14px;
+}
+.announcement-banner p { margin: 0; line-height: 1.5; }
+.announcement-banner[data-level="warning"] { border-left-color: #d9930d; }
+.announcement-banner[data-level="critical"] { border-left-color: #d64545; }
+.announcement-banner button { font-size: 18px; line-height: 1; padding: 4px 8px; }
+@media print {
+  .announcement-stack { display: none !important; }
+}
