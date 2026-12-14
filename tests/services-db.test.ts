@@ -1,0 +1,688 @@
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import { after, before, test } from "node:test";
+
+import { Pool } from "pg";
+
+/**
+ * TEST-01 (MASTER_EXCELLENCE_AUDIT): service-layer integration tests.
+ *
+ * Before TEST-01 the DB-backed services in src/server were covered only
+ * by the monolithic HTTP e2e (tests/integration/e2e.mjs) — no test called
+ * a service function directly. This suite calls the services against a
+ * real, migrated PostgreSQL database and asserts grosz-exact results,
+ * validation errors, tenant isolation, duplicates and idempotency at the
+ * service boundary (the layer routes delegate to).
+ *
+ * The suite is SKIPPED unless SALDO_SERVICE_TEST_DATABASE_URL points to
+ * a migrated test database, so the default `npm test` run (no database)
+ * stays green and honest about what it did not run:
+ *
+ *   DATABASE_URL=... npm run db:migrate   # or any migrated Postgres
+ *   SALDO_SERVICE_TEST_DATABASE_URL=postgres://... \
+ *     node --experimental-transform-types --test tests/services-db.test.ts
+ *
+ * (see docs/TEST_COVERAGE.md). The alias loader below is required
+ * because services import through the "@/..." tsconfig alias.
+ */
+register("./helpers/ts-path-alias.mjs", import.meta.url);
+
+const DB_URL = process.env.SALDO_SERVICE_TEST_DATABASE_URL;
+const skipReason = DB_URL
+  ? false
+  : "SALDO_SERVICE_TEST_DATABASE_URL unset — service DB tests skipped (see docs/TEST_COVERAGE.md)";
+const opts = { skip: skipReason as string | false };
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type AnyService = Record<string, any>;
+
+let pool: Pool;
+let household: AnyService;
+let projects: AnyService;
+let controlling: AnyService;
+let governance: AnyService;
+let operator: AnyService;
+let billing: AnyService;
+let privacy: AnyService;
+let payroll: AnyService;
+let taxService: AnyService;
+let signSms: AnyService;
+let scheduler: AnyService;
+let accounting: AnyService;
+let banking: AnyService;
+let ksefSync: AnyService;
+let casesService: AnyService;
+let crm: AnyService;
+
+const runId = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6)}`;
+let userId: string;
+let personalOrg: string;
+let companyOrg: string;
+let otherOrg: string;
+
+async function makeOrg(
+  kind: string,
+  taxRegime: string,
+  legalName: string,
+  nip: string | null = null,
+): Promise<string> {
+  const { rows } = await pool.query(
+    `insert into organizations (kind, tax_regime, legal_name, nip, address_line1)
+     values ($1::organization_kind, $2::tax_regime, $3, $4, 'ul. Testowa 1')
+     returning id`,
+    [kind, taxRegime, legalName, nip],
+  );
+  return rows[0].id as string;
+}
+
+before(async () => {
+  if (!DB_URL) return;
+  pool = new Pool({ connectionString: DB_URL });
+  household = (await import("../src/server/household/service.ts")) as AnyService;
+  projects = (await import("../src/server/projects/service.ts")) as AnyService;
+  controlling = (await import("../src/server/controlling/service.ts")) as AnyService;
+  governance = (await import("../src/server/governance/service.ts")) as AnyService;
+  operator = (await import("../src/server/operator/service.ts")) as AnyService;
+  billing = (await import("../src/server/billing/service.ts")) as AnyService;
+  privacy = (await import("../src/server/privacy/service.ts")) as AnyService;
+  payroll = (await import("../src/server/payroll/service.ts")) as AnyService;
+  taxService = (await import("../src/server/tax/service.ts")) as AnyService;
+  signSms = (await import("../src/server/sign-sms/service.ts")) as AnyService;
+  scheduler = (await import("../src/server/scheduler/service.ts")) as AnyService;
+  accounting = (await import("../src/server/accounting/service.ts")) as AnyService;
+  banking = (await import("../src/server/banking/service.ts")) as AnyService;
+  ksefSync = (await import("../src/server/ksef/sync.ts")) as AnyService;
+  casesService = (await import("../src/server/cases/service.ts")) as AnyService;
+  crm = (await import("../src/server/crm/service.ts")) as AnyService;
+
+  const { rows } = await pool.query(
+    `insert into users (email, display_name, password_hash, email_verified_at)
+     values ($1, 'TEST-01 Service Tester', 'scrypt$test-only', now())
+     returning id`,
+    [`test01-${runId}@example.invalid`],
+  );
+  userId = rows[0].id as string;
+  personalOrg = await makeOrg("personal", "kpir", "TEST-01 Osoba Prywatna");
+  companyOrg = await makeOrg("company", "full-accounting", "TEST-01 Sp. z o.o.", "5261040828");
+  otherOrg = await makeOrg("company", "full-accounting", "TEST-01 Inna Sp. z o.o.", "5252642433");
+  for (const orgId of [personalOrg, companyOrg, otherOrg]) {
+    await pool.query(
+      `insert into memberships (organization_id, user_id, role)
+       values ($1, $2, 'owner')`,
+      [orgId, userId],
+    );
+  }
+});
+
+after(async () => {
+  if (pool) await pool.end();
+});
+
+async function rejectsWithStatus(
+  promise: Promise<unknown>,
+  status: number,
+): Promise<void> {
+  await assert.rejects(promise, (error: unknown) => {
+    const actual = (error as { status?: number }).status;
+    assert.equal(actual, status, `expected status ${status}, got ${actual}: ${String(error)}`);
+    return true;
+  });
+}
+
+/* ------------------------------ HOUSEHOLD ------------------------------ */
+
+test("services/household: plan vs wykonanie co do grosza + walidacje", opts, async () => {
+  const month = "2026-12";
+  await household.setBudgetPlan(pool, {
+    organizationId: personalOrg, actorUserId: userId, month,
+    category: "food", plannedMinor: 200_000,
+  });
+  await household.addHouseholdEntry(pool, {
+    organizationId: personalOrg, actorUserId: userId, kind: "income",
+    category: "income", amountMinor: 850_000, entryDate: "2026-12-05",
+    title: "Wynagrodzenie", documentId: null,
+  });
+  await household.addHouseholdEntry(pool, {
+    organizationId: personalOrg, actorUserId: userId, kind: "expense",
+    category: "food", amountMinor: 123_456, entryDate: "2026-12-06",
+    title: "Zakupy spożywcze", documentId: null,
+  });
+  const view = await household.getHousehold(pool, personalOrg, month, "2026-12-14");
+  const food = view.summary.categories.find((r: AnyService) => r.category === "food");
+  assert.equal(food.plannedMinor, 200_000);
+  assert.equal(food.actualMinor, 123_456);
+  assert.equal(view.summary.incomeActualMinor, 850_000);
+
+  // Błędne dane: nieznana kategoria, ujemna kwota, wydatek jako dochód.
+  await rejectsWithStatus(household.addHouseholdEntry(pool, {
+    organizationId: personalOrg, actorUserId: userId, kind: "expense",
+    category: "nie-ma-takiej", amountMinor: 100, entryDate: "2026-12-06",
+    title: "X", documentId: null,
+  }), 400);
+  await rejectsWithStatus(household.addHouseholdEntry(pool, {
+    organizationId: personalOrg, actorUserId: userId, kind: "expense",
+    category: "food", amountMinor: -5, entryDate: "2026-12-06",
+    title: "X", documentId: null,
+  }), 400);
+  await rejectsWithStatus(household.addHouseholdEntry(pool, {
+    organizationId: personalOrg, actorUserId: userId, kind: "expense",
+    category: "income", amountMinor: 100, entryDate: "2026-12-06",
+    title: "X", documentId: null,
+  }), 400);
+  // Dokument dowodowy innej organizacji nie istnieje dla tego tenanta.
+  await rejectsWithStatus(household.addHouseholdEntry(pool, {
+    organizationId: personalOrg, actorUserId: userId, kind: "expense",
+    category: "food", amountMinor: 100, entryDate: "2026-12-06",
+    title: "X", documentId: "00000000-0000-0000-0000-000000000000",
+  }), 404);
+});
+
+test("services/household: duplikat rachunku 409, opłacenie tworzy wydatek i przesuwa termin, tenant 404", opts, async () => {
+  const bill = await household.addBill(pool, {
+    organizationId: personalOrg, actorUserId: userId, title: "Energia",
+    payee: "TEST Dystrybucja", category: "utilities", amountMinor: 31_000,
+    nextDueDate: "2026-12-20", recurrence: "monthly",
+  });
+  await rejectsWithStatus(household.addBill(pool, {
+    organizationId: personalOrg, actorUserId: userId, title: "Energia",
+    payee: "TEST Dystrybucja", category: "utilities", amountMinor: 31_000,
+    nextDueDate: "2026-12-20", recurrence: "monthly",
+  }), 409);
+  // Tenant isolation: cudza organizacja nie widzi rachunku.
+  await rejectsWithStatus(household.payBill(pool, {
+    organizationId: otherOrg, actorUserId: userId, billId: bill.id,
+    paidDate: "2026-12-19",
+  }), 404);
+  const paid = await household.payBill(pool, {
+    organizationId: personalOrg, actorUserId: userId, billId: bill.id,
+    paidDate: "2026-12-19",
+  });
+  assert.equal(paid.bill.nextDueDate, "2027-01-20");
+  assert.equal(paid.entry.amountMinor, 31_000);
+  const { rows } = await pool.query(
+    `select count(*)::int as n from household_entries
+      where organization_id = $1 and title = 'Energia' and amount_minor = 31000`,
+    [personalOrg],
+  );
+  assert.equal(rows[0].n, 1);
+});
+
+test("services/household: subskrypcja koszt roczny i cel oszczędnościowy", opts, async () => {
+  const sub = await household.addSubscription(pool, {
+    organizationId: personalOrg, actorUserId: userId, name: "TEST Streaming",
+    amountMinor: 4_999, period: "monthly", nextRenewalDate: "2026-12-28",
+  });
+  assert.equal(sub.yearlyCostMinor, 4_999 * 12);
+  const goal = await household.addGoal(pool, {
+    organizationId: personalOrg, actorUserId: userId, name: "Fundusz awaryjny",
+    kind: "emergency", targetMinor: 1_200_000, currentMinor: 0,
+    deadline: "2027-06-30",
+  });
+  const afterContribution = await household.contributeGoal(pool, {
+    organizationId: personalOrg, actorUserId: userId, goalId: goal.id,
+    amountMinor: 300_000,
+  });
+  assert.equal(afterContribution.currentMinor, 300_000);
+});
+
+/* ------------------------------ PROJECTS ------------------------------- */
+
+test("services/projects: walidacje projektu i czasu, tenant 404", opts, async () => {
+  await rejectsWithStatus(projects.createProject(pool, {
+    organizationId: companyOrg, actorUserId: userId, name: "X",
+    code: null, counterpartyId: null, costCenterId: null, grantProjectId: null,
+    status: "active", startDate: null, endDate: null, budgetMinutes: null,
+    budgetCostMinor: null, defaultBillableRateMinor: null,
+    defaultCostRateMinor: null, alertThresholdBps: null, description: null,
+  }), 422);
+  await rejectsWithStatus(projects.createProject(pool, {
+    organizationId: companyOrg, actorUserId: userId, name: "Projekt zakres",
+    code: null, counterpartyId: null, costCenterId: null, grantProjectId: null,
+    status: "nieznany", startDate: null, endDate: null, budgetMinutes: null,
+    budgetCostMinor: null, defaultBillableRateMinor: null,
+    defaultCostRateMinor: null, alertThresholdBps: null, description: null,
+  }), 422);
+  await rejectsWithStatus(projects.createProject(pool, {
+    organizationId: companyOrg, actorUserId: userId, name: "Projekt daty",
+    code: null, counterpartyId: null, costCenterId: null, grantProjectId: null,
+    status: "active", startDate: "2026-12-10", endDate: "2026-12-01",
+    budgetMinutes: null, budgetCostMinor: null, defaultBillableRateMinor: null,
+    defaultCostRateMinor: null, alertThresholdBps: null, description: null,
+  }), 422);
+  const project = await projects.createProject(pool, {
+    organizationId: companyOrg, actorUserId: userId, name: "Projekt TEST-01",
+    code: "T01", counterpartyId: null, costCenterId: null, grantProjectId: null,
+    status: "active", startDate: "2026-12-01", endDate: null,
+    budgetMinutes: 600, budgetCostMinor: 100_000,
+    defaultBillableRateMinor: 15_000, defaultCostRateMinor: 8_000,
+    alertThresholdBps: null, description: null,
+  });
+  // Czas w cudzej organizacji: projekt nie istnieje dla tego tenanta.
+  await rejectsWithStatus(projects.addTimeEntry(pool, {
+    organizationId: otherOrg, actorUserId: userId, projectId: project.id,
+    taskId: null, employeeId: null, entryDate: "2026-12-10", minutes: 60,
+    billable: true, note: null,
+  }), 404);
+  await rejectsWithStatus(projects.addTimeEntry(pool, {
+    organizationId: companyOrg, actorUserId: userId, projectId: project.id,
+    taskId: null, employeeId: null, entryDate: "2026-12-10", minutes: 0,
+    billable: true, note: null,
+  }), 422);
+  return project;
+});
+
+test("services/projects: cykl czasu submit→approve→billTime dokładnie raz", opts, async () => {
+  const counterparty = await crm.createCounterparty(pool, companyOrg, userId, {
+    kind: "customer", name: "TEST Klient Sp. z o.o.", nip: "5252642433",
+    vatEu: null, regon: null, krs: null, legalForm: null, country: "PL",
+    addressLine1: "ul. Klienta 2", addressLine2: null, postalCode: "00-001",
+    city: "Warszawa", email: null, phone: null, website: null, tags: [],
+    segment: null, paymentTermsDays: 14, creditLimitMinor: null,
+    creditLimitMode: "warn", notes: null,
+  });
+  const project = await projects.createProject(pool, {
+    organizationId: companyOrg, actorUserId: userId, name: "Projekt fakturowalny",
+    code: "T02", counterpartyId: counterparty.id, costCenterId: null,
+    grantProjectId: null, status: "active", startDate: "2026-12-01",
+    endDate: null, budgetMinutes: null, budgetCostMinor: null,
+    defaultBillableRateMinor: 15_000, defaultCostRateMinor: 8_000,
+    alertThresholdBps: null, description: null,
+  });
+  const entry = await projects.addTimeEntry(pool, {
+    organizationId: companyOrg, actorUserId: userId, projectId: project.id,
+    taskId: null, employeeId: null, entryDate: "2026-12-10", minutes: 120,
+    billable: true, note: "Praca TEST-01",
+  });
+  // Zatwierdzenie przed zgłoszeniem jest odrzucane.
+  await rejectsWithStatus(
+    Promise.resolve(projects.approveTimeEntry(pool, {
+      organizationId: companyOrg, actorUserId: userId, entryId: entry.id,
+    })),
+    422,
+  );
+  await projects.submitTimeEntry(pool, {
+    organizationId: companyOrg, actorUserId: userId, entryId: entry.id,
+  });
+  await projects.approveTimeEntry(pool, {
+    organizationId: companyOrg, actorUserId: userId, entryId: entry.id,
+  });
+  const billed = await projects.billTime(pool, {
+    organizationId: companyOrg, actorUserId: userId, projectId: project.id,
+    entryIds: null, issueDate: "2026-12-14", vatRate: "23",
+    paymentDueDate: "2026-12-28",
+  });
+  assert.equal(billed.invoice.netMinor, 30_000); // 120 min * 150 zł/h
+  assert.equal(billed.invoice.vatMinor, 6_900);
+  // Ponowne zafakturowanie tego samego czasu jest niemożliwe.
+  await rejectsWithStatus(projects.billTime(pool, {
+    organizationId: companyOrg, actorUserId: userId, projectId: project.id,
+    entryIds: null, issueDate: "2026-12-14", vatRate: "23",
+    paymentDueDate: "2026-12-28",
+  }), 422);
+  const view = await projects.getProjects(pool, companyOrg, {});
+  const found = view.projects.find((p: AnyService) => p.id === project.id);
+  assert.equal(found.profitability.revenueMinor, 30_000);
+  assert.equal(found.profitability.totalCostMinor, 16_000); // 120 min * 80 zł/h kosztu
+  assert.equal(found.profitability.marginMinor, 14_000);
+});
+
+test("services/projects: timer — jeden aktywny, stop liczy minuty", opts, async () => {
+  const project = await projects.createProject(pool, {
+    organizationId: companyOrg, actorUserId: userId, name: "Projekt timer",
+    code: "T03", counterpartyId: null, costCenterId: null, grantProjectId: null,
+    status: "active", startDate: null, endDate: null, budgetMinutes: null,
+    budgetCostMinor: null, defaultBillableRateMinor: 10_000,
+    defaultCostRateMinor: null, alertThresholdBps: null, description: null,
+  });
+  const started = await projects.startTimer(pool, {
+    organizationId: companyOrg, actorUserId: userId, projectId: project.id,
+    taskId: null, employeeId: null, billable: true, note: null,
+  });
+  await rejectsWithStatus(projects.startTimer(pool, {
+    organizationId: companyOrg, actorUserId: userId, projectId: project.id,
+    taskId: null, employeeId: null, billable: true, note: null,
+  }), 409);
+  const stopped = await projects.stopTimer(pool, {
+    organizationId: companyOrg, actorUserId: userId, entryId: started.id,
+  });
+  assert.ok(stopped.minutes >= 1);
+});
+
+/* ----------------------------- CONTROLLING ----------------------------- */
+
+test("services/controlling: budżet draft→approved, blokady i miękka blokada wydatku", opts, async () => {
+  const center = await controlling.addCostCenter(pool, {
+    organizationId: companyOrg, actorUserId: userId, code: "CC-T01",
+    name: "Centrum TEST-01", kind: "cost", managerName: null,
+  });
+  const budget = await controlling.createBudget(pool, {
+    organizationId: companyOrg, actorUserId: userId, fiscalYear: 2026,
+    name: "Budżet TEST-01",
+  });
+  // Zatwierdzenie budżetu bez linii jest odrzucane.
+  await rejectsWithStatus(controlling.approveBudget(pool, {
+    organizationId: companyOrg, actorUserId: userId, budgetId: budget.id,
+  }), 422);
+  await controlling.addBudgetLine(pool, {
+    organizationId: companyOrg, actorUserId: userId, budgetId: budget.id,
+    costCenterId: center.id, category: "operating_cost", accountCode: null, month: 12,
+    plannedMinor: 100_000, costBehavior: "fixed",
+  });
+  await controlling.approveBudget(pool, {
+    organizationId: companyOrg, actorUserId: userId, budgetId: budget.id,
+  });
+  // Linie zatwierdzonego budżetu są zamrożone; ponowna akceptacja też.
+  await rejectsWithStatus(controlling.addBudgetLine(pool, {
+    organizationId: companyOrg, actorUserId: userId, budgetId: budget.id,
+    costCenterId: center.id, category: "operating_cost", accountCode: null, month: 12,
+    plannedMinor: 1_000, costBehavior: "fixed",
+  }), 422);
+  await rejectsWithStatus(controlling.approveBudget(pool, {
+    organizationId: companyOrg, actorUserId: userId, budgetId: budget.id,
+  }), 422);
+  // Wydatek ponad plan bez uzasadnienia: miękka blokada 422; z uzasadnieniem przechodzi.
+  const within = await controlling.checkExpense(pool, {
+    organizationId: companyOrg, actorUserId: userId, budgetId: budget.id,
+    costCenterId: center.id, category: "operating_cost", month: 12,
+    amountMinor: 50_000, justification: null,
+  });
+  assert.equal(within.status, "within_budget");
+  await rejectsWithStatus(controlling.checkExpense(pool, {
+    organizationId: companyOrg, actorUserId: userId, budgetId: budget.id,
+    costCenterId: center.id, category: "operating_cost", month: 12,
+    amountMinor: 150_000, justification: null,
+  }), 422);
+  const justified = await controlling.checkExpense(pool, {
+    organizationId: companyOrg, actorUserId: userId, budgetId: budget.id,
+    costCenterId: center.id, category: "operating_cost", month: 12,
+    amountMinor: 150_000, justification: "Pilna naprawa serwera produkcyjnego",
+  });
+  assert.equal(justified.status, "soft_block_justified");
+  // Centrum cudzej organizacji nie istnieje dla tego tenanta.
+  await rejectsWithStatus(controlling.checkExpense(pool, {
+    organizationId: otherOrg, actorUserId: userId, budgetId: budget.id,
+    costCenterId: center.id, category: "operating_cost", month: 12,
+    amountMinor: 1_000, justification: null,
+  }), 404);
+});
+
+/* ----------------------------- GOVERNANCE ------------------------------ */
+
+test("services/governance: uchwała z kworum przyjęta, bez kworum odrzucona; profil PRIVATE odrzucony", opts, async () => {
+  await governance.addBody(pool, {
+    organizationId: companyOrg, actorUserId: userId, kind: "shareholders",
+    name: "Zgromadzenie Wspólników", termYears: null,
+  });
+  await governance.addShareholder(pool, {
+    organizationId: companyOrg, actorUserId: userId, name: "Wspólnik A",
+    sharesCount: 60, votesPerShare: 1, shareValueMinor: 5_000,
+    acquiredDate: null,
+  });
+  await governance.addShareholder(pool, {
+    organizationId: companyOrg, actorUserId: userId, name: "Wspólnik B",
+    sharesCount: 40, votesPerShare: 1, shareValueMinor: 5_000,
+    acquiredDate: null,
+  });
+  await governance.updateGovernanceProfile(pool, {
+    organizationId: companyOrg, actorUserId: userId,
+    meetingQuorumBps: 5000, majorityBps: 5000,
+  });
+  const adopted = await governance.addResolution(pool, {
+    organizationId: companyOrg, actorUserId: userId, meetingId: null,
+    bodyKind: "shareholders", number: "1/2026", title: "Zatwierdzenie sprawozdania",
+    subjectKind: "financial_statement", fiscalYear: 2025,
+    adoptedDate: "2026-06-15", votesFor: 60, votesAgainst: 0, votesAbstain: 0,
+    documentId: null,
+  });
+  assert.equal(adopted.status, "adopted");
+  const rejected = await governance.addResolution(pool, {
+    organizationId: companyOrg, actorUserId: userId, meetingId: null,
+    bodyKind: "shareholders", number: "2/2026", title: "Zmiana umowy spółki",
+    subjectKind: "statute_change", fiscalYear: null,
+    adoptedDate: "2026-06-15", votesFor: 10, votesAgainst: 0, votesAbstain: 0,
+    documentId: null,
+  });
+  assert.equal(rejected.status, "rejected");
+  // Governance nie dotyczy profilu PRIVATE.
+  await rejectsWithStatus(governance.addBody(pool, {
+    organizationId: personalOrg, actorUserId: userId, kind: "board",
+    name: "Zarząd", termYears: null,
+  }), 422);
+});
+
+/* ------------------------------ OPERATOR ------------------------------- */
+
+test("services/operator: kolejka — walidacja rodzaju, idempotencja, tenant", opts, async () => {
+  await rejectsWithStatus(operator.enqueueOperatorTask(pool, {
+    organizationId: companyOrg, kind: "execute-payment",
+  }), 422);
+  await rejectsWithStatus(operator.enqueueOperatorTask(pool, {
+    organizationId: companyOrg, kind: "nie-istnieje",
+  }), 422);
+  const first = await operator.enqueueOperatorTask(pool, {
+    organizationId: companyOrg, kind: "internal-reminders",
+    idempotencyKey: `test01-${runId}`, actorUserId: userId,
+  });
+  assert.equal(first.created, true);
+  const again = await operator.enqueueOperatorTask(pool, {
+    organizationId: companyOrg, kind: "internal-reminders",
+    idempotencyKey: `test01-${runId}`, actorUserId: userId,
+  });
+  assert.equal(again.created, false);
+  assert.equal(again.task.id, first.task.id);
+  const mine = await operator.listOperatorTasks(pool, companyOrg);
+  assert.ok(mine.some((t: AnyService) => t.id === first.task.id));
+  const theirs = await operator.listOperatorTasks(pool, otherOrg);
+  assert.ok(!theirs.some((t: AnyService) => t.id === first.task.id));
+  const cancelled = await operator.cancelOperatorTask(pool, {
+    organizationId: companyOrg, taskId: first.task.id, actorUserId: userId,
+  });
+  assert.equal(cancelled.status, "cancelled");
+});
+
+/* ------------------------------- BILLING ------------------------------- */
+
+test("services/billing: status planu z cennika, nieznana organizacja 404, duplikat webhooka", opts, async () => {
+  const status = await billing.getBillingStatus(pool, personalOrg);
+  assert.equal(status.plan.grossMinor, 9_900); // PRIVATE 99 zł brutto
+  const companyStatus = await billing.getBillingStatus(pool, companyOrg);
+  assert.equal(companyStatus.plan.grossMinor, 49_900); // COMPANY 499 zł brutto
+  await rejectsWithStatus(
+    billing.getBillingStatus(pool, "00000000-0000-0000-0000-000000000000"),
+    404,
+  );
+  const event = {
+    id: `evt_test01_${runId}`,
+    type: "saldo.unknown_test_event",
+    created: Math.floor(Date.now() / 1000),
+    data: { object: { metadata: {} } },
+  };
+  const applied = await billing.applyStripeWebhookEvent(pool, event);
+  assert.equal(applied.duplicate, false);
+  const duplicate = await billing.applyStripeWebhookEvent(pool, event);
+  assert.equal(duplicate.duplicate, true);
+  await rejectsWithStatus(
+    billing.applyStripeWebhookEvent(pool, { type: "x", data: { object: {} } }),
+    400,
+  );
+});
+
+/* ------------------------------- PRIVACY ------------------------------- */
+
+test("services/privacy: zgody, eksport organizacji end-to-end, błędny token 404", opts, async () => {
+  await privacy.recordConsents(pool, {
+    userId,
+    entries: [
+      { kind: "terms", granted: true },
+      { kind: "privacy", granted: true },
+    ],
+    source: "settings",
+    metadata: {},
+  });
+  const consentStatus = await privacy.loadConsentStatus(pool, userId);
+  assert.ok(JSON.stringify(consentStatus).includes("terms"));
+  const requested = await privacy.requestExport(pool, {
+    userId, scope: "organization", organizationId: personalOrg, metadata: {},
+  });
+  assert.ok(requested.jobId);
+  const processed = await privacy.processExportJob(pool, requested.jobId);
+  assert.equal(processed.status, "ready");
+  assert.ok((processed.sizeBytes ?? 0) > 0);
+  const downloaded = await privacy.downloadExport(pool, {
+    userId, token: requested.downloadToken, metadata: {},
+  });
+  assert.ok(downloaded.zip.length > 0);
+  assert.equal(downloaded.zip.subarray(0, 2).toString("latin1"), "PK");
+  await rejectsWithStatus(privacy.downloadExport(pool, {
+    userId, token: "zly-token-test01", metadata: {},
+  }), 404);
+  await rejectsWithStatus(privacy.requestExport(pool, {
+    userId, scope: "wszystko", organizationId: personalOrg, metadata: {},
+  }), 400);
+});
+
+/* ------------------------------- PAYROLL ------------------------------- */
+
+test("services/payroll: PESEL walidacja, duplikat pracownika odrzucony", opts, async () => {
+  await rejectsWithStatus(payroll.createEmployee(pool, companyOrg, userId, {
+    firstName: "Jan", lastName: "Testowy", pesel: "12345678901",
+    iban: null, email: null, phone: null, position: null,
+    employmentStartDate: "2026-01-01",
+  }), 422);
+  await rejectsWithStatus(payroll.createEmployee(pool, companyOrg, userId, {
+    firstName: "Jan", lastName: "Testowy", pesel: "44051401359",
+    iban: "PL6110901014000007121981287", email: null, phone: null,
+    position: null, employmentStartDate: "2026-01-01",
+  }), 422);
+  const employee = await payroll.createEmployee(pool, companyOrg, userId, {
+    firstName: "Jan", lastName: "Testowy", pesel: "44051401359",
+    iban: "PL61109010140000071219812874", email: null, phone: null,
+    position: "Specjalista", employmentStartDate: "2026-01-01",
+  });
+  assert.equal(employee.peselMasked.includes("*"), true);
+  await rejectsWithStatus(payroll.createEmployee(pool, companyOrg, userId, {
+    firstName: "Jan", lastName: "Testowy", pesel: "44051401359",
+    iban: null, email: null, phone: null, position: null,
+    employmentStartDate: "2026-01-01",
+  }), 409);
+});
+
+/* --------------------------------- TAX --------------------------------- */
+
+test("services/tax: walidacja ustawień i kontekst organizacji", opts, async () => {
+  const context = await taxService.organizationContext(pool, companyOrg);
+  assert.equal(context.kind, "company");
+  const bad = taxService.validateTaxSettings(context, { vatPeriod: "dziennie" });
+  assert.equal(bad.ok, false);
+  const good = taxService.validateTaxSettings(context, {});
+  assert.equal(good.ok, true);
+  const settings = await taxService.getTaxSettings(pool, companyOrg);
+  assert.ok(settings !== null && typeof settings === "object");
+});
+
+/* ------------------------------- SIGN/SMS ------------------------------ */
+
+test("services/sign-sms: nieznana umowa 404, zgoda SMS i wysyłka bez zgody pominięta", opts, async () => {
+  await rejectsWithStatus(signSms.sendContractForSigning(
+    pool, companyOrg, userId, "00000000-0000-0000-0000-000000000000",
+    { level: "SES", signers: [{ name: "A B", email: "a@example.invalid" }] },
+  ), 404);
+  await rejectsWithStatus(signSms.sendContractForSigning(
+    pool, companyOrg, userId, "nie-uuid",
+    { level: "SES", signers: [{ name: "A B", email: "a@example.invalid" }] },
+  ), 404);
+  const beforeConsent = await signSms.getSmsConsent(pool, companyOrg, userId);
+  assert.equal(beforeConsent.consented, false);
+  await signSms.setSmsConsent(pool, companyOrg, userId, "+48600100200");
+  const afterConsent = await signSms.getSmsConsent(pool, companyOrg, userId);
+  assert.equal(afterConsent.consented, true);
+  assert.ok(String(afterConsent.phoneMasked).includes("*"));
+  await signSms.revokeSmsConsent(pool, companyOrg, userId);
+  const revoked = await signSms.getSmsConsent(pool, companyOrg, userId);
+  assert.equal(revoked.consented, false);
+});
+
+/* ------------------------------ SCHEDULER ------------------------------ */
+
+test("services/scheduler: jobConfigured i status z bazy", opts, async () => {
+  const jobs = (await import("../src/domain/scheduler.ts")) as AnyService;
+  const aiJob = jobs.SYSTEM_JOBS.find((j: AnyService) => j.id === "ai-catalog-refresh");
+  const saved = process.env.OPENROUTER_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
+  assert.equal(scheduler.jobConfigured(aiJob), false);
+  process.env.OPENROUTER_API_KEY = "test-only-key";
+  assert.equal(scheduler.jobConfigured(aiJob), true);
+  if (saved === undefined) delete process.env.OPENROUTER_API_KEY;
+  else process.env.OPENROUTER_API_KEY = saved;
+  const status = await scheduler.schedulerStatus(pool);
+  assert.ok(Array.isArray(status.jobs) && status.jobs.length > 0);
+});
+
+/* ----------------------------- ACCOUNTING ------------------------------ */
+
+test("services/accounting: seed kont idempotentny, duplikat konta odrzucony", opts, async () => {
+  const insertedFirst = await accounting.seedAccounts(pool, companyOrg);
+  assert.ok(insertedFirst > 0);
+  const countAfterFirst = (await accounting.listAccounts(pool, companyOrg)).length;
+  assert.ok(countAfterFirst > 0);
+  const insertedSecond = await accounting.seedAccounts(pool, companyOrg);
+  assert.equal(insertedSecond, 0);
+  const countAfterSecond = (await accounting.listAccounts(pool, companyOrg)).length;
+  assert.equal(countAfterSecond, countAfterFirst);
+  const accounts = await accounting.listAccounts(pool, companyOrg);
+  const existingCode = accounts[0].code;
+  await assert.rejects(accounting.createAccount(pool, {
+    organizationId: companyOrg, actorUserId: userId, code: existingCode,
+    name: "Duplikat TEST-01", kind: accounts[0].kind,
+  }));
+  const proposals = await accounting.generateProposals(pool, {
+    organizationId: companyOrg, actorUserId: userId,
+  });
+  assert.ok(Array.isArray(proposals) || typeof proposals === "object");
+});
+
+/* ------------------------------- BANKING ------------------------------- */
+
+test("services/banking: IBAN walidacja, puste listy tenanta, nieparsowalny wyciąg 400", opts, async () => {
+  assert.equal(banking.isValidAccountIban("PL61109010140000071219812874"), true);
+  assert.equal(banking.isValidAccountIban("PL61109010140000071219812875"), false);
+  assert.equal(banking.isValidAccountIban("nie-iban"), false);
+  assert.deepEqual(await banking.listConnections(pool, otherOrg), []);
+  assert.deepEqual(await banking.listTransactions(pool, otherOrg), []);
+  await rejectsWithStatus(banking.importStatement(pool, {
+    organizationId: otherOrg, actorUserId: userId, filename: "wyciag.csv",
+    bytes: new TextEncoder().encode("to;nie;jest;wyciag\n1;2;3"),
+  }), 400);
+});
+
+/* -------------------------------- KSEF --------------------------------- */
+
+test("services/ksef: synchronizacja bez połączenia 409 (uczciwy brak integracji)", opts, async () => {
+  await rejectsWithStatus(ksefSync.syncKsefPurchases(pool, {
+    organizationId: otherOrg, actorUserId: userId, days: 7,
+  }), 409);
+});
+
+/* -------------------------------- CASES -------------------------------- */
+
+test("services/cases: sprawa — walidacja tytułu, numeracja, tenant", opts, async () => {
+  await rejectsWithStatus(casesService.createCase(pool, otherOrg, userId, {
+    title: "Za",
+  }), 400);
+  const created = await casesService.createCase(pool, otherOrg, userId, {
+    title: "TEST-01 odwołanie od decyzji", category: "administrative",
+    institution: "TEST Urząd", institutionKind: "tax-office",
+    summary: "Sprawa testowa TEST-01", priority: "high",
+  });
+  assert.ok(created.number);
+  const list = await casesService.getCases(pool, otherOrg);
+  assert.ok(list.cases.some((c: AnyService) => c.id === created.id));
+  const foreign = await casesService.getCases(pool, companyOrg);
+  assert.ok(!foreign.cases.some((c: AnyService) => c.id === created.id));
+  const detail = await casesService.getCaseDetail(pool, otherOrg, created.id);
+  assert.equal(detail.case.id, created.id);
+  await rejectsWithStatus(
+    casesService.getCaseDetail(pool, companyOrg, created.id),
+    404,
+  );
+});

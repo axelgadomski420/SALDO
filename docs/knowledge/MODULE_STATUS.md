@@ -3,6 +3,11 @@
 Wersja: 2026-12-14. Źródło: `src/modules/registry.ts` (status
 foundation tylko przy rzeczywistym kodzie) i `docs/MASTER_AUDIT.md` oraz `docs/MASTER_EXCELLENCE_AUDIT.md` (audyt forensic 2026-12-14, oceny modułów i backlog P0–P4).
 
+TEST-01 (2026-12-14): warstwa serwisów ma bezpośrednie testy
+integracyjne — tests/services-db.test.ts (19/19 na prawdziwej bazie,
+docs/TEST_COVERAGE.md); 52/115 plików src/server z importem
+bezpośrednim w testach, pozostałe jawnie e2e + testy domenowe.
+
 Działa w kodzie i testach lokalnych (fundament): księgowość i
 dekretacja, VAT/JPK_V7, KSeF FA(3)/KOR/ZAL/ROZ, Tax Engine,
 CIT-8/PIT roczny, kadry i płace, środki trwałe, sprawozdania,

@@ -396,6 +396,7 @@ npm install
 npm run dev     # pulpit deweloperski
 npm run db:migrate  # migracje bazy (DATABASE_URL, docs/MIGRATIONS.md)
 npm test        # testy rdzenia domenowego (Node, bez zależności)
+npm run test:services  # testy integracyjne serwisów na bazie (SALDO_SERVICE_TEST_DATABASE_URL, docs/TEST_COVERAGE.md)
 npm run test:integration  # scenariusz e2e na żywej bazie (docs/INTEGRATION_TEST.md)
 npm run typecheck
 ```

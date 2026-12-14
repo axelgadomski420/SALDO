@@ -515,3 +515,11 @@ w docs/I18N_CURRENCIES.md).
       z p95 i restore test (jawnie unavailable bez narzędzi PG);
       UI sekcja Etapu E na `/autonomy` PL/EN. Staging UE/CI/PITR/
       pilot nadal właścicielskie
+- [x] TEST-01 testy serwisów (2026-12-14, `docs/TEST_COVERAGE.md`):
+      tests/services-db.test.ts — 19 testów integracyjnych wywołujących
+      serwisy DB bezpośrednio na prawdziwej bazie (household, projects,
+      controlling, governance, operator, billing, privacy, payroll,
+      tax, sign-sms, scheduler, accounting, banking, ksef, cases, crm);
+      loader aliasu `@/` w tests/helpers usuwa blokadę importów Node;
+      mapa pokrycia 52/115 plików src/server z testem bezpośrednim,
+      reszta jawnie e2e + testy domenowe

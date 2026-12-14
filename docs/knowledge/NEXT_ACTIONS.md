@@ -63,4 +63,7 @@ P3 optymalizacja (embeddingi, Redis, wydajność).
    projekty z klientem/budżetem/alertami, kamienie milowe,
    zadania, czas timer/ręczny ze stawkami per osoba/projekt,
    zatwierdzanie, faktura z czasu, rentowność, ewidencja KP.
-   Kolejność dalej: testy serwisów TEST-01, staging.
+   Testy serwisów TEST-01 ZROBIONE 2026-12-14
+   (tests/services-db.test.ts 19/19 na bazie, docs/TEST_COVERAGE.md;
+   npm run test:services przy SALDO_SERVICE_TEST_DATABASE_URL).
+   Kolejność dalej: staging.

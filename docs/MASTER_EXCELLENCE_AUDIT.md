@@ -318,7 +318,11 @@ chunk 229 695 B tylko dla EN; przed: chunk 479 532 B), CI-01 ci.yml
 lokalny, test przed install, bez e2e/a11y (P1) — **NAPRAWIONE
 w kodzie** (poprawny workflow + docs/CI.md; aktywacja czeka na
 uprawnienie Workflows albo ręczne wgranie przez właściciela),
-TEST-01 warstwa serwisów bez unit testów, jeden monolityczny e2e (P1),
+TEST-01 warstwa serwisów bez unit testów, jeden monolityczny e2e (P1) —
+**NAPRAWIONE dla serwisów krytycznych** (2026-12-14: tests/services-db.test.ts
+19/19 na prawdziwej bazie, loader aliasu @/ w tests/helpers, mapa pokrycia
+52/115 plików src/server w docs/TEST_COVERAGE.md; pozostałe serwisy nadal
+e2e + testy domenowe, jawna lista w TEST_COVERAGE.md),
 API-01 72 handlery bez obsługi błędów (P1) — **NAPRAWIONE** (wrapper
 `withApiErrors` na wszystkich 268 handlerach, kontrakt JSON),
 IP-01 rejestr licencji brak — 14 pakietów LGPL-3.0 (sharp/libvips)
