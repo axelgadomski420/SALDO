@@ -12,13 +12,14 @@ import {
   sendWelcomeEmail,
   updateWizard,
 } from "@/server/onboarding/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Wizard actions: goto/skip/unskip/hide-checklist/show-checklist,
  * save-profile, opening-balance, activate, send-welcome-email.
  * Every action is audited; the checklist itself is never hand-ticked.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -71,4 +72,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

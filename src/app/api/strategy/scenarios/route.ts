@@ -7,13 +7,14 @@ import {
   simulateForOrganization,
   StrategyError,
 } from "@/server/strategy/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * STRATEGIST what-if simulations on demand (server-side recomputation):
  * price increase, cost reduction, DSO, surplus buffer, grant pace —
  * each with assumptions, RED TEAM critique, ranking and GUARDIAN checks.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -45,4 +46,4 @@ export async function GET(request: Request) {
       error instanceof Error ? error.message : "Symulacja nie powiodła się.",
     );
   }
-}
+});

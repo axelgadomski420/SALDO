@@ -3,11 +3,12 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { listDecisionPackages } from "@/server/strategy/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 const STATUSES = ["proposed", "accepted", "rejected", "deferred"];
 
 /** CEO decision packages with options, RED TEAM critique and GUARDIAN checks. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -24,4 +25,4 @@ export async function GET(request: Request) {
     status,
   );
   return NextResponse.json(await localizePayload({ packages }));
-}
+});

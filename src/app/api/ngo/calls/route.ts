@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard, readJsonBody } from "@/server/ngo/guard";
 import { localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Manually added grant calls with a real regulation; SALDO never invents calls. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const guard = await ngoGuard(request, "ngo:read");
   if (!guard.ok) return guard.response;
   const { rows } = await guard.pool.query(
@@ -13,9 +14,9 @@ export async function GET(request: Request) {
     [guard.organizationId],
   );
   return NextResponse.json(await localizePayload({ calls: rows }));
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const guard = await ngoGuard(request, "ngo:manage");
   if (!guard.ok) return guard.response;
   const body = await readJsonBody(request);
@@ -46,4 +47,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return await ngoErrorResponse(error);
   }
-}
+});

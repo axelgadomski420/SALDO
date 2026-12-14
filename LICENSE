@@ -1,0 +1,17 @@
+SALDO — Autonomous Financial Intelligence
+
+Copyright (c) 2026 The SALDO owner (natural person; see
+docs/knowledge/OWNERSHIP_IP.md). All rights reserved.
+
+DRAFT — FOR LEGAL REVIEW. This file records the current proprietary
+status of the codebase; it is not a legal opinion and does not
+transfer any rights. The owner plans to transfer or sell the platform
+to a Polish limited-liability company (sp. z o.o.) in a future
+transaction with legal, tax and valuation analysis. Until then, no
+license is granted to use, copy, modify, distribute or sublicense
+this software, except under a separate written agreement with the
+owner.
+
+Third-party components remain under their own licenses; see
+docs/LICENSES.md for the dependency license register generated from
+package-lock.json.

@@ -9,13 +9,14 @@ import {
 import { guardOrganization } from "@/server/ksef/guard";
 import { bankingErrorResponse } from "@/server/banking/http";
 import { correctTransactionCategory } from "@/server/banking/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Human category correction — the teaching signal. With a counterparty
  * it creates/updates an explicit active rule so the next transaction
  * from that counterparty is classified automatically.
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -43,4 +44,4 @@ export async function POST(
   } catch (error) {
     return await bankingErrorResponse(error);
   }
-}
+});

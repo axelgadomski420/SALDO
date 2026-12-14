@@ -5,12 +5,13 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { generateAndSaveReport } from "@/server/reports/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Generate and save a report on demand. Idempotent per kind+period
  * unless force=true regenerates the payload from current data.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -47,4 +48,4 @@ export async function POST(request: Request) {
       error instanceof Error ? error.message : "Nie udało się wygenerować raportu.",
     );
   }
-}
+});

@@ -17,13 +17,14 @@ import {
   listContracts,
   transitionContract,
 } from "@/server/contracts/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * CONTRACT INTELLIGENCE: registry, draft templates, risk analysis
  * with quotes, obligations. Templates are drafts for lawyer
  * verification; signing requires evidence until AutoSignly (Etap D).
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const data = await listContracts(pool, organizationId as string);
   return NextResponse.json(await localizePayload(data));
-}
+});
 
 function optionalInt(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
@@ -39,7 +40,7 @@ function optionalInt(value: unknown): number | null {
   return Number.isFinite(parsed) ? Math.trunc(parsed) : null;
 }
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = (await readJsonBody(request)) ?? {};
@@ -132,4 +133,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

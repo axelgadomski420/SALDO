@@ -17,7 +17,10 @@ tokenem, pełnomocnictwa; migracja 0032), CONTRACT INTELLIGENCE
 (rejestr umów, szablony szkicowe, ryzyka z cytatami, terminy;
 migracja 0033), SIGN+SMS (koperty AutoSignly SES/SES_SMS/QES,
 webhooki HMAC, SMS JustSend za zgodą; migracja 0034,
-IMPLEMENTED_BUT_UNVERIFIED), billing Stripe, RODO
+IMPLEMENTED_BUT_UNVERIFIED), naprawy P1 audytu (polityka AI per
+model z rejestrem decyzji migracja 0035, wrapper błędów API na 268
+handlerach, słownik EN async chunk, workflow CI w docs/CI.md do
+aktywacji, rejestr licencji), billing Stripe, RODO
 eksport/usuwanie, API publiczne i webhooki, autonomia mandatowa PCAFE.
 
 Planowane/niepełne: API ARCHITECT,

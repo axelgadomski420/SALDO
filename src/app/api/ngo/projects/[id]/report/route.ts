@@ -6,9 +6,10 @@ import {
   renderGrantReportCsv,
   renderGrantReportHtml,
 } from "@/server/ngo/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Grantor report: JSON by default, ?format=csv or ?format=html. */
-export async function GET(
+export const GET = withApiErrors(async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -45,4 +46,4 @@ export async function GET(
   } catch (error) {
     return await ngoErrorResponse(error);
   }
-}
+});

@@ -7,10 +7,11 @@ import { startSession } from "@/server/currentUser";
 import { loadConsentStatus } from "@/server/privacy/service";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, setSessionCookie, localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
 const INVALID = "Nieprawidłowy email lub hasło.";
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
 
@@ -84,4 +85,4 @@ export async function POST(request: Request) {
   }));
   setSessionCookie(response, token);
   return response;
-}
+});

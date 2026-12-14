@@ -2,6 +2,7 @@ import { verifyCronSecret } from "@/domain/briefing";
 import { getPool } from "@/server/db";
 import { jsonError } from "@/server/http";
 import { collectMetrics } from "@/server/monitoring/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
  * without the token configured the endpoint answers 503, with a wrong
  * token 401 — operational data is never public by default.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const auth = request.headers.get("authorization") ?? "";
   const provided = auth.startsWith("Bearer ") ? auth.slice(7) : null;
   const verdict = verifyCronSecret(provided, process.env.METRICS_TOKEN);
@@ -30,4 +31,4 @@ export async function GET(request: Request) {
       "cache-control": "no-store",
     },
   });
-}
+});

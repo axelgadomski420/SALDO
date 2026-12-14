@@ -9,6 +9,7 @@ import {
 } from "@/server/http";
 import { pushConfig } from "@/server/push/service";
 import { validatePushSubscription } from "@/server/push/webpush";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Web Push subscriptions for the signed-in user, per device.
@@ -18,7 +19,7 @@ import { validatePushSubscription } from "@/server/push/webpush";
  * user's explicit Notification consent; DELETE removes it.
  * The endpoint is a capability URL: it is never echoed back in full.
  */
-export async function GET() {
+export const GET = withApiErrors(async function GET() {
   const config = pushConfig();
   const pool = getPool();
   let subscriptions = 0;
@@ -39,9 +40,9 @@ export async function GET() {
       subscriptions,
     }),
   );
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool).catch(() => null);
@@ -97,9 +98,9 @@ export async function POST(request: Request) {
     await localizePayload({ saved: true, message: "Subskrypcja powiadomień zapisana." }),
     { status: 201 },
   );
-}
+});
 
-export async function DELETE(request: Request) {
+export const DELETE = withApiErrors(async function DELETE(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool).catch(() => null);
@@ -126,4 +127,4 @@ export async function DELETE(request: Request) {
       message: "Subskrypcja powiadomień usunięta.",
     }),
   );
-}
+});

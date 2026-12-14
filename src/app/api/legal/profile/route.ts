@@ -7,9 +7,10 @@ import {
   getLegalProfile,
   updateLegalProfile,
 } from "@/server/scout-legal/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Legal profile: fiscal-year end month + OPP status (drives deadlines). */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get(
@@ -20,9 +21,9 @@ export async function GET(request: Request) {
   return NextResponse.json(await localizePayload({
     profile: await getLegalProfile(pool, organizationId as string),
   }));
-}
+});
 
-export async function PUT(request: Request) {
+export const PUT = withApiErrors(async function PUT(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -43,4 +44,4 @@ export async function PUT(request: Request) {
     }
     throw error;
   }
-}
+});

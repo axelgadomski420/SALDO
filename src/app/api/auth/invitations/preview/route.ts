@@ -4,8 +4,9 @@ import { str } from "@/server/auth/http";
 import { currentUser } from "@/server/currentUser";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -17,4 +18,4 @@ export async function POST(request: Request) {
     invitation,
     loggedInAsInvited: user?.email.toLowerCase() === invitation.email.toLowerCase(),
   }));
-}
+});

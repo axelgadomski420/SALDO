@@ -4,9 +4,10 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { loadLegalObligations } from "@/server/scout-legal/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** LEGAL compliance calendar (informational, not legal advice). */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get(
@@ -21,4 +22,4 @@ export async function GET(request: Request) {
     asOf,
   );
   return NextResponse.json(await localizePayload({ asOf, disclaimer: LEGAL_DISCLAIMER, ...result }));
-}
+});

@@ -7,12 +7,13 @@ import {
   scoutExternalSources,
 } from "@/server/scout-legal/service";
 import { loadTwinBundle } from "@/server/twin/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * SCOUT signals from internal data plus cached NBP rates, with the
  * external-source registry (official sources only, explicit status).
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get(
@@ -31,4 +32,4 @@ export async function GET(request: Request) {
     fxRates,
     sources,
   }));
-}
+});

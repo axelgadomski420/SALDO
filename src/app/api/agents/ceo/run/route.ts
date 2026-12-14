@@ -4,6 +4,7 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { runCeoCollective, StrategyError } from "@/server/strategy/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Full collective cycle: analyst agents refresh findings, STRATEGIST
@@ -11,7 +12,7 @@ import { runCeoCollective, StrategyError } from "@/server/strategy/service";
  * CEO deduplicates, flags conflicts, sets Top 3 priorities and prepares
  * decision packages for a human. Agents execute nothing financially.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -38,4 +39,4 @@ export async function POST(request: Request) {
       error instanceof Error ? error.message : "Cykl CEO nie powiódł się.",
     );
   }
-}
+});

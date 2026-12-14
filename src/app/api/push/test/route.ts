@@ -10,9 +10,10 @@ import {
   localizePayload,
 } from "@/server/http";
 import { pushConfig, sendPushToUser } from "@/server/push/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Send a test notification to the signed-in user's own devices. */
-export async function POST() {
+export const POST = withApiErrors(async function POST() {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool).catch(() => null);
@@ -37,4 +38,4 @@ export async function POST() {
     tag: "saldo-test",
   });
   return NextResponse.json(await localizePayload({ result }));
-}
+});

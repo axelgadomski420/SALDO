@@ -16,8 +16,17 @@ wymaga analizy prawnej, podatkowej i wyceny.
   historia commitów jako ewidencja wersji i autorstwa.
 - Zależności runtime (package.json): next, react, react-dom, pg,
   nodemailer, qrcode, unpdf; dev: typescript i typy.
-- Licencje zależności: zweryfikować przed produkcją (rejestr
-  licencji do uzupełnienia z lockfile; typowo MIT/Apache-2.0).
+- Licencje zależności: rejestr `docs/LICENSES.md` generowany
+  z `package-lock.json` (`scripts/license-register.mjs`, test
+  rozjazdu w `tests/licenses.test.ts`; audyt IP-01, 2026-12-14).
+  107 pakietów: głównie MIT/Apache-2.0/ISC, ale 14 pakietów
+  `@img/sharp-*`/`sharp-libvips` na LGPL-3.0-or-later (transytywnie
+  przez next/sharp) — przy dystrybucji/on-premise spełnić warunki
+  LGPL; jako SaaS bez dystrybucji binarnej ryzyko ograniczone,
+  do potwierdzenia przez prawnika.
+- `LICENSE` w repo: szkic statusu proprietary właściciela (osoba
+  fizyczna) do weryfikacji prawnej; nie przenosi praw i nie udziela
+  licencji osobom trzecim.
 
 ## Dostawcy (wybrani, konta po stronie właściciela)
 AutoSignly (podpis), JustSend (SMS), Salt Edge i Kontomatik

@@ -7,12 +7,13 @@ import {
   listCategoryRules,
   listSyncRuns,
 } from "@/server/banking/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Explicit learned categorisation rules (visible, shadow-testable,
  * deletable) plus recent sync runs for the banking screen.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -28,4 +29,4 @@ export async function GET(request: Request) {
       syncRuns,
     }),
   );
-}
+});

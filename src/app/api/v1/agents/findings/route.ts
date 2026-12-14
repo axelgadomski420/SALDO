@@ -2,9 +2,10 @@ import { decodeCursor, encodeCursor, parseLimit } from "@/domain/publicApi";
 import { listFindings } from "@/server/agents/service";
 import { v1Error, v1Guard, v1Json } from "@/server/publicApi/http";
 import { PublicApiError } from "@/server/publicApi/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** GET /api/v1/agents/findings — findings, cursor pagination. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const guard = await v1Guard(request, "agents:read");
   if (!guard.ok) return guard.response;
   const params = new URL(request.url).searchParams;
@@ -34,4 +35,4 @@ export async function GET(request: Request) {
     findings: page as unknown as Record<string, unknown>[],
     nextCursor: hasMore && last ? encodeCursor(String(last.createdAt), String(last.id)) : null,
   });
-}
+});

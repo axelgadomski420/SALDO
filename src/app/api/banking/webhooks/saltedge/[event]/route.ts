@@ -3,6 +3,7 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, localizePayload } from "@/server/http";
 import { appBaseUrl, bankingErrorResponse } from "@/server/banking/http";
 import { handleSaltEdgeWebhook } from "@/server/banking/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 const EVENTS = ["success", "failure", "notify", "destroy"] as const;
 
@@ -13,7 +14,7 @@ const EVENTS = ["success", "failure", "notify", "destroy"] as const;
  * refuses with 503. Kontomatik documents no AIS webhooks — polling and
  * the OPERATOR schedule cover it, so no Kontomatik endpoint exists.
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ event: string }> },
 ) {
@@ -38,4 +39,4 @@ export async function POST(
   } catch (error) {
     return await bankingErrorResponse(error);
   }
-}
+});

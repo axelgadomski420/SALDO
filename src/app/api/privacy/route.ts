@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/server/auth/http";
 import { getPrivacyOverview } from "@/server/privacy/service";
 import { localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Privacy overview: consents, exports, deletions, subprocessors, retention. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const context = await requireUser();
   if (!context.ok) return context.response;
   const organizationId =
@@ -27,4 +28,4 @@ export async function GET(request: Request) {
     organizationId,
   );
   return NextResponse.json(await localizePayload({ privacy: overview }));
-}
+});

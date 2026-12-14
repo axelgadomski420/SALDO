@@ -7,6 +7,7 @@ import {
   organizationContext,
   type TaxCalculationKind,
 } from "@/server/tax/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 const KINDS: readonly string[] = ["vat", "pit", "cit", "zus"];
 
@@ -16,7 +17,7 @@ const KINDS: readonly string[] = ["vat", "pit", "cit", "zus"];
  * The result is an estimate with rules, inputs and completeness —
  * never a declaration.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -47,4 +48,4 @@ export async function GET(request: Request) {
       error instanceof Error ? error.message : "Nie można wykonać obliczenia.",
     );
   }
-}
+});

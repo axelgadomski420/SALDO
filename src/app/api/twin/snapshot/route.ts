@@ -4,9 +4,10 @@ import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from 
 import { guardOrganization } from "@/server/ksef/guard";
 import { loadTwinBundle, saveTwinSnapshot } from "@/server/twin/service";
 import { recordForecastPrediction } from "@/server/agents/experiences";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Persist a Digital Twin snapshot (payload with provenance + health). */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -24,4 +25,4 @@ export async function POST(request: Request) {
   // for later calibration scoring (idempotent per date).
   await recordForecastPrediction(pool, body.organizationId as string, forecast);
   return NextResponse.json(await localizePayload({ snapshot, healthScore: twin.health.score }), { status: 201 });
-}
+});

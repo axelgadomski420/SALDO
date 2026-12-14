@@ -14,13 +14,14 @@ import {
   getMailbox,
   registerIncomingMessage,
 } from "@/server/cases/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * SALDO MAILBOX.
  * GET  /api/mailbox?organizationId=   messages, send registry, channels
  * POST actions: draft | dispatch | incoming
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const data = await getMailbox(pool, organizationId as string);
   return NextResponse.json(await localizePayload(data));
-}
+});
 
 const str = (body: Record<string, unknown>, field: string): string =>
   typeof body[field] === "string" ? (body[field] as string) : "";
@@ -37,7 +38,7 @@ const optStr = (body: Record<string, unknown>, field: string): string | null =>
     ? (body[field] as string)
     : null;
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -97,4 +98,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

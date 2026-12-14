@@ -3,9 +3,10 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { deleteWebhookEndpoint } from "@/server/publicApi/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Delete a webhook endpoint and its delivery log. */
-export async function DELETE(
+export const DELETE = withApiErrors(async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -22,4 +23,4 @@ export async function DELETE(
   });
   if (!deleted) return await jsonError(404, "Nie znaleziono webhooka.");
   return NextResponse.json(await localizePayload({ ok: true }));
-}
+});

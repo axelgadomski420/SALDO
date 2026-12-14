@@ -4,13 +4,14 @@ import { applyStripeWebhookEvent } from "@/server/billing/service";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { logEvent } from "@/server/logger";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Stripe webhook. The raw body is required for signature verification —
  * never parse-then-verify. Bad signature answers 400 and changes
  * nothing; duplicate deliveries are idempotent by event id.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
@@ -40,4 +41,4 @@ export async function POST(request: Request) {
   }
   const result = await applyStripeWebhookEvent(pool, event);
   return NextResponse.json(await localizePayload({ received: true, duplicate: result.duplicate }));
-}
+});

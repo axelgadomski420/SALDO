@@ -37,6 +37,7 @@ import {
   getInvoice,
   invoiceView,
 } from "@/server/invoices";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Inventory (magazyn) + sales orders + advance invoices.
@@ -49,7 +50,7 @@ import {
  * Booking stays a proposal (human or post-proposal mandate); sending
  * ZAL/ROZ to KSeF uses the existing invoice send route (ledger:post).
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -84,7 +85,7 @@ export async function GET(request: Request) {
       summary,
     }),
   );
-}
+});
 
 const num = (body: Record<string, unknown>, field: string): number =>
   typeof body[field] === "number" && Number.isFinite(body[field])
@@ -99,7 +100,7 @@ const str = (body: Record<string, unknown>, field: string): string =>
 const optStr = (body: Record<string, unknown>, field: string): string | null =>
   typeof body[field] === "string" && body[field] ? (body[field] as string) : null;
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -360,4 +361,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

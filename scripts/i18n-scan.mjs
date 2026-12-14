@@ -75,6 +75,15 @@ function isSkippedString(node, parent) {
   if (!parent) return false;
   if (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent)) return true;
   if (ts.isPropertyAssignment(parent) && parent.name === node) return true;
+  // Translation-map entry: Polish phrase key -> English value (e.g. the
+  // three phrases in global-error.tsx). Dictionary-routed by
+  // construction, not hard-coded copy.
+  if (
+    ts.isPropertyAssignment(parent) &&
+    parent.initializer === node &&
+    ts.isStringLiteral(parent.name) &&
+    isPolishText(parent.name.text)
+  ) return true;
   if (
     ts.isPropertyAssignment(parent) &&
     ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "textDecoration", "background", "color", "border", "margin", "padding", "display", "position", "width", "height", "maxWidth", "minWidth", "gridTemplateColumns", "flexDirection", "alignItems", "justifyContent", "textAlign", "overflow", "cursor", "opacity", "zIndex"].includes(parent.name.getText())

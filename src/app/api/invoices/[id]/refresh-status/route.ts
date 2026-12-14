@@ -9,13 +9,14 @@ import {
 } from "@/server/invoices";
 import { KsefError } from "@/server/ksef/client";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Reconcile the invoice with KSeF by session/invoice reference and fetch
  * the UPO once accepted. Read-only towards KSeF, so documents:write
  * (it stores the UPO document) is enough.
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -44,4 +45,4 @@ export async function POST(
     }
     throw error;
   }
-}
+});

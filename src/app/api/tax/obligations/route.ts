@@ -8,9 +8,10 @@ import {
   organizationContext,
   setObligationDone,
 } from "@/server/tax/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Persisted obligation calendar with derived statuses. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -18,10 +19,10 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const obligations = await listTaxObligations(pool, organizationId as string);
   return NextResponse.json(await localizePayload({ obligations }));
-}
+});
 
 /** Generate/refresh the calendar 12 months ahead (idempotent). */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -32,10 +33,10 @@ export async function POST(request: Request) {
   if (!context) return await jsonError(404, "Nie znaleziono organizacji.");
   const obligations = await generateTaxObligations(pool, context, guard.user.id);
   return NextResponse.json(await localizePayload({ obligations }));
-}
+});
 
 /** Mark an obligation done (or reopen it), with audit. */
-export async function PATCH(request: Request) {
+export const PATCH = withApiErrors(async function PATCH(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -72,4 +73,4 @@ export async function PATCH(request: Request) {
   );
   if (!obligation) return await jsonError(404, "Nie znaleziono obowiązku.");
   return NextResponse.json(await localizePayload({ obligation }));
-}
+});

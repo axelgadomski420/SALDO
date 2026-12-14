@@ -323,7 +323,7 @@ async function saveExtraction(
 }
 
 const OCR_PROVIDER_MESSAGE =
-  "Dokument nie ma warstwy tekstowej (skan lub zdjęcie), a żaden dostawca OCR nie jest zatwierdzony do danych poufnych finansowych. Skonfiguruj dostawcę wizji w AI Routerze z zatwierdzoną polityką przetwarzania danych (AI_DATA_POLICY_APPROVED_PROVIDERS) albo Mistral OCR, a potem uruchom ekstrakcję ponownie.";
+  "Dokument nie ma warstwy tekstowej (skan lub zdjęcie), a żaden dostawca OCR nie jest zatwierdzony do danych poufnych finansowych. Skonfiguruj dostawcę wizji w AI Routerze z zatwierdzoną polityką przetwarzania danych (AI_DATA_POLICY_APPROVED_MODELS) albo Mistral OCR, a potem uruchom ekstrakcję ponownie.";
 
 /**
  * Run extraction for one document. Deterministic first; AI only fills gaps

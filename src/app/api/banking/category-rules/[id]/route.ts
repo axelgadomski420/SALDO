@@ -12,11 +12,12 @@ import {
   deleteCategoryRule,
   setCategoryRuleStatus,
 } from "@/server/banking/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 const STATUSES = ["active", "shadow", "disabled"] as const;
 
 /** Change a learned rule's status: active / shadow (counted only) / disabled. */
-export async function PATCH(
+export const PATCH = withApiErrors(async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -48,10 +49,10 @@ export async function PATCH(
   } catch (error) {
     return await bankingErrorResponse(error);
   }
-}
+});
 
 /** Delete a learned rule. Past categorisations keep their provenance. */
-export async function DELETE(
+export const DELETE = withApiErrors(async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -71,4 +72,4 @@ export async function DELETE(
   } catch (error) {
     return await bankingErrorResponse(error);
   }
-}
+});

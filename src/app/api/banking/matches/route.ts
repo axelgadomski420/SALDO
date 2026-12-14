@@ -8,6 +8,7 @@ import {
   listMatches,
   proposeMatches,
 } from "@/server/banking/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Match proposals between bank transactions and invoices. GET lists
@@ -15,7 +16,7 @@ import {
  * unmatched transactions, POST with {matchId, decision} confirms or
  * rejects one. Nothing is booked automatically.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const url = new URL(request.url);
@@ -28,9 +29,9 @@ export async function GET(request: Request) {
   }
   const matches = await listMatches(pool, organizationId as string, status);
   return NextResponse.json(await localizePayload({ matches }));
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -67,4 +68,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return await bankingErrorResponse(error);
   }
-}
+});

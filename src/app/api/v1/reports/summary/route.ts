@@ -3,9 +3,10 @@ import { monthStart, validateReportPeriod } from "@/domain/reports";
 import { buildReportForOrganization } from "@/server/reports/service";
 import { v1Error, v1Guard, v1Json } from "@/server/publicApi/http";
 import { PublicApiError } from "@/server/publicApi/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** GET /api/v1/reports/summary?from&to — financial report. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const guard = await v1Guard(request, "reports:read");
   if (!guard.ok) return guard.response;
   const params = new URL(request.url).searchParams;
@@ -23,4 +24,4 @@ export async function GET(request: Request) {
     organization: { id: context.id, legalName: context.legalName, kind: context.kind },
     report: report as unknown as Record<string, unknown>,
   });
-}
+});

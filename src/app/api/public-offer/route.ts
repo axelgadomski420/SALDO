@@ -11,6 +11,7 @@ import {
   decidePublicOffer,
   publicOffer,
 } from "@/server/sales/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Public offer acceptance link. The token travels in the POST body
@@ -19,7 +20,7 @@ import {
  * POST { action: "decide", token, decision, name, email, reason }
  * Unknown/expired tokens get one generic 404.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -51,4 +52,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

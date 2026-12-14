@@ -4,8 +4,9 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { billingErrorResponse } from "@/server/billing/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -20,4 +21,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return await billingErrorResponse(error);
   }
-}
+});

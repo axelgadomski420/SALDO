@@ -8,9 +8,10 @@ import {
   createLegalChange,
   listLegalChanges,
 } from "@/server/scout-legal/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Legal-change registry: verified seed + organization entries. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get(
@@ -20,9 +21,9 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const changes = await listLegalChanges(pool, organizationId as string);
   return NextResponse.json(await localizePayload({ disclaimer: LEGAL_DISCLAIMER, changes }));
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -48,4 +49,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

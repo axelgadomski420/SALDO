@@ -4,8 +4,9 @@ import { UUID_PATTERN } from "@/server/documents/documents";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { getInvoice, invoiceView } from "@/server/invoices";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function GET(
+export const GET = withApiErrors(async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -19,4 +20,4 @@ export async function GET(
   const found = await getInvoice(pool, organizationId as string, id);
   if (!found) return await jsonError(404, "Nie znaleziono faktury.");
   return NextResponse.json(await localizePayload({ invoice: invoiceView(found.row, found.lines) }));
-}
+});

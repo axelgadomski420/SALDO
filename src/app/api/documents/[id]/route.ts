@@ -8,8 +8,9 @@ import {
   type DocumentRow,
 } from "@/server/documents/documents";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function GET(
+export const GET = withApiErrors(async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -39,4 +40,4 @@ export async function GET(
     return await jsonError(404, "Nie znaleziono dokumentu.");
   }
   return NextResponse.json(await localizePayload({ document: documentMetadata(row) }));
-}
+});

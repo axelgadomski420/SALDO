@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard, readJsonBody } from "@/server/ngo/guard";
 import { allocateCost } from "@/server/ngo/service";
 import { localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Allocates a cost to a grant project. Eligibility is deterministic:
  * an ineligible cost is recorded as rejected (for the NGO agent) and the
  * endpoint answers 422 with the reasons.
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -31,4 +32,4 @@ export async function POST(
   } catch (error) {
     return await ngoErrorResponse(error);
   }
-}
+});

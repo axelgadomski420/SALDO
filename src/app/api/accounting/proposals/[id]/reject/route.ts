@@ -6,9 +6,10 @@ import {
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Reject a proposal with a reason; the outcome feeds agent memory. */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -33,4 +34,4 @@ export async function POST(
     }
     throw error;
   }
-}
+});

@@ -43,6 +43,92 @@ export const SENSITIVITIES: readonly Sensitivity[] = [
   "confidential-financial",
 ];
 
+/** Allowlist key for one exact model of one provider. */
+export function modelPolicyKey(provider: AiProviderId, modelId: string): string {
+  return `${provider}:${modelId}`;
+}
+
+/**
+ * Operator model-policy allowlist: `provider:modelId` -> sensitivity
+ * classes approved for that exact model. Default is empty, so
+ * confidential-financial routing is closed until an operator records
+ * a per-model DPA/ZDR decision.
+ */
+export type ModelPolicyAllowlist = ReadonlyMap<
+  string,
+  readonly Sensitivity[]
+>;
+
+/**
+ * Parse AI_DATA_POLICY_APPROVED_MODELS:
+ *   openrouter:vendor/model=confidential-financial+internal;groq:model=internal
+ * Entries are separated by ";" (model ids may contain "/" and ":").
+ * Anything malformed is dropped — parsing fails closed, never open.
+ */
+export function parseModelPolicyAllowlist(
+  raw: string | undefined,
+): Map<string, Sensitivity[]> {
+  const allowlist = new Map<string, Sensitivity[]>();
+  if (!raw) return allowlist;
+  for (const entry of raw.split(";")) {
+    const eq = entry.lastIndexOf("=");
+    if (eq <= 0) continue;
+    const key = entry.slice(0, eq).trim().toLowerCase();
+    const colon = key.indexOf(":");
+    if (colon <= 0 || colon === key.length - 1) continue;
+    const sensitivities = entry
+      .slice(eq + 1)
+      .split("+")
+      .map((value) => value.trim().toLowerCase())
+      .filter((value): value is Sensitivity =>
+        (SENSITIVITIES as readonly string[]).includes(value),
+      );
+    if (sensitivities.length === 0) continue;
+    allowlist.set(key, [...new Set(sensitivities)]);
+  }
+  return allowlist;
+}
+
+export function approvedSensitivitiesFor(
+  allowlist: ModelPolicyAllowlist,
+  provider: AiProviderId,
+  modelId: string,
+): readonly Sensitivity[] {
+  return allowlist.get(modelPolicyKey(provider, modelId)) ?? [];
+}
+
+/** Merge allowlists (env decisions + registry decisions), union per model. */
+export function mergeModelPolicyAllowlists(
+  ...allowlists: readonly ModelPolicyAllowlist[]
+): Map<string, Sensitivity[]> {
+  const merged = new Map<string, Sensitivity[]>();
+  for (const allowlist of allowlists) {
+    for (const [key, sensitivities] of allowlist) {
+      merged.set(key, [
+        ...new Set([...(merged.get(key) ?? []), ...sensitivities]),
+      ]);
+    }
+  }
+  return merged;
+}
+
+/**
+ * True only when this exact model is approved for this sensitivity.
+ * Approval for a higher class covers lower classes (a model cleared
+ * for confidential-financial data may also see internal/public data);
+ * approval for internal never covers confidential-financial.
+ */
+export function modelApprovedFor(
+  model: Pick<AiModel, "isFree" | "approvedSensitivities">,
+  sensitivity: Sensitivity,
+): boolean {
+  if (model.isFree) return false;
+  const required = SENSITIVITIES.indexOf(sensitivity);
+  return model.approvedSensitivities.some(
+    (approved) => SENSITIVITIES.indexOf(approved) >= required,
+  );
+}
+
 const SENSITIVITY_RANK: Record<Sensitivity, number> = {
   public: 0,
   internal: 1,
@@ -139,10 +225,18 @@ export interface AiModel {
   readonly completionMicroUsdPerMillion: number | null;
   readonly isFree: boolean;
   /**
-   * Operator-approved data-processing policy (DPA/ZDR verified by a human).
-   * Defaults to false everywhere; free models are never approved.
+   * Summary flag: operator approved this exact model for at least one
+   * sensitivity class. Routing never uses this alone — see
+   * approvedSensitivities (audit F-02).
    */
   readonly dataPolicyApproved: boolean;
+  /**
+   * Sensitivity classes the operator approved for THIS provider:model
+   * pair after verifying its DPA/ZDR (audit F-02: approving a provider
+   * such as OpenRouter must not silently approve hundreds of upstream
+   * subprocessors). Empty by default; free models are never approved.
+   */
+  readonly approvedSensitivities: readonly Sensitivity[];
   readonly source: "catalog" | "configured";
 }
 
@@ -238,8 +332,8 @@ export interface SelectionRequest {
  *
  * Data policy (hard rules, no exceptions in code):
  * - confidential-financial input never goes to a free model;
- * - confidential-financial input only goes to a provider/model whose
- *   data-processing policy an operator explicitly approved;
+ * - confidential-financial input only goes to an exact provider:model
+ *   the operator approved for that sensitivity class (F-02);
  * - legal-research and high-risk-verification always require paid +
  *   approved policy, whatever the declared sensitivity.
  */
@@ -267,7 +361,10 @@ export function selectCandidates(
       if (!model.inputModalities.includes(modality)) return false;
     }
     if (paidOnly && model.isFree) return false;
-    if (needsApprovedPolicy && (model.isFree || !model.dataPolicyApproved)) {
+    if (
+      needsApprovedPolicy &&
+      !modelApprovedFor(model, request.sensitivity)
+    ) {
       return false;
     }
     return true;

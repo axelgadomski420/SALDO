@@ -3,9 +3,10 @@ import { requestMetadata } from "@/server/auth/audit";
 import { requireUser } from "@/server/auth/http";
 import { privacyErrorResponse } from "@/server/privacy/http";
 import { downloadExport } from "@/server/privacy/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** One-time ZIP download: session requester + token, file deleted after. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const context = await requireUser();
   if (!context.ok) return context.response;
   const token = new URL(request.url).searchParams.get("token") ?? "";
@@ -25,4 +26,4 @@ export async function GET(request: Request) {
   } catch (error) {
     return await privacyErrorResponse(error);
   }
-}
+});

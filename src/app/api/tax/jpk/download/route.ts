@@ -2,9 +2,10 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { downloadJpkXml } from "@/server/tax/jpk";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Download a generated JPK_V7 XML file (audited). */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -24,4 +25,4 @@ export async function GET(request: Request) {
       "content-disposition": `attachment; filename="${result.filename}"`,
     },
   });
-}
+});

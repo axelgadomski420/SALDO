@@ -14,13 +14,14 @@ import {
   listPurchaseCorrections,
   rejectPurchaseCorrection,
 } from "@/server/tax/purchaseCorrections";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Purchase corrective invoices: confirmation queue. Pending KOR
  * documents do not move input VAT until confirmed with a receipt date
  * (art. 86 ust. 19a VAT Act).
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -28,9 +29,9 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const corrections = await listPurchaseCorrections(pool, organizationId as string);
   return NextResponse.json(await localizePayload({ corrections }));
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -63,4 +64,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

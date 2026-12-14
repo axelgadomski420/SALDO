@@ -3,6 +3,7 @@ import { verifyCronSecret } from "@/domain/briefing";
 import { BackupError, runDatabaseBackup } from "@/server/backup/service";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Daily database backup entry point (P0-3). Poke it from an external
@@ -12,7 +13,7 @@ import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http
  * retention pruning; the run is recorded in backup_runs for the
  * briefing freshness alert. Without CRON_SECRET: honest 503.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const auth = request.headers.get("authorization") ?? "";
   const provided = auth.startsWith("Bearer ") ? auth.slice(7) : null;
   const verdict = verifyCronSecret(provided, process.env.CRON_SECRET);
@@ -36,4 +37,4 @@ export async function POST(request: Request) {
     }
     return await jsonError(500, "Backup bazy danych nie powiódł się.");
   }
-}
+});

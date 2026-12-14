@@ -3,9 +3,10 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { rollbackLearningParameter } from "@/server/learning/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Roll a tuning parameter back to its previous version's value. */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -26,4 +27,4 @@ export async function POST(request: Request) {
   });
   if (!parameter) return await jsonError(404, "Nie znaleziono parametru.");
   return NextResponse.json(await localizePayload({ parameter }));
-}
+});

@@ -8,10 +8,11 @@ import { appBaseUrl } from "@/server/auth/email";
 import { getPool, isUniqueViolation } from "@/server/db";
 import { sendWelcomeEmail } from "@/server/onboarding/service";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
-export async function GET() {
+export const GET = withApiErrors(async function GET() {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool);
@@ -53,9 +54,9 @@ export async function GET() {
       locale: row.locale,
     })),
   }));
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool);
@@ -178,4 +179,4 @@ export async function POST(request: Request) {
   } finally {
     client.release();
   }
-}
+});

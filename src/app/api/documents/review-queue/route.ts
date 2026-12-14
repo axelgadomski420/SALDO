@@ -6,8 +6,9 @@ import { getPool } from "@/server/db";
 import { membershipRole } from "@/server/documents/documents";
 import { listReviewQueue } from "@/server/documents/extraction";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool);
@@ -24,4 +25,4 @@ export async function GET(request: Request) {
   if (policyBlock) return await jsonError(403, policyBlock, { mfaEnrollmentRequired: true });
   const queue = await listReviewQueue(pool, organizationId);
   return NextResponse.json(await localizePayload({ queue }));
-}
+});

@@ -3,8 +3,9 @@ import { revokeSession } from "@/server/auth/account";
 import { requestMetadata } from "@/server/auth/audit";
 import { requireUser } from "@/server/auth/http";
 import { clearSessionCookie, jsonError, localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function DELETE(
+export const DELETE = withApiErrors(async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -16,4 +17,4 @@ export async function DELETE(
   const response = NextResponse.json(await localizePayload({ ok: true }));
   if (id === ctx.user.sessionId) clearSessionCookie(response);
   return response;
-}
+});

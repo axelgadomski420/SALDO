@@ -11,13 +11,14 @@ import {
 } from "@/server/ksef/connections";
 import { credentialKey, encryptCredential } from "@/server/ksef/credentials";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Connect KSeF: the token is verified by a real authentication against the
  * chosen environment before anything is stored; status "connected" is set
  * only after that succeeds. The token is stored AES-256-GCM encrypted.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -100,4 +101,4 @@ export async function POST(request: Request) {
   return NextResponse.json(await localizePayload({
     connection: connectionStatus(await getConnection(pool, organizationId)),
   }));
-}
+});

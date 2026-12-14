@@ -3,6 +3,7 @@ import { evaluateForecasts } from "@/server/agents/experiences";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Score matured forecast predictions against the actual minimum balance
@@ -10,7 +11,7 @@ import { guardOrganization } from "@/server/ksef/guard";
  * evaluation date — useful to simulate the passage of time in tests;
  * actuals always come from recorded transactions only.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -32,4 +33,4 @@ export async function POST(request: Request) {
     asOf,
   });
   return NextResponse.json(await localizePayload(result));
-}
+});

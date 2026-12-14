@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard, readJsonBody } from "@/server/ngo/guard";
 import { allocateDonation } from "@/server/ngo/service";
 import { localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Explicitly allocates (part of) a donation to a grant project. */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -27,4 +28,4 @@ export async function POST(
   } catch (error) {
     return await ngoErrorResponse(error);
   }
-}
+});

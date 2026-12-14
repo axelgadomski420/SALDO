@@ -9,9 +9,10 @@ import {
 import { guardOrganization } from "@/server/ksef/guard";
 import { bankingErrorResponse } from "@/server/banking/http";
 import { revokeConnection } from "@/server/banking/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Revoke consent at the provider and locally; sync stops immediately. */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -36,4 +37,4 @@ export async function POST(
   } catch (error) {
     return await bankingErrorResponse(error);
   }
-}
+});

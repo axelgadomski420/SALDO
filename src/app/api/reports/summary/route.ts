@@ -5,9 +5,10 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { buildReportForOrganization } from "@/server/reports/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Financial report for a period (default: current month to today). */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const url = new URL(request.url);
@@ -38,4 +39,4 @@ export async function GET(request: Request) {
       error instanceof Error ? error.message : "Nie udało się zbudować raportu.",
     );
   }
-}
+});

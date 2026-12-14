@@ -15,9 +15,10 @@ import {
   auditApiWrite,
   withIdempotency,
 } from "@/server/publicApi/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** GET /api/v1/invoices — sales invoices, cursor pagination. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const guard = await v1Guard(request, "invoices:read");
   if (!guard.ok) return guard.response;
   const params = new URL(request.url).searchParams;
@@ -46,14 +47,14 @@ export async function GET(request: Request) {
         ? encodeCursor(String(last.createdAt ?? ""), String(last.id))
         : null,
   });
-}
+});
 
 /**
  * POST /api/v1/invoices — create a draft. Seller data comes from the
  * organization profile; sending to KSeF is NOT available to API keys
  * (accounting act, UI/mandate only).
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const guard = await v1Guard(request, "invoices:write");
   if (!guard.ok) return guard.response;
   const { pool, auth } = guard;
@@ -133,4 +134,4 @@ export async function POST(request: Request) {
     }
     return v1Error(request, error);
   }
-}
+});

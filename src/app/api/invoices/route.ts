@@ -11,13 +11,14 @@ import {
 } from "@/server/invoices";
 import { localeFromRequest } from "@/server/i18n";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Sales invoices. Creating a draft requires documents:write; sending to
  * KSeF (separate route) requires ledger:post, because issuing an invoice
  * is an accounting act, not just document handling.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -25,9 +26,9 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const invoices = await listInvoices(pool, organizationId as string);
   return NextResponse.json(await localizePayload({ invoices }));
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -67,4 +68,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

@@ -6,13 +6,14 @@ import {
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Approve a posting proposal: deterministic validation, then the journal
  * entry. The approver may override the cost account; that choice becomes
  * the learned counterparty rule.
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -40,4 +41,4 @@ export async function POST(
     }
     throw error;
   }
-}
+});

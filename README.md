@@ -332,7 +332,7 @@ jako rzeczywiste; prognozy są oznaczone jako projekcje z założeniami.
 
 ## MASTER AUDIT & TRANSFORMATION (2026-12-14)
 
-Audyt kodu i macierz integracji: `docs/MASTER_AUDIT.md`. Audyt forensic i naprawy P1: `docs/MASTER_EXCELLENCE_AUDIT.md`. Plan etapów:
+Audyt kodu i macierz integracji: `docs/MASTER_AUDIT.md`. Audyt forensic i naprawy P1: `docs/MASTER_EXCELLENCE_AUDIT.md` (F-02 polityka AI per model, API-01 wrapper błędów, FE-01 słownik EN async, CI-01 `docs/CI.md`, IP-01 `docs/LICENSES.md`). Plan etapów:
 `docs/TRANSFORMATION_PLAN.md`. Fundament obywatelski (konto osoby
 prywatnej, sprawy z terminami typowanymi, SALDO MAILBOX z rejestrem
 wysyłki, ALERT ENGINE): `docs/CASES_MAILBOX.md`, UI `/cases` i `/mailbox`.

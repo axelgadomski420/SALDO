@@ -4,9 +4,10 @@ import { autonomySummary } from "@/server/autonomy/service";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Autonomy state: kill switch, mandates with usage, PCAFE queue, payment packages. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -23,4 +24,4 @@ export async function GET(request: Request) {
     boundary:
       "SALDO nigdy nie wykonuje przelewów, nie zaciąga kredytów i nie zmienia umów. Autonomia działa wyłącznie w mandacie właściciela z limitami, kontrolą GUARDIAN i jednorazowym tokenem; płatności są przygotowywane jako pakiety do akceptacji człowieka.",
   }));
-}
+});

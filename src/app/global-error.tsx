@@ -1,7 +1,7 @@
 "use client";
 
 import { languageOf } from "@/domain/i18n";
-import { enUiPhrases, plUiPhrases, type UiPhraseKey } from "@/domain/i18n-phrases-ui";
+import type { UiPhraseKey } from "@/domain/i18n-phrases-ui";
 import { useLocale } from "./i18n-client";
 
 /**
@@ -9,8 +9,18 @@ import { useLocale } from "./i18n-client";
  * error message from the server — only an apology and a retry, in the
  * user's language.
  */
+// Only the three phrases this page renders, so the last-resort error
+// page does not pull the full UI dictionary into its bundle (FE-01).
+// Polish is the key itself; English mirrors i18n-phrases-ui-en.ts.
+const EN: Partial<Record<UiPhraseKey, string>> = {
+  "Coś poszło nie tak": "Something went wrong",
+  "SALDO napotkało nieoczekiwany błąd. Twoje dane nie zostały zmienione przez tę operację. Spróbuj ponownie za chwilę.":
+    "SALDO encountered an unexpected error. Your data was not changed by this operation. Try again in a moment.",
+  "Spróbuj ponownie": "Try again",
+};
+
 function phraseForUi(language: "pl" | "en", key: UiPhraseKey): string {
-  return language === "en" ? enUiPhrases[key] : plUiPhrases[key];
+  return language === "en" ? (EN[key] ?? key) : key;
 }
 
 export default function GlobalError({

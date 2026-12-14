@@ -192,7 +192,9 @@ rozwiązanie · zależności · test · złożoność.
 - **F-02 · P1 · AI · `server/ai/service.ts:222`, `providers.ts:40`** ·
   `dataPolicyApproved` per provider · OpenRouter zatwierdza setki
   podwykonawców · zatwierdzanie `provider:model` + ZDR · decyzja
-  właściciela/DPA · test selekcji · M.
+  właściciela/DPA · test selekcji · M · **NAPRAWIONE** (przyrost P1:
+  allowlista per model i klasa, rejestr decyzji migracja 0035,
+  legacy env ignorowane, OCR Mistral per model).
 - **CSRF · P1 · bezpieczeństwo · `middleware.ts`** · tylko
   SameSite=Lax · atak same-site · Origin/Sec-Fetch-Site · brak ·
   test hardening · S · **NAPRAWIONE**.
@@ -302,11 +304,18 @@ WH-01/02 replay webhooków Salt Edge/sklepów i współbieżne duplikaty
 AutoSignly/JustSend (P3), DB-02 brakujące indeksy org/FK (23 tabele,
 P3), PERF-01 N+1 CRM/assets (P3).
 Frontend/testy/IP: FE-01 słownik i18n PL+EN 480 KB w każdym kliencie
-(P1), CI-01 ci.yml lokalny, test przed install, bez e2e/a11y (P1),
+(P1) — **NAPRAWIONE** (PL bez słownika w initial bundle, EN async
+chunk 229 695 B tylko dla EN; przed: chunk 479 532 B), CI-01 ci.yml
+lokalny, test przed install, bez e2e/a11y (P1) — **NAPRAWIONE
+w kodzie** (poprawny workflow + docs/CI.md; aktywacja czeka na
+uprawnienie Workflows albo ręczne wgranie przez właściciela),
 TEST-01 warstwa serwisów bez unit testów, jeden monolityczny e2e (P1),
-API-01 72 handlery bez obsługi błędów (P1), IP-01 rejestr licencji
-brak — 14 pakietów LGPL-3.0 (sharp/libvips) nieuwzględnionych w
-OWNERSHIP_IP, brak LICENSE (P1), FE-02 fałszywe puste stany przed
+API-01 72 handlery bez obsługi błędów (P1) — **NAPRAWIONE** (wrapper
+`withApiErrors` na wszystkich 268 handlerach, kontrakt JSON),
+IP-01 rejestr licencji brak — 14 pakietów LGPL-3.0 (sharp/libvips)
+nieuwzględnionych w OWNERSHIP_IP, brak LICENSE (P1) —
+**NAPRAWIONE** (docs/LICENSES.md generowany z lockfile + test,
+LICENSE szkic właścicielski), FE-02 fałszywe puste stany przed
 fetch (P2), FE-03 parsowanie kwot zamienia „1 000,50” w 0 zł po cichu
 (P2), FE-04 duplikacja fetchJson ×37 (P2), FE-05 brak app shell (P2),
 A11Y-01 audyt a11y to wąski regex (P2), I18N-01 skaner ma false

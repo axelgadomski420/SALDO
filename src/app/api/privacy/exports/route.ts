@@ -5,6 +5,7 @@ import { jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { enqueueOperatorTask } from "@/server/operator/service";
 import { privacyErrorResponse } from "@/server/privacy/http";
 import { processExportJob, requestExport } from "@/server/privacy/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Request a GDPR data export. Organization export is owner-only and
@@ -12,7 +13,7 @@ import { processExportJob, requestExport } from "@/server/privacy/service";
  * accounts without an organization are processed inline. The one-time
  * download token is returned once here and stored only as a hash.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const context = await requireUser();
   if (!context.ok) return context.response;
   const body = await readJsonBody(request);
@@ -53,4 +54,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return await privacyErrorResponse(error);
   }
-}
+});

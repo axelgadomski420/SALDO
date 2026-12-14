@@ -3,9 +3,10 @@ import { listBriefings } from "@/server/briefing/service";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Briefing history for the organization, newest first. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -19,4 +20,4 @@ export async function GET(request: Request) {
     Number.isFinite(limit) ? limit : 14,
   );
   return NextResponse.json(await localizePayload({ briefings }));
-}
+});

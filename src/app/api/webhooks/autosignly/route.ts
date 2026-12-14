@@ -6,6 +6,7 @@ import {
   SignSmsError,
   handleAutosignlyWebhook,
 } from "@/server/sign-sms/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * AutoSignly webhook. The RAW body is required for HMAC verification —
@@ -14,7 +15,7 @@ import {
  * idempotent. DOCUMENT_ALL_SIGNATURES_DONE downloads the signed PDF
  * and only then marks the contract signed with an Evidence ID.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const rawBody = await request.text();
@@ -41,4 +42,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

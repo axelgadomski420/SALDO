@@ -9,13 +9,14 @@ import {
 } from "@/server/http";
 import { InvoiceError, confirmCorrectionReceipt, invoiceView } from "@/server/invoices";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Record buyer receipt confirmation for an offline in-minus
  * correction; only then does the VAT reduction enter settlement
  * (art. 29a ust. 13a VAT Act).
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -40,4 +41,4 @@ export async function POST(
     if (error instanceof InvoiceError) return await jsonError(error.status, error.message);
     throw error;
   }
-}
+});

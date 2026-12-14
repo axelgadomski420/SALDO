@@ -9,13 +9,14 @@ import {
 } from "@/server/http";
 import { InvoiceError, invoiceView, issueCorrectionOffline } from "@/server/invoices";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Issue an offline-path correction outside KSeF (original without a
  * KSeF number). Stores the KOR XML with an Evidence ID; the correction
  * is explicitly marked issued_offline and never resent to KSeF.
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -38,4 +39,4 @@ export async function POST(
     if (error instanceof InvoiceError) return await jsonError(error.status, error.message);
     throw error;
   }
-}
+});

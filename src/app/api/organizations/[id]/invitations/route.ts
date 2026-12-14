@@ -4,8 +4,9 @@ import { requestMetadata } from "@/server/auth/audit";
 import { authErrorResponse, str } from "@/server/auth/http";
 import { jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { memberContext } from "../memberContext";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -24,4 +25,4 @@ export async function POST(
       { status: 201 },
     );
   } catch (error) { return await authErrorResponse(error); }
-}
+});

@@ -7,9 +7,10 @@ import { getPool } from "@/server/db";
 import { UUID_PATTERN } from "@/server/documents/documents";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Pause / resume / revoke a mandate: owner only, immediate, audited. */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -45,4 +46,4 @@ export async function POST(
     }
     throw error;
   }
-}
+});

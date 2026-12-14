@@ -33,6 +33,7 @@ import {
 } from "@/server/sales/service";
 import { InvoiceError } from "@/server/invoices";
 import { InventoryError } from "@/server/inventory/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Sales offers and orders.
@@ -45,7 +46,7 @@ import { InventoryError } from "@/server/inventory/service";
  *      offer-convert | order-create | order-reserve | order-release |
  *      order-cancel | order-wz | order-invoice | order-advance
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -71,7 +72,7 @@ export async function GET(request: Request) {
     }
     throw error;
   }
-}
+});
 
 const str = (body: Record<string, unknown>, field: string): string =>
   typeof body[field] === "string" ? (body[field] as string) : "";
@@ -103,7 +104,7 @@ function offerInput(body: Record<string, unknown>): OfferInput {
   };
 }
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -238,4 +239,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

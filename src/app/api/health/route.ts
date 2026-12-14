@@ -3,6 +3,7 @@ import { getPool } from "@/server/db";
 import { checkReadiness } from "@/server/health";
 import { logEvent, resolveRequestId } from "@/server/logger";
 import { localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
  * uptime monitors can still alert on the body. Liveness without the
  * database lives at /api/health/live.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const requestId = resolveRequestId(request.headers.get("x-request-id"));
   const report = await checkReadiness(getPool());
   if (report.status !== "ok") {
@@ -33,4 +34,4 @@ export async function GET(request: Request) {
     await localizePayload({ service: "saldo", ...report }),
     { status: report.status === "down" ? 503 : 200 },
   );
-}
+});

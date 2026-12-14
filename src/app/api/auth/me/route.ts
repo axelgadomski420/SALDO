@@ -3,8 +3,9 @@ import { currentUser } from "@/server/currentUser";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { loadConsentStatus } from "@/server/privacy/service";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function GET() {
+export const GET = withApiErrors(async function GET() {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool);
@@ -15,4 +16,4 @@ export async function GET() {
     legalAcceptanceRequired: consents?.acceptanceRequired ?? false,
     legalDocumentsMissing: consents?.missing ?? [],
   }));
-}
+});

@@ -19,6 +19,7 @@ import {
   runPensionEstimate,
   upsertZusProfile,
 } from "@/server/personal-zus/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * C3 ZUS obywatela.
@@ -26,7 +27,7 @@ import {
  * POST actions: profile | period-add | contribution-add |
  *   import-pit11 | estimate | benefit-check | letter | decision
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -42,9 +43,9 @@ export async function GET(request: Request) {
     }
     throw error;
   }
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -94,4 +95,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

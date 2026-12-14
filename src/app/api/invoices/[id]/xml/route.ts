@@ -3,9 +3,10 @@ import { UUID_PATTERN } from "@/server/documents/documents";
 import { databaseNotConfigured, jsonError } from "@/server/http";
 import { getInvoice, invoiceXml } from "@/server/invoices";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** FA(3) XML preview/download for an invoice or correction (KOR). */
-export async function GET(
+export const GET = withApiErrors(async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -25,4 +26,4 @@ export async function GET(
       "content-disposition": `attachment; filename="${found.row.number.replaceAll("/", "-")}.xml"`,
     },
   });
-}
+});

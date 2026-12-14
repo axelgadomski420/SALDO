@@ -4,8 +4,9 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { connectionStatus, getConnection } from "@/server/ksef/connections";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -16,9 +17,9 @@ export async function GET(request: Request) {
       await getConnection(pool, organizationId as string),
     ),
   }));
-}
+});
 
-export async function DELETE(request: Request) {
+export const DELETE = withApiErrors(async function DELETE(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -53,4 +54,4 @@ export async function DELETE(request: Request) {
     client.release();
   }
   return NextResponse.json(await localizePayload({ connection: { connected: false } }));
-}
+});

@@ -3,12 +3,13 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { LearningError, decideTuningProposal } from "@/server/learning/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Human decision on a tuning proposal. Approval activates the bounded
  * priority parameter as a new version; a second decision is a 409.
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -41,4 +42,4 @@ export async function POST(
     }
     throw error;
   }
-}
+});

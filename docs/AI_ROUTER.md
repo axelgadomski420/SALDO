@@ -54,10 +54,20 @@ AI_GROQ_MODELS=model-id@131072
 Format: `model-id[@kontekst][+vision]`. Bez deklaracji kontekst jest
 konserwatywnie 8192 i tylko tekst.
 
-Polityka danych: `AI_DATA_POLICY_APPROVED_PROVIDERS=openrouter,mistral`
-ustawia operator **po** weryfikacji DPA/ZDR dostawcy. Domyślnie żaden
-dostawca nie jest zatwierdzony, a modele darmowe nigdy nie są
-zatwierdzone, niezależnie od tej listy.
+Polityka danych **per model** (audyt F-02, migracja 0035):
+`AI_DATA_POLICY_APPROVED_MODELS="openrouter:vendor/model=confidential-financial+internal;groq:model=internal"`
+ustawia operator **po** weryfikacji DPA/ZDR dokładnego modelu
+(podwykonawcy). Alternatywnie administrator platformy zapisuje
+decyzję w rejestrze `ai_model_policy_approvals` przez
+`POST /api/ai/policy` (wymagane odniesienie do DPA/ZDR; cofnięcie
+przez DELETE zachowuje historię). Domyślnie allowlista jest pusta,
+więc dane `confidential-financial` nie trafiają do żadnego modelu,
+a modele darmowe nigdy nie są zatwierdzone. Stara zmienna
+`AI_DATA_POLICY_APPROVED_PROVIDERS` (zatwierdzenie całego dostawcy,
+np. OpenRoutera z setkami podwykonawców) **nie zatwierdza już nic**;
+status AI pokazuje ją jako ignorowaną, żeby operator przeniósł
+decyzje na dokładne modele. Zatwierdzenie klasy wyższej pokrywa
+klasy niższe, nigdy odwrotnie.
 
 Budżety: `AI_MONTHLY_BUDGET_MICRO_USD` (domyślnie 5 000 000 = $5),
 `AI_PER_TASK_BUDGET_MICRO_USD` (domyślnie 500 000 = $0,50),
@@ -75,8 +85,9 @@ Wrażliwość: `public`, `internal`, `confidential-financial`.
 Twarde reguły w kodzie (`src/domain/ai.ts`):
 
 - dane `confidential-financial` nigdy nie idą do modelu darmowego;
-- dane `confidential-financial` idą tylko do dostawcy z zatwierdzoną
-  polityką przetwarzania;
+- dane `confidential-financial` idą tylko do dokładnego modelu
+  `provider:model` zatwierdzonego dla tej klasy (allowlista per
+  model, F-02); zatwierdzenie dostawcy jako całości nie istnieje;
 - wybór jest deterministyczny: najniższy szacowany koszt, remisy
   rozstrzyga provider+modelId; fallback na kolejnych kandydatów (maks. 3);
 - budżet sprawdzany przed wywołaniem; przekroczenie = 402 bez wywołania;

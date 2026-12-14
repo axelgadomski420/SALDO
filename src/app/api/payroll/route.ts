@@ -23,6 +23,7 @@ import {
   updateEmployeeStatus,
   updatePayrollSettings,
 } from "@/server/payroll/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * HR & payroll. Employee data is sensitive: PESEL/IBAN are masked in every
@@ -32,7 +33,7 @@ import {
  * GET ?organizationId=&period=&payslip=<itemId>  payslip HTML (printable)
  * GET ?organizationId=&declaration=dra|pit-4r|pit-11&period=&format=csv|json
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -95,7 +96,7 @@ export async function GET(request: Request) {
     if (error instanceof PayrollError) return await jsonError(error.status, error.message);
     throw error;
   }
-}
+});
 
 const num = (body: Record<string, unknown>, field: string): number =>
   typeof body[field] === "number" && Number.isFinite(body[field])
@@ -114,7 +115,7 @@ const RUN_ACTIONS = new Set(["generate-run", "approve-run", "mark-paid"]);
 
 /** Actions: create-employee | employee-status | create-contract |
  *  add-absence | settings | generate-run | approve-run | mark-paid. */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -217,7 +218,7 @@ export async function POST(request: Request) {
     if (error instanceof PayrollError) return await jsonError(error.status, error.message);
     throw error;
   }
-}
+});
 
 function pln(minor: number): string {
   return `${(minor / 100).toFixed(2).replace(".", ",")} zł`;

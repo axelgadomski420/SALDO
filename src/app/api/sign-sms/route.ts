@@ -18,6 +18,7 @@ import {
   setSmsConsent,
   testSignSmsConnection,
 } from "@/server/sign-sms/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * SALDO SIGN + SMS (Etap D): AutoSignly envelopes and JustSend SMS.
@@ -28,7 +29,7 @@ import {
  * Cancel/remind have no AutoSignly API endpoint and honestly return
  * manual_panel_required.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
     }
     throw error;
   }
-}
+});
 
 const ACTION_PERMISSIONS: Record<string, Permission> = {
   "send-signing": "contracts:manage",
@@ -54,7 +55,7 @@ const ACTION_PERMISSIONS: Record<string, Permission> = {
   "test-connection": "operator:manage",
 };
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = (await readJsonBody(request)) ?? {};
@@ -126,4 +127,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

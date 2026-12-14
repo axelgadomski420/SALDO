@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard, readJsonBody } from "@/server/ngo/guard";
 import { deleteBudgetLine, updateBudgetLine } from "@/server/ngo/service";
 import { localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function PATCH(
+export const PATCH = withApiErrors(async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string; lineId: string }> },
 ) {
@@ -33,9 +34,9 @@ export async function PATCH(
   } catch (error) {
     return await ngoErrorResponse(error);
   }
-}
+});
 
-export async function DELETE(
+export const DELETE = withApiErrors(async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string; lineId: string }> },
 ) {
@@ -60,4 +61,4 @@ export async function DELETE(
   } catch (error) {
     return await ngoErrorResponse(error);
   }
-}
+});

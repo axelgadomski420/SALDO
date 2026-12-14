@@ -23,6 +23,7 @@ import {
   updateSettings,
   upsertSequence,
 } from "@/server/collections/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Collections and payment reminders.
@@ -33,7 +34,7 @@ import {
  * Automatic sending goes through PCAFE mandates only; a human send
  * uses SMTP directly and is journaled either way.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const data = await getCollections(pool, organizationId as string);
   return NextResponse.json(await localizePayload(data));
-}
+});
 
 const str = (body: Record<string, unknown>, field: string): string =>
   typeof body[field] === "string" ? (body[field] as string) : "";
@@ -53,7 +54,7 @@ const optNum = (body: Record<string, unknown>, field: string): number | null =>
     ? (body[field] as number)
     : null;
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -173,4 +174,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

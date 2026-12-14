@@ -6,9 +6,10 @@ import {
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Learned counterparty → cost account rules (explicit and deletable). */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -16,9 +17,9 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const rules = await listPostingRules(pool, organizationId as string);
   return NextResponse.json(await localizePayload({ rules }));
-}
+});
 
-export async function DELETE(request: Request) {
+export const DELETE = withApiErrors(async function DELETE(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -35,4 +36,4 @@ export async function DELETE(request: Request) {
   });
   if (!deleted) return await jsonError(404, "Nie znaleziono reguły dekretacji.");
   return NextResponse.json(await localizePayload({ deleted: true }));
-}
+});

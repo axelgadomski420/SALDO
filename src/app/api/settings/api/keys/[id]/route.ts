@@ -3,9 +3,10 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { revokeApiKey } from "@/server/publicApi/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Revoke an API key immediately. */
-export async function DELETE(
+export const DELETE = withApiErrors(async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -22,4 +23,4 @@ export async function DELETE(
   });
   if (!revoked) return await jsonError(404, "Nie znaleziono aktywnego klucza API.");
   return NextResponse.json(await localizePayload({ ok: true }));
-}
+});

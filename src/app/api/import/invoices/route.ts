@@ -13,6 +13,7 @@ import {
   previewInvoiceImport,
 } from "@/server/onboarding/importInvoices";
 import { OnboardingError } from "@/server/onboarding/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Historical invoice CSV import. Multipart fields: organizationId, file,
@@ -20,7 +21,7 @@ import { OnboardingError } from "@/server/onboarding/service";
  * dry-run report, mapping as JSON {field: headerName} for manual column
  * mapping. The import file becomes an evidence document (Evidence ID).
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   let form: FormData;
@@ -102,4 +103,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

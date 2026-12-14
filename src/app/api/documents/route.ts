@@ -28,6 +28,7 @@ import {
   getExtraction,
   tryProcessDocumentExtraction,
 } from "@/server/documents/extraction";
+import { withApiErrors } from "@/server/apiErrors";
 
 async function findByHash(
   organizationId: string,
@@ -43,7 +44,7 @@ async function findByHash(
   return (rows[0] as DocumentRow | undefined) ?? null;
 }
 
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool);
@@ -80,9 +81,9 @@ export async function GET(request: Request) {
   return NextResponse.json(await localizePayload({
     documents: (rows as DocumentRow[]).map(documentMetadata),
   }));
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool);
@@ -239,4 +240,4 @@ export async function POST(request: Request) {
   }
   if (createdFile) await storage.delete(storageKey).catch(() => undefined);
   return await jsonError(500, "Nie udało się nadać dokumentowi Evidence ID. Spróbuj ponownie.");
-}
+});

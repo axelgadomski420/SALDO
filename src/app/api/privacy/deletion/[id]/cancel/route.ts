@@ -5,9 +5,10 @@ import { cancelOperatorTask } from "@/server/operator/service";
 import { privacyErrorResponse } from "@/server/privacy/http";
 import { cancelDeletion } from "@/server/privacy/service";
 import { localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Cancel a deletion request during the grace period. */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -39,4 +40,4 @@ export async function POST(
   } catch (error) {
     return await privacyErrorResponse(error);
   }
-}
+});

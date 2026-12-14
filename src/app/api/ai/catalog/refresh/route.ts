@@ -3,9 +3,10 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { AiServiceError, refreshCatalog } from "@/server/ai/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Refresh the OpenRouter model catalog snapshot (ai:manage). */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -28,4 +29,4 @@ export async function POST(request: Request) {
       error instanceof Error ? error.message : "Odświeżenie katalogu nie powiodło się.",
     );
   }
-}
+});

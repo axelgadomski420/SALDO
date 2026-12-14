@@ -15,6 +15,7 @@ import {
   invoiceView,
 } from "@/server/invoices";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Create a corrective invoice (KOR) draft from an existing invoice or
@@ -22,7 +23,7 @@ import { guardOrganization } from "@/server/ksef/guard";
  * differences; the before-state is the latest effective state.
  * Requires documents:write (sending/issuing needs ledger:post).
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -85,4 +86,4 @@ export async function POST(
     }
     throw error;
   }
-}
+});

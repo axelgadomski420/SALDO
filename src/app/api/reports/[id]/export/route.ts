@@ -2,12 +2,13 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { exportSavedReport } from "@/server/reports/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Export a saved report as CSV (Polish Excel) or printable HTML
  * (print to PDF from the browser — native PDF is out of scope).
  */
-export async function GET(
+export const GET = withApiErrors(async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -39,4 +40,4 @@ export async function GET(
       "content-disposition": `attachment; filename="${exported.filename}"`,
     },
   });
-}
+});

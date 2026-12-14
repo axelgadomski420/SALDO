@@ -7,13 +7,14 @@ import { getPool } from "@/server/db";
 import { UUID_PATTERN } from "@/server/documents/documents";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Human accepts/rejects a prepared payment package. Acceptance reveals
  * the full IBAN to the decider so they can pay in their own bank;
  * SALDO executes no transfer.
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -51,4 +52,4 @@ export async function POST(
     }
     throw error;
   }
-}
+});

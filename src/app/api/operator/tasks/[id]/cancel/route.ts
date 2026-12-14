@@ -3,9 +3,10 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { OperatorError, cancelOperatorTask } from "@/server/operator/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Cancel a queued OPERATOR task (tenant-scoped; running/done → 409). */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -34,4 +35,4 @@ export async function POST(
     }
     throw error;
   }
-}
+});

@@ -8,9 +8,10 @@ import {
   listWebhookDeliveries,
   listWebhookEndpoints,
 } from "@/server/publicApi/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** API keys + webhooks overview for /settings/api (owner/admin). */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -27,4 +28,4 @@ export async function GET(request: Request) {
     scopes: [...API_SCOPES],
     webhookEvents: [...WEBHOOK_EVENTS],
   }));
-}
+});

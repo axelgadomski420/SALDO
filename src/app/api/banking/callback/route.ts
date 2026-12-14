@@ -4,13 +4,14 @@ import { databaseNotConfigured, readJsonBody, localizePayload } from "@/server/h
 import { guardOrganization } from "@/server/ksef/guard";
 import { bankingErrorResponse } from "@/server/banking/http";
 import { completeConsent, connectionView } from "@/server/banking/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Consent callback: the banking page calls this after the provider
  * redirect back to SALDO, with the one-time state from the return URL.
  * The connection activates only on provider confirmation.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -41,4 +42,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return await bankingErrorResponse(error);
   }
-}
+});

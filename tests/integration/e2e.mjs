@@ -7770,6 +7770,28 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   r = await alice.request(`/api/cases?organizationId=${orgId}&caseId=${caseId}`);
   expectStatus(r, 404, "case tenant boundary");
   ok("granica tenanta sprawy: inna organizacja dostaje 404");
+
+  // F-02: per-model AI policy. Without operator decisions the
+  // allowlist is empty (confidential-financial closed) and the
+  // decision registry is platform-admin only.
+  r = await alice.request("/api/ai/status");
+  expectStatus(r, 200, "ai status policy");
+  assert.ok(Array.isArray(r.data.policy.approvedModels));
+  assert.equal(
+    r.data.policy.approvedModels.filter((entry) =>
+      entry.sensitivities.includes("confidential-financial"),
+    ).length,
+    0,
+    "no model approved for confidential-financial by default",
+  );
+  r = await alice.request("/api/ai/policy");
+  assert.ok(
+    r.status === 401 || r.status === 403,
+    `ai policy registry is admin-only, got ${r.status}`,
+  );
+  assert.equal(typeof r.data.error, "string");
+  assert.equal(typeof r.data.code, "string");
+  ok("AI F-02: allowlista per model pusta domyślnie, rejestr decyzji tylko dla administratora platformy");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

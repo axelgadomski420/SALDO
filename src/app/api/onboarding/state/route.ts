@@ -6,12 +6,13 @@ import {
   OnboardingError,
   getOnboardingState,
 } from "@/server/onboarding/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Onboarding state: wizard progress + activation checklist derived from
  * real system data (documents, KSeF, bank, postings, agents, briefing…).
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get(
@@ -33,4 +34,4 @@ export async function GET(request: Request) {
     }
     throw error;
   }
-}
+});

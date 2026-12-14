@@ -3,9 +3,10 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload, readJsonBody } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { pingWebhookEndpoint } from "@/server/publicApi/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Send a signed test ping to a webhook endpoint. */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -22,4 +23,4 @@ export async function POST(
   });
   if (!sent) return await jsonError(404, "Nie znaleziono webhooka.");
   return NextResponse.json(await localizePayload({ ok: true }));
-}
+});

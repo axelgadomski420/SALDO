@@ -18,6 +18,7 @@ import {
   upsertIdentityProfile,
 } from "@/server/legal-identity/service";
 import { SecretBoxError } from "@/server/secretBox";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * IDENTITY: person/organization profile (identifiers encrypted and
@@ -25,7 +26,7 @@ import { SecretBoxError } from "@/server/secretBox";
  * configured, powers of attorney. mojeID/mObywatel/e-dowód remain
  * ACCESS_REQUIRES_AGREEMENT — never faked as connected.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -33,9 +34,9 @@ export async function GET(request: Request) {
   if (!guard.ok) return guard.response;
   const data = await listIdentity(pool, organizationId as string);
   return NextResponse.json(await localizePayload(data));
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = (await readJsonBody(request)) ?? {};
@@ -123,4 +124,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

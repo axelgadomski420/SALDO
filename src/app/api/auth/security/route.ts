@@ -4,16 +4,17 @@ import { securityStatus } from "@/server/auth/account";
 import { appendAuthAudit } from "@/server/auth/audit";
 import { authErrorResponse, requireUser } from "@/server/auth/http";
 import { jsonError, readJsonBody, localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function GET() {
+export const GET = withApiErrors(async function GET() {
   const ctx = await requireUser();
   if (!ctx.ok) return ctx.response;
   try {
     return NextResponse.json(await localizePayload({ security: await securityStatus(ctx.pool, ctx.user.id) }));
   } catch (error) { return await authErrorResponse(error); }
-}
+});
 
-export async function PUT(request: Request) {
+export const PUT = withApiErrors(async function PUT(request: Request) {
   const ctx = await requireUser();
   if (!ctx.ok) return ctx.response;
   const body = await readJsonBody(request);
@@ -31,4 +32,4 @@ export async function PUT(request: Request) {
     details: { minutes: validation.minutes },
   });
   return NextResponse.json(await localizePayload({ security: await securityStatus(ctx.pool, ctx.user.id) }));
-}
+});

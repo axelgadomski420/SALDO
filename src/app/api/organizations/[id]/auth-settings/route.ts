@@ -4,17 +4,18 @@ import { requestMetadata } from "@/server/auth/audit";
 import { authErrorResponse } from "@/server/auth/http";
 import { jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { memberContext } from "../memberContext";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function GET(
+export const GET = withApiErrors(async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   const ctx = await memberContext(context.params);
   if (!ctx.ok) return ctx.response;
   return NextResponse.json(await localizePayload({ settings: await getAuthSettings(ctx.pool, ctx.organizationId) }));
-}
+});
 
-export async function PUT(
+export const PUT = withApiErrors(async function PUT(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -27,4 +28,4 @@ export async function PUT(
       ctx.pool, ctx.actor, ctx.organizationId, body, requestMetadata(request));
     return NextResponse.json(await localizePayload({ settings }));
   } catch (error) { return await authErrorResponse(error); }
-}
+});

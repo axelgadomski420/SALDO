@@ -6,6 +6,7 @@ import {
   decideDecisionPackage,
   StrategyError,
 } from "@/server/strategy/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 const DECISIONS = ["accepted", "rejected", "deferred"] as const;
 
@@ -13,7 +14,7 @@ const DECISIONS = ["accepted", "rejected", "deferred"] as const;
  * Human decision on a CEO package. Audited and recorded as a verified
  * strategy_outcome experience for the collective memory.
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -57,4 +58,4 @@ export async function POST(
       error instanceof Error ? error.message : "Decyzja nie została zapisana.",
     );
   }
-}
+});

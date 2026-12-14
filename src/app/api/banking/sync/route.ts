@@ -5,9 +5,10 @@ import { guardOrganization } from "@/server/ksef/guard";
 import { bankingErrorResponse } from "@/server/banking/http";
 import { listConnections, syncConnection } from "@/server/banking/service";
 import { BankingError } from "@/server/banking/provider";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Refresh accounts/transactions from the provider (read-only). */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -43,4 +44,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return await bankingErrorResponse(error);
   }
-}
+});

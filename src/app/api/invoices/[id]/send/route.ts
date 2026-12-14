@@ -5,13 +5,14 @@ import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from 
 import { InvoiceError, invoiceView, sendInvoiceToKsef } from "@/server/invoices";
 import { KsefError } from "@/server/ksef/client";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Send the invoice to KSeF. Requires ledger:post (owner/accountant):
  * issuing an invoice is an accounting act. Idempotent — an accepted or
  * in-flight invoice is returned as-is, never submitted twice.
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -36,4 +37,4 @@ export async function POST(
     }
     throw error;
   }
-}
+});

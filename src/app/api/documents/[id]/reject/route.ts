@@ -5,8 +5,9 @@ import {
   rejectExtraction,
 } from "@/server/documents/extraction";
 import { jsonError, readJsonBody, localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -31,4 +32,4 @@ export async function POST(
     }
     throw error;
   }
-}
+});

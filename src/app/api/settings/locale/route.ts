@@ -8,13 +8,14 @@ import { currentUser } from "@/server/currentUser";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, readJsonBody, localizePayload } from "@/server/http";
 import { localeFromRequest } from "@/server/i18n";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Interface language preference. Anonymous visitors get the cookie;
  * signed-in users also persist the preference on their account, which
  * then wins over cookie and Accept-Language on every device.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const body = await readJsonBody(request);
   const locale = normalizeLocale(
     typeof body?.locale === "string" ? body.locale : null,
@@ -49,4 +50,4 @@ export async function POST(request: Request) {
     maxAge: 365 * 24 * 60 * 60,
   });
   return response;
-}
+});

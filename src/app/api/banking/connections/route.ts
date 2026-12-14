@@ -11,6 +11,7 @@ import {
   startConsent,
 } from "@/server/banking/service";
 import { isBankingProviderId } from "@/server/banking/provider";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Bank connections (read-only AIS). GET lists connections and whether a
@@ -18,7 +19,7 @@ import { isBankingProviderId } from "@/server/banking/provider";
  * flow and returns the redirect URL. No bank credentials ever pass
  * through SALDO — consent happens at the bank via the provider.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -30,9 +31,9 @@ export async function GET(request: Request) {
     providers: providerStatuses(),
     connections: connections.map(connectionView),
   }));
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -59,4 +60,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return await bankingErrorResponse(error);
   }
-}
+});

@@ -4,13 +4,14 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { attachJpkUpo } from "@/server/tax/jpk";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Upload the UPO obtained after external submission. Attaching a UPO
  * marks the file accepted in SALDO's records; SALDO itself never
  * submits to MF and never invents a UPO.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   let form: FormData;
@@ -39,4 +40,4 @@ export async function POST(request: Request) {
   );
   if (!record) return await jsonError(404, "Nie znaleziono pliku JPK.");
   return NextResponse.json(await localizePayload({ file: record }));
-}
+});

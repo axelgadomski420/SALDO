@@ -19,6 +19,7 @@ import {
   markAnnualFiled,
   previewAnnualReturn,
 } from "@/server/tax/annual";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Annual tax returns CIT-8 / PIT-36 / PIT-36L / PIT-28.
@@ -27,7 +28,7 @@ import {
  * POST actions: create | approve (owner+MFA) | mark-filed |
  *               adjustment-add | adjustment-delete | loss-add
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -67,12 +68,12 @@ export async function GET(request: Request) {
       return await jsonError(error.status, error.message);
     throw error;
   }
-}
+});
 
 const str = (body: Record<string, unknown>, field: string): string =>
   typeof body[field] === "string" ? (body[field] as string) : "";
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -160,4 +161,4 @@ export async function POST(request: Request) {
       return await jsonError(error.status, error.message);
     throw error;
   }
-}
+});

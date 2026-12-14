@@ -13,6 +13,7 @@ import {
   localizePayload,
   readJsonBody,
 } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Sync the browser offline queue. Only safe items exist (note /
@@ -21,7 +22,7 @@ import {
  * replay with different content is an explicit conflict the client
  * keeps flagged; the server copy is never silently overwritten.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool).catch(() => null);
@@ -81,10 +82,10 @@ export async function POST(request: Request) {
       message: "Kolejka offline zsynchronizowana.",
     }),
   );
-}
+});
 
 /** The user's synced offline items, newest first (for /settings/app). */
-export async function GET() {
+export const GET = withApiErrors(async function GET() {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const user = await currentUser(pool).catch(() => null);
@@ -103,4 +104,4 @@ export async function GET() {
     [user.id],
   );
   return NextResponse.json(await localizePayload({ items: rows }));
-}
+});

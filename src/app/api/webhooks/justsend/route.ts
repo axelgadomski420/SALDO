@@ -6,6 +6,7 @@ import {
   SignSmsError,
   handleJustsendPostback,
 } from "@/server/sign-sms/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * JustSend delivery postback (raw body). JustSend documents no HMAC
@@ -15,7 +16,7 @@ import {
  * timing-safe in the service. Without the secret in env: 503.
  * Idempotent by provider message id + status.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const rawBody = await request.text();
@@ -34,4 +35,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

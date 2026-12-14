@@ -4,8 +4,9 @@ import { requestMetadata } from "@/server/auth/audit";
 import { authErrorResponse } from "@/server/auth/http";
 import { memberContext } from "../../memberContext";
 import { localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function DELETE(
+export const DELETE = withApiErrors(async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string; invitationId: string }> },
 ) {
@@ -17,4 +18,4 @@ export async function DELETE(
       params.invitationId, requestMetadata(request));
     return NextResponse.json(await localizePayload({ ok: true }));
   } catch (error) { return await authErrorResponse(error); }
-}
+});

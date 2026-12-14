@@ -1,9 +1,12 @@
 import {
   CircuitBreaker,
+  approvedSensitivitiesFor,
+  parseModelPolicyAllowlist,
   parsePricePerTokenToMicroPerMillion,
   type AiModel,
   type AiProviderId,
   type ChatMessage,
+  type ModelPolicyAllowlist,
 } from "../../domain/ai.ts";
 
 /**
@@ -22,7 +25,16 @@ export interface ProviderConfig {
   readonly apiKey: string | null;
   readonly configured: boolean;
   readonly configuredModels: readonly AiModel[];
+  /** True when at least one exact model of this provider is approved. */
   readonly dataPolicyApproved: boolean;
+  /** Per-model allowlist from env (audit F-02); empty by default. */
+  readonly modelPolicy: ModelPolicyAllowlist;
+  /**
+   * Legacy AI_DATA_POLICY_APPROVED_PROVIDERS is set. It no longer
+   * grants anything (provider-wide approval was F-02); surfaced in
+   * status so the operator migrates to per-model decisions.
+   */
+  readonly legacyProviderApprovalIgnored: boolean;
   readonly envHint: string;
 }
 
@@ -35,13 +47,17 @@ const PROVIDER_LABELS: Record<AiProviderId, string> = {
   cloudflare: "Cloudflare Workers AI",
 };
 
-function approvedProviders(env: NodeJS.ProcessEnv): Set<string> {
-  return new Set(
-    (env.AI_DATA_POLICY_APPROVED_PROVIDERS ?? "")
-      .split(",")
-      .map((value) => value.trim().toLowerCase())
-      .filter(Boolean),
-  );
+/**
+ * Per-model policy allowlist from env (audit F-02):
+ * AI_DATA_POLICY_APPROVED_MODELS="openrouter:vendor/model=confidential-financial+internal;groq:model=internal"
+ * The old provider-wide AI_DATA_POLICY_APPROVED_PROVIDERS no longer
+ * approves anything — approving OpenRouter as a whole would silently
+ * approve hundreds of upstream subprocessors.
+ */
+export function modelPolicyFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): ModelPolicyAllowlist {
+  return parseModelPolicyAllowlist(env.AI_DATA_POLICY_APPROVED_MODELS);
 }
 
 /**
@@ -53,7 +69,7 @@ function approvedProviders(env: NodeJS.ProcessEnv): Set<string> {
 export function parseConfiguredModels(
   provider: AiProviderId,
   raw: string | undefined,
-  dataPolicyApproved: boolean,
+  modelPolicy: ModelPolicyAllowlist,
 ): AiModel[] {
   if (!raw) return [];
   const models: AiModel[] = [];
@@ -83,7 +99,13 @@ export function parseConfiguredModels(
       promptMicroUsdPerMillion: null,
       completionMicroUsdPerMillion: null,
       isFree: false,
-      dataPolicyApproved,
+      dataPolicyApproved:
+        approvedSensitivitiesFor(modelPolicy, provider, modelId).length > 0,
+      approvedSensitivities: approvedSensitivitiesFor(
+        modelPolicy,
+        provider,
+        modelId,
+      ),
       source: "configured",
     });
   }
@@ -93,7 +115,10 @@ export function parseConfiguredModels(
 export function providerConfigs(
   env: NodeJS.ProcessEnv = process.env,
 ): ProviderConfig[] {
-  const approved = approvedProviders(env);
+  const modelPolicy = modelPolicyFromEnv(env);
+  const legacyProviderApprovalIgnored = Boolean(
+    env.AI_DATA_POLICY_APPROVED_PROVIDERS?.trim(),
+  );
   const make = (
     id: AiProviderId,
     baseUrl: string | null,
@@ -101,15 +126,19 @@ export function providerConfigs(
     modelsEnv: string | undefined,
     envHint: string,
   ): ProviderConfig => {
-    const dataPolicyApproved = approved.has(id);
+    const dataPolicyApproved = [...modelPolicy.keys()].some((key) =>
+      key.startsWith(`${id}:`),
+    );
     return {
       id,
       label: PROVIDER_LABELS[id],
       baseUrl,
       apiKey: apiKey?.trim() ? apiKey.trim() : null,
       configured: Boolean(baseUrl && apiKey?.trim()),
-      configuredModels: parseConfiguredModels(id, modelsEnv, dataPolicyApproved),
+      configuredModels: parseConfiguredModels(id, modelsEnv, modelPolicy),
       dataPolicyApproved,
+      modelPolicy,
+      legacyProviderApprovalIgnored,
       envHint,
     };
   };
@@ -362,7 +391,7 @@ export async function chatCompletion(
  */
 export function parseOpenRouterCatalog(
   payload: unknown,
-  dataPolicyApproved: boolean,
+  modelPolicy: ModelPolicyAllowlist,
 ): AiModel[] {
   const data =
     typeof payload === "object" && payload !== null && "data" in payload
@@ -416,8 +445,15 @@ export function parseOpenRouterCatalog(
       promptMicroUsdPerMillion: promptPrice,
       completionMicroUsdPerMillion: completionPrice,
       isFree,
-      // Free endpoints are never policy-approved, whatever the operator set.
-      dataPolicyApproved: isFree ? false : dataPolicyApproved,
+      // Free endpoints are never policy-approved, whatever the operator
+      // set; paid models only for the exact classes on the allowlist.
+      dataPolicyApproved:
+        !isFree &&
+        approvedSensitivitiesFor(modelPolicy, "openrouter", modelId).length >
+          0,
+      approvedSensitivities: isFree
+        ? []
+        : approvedSensitivitiesFor(modelPolicy, "openrouter", modelId),
       source: "catalog",
     });
   }
@@ -443,8 +479,5 @@ export async function fetchOpenRouterCatalog(
       response.status === 429 || response.status >= 500,
     );
   }
-  return parseOpenRouterCatalog(
-    await response.json(),
-    config.dataPolicyApproved,
-  );
+  return parseOpenRouterCatalog(await response.json(), config.modelPolicy);
 }

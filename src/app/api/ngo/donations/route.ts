@@ -6,8 +6,9 @@ import {
   donationsAnnualSummary,
   listDonations,
 } from "@/server/ngo/service";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const guard = await ngoGuard(request, "ngo:read");
   if (!guard.ok) return guard.response;
   const yearParam = new URL(request.url).searchParams.get("year");
@@ -21,9 +22,9 @@ export async function GET(request: Request) {
   } catch (error) {
     return await ngoErrorResponse(error);
   }
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const guard = await ngoGuard(request, "ngo:manage");
   if (!guard.ok) return guard.response;
   const body = await readJsonBody(request);
@@ -41,4 +42,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return await ngoErrorResponse(error);
   }
-}
+});

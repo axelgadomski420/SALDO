@@ -26,6 +26,7 @@ import {
   updateEcommerceSettings,
   upsertProductMapping,
 } from "@/server/ecommerce/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * E-commerce (Allegro/Shopify/WooCommerce).
@@ -38,7 +39,7 @@ import {
  * polling/stock sync refuse — no fake shop connection. Inbound
  * webhooks live at /api/ecommerce/webhook/[connectionId].
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -64,7 +65,7 @@ export async function GET(request: Request) {
   return NextResponse.json(
     await localizePayload({ connections, orders, settings, oss, stockSync, events }),
   );
-}
+});
 
 const str = (body: Record<string, unknown>, field: string): string =>
   typeof body[field] === "string" ? (body[field] as string) : "";
@@ -82,7 +83,7 @@ const credentials = (
   return Object.keys(out).length > 0 ? out : null;
 };
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -207,4 +208,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

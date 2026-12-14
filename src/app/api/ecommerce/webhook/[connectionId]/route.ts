@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured } from "@/server/http";
 import { handleShopWebhook } from "@/server/ecommerce/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Inbound shop webhooks. The raw body is read before any JSON parsing
@@ -9,7 +10,7 @@ import { handleShopWebhook } from "@/server/ecommerce/service";
  * (X-WC-Webhook-Signature) sign the exact bytes with HMAC-SHA256.
  * Allegro has no order webhooks — polling the order journal is used.
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ connectionId: string }> },
 ) {
@@ -36,4 +37,4 @@ export async function POST(
     topic,
   });
   return NextResponse.json(result.body, { status: result.status });
-}
+});

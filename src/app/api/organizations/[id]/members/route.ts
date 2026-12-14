@@ -3,8 +3,9 @@ import { listMembers } from "@/server/auth/members";
 import { authErrorResponse } from "@/server/auth/http";
 import { memberContext } from "../memberContext";
 import { localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function GET(
+export const GET = withApiErrors(async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -13,4 +14,4 @@ export async function GET(
   try {
     return NextResponse.json(await localizePayload(await listMembers(ctx.pool, ctx.organizationId)));
   } catch (error) { return await authErrorResponse(error); }
-}
+});

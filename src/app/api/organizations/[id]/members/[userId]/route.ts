@@ -4,8 +4,9 @@ import { requestMetadata } from "@/server/auth/audit";
 import { authErrorResponse } from "@/server/auth/http";
 import { jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { memberContext } from "../../memberContext";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function PATCH(
+export const PATCH = withApiErrors(async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string; userId: string }> },
 ) {
@@ -19,9 +20,9 @@ export async function PATCH(
       params.userId, body.role, requestMetadata(request));
     return NextResponse.json(await localizePayload({ ok: true }));
   } catch (error) { return await authErrorResponse(error); }
-}
+});
 
-export async function DELETE(
+export const DELETE = withApiErrors(async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string; userId: string }> },
 ) {
@@ -33,4 +34,4 @@ export async function DELETE(
       params.userId, requestMetadata(request));
     return NextResponse.json(await localizePayload({ ok: true }));
   } catch (error) { return await authErrorResponse(error); }
-}
+});

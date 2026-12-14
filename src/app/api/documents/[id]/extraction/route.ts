@@ -7,8 +7,9 @@ import {
   patchExtractionFields,
 } from "@/server/documents/extraction";
 import { jsonError, readJsonBody, localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function GET(
+export const GET = withApiErrors(async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -21,9 +22,9 @@ export async function GET(
     return await jsonError(404, "Dokument nie ma jeszcze ekstrakcji. Uruchom ją przyciskiem ekstrakcji.");
   }
   return NextResponse.json(await localizePayload({ extraction }));
-}
+});
 
-export async function PATCH(
+export const PATCH = withApiErrors(async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -51,4 +52,4 @@ export async function PATCH(
     }
     throw error;
   }
-}
+});

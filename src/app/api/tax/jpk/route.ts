@@ -21,12 +21,13 @@ import {
   updateSalesJpkMarkers,
   type JpkOptions,
 } from "@/server/tax/jpk";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * JPK_V7 preview + history.
  * GET /api/tax/jpk?organizationId=&period=YYYY-MM
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -44,7 +45,7 @@ export async function GET(request: Request) {
   });
   const files = await listJpkFiles(pool, context.id);
   return NextResponse.json(await localizePayload({ preview, files }));
-}
+});
 
 function optionsFrom(body: Record<string, unknown>, email: string): JpkOptions {
   const minor = (field: string) =>
@@ -67,7 +68,7 @@ function optionsFrom(body: Record<string, unknown>, email: string): JpkOptions {
  * Evidence ID document; marking submitted only records an external
  * filing — SALDO does not submit to MF.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -131,4 +132,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

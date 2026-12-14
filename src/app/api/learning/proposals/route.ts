@@ -6,11 +6,12 @@ import {
   listTuningProposals,
   refreshTuningProposals,
 } from "@/server/learning/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 const STATUSES = ["proposed", "approved", "rejected"];
 
 /** Tuning proposals with shadow backtests, awaiting a human decision. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -27,10 +28,10 @@ export async function GET(request: Request) {
     status,
   );
   return NextResponse.json(await localizePayload({ proposals }));
-}
+});
 
 /** Run a LEARNING review now: fresh proposals from decided findings. */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -51,4 +52,4 @@ export async function POST(request: Request) {
     null,
   );
   return NextResponse.json(await localizePayload({ ...review, proposals }));
-}
+});

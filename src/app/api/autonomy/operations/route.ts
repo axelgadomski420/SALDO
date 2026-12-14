@@ -7,6 +7,7 @@ import {
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 const STATUSES = [
   "planned",
@@ -22,7 +23,7 @@ const STATUSES = [
   "cancelled",
 ];
 
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -36,13 +37,13 @@ export async function GET(request: Request) {
   return NextResponse.json(await localizePayload({
     operations: await listOperations(pool, organizationId as string, status),
   }));
-}
+});
 
 /**
  * Plan a PCAFE operation (Plan + Check, auto-approve inside a mandate).
  * Owner/admin/accountant may propose; approval rules live in the service.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -84,4 +85,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

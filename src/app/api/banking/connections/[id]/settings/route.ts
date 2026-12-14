@@ -9,9 +9,10 @@ import {
 import { guardOrganization } from "@/server/ksef/guard";
 import { bankingErrorResponse } from "@/server/banking/http";
 import { setSyncInterval } from "@/server/banking/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** OPERATOR sync schedule interval per connection (6–168 h, PSD2 limit). */
-export async function PATCH(
+export const PATCH = withApiErrors(async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -38,4 +39,4 @@ export async function PATCH(
   } catch (error) {
     return await bankingErrorResponse(error);
   }
-}
+});

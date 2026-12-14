@@ -11,13 +11,14 @@ import {
   LearningError,
   decideRuleProposal,
 } from "@/server/learning/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Human decision on a rule proposal. Approving a categorisation
  * proposal creates the explicit rule; advisory proposals only record
  * the decision (owner still creates the mandate / changes sequence).
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -54,4 +55,4 @@ export async function POST(
     }
     throw error;
   }
-}
+});

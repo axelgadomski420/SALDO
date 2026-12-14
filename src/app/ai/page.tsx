@@ -34,6 +34,14 @@ interface CatalogModel {
 
 interface AiStatus {
   providers: ProviderStatus[];
+  policy?: {
+    approvedModels: {
+      provider: string;
+      modelId: string;
+      sensitivities: string[];
+    }[];
+    legacyProviderApprovalIgnored: boolean;
+  };
   catalog: { models: number; fetchedAt: string | null; cheapest: CatalogModel[] };
   budget: {
     monthlyLimitMicroUsd: number | null;
@@ -269,6 +277,40 @@ export default function AiPage() {
                 </li>
               ))}
             </ul>
+          </section>
+
+          <section className="panel">
+            <h2>{ph("Polityka danych per model")}</h2>
+            {status.policy?.legacyProviderApprovalIgnored ? (
+              <p className="status-empty">
+                {ph("Stara zmienna AI_DATA_POLICY_APPROVED_PROVIDERS jest ustawiona, ale nie zatwierdza już nic — przenieś decyzje na dokładne modele.")}
+              </p>
+            ) : null}
+            {status.policy && status.policy.approvedModels.length > 0 ? (
+              <ul className="modules">
+                {status.policy.approvedModels.map((entry) => (
+                  <li key={`${entry.provider}:${entry.modelId}`}>
+                    <div>
+                      <strong>
+                        {entry.provider}:{entry.modelId}
+                      </strong>
+                      <span>
+                        {entry.sensitivities
+                          .map((value) => SENSITIVITY_LABELS[value] ?? value)
+                          .join(", ")}
+                      </span>
+                    </div>
+                    <span className="badge badge-foundation">
+                      {ph("Zatwierdzone modele")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="status-empty">
+                {ph("Brak zatwierdzonych modeli: dane poufne finansowe nie trafią do żadnego modelu. Operator zatwierdza dokładny model po weryfikacji DPA/ZDR (AI_DATA_POLICY_APPROVED_MODELS albo rejestr decyzji).")}
+              </p>
+            )}
           </section>
 
           <section className="panel">

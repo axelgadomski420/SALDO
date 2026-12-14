@@ -24,6 +24,7 @@ import {
   updateNotes,
   updateProfile,
 } from "@/server/statements/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Financial statements.
@@ -32,7 +33,7 @@ import {
  * POST actions: create | update-notes | approve (owner+MFA) | mark-filed |
  *               mapping | profile | close-year-plan | close-year-post
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -73,7 +74,7 @@ export async function GET(request: Request) {
       return await jsonError(error.status, error.message);
     throw error;
   }
-}
+});
 
 const str = (body: Record<string, unknown>, field: string): string =>
   typeof body[field] === "string" ? (body[field] as string) : "";
@@ -104,7 +105,7 @@ function notesFrom(body: Record<string, unknown>): Partial<StatementNotes> {
   };
 }
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -206,4 +207,4 @@ export async function POST(request: Request) {
       return await jsonError(error.status, error.message);
     throw error;
   }
-}
+});

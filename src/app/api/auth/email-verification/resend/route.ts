@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { sendEmailVerification } from "@/server/auth/account";
 import { requireUser } from "@/server/auth/http";
 import { jsonError, localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const ctx = await requireUser();
   if (!ctx.ok) return ctx.response;
   if (ctx.user.emailVerified) {
@@ -17,4 +18,4 @@ export async function POST(request: Request) {
     return await jsonError(502, "Nie udało się wysłać emaila weryfikacyjnego. Spróbuj ponownie.", { deliveryStatus: delivery.status });
   }
   return NextResponse.json(await localizePayload({ ok: true, deliveryStatus: delivery.status }));
-}
+});

@@ -3,13 +3,14 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { loadTwinBundle } from "@/server/twin/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Deterministic cash-flow forecast with explicit scenario assumptions.
  * This is a projection, not a fact: the response carries the assumptions
  * and the uncertainty range alongside the numbers.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -24,4 +25,4 @@ export async function GET(request: Request) {
     forecastDays: Math.floor(daysRaw),
   });
   return NextResponse.json(await localizePayload({ forecast }));
-}
+});

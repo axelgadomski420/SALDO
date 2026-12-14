@@ -4,9 +4,10 @@ import { UUID_PATTERN } from "@/server/documents/documents";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { correctionChain } from "@/server/invoices";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Correction chain: root original + all corrections in order. */
-export async function GET(
+export const GET = withApiErrors(async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -20,4 +21,4 @@ export async function GET(
   const chain = await correctionChain(pool, organizationId as string, id);
   if (!chain) return await jsonError(404, "Nie znaleziono faktury.");
   return NextResponse.json(await localizePayload({ chain }));
-}
+});

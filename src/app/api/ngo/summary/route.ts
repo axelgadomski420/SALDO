@@ -3,9 +3,10 @@ import { ngoErrorResponse, ngoGuard } from "@/server/ngo/guard";
 import { ngoSummary } from "@/server/ngo/service";
 import { loadTwinBundle } from "@/server/twin/service";
 import { localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** SALDO FOUNDATION overview: Grant Firewall, projects, donations, deadlines. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const guard = await ngoGuard(request, "ngo:read");
   if (!guard.ok) return guard.response;
   try {
@@ -23,4 +24,4 @@ export async function GET(request: Request) {
   } catch (error) {
     return await ngoErrorResponse(error);
   }
-}
+});

@@ -17,13 +17,14 @@ import {
   fetchEliAct,
   listLegalIntelligence,
 } from "@/server/legal-identity/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * LEGAL INTELLIGENCE: act registry from the Sejm ELI API + manual
  * MF/ZUS/RCL entries with an https source. A draft is never law in
  * force. Informational only, not legal advice.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -33,9 +34,9 @@ export async function GET(request: Request) {
   return NextResponse.json(
     await localizePayload({ disclaimer: LEGAL_DISCLAIMER, ...data }),
   );
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = (await readJsonBody(request)) ?? {};
@@ -94,4 +95,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

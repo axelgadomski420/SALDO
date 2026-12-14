@@ -32,9 +32,10 @@ import {
   withIdempotency,
 } from "@/server/publicApi/service";
 import { extractPurchaseInvoiceForDocument } from "@/server/tax/extraction";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** GET /api/v1/documents — cursor-paginated document metadata. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const guard = await v1Guard(request, "documents:read");
   if (!guard.ok) return guard.response;
   const params = new URL(request.url).searchParams;
@@ -71,7 +72,7 @@ export async function GET(request: Request) {
         ? encodeCursor(new Date(last.received_at).toISOString(), last.id)
         : null,
   });
-}
+});
 
 /**
  * POST /api/v1/documents — multipart upload through the same intake
@@ -79,7 +80,7 @@ export async function GET(request: Request) {
  * extraction), with Idempotency-Key support and document.created
  * webhook emission.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const guard = await v1Guard(request, "documents:write");
   if (!guard.ok) return guard.response;
   const { pool, auth } = guard;
@@ -214,4 +215,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return v1Error(request, error);
   }
-}
+});

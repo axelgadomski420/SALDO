@@ -17,8 +17,8 @@ Wersja: 2026-12-14.
   wymagać korekty człowieka.
 - Szablony pism i dokumenty prawne wymagają weryfikacji prawnika
   przed produkcją; pisma nie są poradą prawną ani reprezentacją.
-- Audyt 2026-12-14 (docs/MASTER_EXCELLENCE_AUDIT.md): F-02 polityka
-  AI per dostawca (nie per model), F-03 budżet AI bez rezerwacji,
+- Audyt 2026-12-14 (docs/MASTER_EXCELLENCE_AUDIT.md): F-03 budżet
+  AI bez rezerwacji,
   F-04 RED TEAM weryfikacja obliczeń martwa poza testami, F-13
   prognoza bez zobowiązań zakupowych i zaliczek PIT/CIT/ZUS, F-11C
   limit ulgi na jedno dziecko tylko ostrzega, brak loading/error
@@ -27,6 +27,11 @@ Wersja: 2026-12-14.
   harmonogram agentów, F-07 AI poza transakcją, F-17 blocked→planned.
 - Audyt obszarowy: SEC-02 cross-tenant FK, DB-01 brak RLS/composite
   FK, SEC-04/05 SSRF e-commerce i rate limiting, IDEM-01/02, BILL-02,
-  FE-01 słownik i18n 480 KB w kliencie, CI-01, TEST-01, API-01,
-  IP-01 licencje LGPL sharp. Naprawione: SEC-01 push SSRF, BILL-01
-  checkout idempotency, SEC-03 APP_BASE_URL, SEC-09 CSV injection.
+  TEST-01 serwisy bez unit testów. Naprawione: SEC-01 push SSRF,
+  BILL-01 checkout idempotency, SEC-03 APP_BASE_URL, SEC-09 CSV
+  injection oraz (przyrost P1 2026-12-14) F-02 polityka AI per
+  model z rejestrem decyzji, API-01 wrapper błędów na 268
+  handlerach, FE-01 słownik EN jako async chunk (PL bez słownika
+  w initial bundle), CI-01 poprawny workflow w docs/CI.md (aktywacja
+  czeka na uprawnienie Workflows/ręczne wgranie), IP-01 rejestr
+  licencji docs/LICENSES.md + LICENSE szkic.

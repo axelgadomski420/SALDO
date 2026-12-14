@@ -3,6 +3,7 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { KsefSyncError, syncKsefPurchases } from "@/server/ksef/sync";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Download purchase invoices from the last N days into the document
@@ -10,7 +11,7 @@ import { KsefSyncError, syncKsefPurchases } from "@/server/ksef/sync";
  * batch, an authentication failure does. The OPERATOR queue runs the
  * same read-only sync as a scheduled task.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -34,4 +35,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

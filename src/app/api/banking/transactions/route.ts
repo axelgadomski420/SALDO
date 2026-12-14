@@ -4,8 +4,9 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { listTransactions, transactionView } from "@/server/banking/service";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const url = new URL(request.url);
@@ -40,4 +41,4 @@ export async function GET(request: Request) {
   return NextResponse.json(await localizePayload({
     transactions: transactions.map(transactionView),
   }));
-}
+});

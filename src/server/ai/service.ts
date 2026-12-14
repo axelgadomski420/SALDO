@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import {
+  SENSITIVITIES,
   TASK_REQUIREMENTS,
+  approvedSensitivitiesFor,
+  mergeModelPolicyAllowlists,
+  modelPolicyKey,
   UNVERIFIED_WARNING,
   cacheKeyMaterial,
   checkBudget,
@@ -14,6 +18,7 @@ import {
   type AiProviderId,
   type Budget,
   type ChatMessage,
+  type ModelPolicyAllowlist,
   type Sensitivity,
   type TaskClass,
 } from "@/domain/ai";
@@ -169,7 +174,10 @@ async function loadCatalogModels(pool: Pool): Promise<{
         ? null
         : Number(row.completion_micro_usd_per_million),
     isFree: Boolean(row.is_free),
-    dataPolicyApproved: Boolean(row.data_policy_approved),
+    // Placeholder only: allModels() recomputes approval from the
+    // current per-model allowlist, never from the stored snapshot.
+    dataPolicyApproved: false,
+    approvedSensitivities: [],
     source: row.source === "configured" ? "configured" : "catalog",
   })) satisfies AiModel[];
   const fetchedAt =
@@ -185,11 +193,174 @@ async function loadCatalogModels(pool: Pool): Promise<{
   return { models, fetchedAt };
 }
 
+export interface ModelPolicyApproval {
+  readonly id: string;
+  readonly provider: AiProviderId;
+  readonly modelId: string;
+  readonly sensitivity: Sensitivity;
+  readonly dpaReference: string;
+  readonly zeroDataRetention: boolean;
+  readonly approvedByLabel: string;
+  readonly approvedAt: string;
+  readonly revokedAt: string | null;
+}
+
+/**
+ * Operator decision registry (audit F-02): active per-model approvals
+ * recorded by a platform admin after verifying the model's DPA/ZDR.
+ * A missing table (migration not yet applied) fails closed: no
+ * approvals, so confidential-financial routing stays shut.
+ */
+export async function listModelPolicyApprovals(
+  pool: Pool,
+  includeRevoked = false,
+): Promise<ModelPolicyApproval[]> {
+  try {
+    const { rows } = await pool.query(
+      `select id, provider, model_id, sensitivity, dpa_reference,
+              zero_data_retention, approved_by_label, approved_at, revoked_at
+         from ai_model_policy_approvals
+        ${includeRevoked ? "" : "where revoked_at is null"}
+        order by provider, model_id, sensitivity`,
+    );
+    return (rows as Record<string, unknown>[]).map((row) => ({
+      id: String(row.id),
+      provider: row.provider as AiProviderId,
+      modelId: String(row.model_id),
+      sensitivity: row.sensitivity as Sensitivity,
+      dpaReference: String(row.dpa_reference),
+      zeroDataRetention: Boolean(row.zero_data_retention),
+      approvedByLabel: String(row.approved_by_label),
+      approvedAt: new Date(row.approved_at as string).toISOString(),
+      revokedAt: row.revoked_at
+        ? new Date(row.revoked_at as string).toISOString()
+        : null,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+const AI_PROVIDER_IDS: readonly AiProviderId[] = [
+  "openrouter",
+  "gemini",
+  "groq",
+  "mistral",
+  "cerebras",
+  "cloudflare",
+];
+
+export async function recordModelPolicyApproval(
+  pool: Pool,
+  input: {
+    provider: string;
+    modelId: string;
+    sensitivity: string;
+    dpaReference: string;
+    zeroDataRetention?: boolean;
+    approvedByUserId: string;
+    approvedByLabel: string;
+  },
+): Promise<ModelPolicyApproval> {
+  if (!AI_PROVIDER_IDS.includes(input.provider as AiProviderId)) {
+    throw new AiServiceError("Nieznany dostawca AI.", 400);
+  }
+  if (!SENSITIVITIES.includes(input.sensitivity as Sensitivity)) {
+    throw new AiServiceError("Nieznana klasa wrażliwości danych.", 400);
+  }
+  const modelId = input.modelId.trim().toLowerCase();
+  if (!modelId || modelId.endsWith(":free")) {
+    throw new AiServiceError(
+      "Model darmowy nigdy nie otrzymuje zatwierdzenia polityki danych.",
+      400,
+    );
+  }
+  if (!input.dpaReference.trim()) {
+    throw new AiServiceError(
+      "Decyzja wymaga odniesienia do zweryfikowanej umowy DPA/ZDR modelu.",
+      400,
+    );
+  }
+  try {
+    const { rows } = await pool.query(
+      `insert into ai_model_policy_approvals
+         (provider, model_id, sensitivity, dpa_reference,
+          zero_data_retention, approved_by, approved_by_label)
+       values ($1,$2,$3,$4,$5,$6,$7)
+       returning id, provider, model_id, sensitivity, dpa_reference,
+                 zero_data_retention, approved_by_label, approved_at, revoked_at`,
+      [
+        input.provider,
+        modelId,
+        input.sensitivity,
+        input.dpaReference.trim(),
+        Boolean(input.zeroDataRetention),
+        input.approvedByUserId,
+        input.approvedByLabel,
+      ],
+    );
+    const row = rows[0] as Record<string, unknown>;
+    return {
+      id: String(row.id),
+      provider: row.provider as AiProviderId,
+      modelId: String(row.model_id),
+      sensitivity: row.sensitivity as Sensitivity,
+      dpaReference: String(row.dpa_reference),
+      zeroDataRetention: Boolean(row.zero_data_retention),
+      approvedByLabel: String(row.approved_by_label),
+      approvedAt: new Date(row.approved_at as string).toISOString(),
+      revokedAt: null,
+    };
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") {
+      throw new AiServiceError(
+        "Aktywna decyzja dla tego modelu i klasy już istnieje.",
+        409,
+      );
+    }
+    throw error;
+  }
+}
+
+export async function revokeModelPolicyApproval(
+  pool: Pool,
+  id: string,
+  revokedByLabel: string,
+): Promise<boolean> {
+  const { rowCount } = await pool.query(
+    `update ai_model_policy_approvals
+        set revoked_at = now(), revoked_by_label = $2
+      where id = $1 and revoked_at is null`,
+    [id, revokedByLabel],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
+/** Effective allowlist = env decisions merged with registry decisions. */
+export async function effectiveModelPolicy(
+  pool: Pool,
+  configs: readonly ProviderConfig[],
+): Promise<ModelPolicyAllowlist> {
+  const envPolicy = configs[0]?.modelPolicy ?? new Map();
+  const approvals = await listModelPolicyApprovals(pool);
+  const registry = new Map<string, Sensitivity[]>();
+  for (const approval of approvals) {
+    const key = modelPolicyKey(
+      approval.provider,
+      approval.modelId.toLowerCase(),
+    );
+    registry.set(key, [...(registry.get(key) ?? []), approval.sensitivity]);
+  }
+  return mergeModelPolicyAllowlists(envPolicy, registry);
+}
+
 /**
  * All candidate models: DB catalog snapshot (auto-refreshed when empty or
  * older than the TTL and OpenRouter is reachable) plus operator-configured
- * models of other providers. Approval flags always come from current env,
- * so revoking approval takes effect immediately.
+ * models of other providers. Approval always comes from the current
+ * per-model allowlist (env + decision registry), so revoking a
+ * decision takes effect immediately and a stale catalog snapshot can
+ * never resurrect a revoked approval.
  */
 async function allModels(
   pool: Pool,
@@ -219,16 +390,25 @@ async function allModels(
       }
     }
   }
-  const approvedByProvider = new Map(
-    configs.map((config) => [config.id, config.dataPolicyApproved]),
-  );
-  const withCurrentApproval = catalog.map((model) => ({
-    ...model,
-    dataPolicyApproved: model.isFree
-      ? false
-      : (approvedByProvider.get(model.provider) ?? false),
-  }));
-  const configured = configs.flatMap((config) => config.configuredModels);
+  const policy = await effectiveModelPolicy(pool, configs);
+  const applyPolicy = (model: AiModel): AiModel => {
+    const approvedSensitivities = model.isFree
+      ? []
+      : approvedSensitivitiesFor(
+          policy,
+          model.provider,
+          model.modelId.toLowerCase(),
+        );
+    return {
+      ...model,
+      approvedSensitivities,
+      dataPolicyApproved: approvedSensitivities.length > 0,
+    };
+  };
+  const withCurrentApproval = catalog.map(applyPolicy);
+  const configured = configs
+    .flatMap((config) => config.configuredModels)
+    .map(applyPolicy);
   const seen = new Set(
     withCurrentApproval.map((model) => `${model.provider}:${model.modelId}`),
   );
@@ -343,10 +523,13 @@ async function recordUsage(
 
 export async function aiStatus(pool: Pool, organizationId: string) {
   const configs = providerConfigs();
-  const [{ models, catalogFetchedAt }, budget] = await Promise.all([
-    allModels(pool, configs),
-    loadBudget(pool, organizationId),
-  ]);
+  const [{ models, catalogFetchedAt }, budget, policy, approvals] =
+    await Promise.all([
+      allModels(pool, configs),
+      loadBudget(pool, organizationId),
+      effectiveModelPolicy(pool, configs),
+      listModelPolicyApprovals(pool),
+    ]);
   const sorted = [...models].sort((a, b) => {
     const priceA =
       a.promptMicroUsdPerMillion === null
@@ -365,8 +548,27 @@ export async function aiStatus(pool: Pool, organizationId: string) {
       configured: config.configured,
       dataPolicyApproved: config.dataPolicyApproved,
       configuredModels: config.configuredModels.length,
+      legacyProviderApprovalIgnored: config.legacyProviderApprovalIgnored,
       envHint: config.envHint,
     })),
+    policy: {
+      // Per-model allowlist (F-02). Empty = confidential-financial
+      // routing closed. Sources: env decisions + registry decisions.
+      approvedModels: [...policy.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, sensitivities]) => {
+          const colon = key.indexOf(":");
+          return {
+            provider: key.slice(0, colon),
+            modelId: key.slice(colon + 1),
+            sensitivities,
+          };
+        }),
+      registryApprovals: approvals,
+      legacyProviderApprovalIgnored: configs.some(
+        (config) => config.legacyProviderApprovalIgnored,
+      ),
+    },
     catalog: {
       models: models.length,
       fetchedAt: catalogFetchedAt,
@@ -381,6 +583,7 @@ export async function aiStatus(pool: Pool, organizationId: string) {
         completionMicroUsdPerMillion: model.completionMicroUsdPerMillion,
         isFree: model.isFree,
         dataPolicyApproved: model.dataPolicyApproved,
+        approvedSensitivities: model.approvedSensitivities,
       })),
     },
     budget,
@@ -474,7 +677,7 @@ export async function complete(pool: Pool, input: CompleteInput) {
   if (candidates.length === 0) {
     throw new AiServiceError(
       input.sensitivity === "confidential-financial"
-        ? "Brak modelu dopuszczonego do danych poufnych finansowych: wymagany jest płatny model dostawcy z zatwierdzoną polityką przetwarzania danych (AI_DATA_POLICY_APPROVED_PROVIDERS po weryfikacji DPA/ZDR)."
+        ? "Brak modelu dopuszczonego do danych poufnych finansowych: wymagany jest płatny model dostawcy z zatwierdzoną polityką przetwarzania danych (AI_DATA_POLICY_APPROVED_MODELS po weryfikacji DPA/ZDR)."
         : "Brak modelu spełniającego wymagania tego zadania wśród skonfigurowanych dostawców. Odśwież katalog lub skonfiguruj modele dostawcy.",
       503,
     );

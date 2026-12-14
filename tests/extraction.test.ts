@@ -222,17 +222,18 @@ test("PDF text layer is extracted locally and feeds invoice extraction", async (
 
 test("Mistral OCR adapter is off without key or data-policy approval", async () => {
   const savedKey = process.env.MISTRAL_API_KEY;
-  const savedApproved = process.env.AI_DATA_POLICY_APPROVED_PROVIDERS;
+  const savedApproved = process.env.AI_DATA_POLICY_APPROVED_MODELS;
   try {
     delete process.env.MISTRAL_API_KEY;
-    process.env.AI_DATA_POLICY_APPROVED_PROVIDERS = "mistral";
+    process.env.AI_DATA_POLICY_APPROVED_MODELS =
+      "mistral:mistral-ocr-latest=confidential-financial";
     assert.equal(
       await mistralOcrText(new Uint8Array([1]), "application/pdf"),
       null,
       "no key means no OCR call",
     );
     process.env.MISTRAL_API_KEY = "test-key";
-    process.env.AI_DATA_POLICY_APPROVED_PROVIDERS = "";
+    process.env.AI_DATA_POLICY_APPROVED_MODELS = "";
     assert.equal(
       await mistralOcrText(new Uint8Array([1]), "application/pdf"),
       null,
@@ -242,18 +243,19 @@ test("Mistral OCR adapter is off without key or data-policy approval", async () 
     if (savedKey === undefined) delete process.env.MISTRAL_API_KEY;
     else process.env.MISTRAL_API_KEY = savedKey;
     if (savedApproved === undefined) {
-      delete process.env.AI_DATA_POLICY_APPROVED_PROVIDERS;
+      delete process.env.AI_DATA_POLICY_APPROVED_MODELS;
     } else {
-      process.env.AI_DATA_POLICY_APPROVED_PROVIDERS = savedApproved;
+      process.env.AI_DATA_POLICY_APPROVED_MODELS = savedApproved;
     }
   }
 });
 
 test("Mistral OCR adapter posts the official contract and joins pages", async () => {
   const savedKey = process.env.MISTRAL_API_KEY;
-  const savedApproved = process.env.AI_DATA_POLICY_APPROVED_PROVIDERS;
+  const savedApproved = process.env.AI_DATA_POLICY_APPROVED_MODELS;
   process.env.MISTRAL_API_KEY = "test-key";
-  process.env.AI_DATA_POLICY_APPROVED_PROVIDERS = "mistral";
+  process.env.AI_DATA_POLICY_APPROVED_MODELS =
+      "mistral:mistral-ocr-latest=confidential-financial";
   try {
     let seenUrl = "";
     let seenBody: Record<string, unknown> = {};
@@ -282,9 +284,9 @@ test("Mistral OCR adapter posts the official contract and joins pages", async ()
     if (savedKey === undefined) delete process.env.MISTRAL_API_KEY;
     else process.env.MISTRAL_API_KEY = savedKey;
     if (savedApproved === undefined) {
-      delete process.env.AI_DATA_POLICY_APPROVED_PROVIDERS;
+      delete process.env.AI_DATA_POLICY_APPROVED_MODELS;
     } else {
-      process.env.AI_DATA_POLICY_APPROVED_PROVIDERS = savedApproved;
+      process.env.AI_DATA_POLICY_APPROVED_MODELS = savedApproved;
     }
   }
 });

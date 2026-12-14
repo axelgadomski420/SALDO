@@ -16,6 +16,7 @@ import {
   renderUserTemplate,
   saveUserTemplate,
 } from "@/server/cases/templates";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * C4 szablony spraw i pism.
@@ -23,7 +24,7 @@ import {
  * POST actions: create-case | analyze-decision | template-save |
  *      template-render
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -40,9 +41,9 @@ export async function GET(request: Request) {
     }
     throw error;
   }
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -84,4 +85,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

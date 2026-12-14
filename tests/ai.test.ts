@@ -8,6 +8,8 @@ import {
   costMicroUsd,
   effectiveSensitivity,
   executeWithFallback,
+  modelApprovedFor,
+  parseModelPolicyAllowlist,
   isCacheable,
   parsePricePerTokenToMicroPerMillion,
   selectCandidates,
@@ -85,6 +87,7 @@ function model(overrides: Partial<AiModel>): AiModel {
     completionMicroUsdPerMillion: 2_000_000,
     isFree: false,
     dataPolicyApproved: false,
+    approvedSensitivities: [],
     source: "catalog",
     ...overrides,
   };
@@ -99,13 +102,22 @@ test("price parsing: USD-per-token string to integer micro-USD per 1M", () => {
 });
 
 test("catalog parsing: modalities, free flag, non-text outputs excluded", () => {
-  const models = parseOpenRouterCatalog(CATALOG_FIXTURE, true);
+  const models = parseOpenRouterCatalog(
+    CATALOG_FIXTURE,
+    parseModelPolicyAllowlist(
+      "openrouter:acme/cheap-text=confidential-financial;" +
+        "openrouter:acme/free-vision:free=confidential-financial",
+    ),
+  );
   assert.equal(models.length, 3);
   const cheap = models.find((entry) => entry.modelId === "acme/cheap-text");
   assert.equal(cheap?.promptMicroUsdPerMillion, 500_000);
   assert.equal(cheap?.completionMicroUsdPerMillion, 1_500_000);
   assert.equal(cheap?.isFree, false);
   assert.equal(cheap?.dataPolicyApproved, true);
+  assert.deepEqual(cheap?.approvedSensitivities, ["confidential-financial"]);
+  const paidVision = models.find((e) => e.modelId === "acme/paid-vision");
+  assert.equal(paidVision?.dataPolicyApproved, false); // not on allowlist
   const free = models.find((entry) => entry.modelId.endsWith(":free"));
   assert.equal(free?.isFree, true);
   // Free endpoints are never policy-approved, even if the operator
@@ -115,7 +127,7 @@ test("catalog parsing: modalities, free flag, non-text outputs excluded", () => 
 });
 
 test("selection: cheapest eligible first, vision requires image modality", () => {
-  const models = parseOpenRouterCatalog(CATALOG_FIXTURE, false);
+  const models = parseOpenRouterCatalog(CATALOG_FIXTURE, new Map());
   const configured = new Set(["openrouter"] as const);
   const text = selectCandidates(models, {
     taskClass: "classification",
@@ -139,7 +151,7 @@ test("selection: cheapest eligible first, vision requires image modality", () =>
 });
 
 test("data policy: confidential-financial rejects free and unapproved", () => {
-  const models = parseOpenRouterCatalog(CATALOG_FIXTURE, false);
+  const models = parseOpenRouterCatalog(CATALOG_FIXTURE, new Map());
   const configured = new Set(["openrouter"] as const);
   const blocked = selectCandidates(models, {
     taskClass: "extraction",
@@ -150,7 +162,12 @@ test("data policy: confidential-financial rejects free and unapproved", () => {
   });
   assert.equal(blocked.length, 0);
 
-  const approved = parseOpenRouterCatalog(CATALOG_FIXTURE, true);
+  const approved = parseOpenRouterCatalog(
+    CATALOG_FIXTURE,
+    parseModelPolicyAllowlist(
+      "openrouter:acme/cheap-text=confidential-financial",
+    ),
+  );
   const allowed = selectCandidates(approved, {
     taskClass: "extraction",
     sensitivity: "confidential-financial",
@@ -158,8 +175,12 @@ test("data policy: confidential-financial rejects free and unapproved", () => {
     maxCompletionTokens: 256,
     configuredProviders: configured,
   });
-  assert.ok(allowed.length > 0);
-  assert.ok(allowed.every((entry) => !entry.isFree && entry.dataPolicyApproved));
+  // Only the exact approved model passes; the other paid model of the
+  // same provider stays out (F-02: no provider-wide approval).
+  assert.deepEqual(
+    allowed.map((entry) => entry.modelId),
+    ["acme/cheap-text"],
+  );
 
   // High-risk verification requires paid + approved even for public data.
   const highRisk = selectCandidates(models, {
@@ -254,13 +275,15 @@ test("configured models: context and vision from operator declaration", () => {
   const models = parseConfiguredModels(
     "gemini",
     "model-a@1000000+vision, model-b@32768, model-c",
-    false,
+    parseModelPolicyAllowlist("gemini:model-a=internal"),
   );
   assert.equal(models.length, 3);
   assert.equal(models[0].contextTokens, 1_000_000);
   assert.deepEqual(models[0].inputModalities, ["text", "image"]);
   assert.equal(models[0].promptMicroUsdPerMillion, null); // never guessed
   assert.equal(models[2].contextTokens, 8_192);
+  assert.deepEqual(models[0].approvedSensitivities, ["internal"]);
+  assert.deepEqual(models[1].approvedSensitivities, []);
 });
 
 test("provider configs: missing key means unavailable, cloudflare needs account", () => {
@@ -283,6 +306,8 @@ const TEST_CONFIG: ProviderConfig = {
   configured: true,
   configuredModels: [],
   dataPolicyApproved: false,
+  modelPolicy: new Map(),
+  legacyProviderApprovalIgnored: false,
   envHint: "GROQ_API_KEY",
 };
 
@@ -337,4 +362,55 @@ test("audit F-01: sensitivity floor cannot be lowered by a client label", () => 
   assert.equal(effectiveSensitivity("internal", "confidential-financial"), "confidential-financial");
   assert.equal(effectiveSensitivity("confidential-financial", "internal"), "confidential-financial");
   assert.equal(effectiveSensitivity("internal", "public"), "internal");
+});
+
+test("F-02 allowlist parsing fails closed and approval is per class", () => {
+  const allowlist = parseModelPolicyAllowlist(
+    "openrouter:vendor/model=internal;groq:llama=confidential-financial+internal;" +
+      "garbage;openrouter:vendor/other=everything;mistral:=internal",
+  );
+  assert.deepEqual(allowlist.get("openrouter:vendor/model"), ["internal"]);
+  assert.deepEqual(allowlist.get("groq:llama"), [
+    "confidential-financial",
+    "internal",
+  ]);
+  assert.equal(allowlist.size, 2); // malformed entries dropped
+  assert.equal(parseModelPolicyAllowlist(undefined).size, 0);
+  assert.equal(parseModelPolicyAllowlist("").size, 0);
+
+  const internalOnly = model({ approvedSensitivities: ["internal"] });
+  assert.equal(modelApprovedFor(internalOnly, "internal"), true);
+  assert.equal(modelApprovedFor(internalOnly, "public"), true);
+  assert.equal(modelApprovedFor(internalOnly, "confidential-financial"), false);
+  const confidential = model({
+    approvedSensitivities: ["confidential-financial"],
+  });
+  assert.equal(modelApprovedFor(confidential, "internal"), true);
+  assert.equal(
+    modelApprovedFor(
+      model({ isFree: true, approvedSensitivities: ["confidential-financial"] }),
+      "confidential-financial",
+    ),
+    false,
+  );
+});
+
+test("F-02 legacy provider-wide approval grants nothing", () => {
+  const configs = providerConfigs({
+    OPENROUTER_API_KEY: "test-key",
+    AI_DATA_POLICY_APPROVED_PROVIDERS: "openrouter,mistral",
+  } as NodeJS.ProcessEnv);
+  const openrouter = configs.find((config) => config.id === "openrouter");
+  assert.equal(openrouter?.dataPolicyApproved, false);
+  assert.equal(openrouter?.legacyProviderApprovalIgnored, true);
+  assert.equal(openrouter?.modelPolicy.size, 0);
+
+  const approved = providerConfigs({
+    OPENROUTER_API_KEY: "test-key",
+    AI_DATA_POLICY_APPROVED_MODELS:
+      "openrouter:vendor/model=confidential-financial",
+  } as NodeJS.ProcessEnv);
+  const withModel = approved.find((config) => config.id === "openrouter");
+  assert.equal(withModel?.dataPolicyApproved, true);
+  assert.equal(withModel?.legacyProviderApprovalIgnored, false);
 });

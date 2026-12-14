@@ -1,9 +1,10 @@
 import { providerConfigs } from "@/server/ai/providers";
 import { authEmailConfigured } from "@/server/auth/email";
 import { v1Guard, v1Json } from "@/server/publicApi/http";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** GET /api/v1/integrations/status — honest integration states. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const guard = await v1Guard(request, "integrations:read");
   if (!guard.ok) return guard.response;
   const orgId = guard.auth.organizationId;
@@ -37,4 +38,4 @@ export async function GET(request: Request) {
       storage: { backend: process.env.STORAGE_BACKEND === "s3" ? "s3" : "local" },
     },
   });
-}
+});

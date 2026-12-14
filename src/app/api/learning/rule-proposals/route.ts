@@ -11,11 +11,12 @@ import {
   listRuleProposals,
   refreshRuleProposals,
 } from "@/server/learning/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 const STATUSES = ["proposed", "approved", "rejected"];
 
 /** Rule proposals with evidence threshold and shadow comparison. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -32,10 +33,10 @@ export async function GET(request: Request) {
     status,
   );
   return NextResponse.json(await localizePayload({ proposals }));
-}
+});
 
 /** Run the LEARNING rule-proposal review now. */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -56,4 +57,4 @@ export async function POST(request: Request) {
     null,
   );
   return NextResponse.json(await localizePayload({ ...review, proposals }));
-}
+});

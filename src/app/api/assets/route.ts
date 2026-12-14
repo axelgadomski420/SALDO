@@ -23,6 +23,7 @@ import {
   runDepreciation,
   startInventory,
 } from "@/server/assets/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Fixed assets register.
@@ -30,7 +31,7 @@ import {
  * GET /api/assets?organizationId=&assetId=   one asset with schedules
  * GET /api/assets?organizationId=&format=csv register export
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -62,7 +63,7 @@ export async function GET(request: Request) {
   return NextResponse.json(
     await localizePayload({ assets, inventories, kstRates: KST_RATES }),
   );
-}
+});
 
 const num = (body: Record<string, unknown>, field: string): number =>
   typeof body[field] === "number" && Number.isFinite(body[field])
@@ -83,7 +84,7 @@ const optStr = (body: Record<string, unknown>, field: string): string | null =>
  * inventory-start | inventory-mark | inventory-complete.
  * Booking stays a proposal (human or post-proposal mandate).
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -214,4 +215,4 @@ export async function POST(request: Request) {
       error instanceof Error ? error.message : "Operacja nie powiodła się.",
     );
   }
-}
+});

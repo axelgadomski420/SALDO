@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard, readJsonBody } from "@/server/ngo/guard";
 import { createBudgetLine } from "@/server/ngo/service";
 import { localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -26,4 +27,4 @@ export async function POST(
   } catch (error) {
     return await ngoErrorResponse(error);
   }
-}
+});

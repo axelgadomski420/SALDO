@@ -4,9 +4,10 @@ import { billingErrorResponse } from "@/server/billing/http";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -19,4 +20,4 @@ export async function GET(request: Request) {
   } catch (error) {
     return await billingErrorResponse(error);
   }
-}
+});

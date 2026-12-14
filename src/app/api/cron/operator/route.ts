@@ -4,6 +4,7 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { processOperatorTasks } from "@/server/operator/service";
 import { purgeDueDeletions } from "@/server/privacy/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * OPERATOR queue worker entry point. Poke it every few minutes from an
@@ -13,7 +14,7 @@ import { purgeDueDeletions } from "@/server/privacy/service";
  * organizations; atomic claim + idempotency make extra pokes harmless.
  * Without CRON_SECRET the endpoint answers an honest 503.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const auth = request.headers.get("authorization") ?? "";
   const provided = auth.startsWith("Bearer ") ? auth.slice(7) : null;
   const verdict = verifyCronSecret(provided, process.env.CRON_SECRET);
@@ -33,4 +34,4 @@ export async function POST(request: Request) {
   // anchor for an OPERATOR task; claims make double runs harmless.
   const privacyPurge = await purgeDueDeletions(pool, {});
   return NextResponse.json(await localizePayload({ ...result, privacyPurge }));
-}
+});

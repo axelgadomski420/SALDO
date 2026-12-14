@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard, readJsonBody } from "@/server/ngo/guard";
 import { getProject, updateProject } from "@/server/ngo/service";
 import { localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function GET(
+export const GET = withApiErrors(async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -22,9 +23,9 @@ export async function GET(
   } catch (error) {
     return await ngoErrorResponse(error);
   }
-}
+});
 
-export async function PATCH(
+export const PATCH = withApiErrors(async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -53,4 +54,4 @@ export async function PATCH(
   } catch (error) {
     return await ngoErrorResponse(error);
   }
-}
+});

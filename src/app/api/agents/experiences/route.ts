@@ -4,6 +4,7 @@ import { listExperiences } from "@/server/agents/experiences";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 const KINDS = [
   "finding_outcome",
@@ -20,7 +21,7 @@ const KINDS = [
 const OUTCOMES = ["pending", "confirmed", "refuted", "partial"];
 
 /** Collective-learning experiences of the organization, with filters. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -47,4 +48,4 @@ export async function GET(request: Request) {
     outcome,
   });
   return NextResponse.json(await localizePayload({ experiences }));
-}
+});

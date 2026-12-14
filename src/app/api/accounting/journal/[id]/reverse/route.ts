@@ -6,12 +6,13 @@ import {
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Correct an entry with a reversing entry. A closed period is never
  * edited — the reversal then lands in the current open period.
  */
-export async function POST(
+export const POST = withApiErrors(async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -36,4 +37,4 @@ export async function POST(
     }
     throw error;
   }
-}
+});

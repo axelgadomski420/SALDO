@@ -6,13 +6,14 @@ import {
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Generate posting proposals from confirmed source events (idempotent).
  * With salesInvoiceId, targets one invoice explicitly — also a draft,
  * whose proposal carries a visible KSeF warning.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -36,4 +37,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

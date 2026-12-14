@@ -3,9 +3,10 @@ import { agentCatalog, agentEffectiveness, decideFinding, listFindings } from "@
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Agent catalog + findings of the organization. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -19,10 +20,10 @@ export async function GET(request: Request) {
   const findings = await listFindings(pool, organizationId as string, status);
   const effectiveness = await agentEffectiveness(pool, organizationId as string);
   return NextResponse.json(await localizePayload({ agents: agentCatalog(), findings, effectiveness }));
-}
+});
 
 /** Acknowledge / dismiss / reopen a finding. */
-export async function PATCH(request: Request) {
+export const PATCH = withApiErrors(async function PATCH(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -44,4 +45,4 @@ export async function PATCH(request: Request) {
   });
   if (!updated) return await jsonError(404, "Nie znaleziono ustalenia.");
   return NextResponse.json(await localizePayload({ ok: true }));
-}
+});

@@ -1,11 +1,12 @@
 import { ICON_SIZES, renderIconPng } from "@/server/pwa/icon";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Generated PWA icons (PNG, no binary assets in the repository).
  * Sizes are an allow-list; ?maskable=1 renders the full-bleed
  * safe-zone variant. Icons carry no user data and are cacheable.
  */
-export async function GET(
+export const GET = withApiErrors(async function GET(
   request: Request,
   { params }: { params: Promise<{ size: string }> },
 ) {
@@ -23,4 +24,4 @@ export async function GET(
       "Cache-Control": "public, max-age=86400, immutable",
     },
   });
-}
+});

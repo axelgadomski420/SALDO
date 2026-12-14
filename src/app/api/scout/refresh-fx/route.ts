@@ -7,12 +7,13 @@ import {
   listCachedFxRates,
   refreshFxRates,
 } from "@/server/scout-legal/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Explicit NBP table-A refresh. Fetching happens only here, on user
  * request; failures are explicit 502s and never fabricate rates.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -34,4 +35,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

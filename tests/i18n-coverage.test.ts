@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { buildBriefing, renderBriefingHtml, renderBriefingMarkdown } from "../src/domain/briefing.ts";
 import { forecastCashflow } from "../src/domain/forecast.ts";
 import { enPhrases, plPhrases } from "../src/domain/i18n-phrases.ts";
-import { enUiPhrases, plUiPhrases } from "../src/domain/i18n-phrases-ui.ts";
+import { plUiPhrases } from "../src/domain/i18n-phrases-ui.ts";
+import { enUiPhrases } from "../src/domain/i18n-phrases-ui-en.ts";
 import { legalDocumentLocalized } from "../src/domain/legalDocuments.ts";
 import {
   localizeDeep,

@@ -7,9 +7,10 @@ import {
   listOperatorSchedules,
   upsertOperatorSchedule,
 } from "@/server/operator/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Recurring OPERATOR schedules per organization (Europe/Warsaw hour). */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const organizationId = new URL(request.url).searchParams.get("organizationId");
@@ -20,9 +21,9 @@ export async function GET(request: Request) {
     organizationId as string,
   );
   return NextResponse.json(await localizePayload({ schedules }));
-}
+});
 
-export async function PUT(request: Request) {
+export const PUT = withApiErrors(async function PUT(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -49,4 +50,4 @@ export async function PUT(request: Request) {
     }
     throw error;
   }
-}
+});

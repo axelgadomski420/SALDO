@@ -3,9 +3,10 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload, readJsonBody } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { PublicApiError, createApiKey } from "@/server/publicApi/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** Create an API key (owner/admin + MFA code). Secret shown once. */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -31,4 +32,4 @@ export async function POST(request: Request) {
     if (error instanceof PublicApiError) return await jsonError(error.status, error.message, { code: error.code });
     throw error;
   }
-}
+});

@@ -5,13 +5,14 @@ import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http
 import { guardOrganization } from "@/server/ksef/guard";
 import { bankingErrorResponse } from "@/server/banking/http";
 import { importStatement } from "@/server/banking/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Statement import (MT940/CSV) — the working path without a banking
  * provider. The file goes through the document pipeline (Evidence ID,
  * SHA-256 dedupe) and transactions are inserted idempotently.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   let form: FormData;
@@ -58,4 +59,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return await bankingErrorResponse(error);
   }
-}
+});

@@ -21,6 +21,7 @@ import {
   setNotificationPreferences,
   switchProfile,
 } from "@/server/command/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * COMMAND CENTER (Etap B, prompt 3.0).
@@ -30,7 +31,7 @@ import {
  *   notification-preferences | refresh-notifications | notification-read
  * A command only creates a proposal awaiting consent — never execution.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -50,9 +51,9 @@ export async function GET(request: Request) {
     }
     throw error;
   }
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -131,4 +132,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

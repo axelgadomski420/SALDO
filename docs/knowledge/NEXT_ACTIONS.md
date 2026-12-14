@@ -36,6 +36,8 @@ P3 optymalizacja (embeddingi, Redis, wydajność).
 
 7. MASTER AUDIT & EXCELLENCE 2026-12-14 ZROBIONY
    (docs/MASTER_EXCELLENCE_AUDIT.md): naprawione F-01/CSRF/F-11A/B/
-   F-06/F-07/F-17/F-16. Kolejność dalej: F-02 polityka AI per model,
-   F-13 zobowiązania w prognozie, F-04 RED TEAM w obliczeniach,
-   budżet domowy PRIVATE, governance COMPANY/FOUNDATION, staging.
+   F-06/F-07/F-17/F-16 oraz P1 F-02/API-01/FE-01/CI-01/IP-01
+   (CI czeka na aktywację przez właściciela, docs/CI.md).
+   Kolejność dalej: F-13 zobowiązania w prognozie, F-04 RED TEAM
+   w obliczeniach, budżet domowy PRIVATE, governance
+   COMPANY/FOUNDATION, staging.

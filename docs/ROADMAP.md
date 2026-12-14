@@ -439,3 +439,8 @@ w docs/I18N_CURRENCIES.md).
       `docs/MASTER_EXCELLENCE_AUDIT.md`): forensic audit A–N, naprawy
       F-01 floor poufności AI, CSRF Origin, PIT F-11A/B, harmonogram
       agentów, AI poza transakcją, PCAFE blocked→planned, skaner cen
+- [x] Naprawy P1 z audytu (2026-12-14): F-02 polityka AI per model
+      z rejestrem decyzji operatora (migracja 0035), API-01 wrapper
+      błędów na 268 handlerach, FE-01 słownik EN async chunk,
+      CI-01 workflow w docs/CI.md (aktywacja właścicielska),
+      IP-01 rejestr licencji i LICENSE szkic

@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { ngoErrorResponse, ngoGuard } from "@/server/ngo/guard";
 import { deleteAllocation } from "@/server/ngo/service";
 import { localizePayload } from "@/server/http";
+import { withApiErrors } from "@/server/apiErrors";
 
-export async function DELETE(
+export const DELETE = withApiErrors(async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string; allocationId: string }> },
 ) {
@@ -28,4 +29,4 @@ export async function DELETE(
   } catch (error) {
     return await ngoErrorResponse(error);
   }
-}
+});

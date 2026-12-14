@@ -6,6 +6,7 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, readJsonBody, localizePayload } from "@/server/http";
 import { localeFromRequest } from "@/server/i18n";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Organization language (documents/briefing) and base currency.
@@ -13,7 +14,7 @@ import { guardOrganization } from "@/server/ksef/guard";
  * financial transaction; afterwards the change is explicitly blocked
  * rather than silently re-denominating history.
  */
-export async function GET(
+export const GET = withApiErrors(async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -39,9 +40,9 @@ export async function GET(
       language: row.language,
     },
   }));
-}
+});
 
-export async function PUT(
+export const PUT = withApiErrors(async function PUT(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -151,4 +152,4 @@ export async function PUT(
   } finally {
     client.release();
   }
-}
+});

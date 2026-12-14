@@ -11,6 +11,7 @@ import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
 import { AiServiceError, complete } from "@/server/ai/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 const MAX_MESSAGES = 20;
 const MAX_TOTAL_CHARS = 100_000;
@@ -71,7 +72,7 @@ function validateMessages(raw: unknown): ChatMessage[] | null {
  * Run one AI task through the router. The answer is always marked
  * unverified: SALDO never books or pays based on a model response.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -144,4 +145,4 @@ export async function POST(request: Request) {
       error instanceof Error ? error.message : "Zadanie AI nie powiodło się.",
     );
   }
-}
+});

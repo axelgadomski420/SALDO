@@ -23,6 +23,7 @@ import {
   getPersonalTaxDetail,
   markPersonalFiled,
 } from "@/server/personal-tax/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * C2 PIT osoby prywatnej.
@@ -33,7 +34,7 @@ import {
  *   source-confirm | relief-add | approve | mark-filed |
  *   correction | letter
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -68,12 +69,12 @@ export async function GET(request: Request) {
     }
     throw error;
   }
-}
+});
 
 const str = (body: Record<string, unknown>, field: string): string =>
   typeof body[field] === "string" ? (body[field] as string) : "";
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -157,4 +158,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

@@ -3,6 +3,7 @@ import { verifyCronSecret } from "@/domain/briefing";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { dispatchScheduler } from "@/server/scheduler/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Unified scheduler dispatcher (P0-12). Poke every minute from an
@@ -13,7 +14,7 @@ import { dispatchScheduler } from "@/server/scheduler/service";
  * harmless. Without CRON_SECRET the endpoint answers an honest 503 —
  * SALDO never pretends it schedules itself in serverless.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const auth = request.headers.get("authorization") ?? "";
   const provided = auth.startsWith("Bearer ") ? auth.slice(7) : null;
   const verdict = verifyCronSecret(provided, process.env.CRON_SECRET);
@@ -31,4 +32,4 @@ export async function POST(request: Request) {
   const result = await dispatchScheduler(pool);
   const failed = result.outcomes.filter((o) => o.action === "failed");
   return NextResponse.json(await localizePayload(result), { status: failed.length > 0 ? 500 : 200 });
-}
+});

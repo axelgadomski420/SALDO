@@ -29,6 +29,7 @@ import {
   type CounterpartyInput,
   type VerificationSource,
 } from "@/server/crm/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * CRM / counterparties.
@@ -41,7 +42,7 @@ import {
  * Registry verification stores evidence (white list requestId, VIES
  * consultation number); GUS without a key is explicitly not_configured.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -72,7 +73,7 @@ export async function GET(request: Request) {
       gusConfigured: Boolean(process.env.GUS_BIR_KEY),
     }),
   );
-}
+});
 
 const str = (body: Record<string, unknown>, field: string): string =>
   typeof body[field] === "string" ? (body[field] as string) : "";
@@ -115,7 +116,7 @@ function counterpartyInput(body: Record<string, unknown>): CounterpartyInput {
   };
 }
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = await readJsonBody(request);
@@ -258,4 +259,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

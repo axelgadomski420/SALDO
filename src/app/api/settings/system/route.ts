@@ -6,6 +6,7 @@ import { checkReadiness } from "@/server/health";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { raiseAlert } from "@/server/monitoring/service";
 import { runJobNow, schedulerStatus } from "@/server/scheduler/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Platform operations (P0-12): scheduler status, job history, alerts
@@ -13,7 +14,13 @@ import { runJobNow, schedulerStatus } from "@/server/scheduler/service";
  * explicit env allowlist (PLATFORM_ADMIN_EMAILS); without it nobody —
  * including organization owners — sees platform state.
  */
-async function requirePlatformAdmin() {
+async function requirePlatformAdmin(): Promise<
+  | { error: NextResponse }
+  | {
+      pool: NonNullable<ReturnType<typeof getPool>>;
+      user: NonNullable<Awaited<ReturnType<typeof currentUser>>>;
+    }
+> {
   const pool = getPool();
   if (!pool) return { error: await databaseNotConfigured() };
   const user = await currentUser(pool);
@@ -29,7 +36,7 @@ async function requirePlatformAdmin() {
   return { pool, user };
 }
 
-export async function GET() {
+export const GET = withApiErrors(async function GET() {
   const guard = await requirePlatformAdmin();
   if ("error" in guard) return guard.error;
   const [status, health] = await Promise.all([
@@ -37,9 +44,9 @@ export async function GET() {
     checkReadiness(guard.pool),
   ]);
   return NextResponse.json(await localizePayload({ ...status, health }));
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const guard = await requirePlatformAdmin();
   if ("error" in guard) return guard.error;
   const body = await readJsonBody(request);
@@ -67,4 +74,4 @@ export async function POST(request: Request) {
     }
   }
   return await jsonError(400, "Nieznana akcja (dozwolone: run-job, test-alert).");
-}
+});

@@ -3,12 +3,13 @@ import { generateBriefing } from "@/server/briefing/service";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Generate today's briefing now. Idempotent per local date: a repeat call
  * returns the existing briefing unless force=true (audited regeneration).
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const body = (await readJsonBody(request)) ?? {};
@@ -25,4 +26,4 @@ export async function POST(request: Request) {
     explainWithAi: body.explainWithAi === true,
   });
   return NextResponse.json(await localizePayload(result), { status: result.created ? 201 : 200 });
-}
+});

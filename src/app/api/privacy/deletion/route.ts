@@ -8,13 +8,14 @@ import {
   requestOrganizationDeletion,
   requestUserDeletion,
 } from "@/server/privacy/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Request account or organization deletion. Password (+MFA) confirmed,
  * grace period with cancellation, purge by OPERATOR purge-deleted.
  * Organization deletion requires typing the exact organization name.
  */
-export async function POST(request: Request) {
+export const POST = withApiErrors(async function POST(request: Request) {
   const context = await requireUser();
   if (!context.ok) return context.response;
   const body = await readJsonBody(request);
@@ -57,4 +58,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return await privacyErrorResponse(error);
   }
-}
+});

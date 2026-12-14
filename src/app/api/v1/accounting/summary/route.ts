@@ -2,9 +2,10 @@ import { localDateInTimezone } from "@/domain/briefing";
 import { AccountingError, loadRegisters } from "@/server/accounting/service";
 import { v1Error, v1Guard, v1Json } from "@/server/publicApi/http";
 import { PublicApiError } from "@/server/publicApi/service";
+import { withApiErrors } from "@/server/apiErrors";
 
 /** GET /api/v1/accounting/summary?period=YYYY-MM — trial balance. */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const guard = await v1Guard(request, "accounting:read");
   if (!guard.ok) return guard.response;
   const period =
@@ -24,4 +25,4 @@ export async function GET(request: Request) {
     }
     throw error;
   }
-}
+});

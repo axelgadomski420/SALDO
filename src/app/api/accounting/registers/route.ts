@@ -7,6 +7,7 @@ import {
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
+import { withApiErrors } from "@/server/apiErrors";
 
 const CSV_KINDS = ["vat-sales", "vat-purchases", "kpir", "trial-balance"] as const;
 
@@ -15,7 +16,7 @@ const CSV_KINDS = ["vat-sales", "vat-purchases", "kpir", "trial-balance"] as con
  * Engine consistency, KPiR (JDG), trial balance, period result and
  * receivables/payables aging. ?format=csv&kind=… downloads a register.
  */
-export async function GET(request: Request) {
+export const GET = withApiErrors(async function GET(request: Request) {
   const pool = getPool();
   if (!pool) return await databaseNotConfigured();
   const params = new URL(request.url).searchParams;
@@ -56,4 +57,4 @@ export async function GET(request: Request) {
     }
     throw error;
   }
-}
+});
