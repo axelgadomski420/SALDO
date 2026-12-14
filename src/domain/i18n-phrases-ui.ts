@@ -11,6 +11,17 @@
  */
 
 export const plUiPhrases = {
+  "zdarzeń": "zdarzeń",
+  "Transze grantów (środki zastrzeżone, poza gotówką swobodną)": "Transze grantów (środki zastrzeżone, poza gotówką swobodną)",
+  "RED TEAM: rozbieżność w prognozie — wynik do wyjaśnienia.": "RED TEAM: rozbieżność w prognozie — wynik do wyjaśnienia.",
+  "RED TEAM: prognoza przeliczona niezależnie — zgodna co do grosza.": "RED TEAM: prognoza przeliczona niezależnie — zgodna co do grosza.",
+  "ŹRÓDŁA PRZEPŁYWÓW (SCENARIUSZ BAZOWY)": "ŹRÓDŁA PRZEPŁYWÓW (SCENARIUSZ BAZOWY)",
+  "Saldo spada poniżej zera {0}; brakuje {1}.": "Saldo spada poniżej zera {0}; brakuje {1}.",
+  "LUKA PŁYNNOŚCI": "LUKA PŁYNNOŚCI",
+  "180 dni": "180 dni",
+  "90 dni": "90 dni",
+  "30 dni": "30 dni",
+  "Horyzont prognozy": "Horyzont prognozy",
   "(dotacja": "(dotacja",
   "(doświadczenie agenta TAX)": "(doświadczenie agenta TAX)",
   "(klasyfikacja wg kont: stałe 403/404/405/406/550, zmienne 330/401/500/711/731).": "(klasyfikacja wg kont: stałe 403/404/405/406/550, zmienne 330/401/500/711/731).",

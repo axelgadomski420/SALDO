@@ -444,3 +444,9 @@ w docs/I18N_CURRENCIES.md).
       błędów na 268 handlerach, FE-01 słownik EN async chunk,
       CI-01 workflow w docs/CI.md (aktywacja właścicielska),
       IP-01 rejestr licencji i LICENSE szkic
+- [x] Future Engine + RED TEAM (2026-12-14, migracja 0036,
+      `docs/FUTURE_ENGINE.md`): prognoza 30/90/180 ze
+      zobowiązaniami zakupowymi, zaliczkami, podatkami/ZUS, płacami,
+      umowami/ratami, sezonowością i luką płynności (F-13); RED TEAM
+      przelicza prognozę, podatki, płace, pakiety, sprawozdania i
+      zeznania, rejestr weryfikacji, blokada rozbieżności (F-04)

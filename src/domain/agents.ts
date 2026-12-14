@@ -703,8 +703,9 @@ export function futureFindings(
       title: "Prognoza: saldo spadnie poniżej zera",
       description: `W scenariuszu bazowym saldo po raz pierwszy spada poniżej zera ${base.firstNegativeDate} (minimum ${zl(base.minBalanceMinor)} dnia ${base.minBalanceDate}). Założenia: ${base.assumptions.description}`,
       evidence: [{ kind: "forecast", id: "base", label: "Scenariusz bazowy 90 dni" }],
-      recommendation:
-        "Przyspiesz wpływy (przypomnienia, krótsze terminy), przesuń wydatki lub przygotuj finansowanie pomostowe przed tą datą.",
+      recommendation: forecast.liquidityGap
+        ? forecast.liquidityGap.preventiveActions.join(" ")
+        : "Przyspiesz wpływy (przypomnienia, krótsze terminy), przesuń wydatki lub przygotuj finansowanie pomostowe przed tą datą.",
       dedupeKey: "future:liquidity-risk:base",
     });
   } else if (forecast.startingKnown && pessimistic?.firstNegativeDate) {

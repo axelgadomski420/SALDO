@@ -5,7 +5,11 @@ import {
   historicalDelayDays,
   type CashflowForecast,
   type ForecastReceivable,
+  type MonthlyHistory,
+  type ScheduledFlow,
 } from "@/domain/forecast";
+import { verifyForecast, type RedTeamVerification } from "@/domain/redteam";
+import { recordVerification } from "@/server/redteam/service";
 import {
   buildTwin,
   invoiceDueDate,
@@ -51,6 +55,8 @@ import { loadBrainContext } from "@/server/agents/brain-context";
 export interface TwinBundle {
   readonly twin: DigitalTwin;
   readonly forecast: CashflowForecast;
+  /** RED TEAM independent recalculation of the forecast (F-04). */
+  readonly forecastVerification: RedTeamVerification;
   readonly extras: AgentExtras;
 }
 
@@ -61,7 +67,7 @@ function today(): string {
 export async function loadTwinBundle(
   pool: Pool,
   organizationId: string,
-  options: { asOf?: string; forecastDays?: number } = {},
+  options: { asOf?: string; forecastDays?: number; recordVerification?: boolean; actorUserId?: string } = {},
 ): Promise<TwinBundle> {
   const asOf = options.asOf ?? today();
 
@@ -326,13 +332,19 @@ export async function loadTwinBundle(
     ),
   }));
 
-  // Contract recurring payments (CONTRACT INTELLIGENCE) are known
-  // scheduled outflows; PLN only, foreign currency stays explicit in
-  // the contracts module instead of an invented FX conversion.
+  const forecastDays = options.forecastDays ?? 90;
+  const horizonEnd = new Date(
+    Date.parse(`${asOf}T00:00:00Z`) + forecastDays * 86400000,
+  ).toISOString().slice(0, 10);
+
+  // F-13: every known obligation enters the forecast with its source.
+  // Contract recurring payments (incl. loan/leasing installments);
+  // PLN only, foreign currency stays explicit in the contracts module
+  // instead of an invented FX conversion.
   const contractObligations = await pool
     .query(
       `select o.title, o.amount_minor, o.due_date::text as due_date,
-              o.recurrence, c.end_date::text as end_date
+              o.recurrence, c.end_date::text as end_date, c.contract_type
          from contract_obligations o
          join contracts c on c.id = o.contract_id
         where o.organization_id = $1 and o.status = 'open'
@@ -342,7 +354,7 @@ export async function loadTwinBundle(
       [organizationId],
     )
     .catch(() => ({ rows: [] as Record<string, unknown>[] }));
-  const contractOutflows = contractObligations.rows.flatMap((row) =>
+  const contractFlows: ScheduledFlow[] = contractObligations.rows.flatMap((row) =>
     expandRecurringObligation(
       {
         dueDate: row.due_date as string,
@@ -351,44 +363,227 @@ export async function loadTwinBundle(
         title: row.title as string,
       },
       asOf,
-      options.forecastDays ?? 90,
+      forecastDays,
       (row.end_date as string | null) ?? null,
-    ),
+    ).map((flow) => ({
+      date: flow.date,
+      label: flow.label,
+      amountMinor: -flow.amountMinor,
+      kind: (row.contract_type === "loan" || row.contract_type === "leasing"
+        ? "loan"
+        : "contract") as ScheduledFlow["kind"],
+      source: "contract-obligation",
+      certainty: "confirmed" as const,
+    })),
   );
 
-  const forecast = forecastCashflow({
-    asOf,
-    days: options.forecastDays ?? 90,
-    // Forecast starts from FREE cash only; restricted grant funds are
-    // reported as excluded, never spent by the projection.
-    startingMinor: twin.cash.freeMinor,
-    restrictedExcludedMinor: twin.cash.restrictedMinor,
-    receivables: forecastReceivables,
-    recurringCharges: detectRecurringCharges(txInputs),
-    vatDue:
-      twin.tax.vatPayableMinor !== null && twin.tax.vatPayableMinor > 0
-        ? {
-            amountMinor: twin.tax.vatPayableMinor,
-            dueDate: twin.tax.vatDueDate,
-          }
-        : null,
-    scheduledOutflows: [
-      ...contractOutflows,
-      ...(payroll?.unpaidApproved ?? []).flatMap((run) => {
+  // Purchase payables and supplier advances: confirmed documents,
+  // open amount = gross minus confirmed bank matches. Explicit due
+  // date when extracted (migration 0036); otherwise the stated
+  // assumption sale/issue + 14 days, marked estimated. Corrections
+  // are excluded — they reduce a payable, they are not cash inflow.
+  const payables = await pool
+    .query(
+      `select p.document_id, p.seller_name, p.invoice_number,
+              p.document_type, p.base_gross_minor as gross_minor,
+              p.payment_due_date::text as payment_due_date,
+              (coalesce(p.sale_date, p.issue_date)
+                + interval '14 days')::date::text as assumed_due_date,
+              coalesce(sum(-t.amount_minor) filter (
+                where m.status = 'confirmed' and t.amount_minor < 0
+                  and t.currency = 'PLN'), 0) as paid_minor
+         from purchase_invoice_data p
+         left join transaction_matches m on m.document_id = p.document_id
+         left join bank_transactions t on t.id = m.transaction_id
+        where p.organization_id = $1
+          and p.extraction_status = 'extracted'
+          and p.review_status = 'confirmed'
+          and p.document_type in ('invoice', 'advance', 'settlement')
+          and p.base_gross_minor is not null and p.base_gross_minor > 0
+        group by p.document_id`,
+      [organizationId],
+    )
+    .catch(() => ({ rows: [] as Record<string, unknown>[] }));
+  const payableFlows: ScheduledFlow[] = payables.rows.flatMap((row) => {
+    const openMinor = Number(row.gross_minor) - Number(row.paid_minor);
+    const dueDate = (row.payment_due_date as string | null) ??
+      (row.assumed_due_date as string | null);
+    if (openMinor <= 0 || !dueDate || dueDate > horizonEnd) return [];
+    const advance = row.document_type === "advance";
+    return [{
+      date: dueDate,
+      label: `${advance ? "Zaliczka do dostawcy" : "Zobowiązanie zakupowe"} ${row.invoice_number ?? ""} (${row.seller_name ?? "dostawca"})`.trim(),
+      amountMinor: -openMinor,
+      kind: advance ? "advance-out" as const : "payable" as const,
+      source: "purchase-invoice",
+      certainty: row.payment_due_date
+        ? "confirmed" as const
+        : "estimated" as const,
+    }];
+  });
+
+  // Tax/ZUS obligations from the Tax Engine calendar. VAT comes from
+  // here (not vatDue) so it is counted once; pit-payer-advance and
+  // annual PIT-4R/PIT-11 summaries are excluded because payroll flows
+  // below already carry the payer PIT, and the ZUS obligation for a
+  // payroll period replaces the payroll ZUS flow (no double count).
+  const taxFlows: ScheduledFlow[] = (taxContext?.obligations ?? [])
+    .filter((o) =>
+      o.status !== "done" &&
+      (o.estimatedAmountMinor ?? 0) > 0 &&
+      o.dueDate <= horizonEnd &&
+      !["pit-payer-advance", "pit-4r", "pit-11", "vat-jpk-evidence"]
+        .includes(o.kind))
+    .map((o) => ({
+      date: o.dueDate,
+      label: `${o.title} ${o.period}`,
+      amountMinor: -(o.estimatedAmountMinor as number),
+      kind: o.kind === "zus" || o.kind === "zus-health-annual"
+        ? "zus" as const
+        : o.kind === "vat-jpk"
+          ? "vat" as const
+          : "tax" as const,
+      source: "tax-calendar",
+      certainty: o.amountComplete
+        ? "confirmed" as const
+        : "estimated" as const,
+    }));
+  const zusObligationPeriods = new Set(
+    (taxContext?.obligations ?? [])
+      .filter((o) => o.kind === "zus" && (o.estimatedAmountMinor ?? 0) > 0 &&
+        o.status !== "done")
+      .map((o) => o.period),
+  );
+
+  const payrollFlows: ScheduledFlow[] = (payroll?.unpaidApproved ?? [])
+    .flatMap((run) => {
       const zusDue = taxContext?.obligations.find(
         (o) => o.kind === "zus" && o.period === run.period,
       )?.dueDate ?? run.paymentDate;
       const pitDue = taxContext?.obligations.find(
         (o) => o.kind === "pit-payer-advance" && o.period === run.period,
       )?.dueDate ?? run.paymentDate;
-      return [
-        { date: run.paymentDate, label: `Wynagrodzenia netto ${run.period}`, amountMinor: run.netTotalMinor },
-        { date: zusDue, label: `Składki ZUS ${run.period}`, amountMinor: run.zusTotalMinor },
-        { date: pitDue, label: `Zaliczka PIT płatnika ${run.period}`, amountMinor: run.pitTotalMinor },
-      ];
-      }),
-    ],
+      const flows: ScheduledFlow[] = [{
+        date: run.paymentDate,
+        label: `Wynagrodzenia netto ${run.period}`,
+        amountMinor: -run.netTotalMinor,
+        kind: "payroll", source: "payroll-run", certainty: "confirmed",
+      }, {
+        date: pitDue,
+        label: `Zaliczka PIT płatnika ${run.period}`,
+        amountMinor: -run.pitTotalMinor,
+        kind: "payroll", source: "payroll-run", certainty: "confirmed",
+      }];
+      if (!zusObligationPeriods.has(run.period)) {
+        flows.push({
+          date: zusDue,
+          label: `Składki ZUS ${run.period}`,
+          amountMinor: -run.zusTotalMinor,
+          kind: "zus", source: "payroll-run", certainty: "confirmed",
+        });
+      }
+      return flows;
+    });
+
+  // Collection installments: agreed inflow schedule from collections.
+  const installments = await pool
+    .query(
+      `select i.due_date::text as due_date, i.amount_minor, i.paid_minor,
+              c.id as case_id
+         from collection_installments i
+         join collection_cases c on c.id = i.case_id
+        where i.organization_id = $1 and i.status in ('open', 'overdue')
+          and i.due_date <= $2::date`,
+      [organizationId, horizonEnd],
+    )
+    .catch(() => ({ rows: [] as Record<string, unknown>[] }));
+  const installmentFlows: ScheduledFlow[] = installments.rows.flatMap((row) => {
+    const openMinor = Number(row.amount_minor) - Number(row.paid_minor);
+    if (openMinor <= 0) return [];
+    return [{
+      date: row.due_date as string,
+      label: "Rata ugody windykacyjnej",
+      amountMinor: openMinor,
+      kind: "installment" as const,
+      source: "collection-installment",
+      certainty: "confirmed" as const,
+    }];
   });
+
+  // Grant tranches are restricted inflow (Grant Firewall): reported,
+  // never added to free cash.
+  const tranches = await pool
+    .query(
+      `select t.label, t.planned_date::text as planned_date,
+              t.planned_amount_minor, p.name as project_name
+         from grant_tranches t
+         join grant_projects p on p.id = t.project_id
+        where t.organization_id = $1 and t.received_date is null
+          and t.planned_date <= $2::date and p.status = 'active'`,
+      [organizationId, horizonEnd],
+    )
+    .catch(() => ({ rows: [] as Record<string, unknown>[] }));
+  const restrictedInflows: ScheduledFlow[] = tranches.rows.map((row) => ({
+    date: row.planned_date as string,
+    label: `Transza grantu ${row.project_name}: ${row.label} (środki zastrzeżone)`,
+    amountMinor: Number(row.planned_amount_minor),
+    kind: "grant" as const,
+    source: "grant-tranche",
+    certainty: "planned" as const,
+  }));
+
+  // Seasonality history: complete months of PLN bank inflow.
+  const history = await pool
+    .query(
+      `select to_char(booking_date, 'YYYY-MM') as month,
+              coalesce(sum(amount_minor) filter (where amount_minor > 0), 0)::bigint as inflow,
+              coalesce(sum(-amount_minor) filter (where amount_minor < 0), 0)::bigint as outflow
+         from bank_transactions
+        where organization_id = $1 and currency = 'PLN'
+          and booking_date >= $2::date - interval '24 months'
+          and booking_date < date_trunc('month', $2::date)
+        group by month order by month`,
+      [organizationId, asOf],
+    )
+    .catch(() => ({ rows: [] as Record<string, unknown>[] }));
+  const monthlyHistory: MonthlyHistory[] = history.rows.map((row) => ({
+    month: row.month as string,
+    inflowMinor: Number(row.inflow),
+    outflowMinor: Number(row.outflow),
+  }));
+
+  const forecast = forecastCashflow({
+    asOf,
+    days: forecastDays,
+    // Forecast starts from FREE cash only; restricted grant funds are
+    // reported as excluded, never spent by the projection.
+    startingMinor: twin.cash.freeMinor,
+    restrictedExcludedMinor: twin.cash.restrictedMinor,
+    receivables: forecastReceivables,
+    recurringCharges: detectRecurringCharges(txInputs),
+    // VAT is inside taxFlows from the obligation calendar; passing
+    // vatDue too would count it twice.
+    vatDue: null,
+    scheduledFlows: [
+      ...payableFlows, ...taxFlows, ...payrollFlows,
+      ...contractFlows, ...installmentFlows,
+    ],
+    restrictedInflows,
+    monthlyHistory,
+  });
+
+  // F-04: RED TEAM independently recalculates the forecast; the
+  // registry entry is written on explicit forecast reads, not on
+  // every internal bundle load.
+  const forecastVerification = verifyForecast(forecast);
+  if (options.recordVerification) {
+    await recordVerification(pool, {
+      organizationId,
+      subjectId: `forecast:${asOf}:${forecastDays}`,
+      checkedBy: options.actorUserId ?? null,
+      verification: forecastVerification,
+    });
+  }
 
   const accountingContext = await loadAccountingAgentContext(
     pool,
@@ -502,7 +697,7 @@ export async function loadTwinBundle(
       : undefined,
   };
 
-  return { twin, forecast, extras };
+  return { twin, forecast, forecastVerification, extras };
 }
 
 export async function saveTwinSnapshot(

@@ -95,7 +95,12 @@ propozycją. Szczegóły i źródła: [docs/AI_ROUTER.md](docs/AI_ROUTER.md).
 **Etap II — SALDO INTELLIGENCE (w toku).** Digital Twin agreguje
 stan firmy z potwierdzonych danych (każda wartość z provenance), Company
 Health Score liczy przejrzysta formuła wagowa, SALDO FUTURE prognozuje
-płynność 90 dni w czterech scenariuszach z jawnymi założeniami, a agenci
+płynność 30/90/180 dni w czterech scenariuszach z jawnymi założeniami
+(należności, zobowiązania zakupowe i zaliczki, podatki/ZUS, płace,
+umowy i raty, sezonowość; luka płynności z działaniami zapobiegawczymi),
+RED TEAM przelicza niezależnie prognozę, podatki, płace, pakiety
+płatności, sprawozdania i zeznania roczne (rejestr weryfikacji,
+rozbieżność blokuje zatwierdzenie; docs/FUTURE_ENGINE.md), a agenci
 regułowi CFO/FUTURE/TAX/GUARDIAN/ACCOUNTANT/NGO zgłaszają ustalenia z dowodami — analizują
 i ostrzegają, nie wykonują operacji finansowych. Szczegóły:
 [docs/DIGITAL_TWIN.md](docs/DIGITAL_TWIN.md). Działa też Tax Engine:

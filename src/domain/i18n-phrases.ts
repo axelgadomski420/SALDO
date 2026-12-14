@@ -8,6 +8,12 @@
  */
 
 export const plPhrases = {
+  "RED TEAM wykrył rozbieżność — zatwierdzenie wstrzymane do wyjaśnienia: {0}": "RED TEAM wykrył rozbieżność — zatwierdzenie wstrzymane do wyjaśnienia: {0}",
+  "Luka płynności w prognozie: {0} od {1}, działania zapobiegawcze w SALDO FUTURE.": "Luka płynności w prognozie: {0} od {1}, działania zapobiegawcze w SALDO FUTURE.",
+  "Rozważ zaliczki od klientów, skrócenie terminów płatności i finansowanie pomostowe; SALDO nie zaciąga zobowiązań samodzielnie.": "Rozważ zaliczki od klientów, skrócenie terminów płatności i finansowanie pomostowe; SALDO nie zaciąga zobowiązań samodzielnie.",
+  "Negocjuj przesunięcie zobowiązań zakupowych {0} zł przypadających przed luką; podatków, ZUS i płac nie przesuwaj bez formalnej decyzji organu.": "Negocjuj przesunięcie zobowiązań zakupowych {0} zł przypadających przed luką; podatków, ZUS i płac nie przesuwaj bez formalnej decyzji organu.",
+  "Przyspiesz przeterminowane należności {0} zł — przypomnienia i windykacja od najstarszych.": "Przyspiesz przeterminowane należności {0} zł — przypomnienia i windykacja od najstarszych.",
+  "Zabezpiecz co najmniej {0} zł przed {1} (najgłębszy punkt {2}).": "Zabezpiecz co najmniej {0} zł przed {1} (najgłębszy punkt {2}).",
   "# SALDO Daily Briefing — {0}": "# SALDO Daily Briefing — {0}",
   "## Podsumowanie AI (niezweryfikowane)": "## Podsumowanie AI (niezweryfikowane)",
   "(+{0}% względem poprzednich 30 dni)": "(+{0}% względem poprzednich 30 dni)",
@@ -2092,6 +2098,7 @@ export const plPhrases = {
   "Prognoza przepływów bez salda startowego (brak danych z banku): minimum przepływów {0} dnia {1}.": "Prognoza przepływów bez salda startowego (brak danych z banku): minimum przepływów {0} dnia {1}.",
   "Prognoza płynności (scenariusz bazowy, założenia jawne w SALDO FUTURE): najniższe saldo {0} dnia {1}, na koniec 90 dni {2}.": "Prognoza płynności (scenariusz bazowy, założenia jawne w SALDO FUTURE): najniższe saldo {0} dnia {1}, na koniec 90 dni {2}.",
   "Prognoza płynności 90 dni w czterech scenariuszach z jawnymi założeniami": "Prognoza płynności 90 dni w czterech scenariuszach z jawnymi założeniami",
+  "Prognoza płynności 30/90/180 dni ze zobowiązaniami, podatkami/ZUS, sezonowością i luką płynności; RED TEAM przelicza obliczenia": "Prognoza płynności 30/90/180 dni ze zobowiązaniami, podatkami/ZUS, sezonowością i luką płynności; RED TEAM przelicza obliczenia",
   "Prognoza płynności i Digital Twin": "Prognoza płynności i Digital Twin",
   "Prognoza płynności na {0} dni (scenariusz {1}).": "Prognoza płynności na {0} dni (scenariusz {1}).",
   "Prognoza płynności schodzi poniżej bufora — nadwyżka może być potrzebna operacyjnie w horyzoncie 90 dni.": "Prognoza płynności schodzi poniżej bufora — nadwyżka może być potrzebna operacyjnie w horyzoncie 90 dni.",
@@ -4931,6 +4938,12 @@ export const plPhrases = {
 export type PhraseKey = keyof typeof plPhrases;
 
 export const enPhrases: Record<PhraseKey, string> = {
+  "RED TEAM wykrył rozbieżność — zatwierdzenie wstrzymane do wyjaśnienia: {0}": "RED TEAM found a discrepancy — approval held for explanation: {0}",
+  "Luka płynności w prognozie: {0} od {1}, działania zapobiegawcze w SALDO FUTURE.": "Liquidity gap in the forecast: {0} from {1}, preventive actions in SALDO FUTURE.",
+  "Rozważ zaliczki od klientów, skrócenie terminów płatności i finansowanie pomostowe; SALDO nie zaciąga zobowiązań samodzielnie.": "Consider customer advances, shorter payment terms and bridge financing; SALDO does not take on liabilities by itself.",
+  "Negocjuj przesunięcie zobowiązań zakupowych {0} zł przypadających przed luką; podatków, ZUS i płac nie przesuwaj bez formalnej decyzji organu.": "Negotiate deferring purchase payables of PLN {0} falling due before the gap; do not defer taxes, ZUS or payroll without a formal decision.",
+  "Przyspiesz przeterminowane należności {0} zł — przypomnienia i windykacja od najstarszych.": "Accelerate overdue receivables of PLN {0} — reminders and collection starting with the oldest.",
+  "Zabezpiecz co najmniej {0} zł przed {1} (najgłębszy punkt {2}).": "Secure at least PLN {0} before {1} (deepest point {2}).",
   "# SALDO Daily Briefing — {0}": "# SALDO Daily Briefing — {0}",
   "## Podsumowanie AI (niezweryfikowane)": "## AI summary (unverified)",
   "(+{0}% względem poprzednich 30 dni)": "(+{0}% compared with the previous 30 days)",
@@ -7015,6 +7028,7 @@ export const enPhrases: Record<PhraseKey, string> = {
   "Prognoza przepływów bez salda startowego (brak danych z banku): minimum przepływów {0} dnia {1}.": "Cash-flow forecast without an opening balance (no bank data): minimum cash flow {0} on {1}.",
   "Prognoza płynności (scenariusz bazowy, założenia jawne w SALDO FUTURE): najniższe saldo {0} dnia {1}, na koniec 90 dni {2}.": "Liquidity forecast (base scenario, explicit assumptions in SALDO FUTURE): lowest balance {0} on {1}, at the end of 90 days {2}.",
   "Prognoza płynności 90 dni w czterech scenariuszach z jawnymi założeniami": "90-day liquidity forecast in four scenarios with explicit assumptions",
+  "Prognoza płynności 30/90/180 dni ze zobowiązaniami, podatkami/ZUS, sezonowością i luką płynności; RED TEAM przelicza obliczenia": "30/90/180-day liquidity forecast with obligations, taxes/ZUS, seasonality and liquidity gap; RED TEAM recalculates computations",
   "Prognoza płynności i Digital Twin": "Liquidity forecast and Digital Twin",
   "Prognoza płynności na {0} dni (scenariusz {1}).": "Liquidity forecast for {0} days ({1} scenario).",
   "Prognoza płynności schodzi poniżej bufora — nadwyżka może być potrzebna operacyjnie w horyzoncie 90 dni.": "The liquidity forecast falls below the buffer — the surplus may be needed operationally within the 90-day horizon.",

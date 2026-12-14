@@ -7792,6 +7792,46 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   assert.equal(typeof r.data.error, "string");
   assert.equal(typeof r.data.code, "string");
   ok("AI F-02: allowlista per model pusta domyślnie, rejestr decyzji tylko dla administratora platformy");
+
+  // F-13/F-04: forecast with obligations + RED TEAM in production.
+  r = await alice.request(`/api/future/cashflow?organizationId=${orgId}&days=180`);
+  expectStatus(r, 200, "future 180 forecast");
+  assert.deepEqual(
+    r.data.forecast.horizons.map((h) => h.days), [30, 90, 180],
+    "forecast horizons 30/90/180",
+  );
+  assert.ok(Array.isArray(r.data.forecast.sourceTotals), "forecast source totals");
+  assert.ok(
+    r.data.forecast.sourceTotals.some((t) => t.outflowMinor < 0),
+    "forecast includes obligation outflows, not only receivables",
+  );
+  assert.equal(r.data.redTeam.status, "verified",
+    `RED TEAM forecast: ${JSON.stringify(r.data.redTeam.issues)}`);
+  assert.equal(r.data.redTeam.differenceMinor, 0);
+  ok("FUTURE F-13: prognoza 180 dni ze zobowiązaniami, horyzonty 30/90/180, RED TEAM zgodny co do grosza");
+
+  r = await alice.request(
+    `/api/tax/calculation?organizationId=${orgId}&kind=vat&period=2026-12`);
+  expectStatus(r, 200, "tax calculation red team");
+  assert.equal(r.data.redTeam.status, "verified",
+    `RED TEAM tax: ${JSON.stringify(r.data.redTeam.issues)}`);
+  ok("RED TEAM F-04: obliczenie VAT przeliczone niezależnie i zweryfikowane");
+
+  r = await alice.request(`/api/red-team?organizationId=${orgId}`);
+  expectStatus(r, 200, "red team registry");
+  assert.ok(
+    r.data.verifications.some((v) => v.subjectKind === "forecast" && v.status === "verified"),
+    "forecast verification recorded",
+  );
+  assert.ok(
+    r.data.verifications.some((v) => v.subjectKind === "tax" && v.status === "verified"),
+    "tax verification recorded",
+  );
+  ok("RED TEAM F-04: rejestr weryfikacji z wynikiem i dowodami obu ścieżek");
+
+  r = await bob.request(`/api/red-team?organizationId=${orgId}`);
+  expectStatus(r, 404, "red team tenant boundary");
+  ok("granica tenanta RED TEAM: obcy użytkownik dostaje 404");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

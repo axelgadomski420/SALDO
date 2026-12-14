@@ -40,7 +40,23 @@ interface Forecast {
     occurrences: number;
     nextDate: string;
   }[];
+  liquidityGap: {
+    firstNegativeDate: string;
+    gapMinor: number;
+    preventiveActions: string[];
+  } | null;
+  sourceTotals: {
+    kind: string; count: number; inflowMinor: number;
+    outflowMinor: number; netMinor: number;
+  }[];
+  restrictedInflows: { date: string; label: string; amountMinor: number }[];
+  seasonality: { sufficient: boolean; note: string };
   note: string;
+}
+
+interface RedTeam {
+  status: string;
+  issues: string[];
 }
 
 interface Twin {
@@ -147,17 +163,21 @@ export default function FuturePage() {
   const [organizationId, setOrganizationId] = useState("");
   const [twin, setTwin] = useState<Twin | null>(null);
   const [forecast, setForecast] = useState<Forecast | null>(null);
+  const [redTeam, setRedTeam] = useState<RedTeam | null>(null);
+  const [days, setDays] = useState(90);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (orgId: string) => {
+  const load = useCallback(async (orgId: string, horizon = 90) => {
     if (!orgId) return;
     const query = `organizationId=${encodeURIComponent(orgId)}`;
     const [twinData, forecastData] = await Promise.all([
       fetchJson<{ twin: Twin }>(`/api/twin?${query}`),
-      fetchJson<{ forecast: Forecast }>(`/api/future/cashflow?${query}&days=90`),
+      fetchJson<{ forecast: Forecast; redTeam: RedTeam }>(
+        `/api/future/cashflow?${query}&days=${horizon}`),
     ]);
     setTwin(twinData.twin);
     setForecast(forecastData.forecast);
+    setRedTeam(forecastData.redTeam);
   }, []);
 
   useEffect(() => {
@@ -344,6 +364,44 @@ export default function FuturePage() {
             {ph(". Zakres niepewności (optymistyczny–kryzysowy):")}{" "}
             {zl(forecast.uncertaintyRangeMinor)}. {forecast.note}
           </p>
+          <label className="field" style={{ maxWidth: 300, marginBottom: 16 }}>
+            <span>{ph("Horyzont prognozy")}</span>
+            <select
+              value={days}
+              onChange={(e) => {
+                const horizon = Number(e.target.value);
+                setDays(horizon);
+                void load(organizationId, horizon).catch((caught) =>
+                  setError(caught instanceof Error ? caught.message : ph("Błąd.")));
+              }}
+            >
+              <option value={30}>{ph("30 dni")}</option>
+              <option value={90}>{ph("90 dni")}</option>
+              <option value={180}>{ph("180 dni")}</option>
+            </select>
+          </label>
+          {redTeam ? (
+            <p className={redTeam.status === "verified" ? "status-empty" : "form-error"}>
+              {redTeam.status === "verified"
+                ? ph("RED TEAM: prognoza przeliczona niezależnie — zgodna co do grosza.")
+                : ph("RED TEAM: rozbieżność w prognozie — wynik do wyjaśnienia.")}
+            </p>
+          ) : null}
+          {forecast.liquidityGap ? (
+            <>
+              <h2 style={{ marginTop: 24 }}>{ph("LUKA PŁYNNOŚCI")}</h2>
+              <p className="form-error">
+                {ph("Saldo spada poniżej zera {0}; brakuje {1}.",
+                  forecast.liquidityGap.firstNegativeDate,
+                  zl(forecast.liquidityGap.gapMinor))}
+              </p>
+              <ul className="modules">
+                {forecast.liquidityGap.preventiveActions.map((action) => (
+                  <li key={action}><div><span>{action}</span></div></li>
+                ))}
+              </ul>
+            </>
+          ) : null}
           <ForecastChart forecast={forecast} />
           <ul className="modules" style={{ marginTop: 16 }}>
             {forecast.scenarios.map((scenario) => (
@@ -365,6 +423,36 @@ export default function FuturePage() {
               </li>
             ))}
           </ul>
+          {forecast.sourceTotals.length > 0 ? (
+            <>
+              <h2 style={{ marginTop: 24 }}>{ph("ŹRÓDŁA PRZEPŁYWÓW (SCENARIUSZ BAZOWY)")}</h2>
+              <ul className="modules">
+                {forecast.sourceTotals.map((total) => (
+                  <li key={total.kind}>
+                    <div>
+                      <strong>{total.kind}</strong>
+                      <span>{total.count} {ph("zdarzeń")}</span>
+                    </div>
+                    <span className="badge">{zl(total.netMinor)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="status-empty">{forecast.seasonality.note}</p>
+            </>
+          ) : null}
+          {forecast.restrictedInflows.length > 0 ? (
+            <>
+              <h2 style={{ marginTop: 24 }}>{ph("Transze grantów (środki zastrzeżone, poza gotówką swobodną)")}</h2>
+              <ul className="modules">
+                {forecast.restrictedInflows.map((flow) => (
+                  <li key={`${flow.date}-${flow.label}`}>
+                    <div><strong>{flow.label}</strong><span>{flow.date}</span></div>
+                    <span className="badge">{zl(flow.amountMinor)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
           {forecast.recurringCharges.length > 0 ? (
             <>
               <h2 style={{ marginTop: 24 }}>{ph("WYKRYTE OBCIĄŻENIA CYKLICZNE")}</h2>

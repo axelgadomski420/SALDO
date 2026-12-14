@@ -156,9 +156,9 @@ export async function extractPurchaseInvoiceForDocument(
         corrected_invoice_number, corrected_issue_date,
         corrected_ksef_number, original_document_id, review_status,
         received_date, vat_settlement_date,
-        full_net_minor, full_vat_minor, full_gross_minor)
+        full_net_minor, full_vat_minor, full_gross_minor, payment_due_date)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'extracted',null,$21,
-             $22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34)
+             $22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35)
      on conflict (document_id) do nothing`,
     [
       documentId,
@@ -199,6 +199,7 @@ export async function extractPurchaseInvoiceForDocument(
       value.fullNetMinor,
       value.fullVatMinor,
       value.fullGrossMinor,
+      value.paymentDueDate,
     ],
   );
   return "extracted";

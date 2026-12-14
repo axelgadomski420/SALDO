@@ -15,6 +15,8 @@ import {
   type PayrollResult,
 } from "@/domain/payroll";
 import { appendAudit } from "@/server/audit";
+import { verifyPayrollTotals } from "@/domain/redteam";
+import { assertVerified, recordVerification } from "@/server/redteam/service";
 import { decryptSecret, encryptSecret, secretBoxKey } from "@/server/secretBox";
 
 /**
@@ -717,6 +719,24 @@ export async function approvePayrollRun(
     if (!run) throw new PayrollError(404, "Nie znaleziono listy płac za ten okres.");
     if (run.status !== "draft") {
       throw new PayrollError(409, "Lista płac jest już zatwierdzona.");
+    }
+    // F-04 RED TEAM: independent recalculation of run totals from
+    // items; recorded via the pool (autocommit) so the registry entry
+    // survives the rollback when a discrepancy blocks approval.
+    const verification = verifyPayrollTotals(period, run, run.items.map((item) => ({
+      grossMinor: item.result.grossMinor,
+      netMinor: item.result.netMinor,
+      zusMinor: item.result.zusTotalMinor,
+      pitMinor: item.result.pitAdvanceMinor,
+    })));
+    await recordVerification(pool, {
+      organizationId, subjectId: `payroll:${period}`,
+      checkedBy: userId, verification,
+    });
+    try {
+      assertVerified(verification);
+    } catch (error) {
+      throw new PayrollError(422, error instanceof Error ? error.message : "RED TEAM: rozbieżność listy płac.");
     }
     const employerContributions = run.items.reduce(
       (sum, item) => sum + item.result.employer.totalMinor - item.result.employer.ppkMinor,

@@ -35,6 +35,8 @@ import { enqueueOperatorTask } from "@/server/operator/service";
 import { authSecretKey } from "@/server/auth/totpSecret";
 import { decryptSecret, encryptSecret } from "@/server/secretBox";
 import { loadTwinBundle } from "@/server/twin/service";
+import { verifyPaymentPackage } from "@/domain/redteam";
+import { assertVerified, recordVerification } from "@/server/redteam/service";
 
 /**
  * SALDO AUTONOMOUS service (Etap IV): mandates, kill switch and the full
@@ -1945,6 +1947,42 @@ export async function decidePaymentPackage(
     decision: "accept" | "reject";
   },
 ): Promise<(PaymentPackageRecord & { iban: string | null }) | null> {
+  // F-04 RED TEAM: package amount must equal the PCAFE operation
+  // amount it was prepared from; discrepancy blocks acceptance.
+  if (input.decision === "accept") {
+    const source = await pool.query(
+      `select p.recipient_name, p.amount_minor,
+              o.amount_minor as operation_amount_minor
+         from payment_packages p
+         join pcafe_operations o on o.id = p.operation_id
+        where p.organization_id = $1 and p.id = $2`,
+      [input.organizationId, input.packageId],
+    );
+    const row = source.rows[0] as Record<string, unknown> | undefined;
+    if (row) {
+      const verification = verifyPaymentPackage({
+        recipientName: row.recipient_name as string,
+        amountMinor: Number(row.amount_minor),
+        sourceAmountMinor:
+          row.operation_amount_minor === null
+            ? null
+            : Number(row.operation_amount_minor),
+      });
+      await recordVerification(pool, {
+        organizationId: input.organizationId,
+        subjectId: `payment-package:${input.packageId}`,
+        checkedBy: input.actorUserId, verification,
+      });
+      try {
+        assertVerified(verification);
+      } catch (error) {
+        throw new AutonomyError(
+          422,
+          error instanceof Error ? error.message : "RED TEAM: rozbieżność pakietu płatności.",
+        );
+      }
+    }
+  }
   const client = await pool.connect();
   try {
     await client.query("begin");

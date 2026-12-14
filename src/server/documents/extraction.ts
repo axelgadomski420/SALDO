@@ -742,8 +742,8 @@ export async function confirmExtraction(
           fx_rate_micro, fx_rate_date, fx_table_no, base_net_minor,
           base_vat_minor, base_gross_minor,
           net_minor, vat_minor, gross_minor, vat_breakdown,
-          extraction_status, extraction_error, parser_version)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'extracted',null,$21)
+          extraction_status, extraction_error, parser_version, payment_due_date)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'extracted',null,$21,$22)
        on conflict (document_id) do update set
          seller_name = excluded.seller_name,
          seller_nip = excluded.seller_nip,
@@ -766,6 +766,7 @@ export async function confirmExtraction(
          extraction_status = 'extracted',
          extraction_error = null,
          parser_version = excluded.parser_version,
+         payment_due_date = excluded.payment_due_date,
          extracted_at = now()`,
       [
         documentId,
@@ -789,6 +790,7 @@ export async function confirmExtraction(
         fields.grossMinor?.value ?? null,
         JSON.stringify(vatBreakdown(fields)),
         EXTRACTION_PARSER_VERSION,
+        fields.paymentDueDate?.value ?? null,
       ],
     );
     await client.query(

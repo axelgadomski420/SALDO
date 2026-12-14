@@ -19,8 +19,7 @@ Wersja: 2026-12-14.
   przed produkcją; pisma nie są poradą prawną ani reprezentacją.
 - Audyt 2026-12-14 (docs/MASTER_EXCELLENCE_AUDIT.md): F-03 budżet
   AI bez rezerwacji,
-  F-04 RED TEAM weryfikacja obliczeń martwa poza testami, F-13
-  prognoza bez zobowiązań zakupowych i zaliczek PIT/CIT/ZUS, F-11C
+  F-11C
   limit ulgi na jedno dziecko tylko ostrzega, brak loading/error
   boundaries, brak testów obciążeniowych. Naprawione w audycie:
   F-01 floor poufności AI, CSRF Origin, F-11A/B PIT, F-06
@@ -35,3 +34,8 @@ Wersja: 2026-12-14.
   w initial bundle), CI-01 poprawny workflow w docs/CI.md (aktywacja
   czeka na uprawnienie Workflows/ręczne wgranie), IP-01 rejestr
   licencji docs/LICENSES.md + LICENSE szkic.
+- Naprawione 2026-12-14 (migracja 0036, docs/FUTURE_ENGINE.md):
+  F-13 prognoza ze zobowiązaniami, zaliczkami, podatkami/ZUS,
+  ratami, sezonowością i luką płynności; F-04 RED TEAM w
+  obliczeniach produkcyjnych z rejestrem weryfikacji i blokadą
+  rozbieżności.

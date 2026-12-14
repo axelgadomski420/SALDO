@@ -807,6 +807,8 @@ export interface PurchaseInvoiceExtraction {
   readonly invoiceNumber: string | null;
   readonly issueDate: string | null;
   readonly saleDate: string | null;
+  /** Platnosc/TerminPlatnosci/Termin; null when the invoice omits it. */
+  readonly paymentDueDate: string | null;
   readonly currency: string | null;
   readonly netMinor: number;
   readonly vatMinor: number;
@@ -975,6 +977,10 @@ export function parseFaPurchaseInvoice(xml: string): FaParseResult {
       invoiceNumber,
       issueDate: validDate(issueDate),
       saleDate: validDate(saleDate),
+      paymentDueDate: validDate(
+        tagText(sectionText(fa, "TerminPlatnosci") ?? "", "Termin") ??
+          tagText(fa, "TerminPlatnosci"),
+      ),
       currency: currency ? currency.toUpperCase() : null,
       netMinor,
       vatMinor,

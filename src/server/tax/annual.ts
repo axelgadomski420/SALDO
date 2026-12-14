@@ -14,6 +14,8 @@ import {
 } from "@/domain/tax/annual";
 import { appendAudit } from "@/server/audit";
 import { verifySecondFactor } from "@/server/auth/account";
+import { verifyAnnualSummary } from "@/domain/redteam";
+import { assertVerified, recordVerification } from "@/server/redteam/service";
 import {
   annualIncomeData,
   getTaxSettings,
@@ -481,6 +483,25 @@ export async function approveAnnualReturn(
       `Kontrole blokujące: ${blockers.map((b) => b.label).join(", ")}. Usuń je przed zatwierdzeniem.`,
       422,
     );
+  }
+  // F-04 RED TEAM: payable - overpayment = tax - advances.
+  const verification = verifyAnnualSummary({
+    form: ret.payload.form,
+    year: ret.payload.year,
+    taxMinor: ret.payload.summary.taxMinor,
+    advancesPaidMinor: ret.payload.summary.advancesPaidMinor,
+    payableMinor: ret.payload.summary.payableMinor,
+    overpaymentMinor: ret.payload.summary.overpaymentMinor,
+  });
+  await recordVerification(pool, {
+    organizationId, subjectId: `annual-return:${id}`,
+    checkedBy: userId, verification,
+  });
+  try {
+    assertVerified(verification);
+  } catch (error) {
+    throw new AnnualTaxError(
+      error instanceof Error ? error.message : "RED TEAM: rozbieżność zeznania.", 422);
   }
   const factor = await verifySecondFactor(pool, userId, mfaCode);
   if (!factor) {

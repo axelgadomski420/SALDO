@@ -319,6 +319,12 @@ function futureSection(input: BriefingInput): BriefingItem[] {
         text: phraseFor(input.language ?? "pl", "W scenariuszu bazowym saldo spada poniżej zera {0} — przygotuj działania zapobiegawcze (przypomnienia, przesunięcie płatności).", formatDateFor(input.language ?? "pl", base.firstNegativeDate)),
         severity: "critical",
       });
+      if (forecast.liquidityGap) {
+        items.push({
+          text: phraseFor(input.language ?? "pl", "Luka płynności w prognozie: {0} od {1}, działania zapobiegawcze w SALDO FUTURE.", zl(forecast.liquidityGap.gapMinor), formatDateFor(input.language ?? "pl", forecast.liquidityGap.firstNegativeDate)),
+          severity: "critical",
+        });
+      }
     } else if (crisis?.firstNegativeDate) {
       items.push({
         text: phraseFor(input.language ?? "pl", "Scenariusz bazowy jest bezpieczny, ale kryzysowy (wpływy −30%, +30 dni) schodzi poniżej zera {0}.", formatDateFor(input.language ?? "pl", crisis.firstNegativeDate)),

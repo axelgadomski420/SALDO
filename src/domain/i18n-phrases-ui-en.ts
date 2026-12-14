@@ -10,6 +10,17 @@
 import type { UiPhraseKey } from "./i18n-phrases-ui.ts";
 
 export const enUiPhrases: Record<UiPhraseKey, string> = {
+  "zdarzeń": "events",
+  "Transze grantów (środki zastrzeżone, poza gotówką swobodną)": "Grant tranches (restricted funds, outside free cash)",
+  "RED TEAM: rozbieżność w prognozie — wynik do wyjaśnienia.": "RED TEAM: discrepancy in the forecast — result needs explanation.",
+  "RED TEAM: prognoza przeliczona niezależnie — zgodna co do grosza.": "RED TEAM: forecast independently recalculated — matches to the grosz.",
+  "ŹRÓDŁA PRZEPŁYWÓW (SCENARIUSZ BAZOWY)": "FLOW SOURCES (BASE SCENARIO)",
+  "Saldo spada poniżej zera {0}; brakuje {1}.": "The balance falls below zero on {0}; {1} is missing.",
+  "LUKA PŁYNNOŚCI": "LIQUIDITY GAP",
+  "180 dni": "180 days",
+  "90 dni": "90 days",
+  "30 dni": "30 days",
+  "Horyzont prognozy": "Forecast horizon",
   "(dotacja": "(grant",
   "(doświadczenie agenta TAX)": "(TAX agent experience)",
   "(klasyfikacja wg kont: stałe 403/404/405/406/550, zmienne 330/401/500/711/731).": "(classification by account: fixed 403/404/405/406/550, variable 330/401/500/711/731).",

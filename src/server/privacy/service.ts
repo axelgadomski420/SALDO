@@ -1215,6 +1215,7 @@ async function purgeOrganization(
       "command_proposals",
       "command_tasks",
       "grant_calls",
+      "red_team_verifications",
       "learning_proposals",
       "memory_records",
       "zus_decisions",

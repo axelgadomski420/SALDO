@@ -360,6 +360,14 @@ const ORG_AREAS: readonly {
             from decision_packages where organization_id = $1 order by created_at`,
   },
   {
+    file: "data/red-team-verifications.json",
+    sql: `select id, subject_kind, subject_id, label, status, claimed_minor,
+                 recalculated_minor, difference_minor, issues, evidence,
+                 checked_by, checked_at
+            from red_team_verifications where organization_id = $1
+            order by checked_at`,
+  },
+  {
     file: "data/ngo-projects.json",
     sql: `select id, name, grantor, contract_number, period_start, period_end,
                  grant_amount_minor, own_contribution_required_minor,

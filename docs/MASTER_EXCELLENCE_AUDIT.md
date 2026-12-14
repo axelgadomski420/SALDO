@@ -219,9 +219,11 @@ rozwiązanie · zależności · test · złożoność.
 - **F-03 · P2 · AI budżet** · brak rezerwacji · przekroczenie budżetu
   przy równoległości · rezerwacja transakcyjna · migracja · test
   współbieżności · M.
-- **F-04 · P2 · RED TEAM** · martwy kod weryfikacji · deklarowana
-  niezależna weryfikacja nie działa · wpiąć w PIT/podatki/terminy ·
-  F-11 · test blokady niezgodności · M.
+- **F-04 · P2 · RED TEAM** · **NAPRAWIONE 2026-12-14** (migracja
+  0036, docs/FUTURE_ENGINE.md): niezależne przeliczenie prognozy,
+  podatków, płac, pakietów płatności, sprawozdań i zeznań rocznych
+  w produkcji, rejestr `red_team_verifications`, rozbieżność
+  blokuje zatwierdzenie (test celowo błędnego wyniku).
 - **F-05 · P2 · kontrakty agentów** · szablon, timeout nieegzekwowany
   · kontrakty per agent + enforcement · brak · test runnera · M.
 - **F-08/F-09/F-10 · P2 · profile** · budżet domowy, governance
@@ -229,9 +231,12 @@ rozwiązanie · zależności · test · złożoność.
   per profil · decyzje produktowe · e2e · L każde.
 - **F-11C · P2 · PIT** · limit ulgi na dziecko · zawyżona ulga ·
   hard-stop/override jawny · zatwierdzenie właściciela · test · S.
-- **F-13 · P2 · prognoza** · brak zobowiązań i zaliczek · fałszywe
-  poczucie płynności · wejścia z kalendarza zobowiązań · brak ·
-  test forecast · M.
+- **F-13 · P2 · prognoza** · **NAPRAWIONE 2026-12-14** (migracja
+  0036, docs/FUTURE_ENGINE.md): zobowiązania zakupowe i zaliczki
+  do dostawców, podatki VAT/PIT/CIT i ZUS z kalendarza, płace,
+  umowy/raty kredytów i leasingu, raty windykacyjne, sezonowość
+  z 12+ miesięcy, transze grantów poza gotówką swobodną,
+  horyzonty 30/90/180, luka płynności z działaniami.
 - **F-18 · P3 · workflow** · brak lease/reapera · zawieszone
   executing/running · reaper → needs_reconciliation/requeue ·
   scheduler · test recovery · M.

@@ -20,6 +20,8 @@ import type { OrganizationKind, TaxRegime } from "@/domain/organizations";
 import { seedAccounts } from "@/server/accounting/service";
 import { appendAudit } from "@/server/audit";
 import { verifySecondFactor } from "@/server/auth/account";
+import { verifyStatementBalance } from "@/domain/redteam";
+import { assertVerified, recordVerification } from "@/server/redteam/service";
 
 /**
  * SALDO FINANCIAL STATEMENTS service. Balances come only from posted
@@ -661,6 +663,23 @@ export async function approveStatement(
       `Kontrole blokujące: ${blockers.map((b) => b.label).join(", ")}. Usuń je przed zatwierdzeniem.`,
       422,
     );
+  }
+  // F-04 RED TEAM: assets = liabilities, independently checked and
+  // recorded before MFA is consumed; discrepancy blocks approval.
+  const verification = verifyStatementBalance({
+    fiscalYear: statement.fiscalYear,
+    totalAssetsMinor: statement.payload.totalAssetsMinor,
+    totalLiabilitiesMinor: statement.payload.totalLiabilitiesMinor,
+  });
+  await recordVerification(pool, {
+    organizationId, subjectId: `statement:${id}`,
+    checkedBy: userId, verification,
+  });
+  try {
+    assertVerified(verification);
+  } catch (error) {
+    throw new StatementError(
+      error instanceof Error ? error.message : "RED TEAM: rozbieżność sprawozdania.", 422);
   }
   const factor = await verifySecondFactor(pool, userId, mfaCode);
   if (!factor) {

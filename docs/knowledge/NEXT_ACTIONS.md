@@ -38,6 +38,7 @@ P3 optymalizacja (embeddingi, Redis, wydajność).
    (docs/MASTER_EXCELLENCE_AUDIT.md): naprawione F-01/CSRF/F-11A/B/
    F-06/F-07/F-17/F-16 oraz P1 F-02/API-01/FE-01/CI-01/IP-01
    (CI czeka na aktywację przez właściciela, docs/CI.md).
-   Kolejność dalej: F-13 zobowiązania w prognozie, F-04 RED TEAM
-   w obliczeniach, budżet domowy PRIVATE, governance
+   F-13 zobowiązania w prognozie i F-04 RED TEAM w obliczeniach
+   ZROBIONE 2026-12-14 (migracja 0036, docs/FUTURE_ENGINE.md).
+   Kolejność dalej: budżet domowy PRIVATE, governance
    COMPANY/FOUNDATION, staging.

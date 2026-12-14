@@ -8,6 +8,8 @@ import {
   type TaxCalculationKind,
 } from "@/server/tax/service";
 import { withApiErrors } from "@/server/apiErrors";
+import { verifyTaxCalculation } from "@/domain/redteam";
+import { recordVerification } from "@/server/redteam/service";
 
 const KINDS: readonly string[] = ["vat", "pit", "cit", "zus"];
 
@@ -41,7 +43,16 @@ export const GET = withApiErrors(async function GET(request: Request) {
       kind as TaxCalculationKind,
       period,
     );
-    return NextResponse.json(await localizePayload({ calculation }));
+    // F-04 RED TEAM: independent check of the breakdown identity and
+    // rule sources; a discrepancy marks the result for explanation.
+    const redTeam = verifyTaxCalculation(calculation);
+    await recordVerification(pool, {
+      organizationId: organizationId as string,
+      subjectId: `tax:${kind}:${period}`,
+      checkedBy: guard.user.id,
+      verification: redTeam,
+    });
+    return NextResponse.json(await localizePayload({ calculation, redTeam }));
   } catch (error) {
     return await jsonError(
       400,

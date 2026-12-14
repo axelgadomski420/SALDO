@@ -21,8 +21,12 @@ export const GET = withApiErrors(async function GET(request: Request) {
   if (!Number.isFinite(daysRaw) || daysRaw < 7 || daysRaw > 365) {
     return await jsonError(400, "Parametr days musi być liczbą od 7 do 365.");
   }
-  const { forecast } = await loadTwinBundle(pool, organizationId as string, {
-    forecastDays: Math.floor(daysRaw),
-  });
-  return NextResponse.json(await localizePayload({ forecast }));
+  const { forecast, forecastVerification } = await loadTwinBundle(
+    pool, organizationId as string, {
+      forecastDays: Math.floor(daysRaw),
+      recordVerification: true,
+      actorUserId: guard.user.id,
+    });
+  return NextResponse.json(
+    await localizePayload({ forecast, redTeam: forecastVerification }));
 });
