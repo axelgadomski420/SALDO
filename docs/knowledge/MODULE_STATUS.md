@@ -22,6 +22,10 @@ model z rejestrem decyzji migracja 0035, wrapper błędów API na 268
 handlerach, słownik EN async chunk, workflow CI w docs/CI.md do
 aktywacji, rejestr licencji), Future Engine ze zobowiązaniami
 i RED TEAM w obliczeniach (migracja 0036, docs/FUTURE_ENGINE.md),
+HOUSEHOLD budżet domowy PRIVATE (plan vs wykonanie z banku i wpisów
+ręcznych, rachunki z duplikatami, subskrypcje z kosztem rocznym,
+cele/fundusz awaryjny, zobowiązania, prognoza końca miesiąca;
+migracja 0037, docs/HOUSEHOLD.md),
 billing Stripe, RODO
 eksport/usuwanie, API publiczne i webhooki, autonomia mandatowa PCAFE.
 

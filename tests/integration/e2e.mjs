@@ -7832,6 +7832,130 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   r = await bob.request(`/api/red-team?organizationId=${orgId}`);
   expectStatus(r, 404, "red team tenant boundary");
   ok("granica tenanta RED TEAM: obcy użytkownik dostaje 404");
+
+  // HOUSEHOLD (migracja 0037): budżet domowy PRIVATE — dochód,
+  // rachunki, subskrypcja, plan vs wykonanie, duplikat, prognoza.
+  const householdMonth = new Date().toISOString().slice(0, 7);
+  const householdDay = (day) => `${householdMonth}-${String(day).padStart(2, "0")}`;
+  const renewalSoon = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10);
+  r = await alice.request("/api/household", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "plan", month: householdMonth,
+      category: "income", plannedMinor: 800000 },
+  });
+  expectStatus(r, 200, "household income plan");
+  r = await alice.request("/api/household", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "plan", month: householdMonth,
+      category: "food", plannedMinor: 100000 },
+  });
+  expectStatus(r, 200, "household food plan");
+  r = await alice.request("/api/household", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "entry", kind: "income",
+      category: "income", amountMinor: 800000, entryDate: householdDay(5),
+      title: `Wynagrodzenie E2E ${runId}` },
+  });
+  expectStatus(r, 201, "household income entry");
+  r = await alice.request("/api/household", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "entry", kind: "expense",
+      category: "food", amountMinor: 123456, entryDate: householdDay(6),
+      title: `Zakupy E2E ${runId}` },
+  });
+  expectStatus(r, 201, "household food entry");
+  r = await alice.request("/api/household", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "bill",
+      title: `Czynsz E2E ${runId}`, payee: "Wspólnota Testowa",
+      category: "housing", amountMinor: 250000,
+      nextDueDate: renewalSoon, recurrence: "monthly" },
+  });
+  expectStatus(r, 201, "household bill");
+  r = await alice.request("/api/household", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "bill",
+      title: `Czynsz E2E ${runId}`, payee: "Wspólnota Testowa",
+      category: "housing", amountMinor: 250000,
+      nextDueDate: renewalSoon, recurrence: "monthly" },
+  });
+  expectStatus(r, 409, "household duplicate bill rejected");
+  ok("HOUSEHOLD: dochód i wydatek w budżecie, duplikat rachunku odrzucony 409");
+
+  r = await alice.request("/api/household", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "subscription",
+      name: `Streaming E2E ${runId}`, amountMinor: 4999, period: "monthly",
+      nextRenewalDate: renewalSoon },
+  });
+  expectStatus(r, 201, "household subscription");
+  assert.equal(r.data.subscription.yearlyCostMinor, 59988);
+  const householdSubId = r.data.subscription.id;
+  r = await alice.request("/api/household", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "subscription-price",
+      subscriptionId: householdSubId, amountMinor: 5999 },
+  });
+  expectStatus(r, 200, "household subscription price increase");
+  assert.equal(r.data.subscription.previousAmountMinor, 4999);
+  r = await alice.request("/api/household", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "goal",
+      name: `Fundusz awaryjny E2E ${runId}`, kind: "emergency",
+      targetMinor: 900000, currentMinor: 300000 },
+  });
+  expectStatus(r, 201, "household emergency goal");
+  r = await alice.request("/api/household", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "debt",
+      name: `Kredyt E2E ${runId}`, lender: "Bank Testowy",
+      balanceMinor: 1200000, installmentMinor: 50000, dueDay: 28 },
+  });
+  expectStatus(r, 201, "household debt");
+  ok("HOUSEHOLD: subskrypcja z kosztem rocznym i podwyżką, cel awaryjny, zobowiązanie");
+
+  r = await alice.request(
+    `/api/household?organizationId=${personalOrgId}&month=${householdMonth}`);
+  expectStatus(r, 200, "household summary");
+  assert.equal(r.data.summary.incomeActualMinor >= 800000, true);
+  const householdFood = r.data.summary.categories.find((c) => c.category === "food");
+  assert.equal(householdFood.plannedMinor, 100000);
+  assert.ok(householdFood.actualMinor >= 123456);
+  assert.ok(
+    r.data.subscriptionAlerts.some((a) => a.kind === "renewal-soon"),
+    "renewal alert present",
+  );
+  assert.ok(
+    r.data.subscriptionAlerts.some((a) => a.kind === "price-increase"),
+    "price increase alert present",
+  );
+  assert.ok(
+    r.data.monthEndForecast.flows.some((f) => f.label.includes("Czynsz")),
+    "month-end forecast includes the bill",
+  );
+  assert.ok(
+    r.data.recommendations.some((rec) => rec.code === "over-plan-food"),
+    "over-plan recommendation with evidence",
+  );
+  ok("HOUSEHOLD: plan vs wykonanie, alert odnowienia i podwyżki, prognoza końca miesiąca Future Engine");
+
+  r = await alice.request("/api/household", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "import-bank", month: householdMonth },
+  });
+  expectStatus(r, 200, "household bank import idempotent");
+  const householdImportedFirst = r.data.imported;
+  r = await alice.request("/api/household", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "import-bank", month: householdMonth },
+  });
+  expectStatus(r, 200, "household bank import repeat");
+  assert.equal(r.data.imported, 0, "second bank import imports nothing twice");
+  ok(`HOUSEHOLD: import transakcji bankowych idempotentny (pierwszy ${householdImportedFirst}, powtórka 0)`);
+
+  r = await bob.request(`/api/household?organizationId=${personalOrgId}`);
+  expectStatus(r, 404, "household tenant boundary");
+  ok("granica tenanta HOUSEHOLD: obcy użytkownik dostaje 404");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

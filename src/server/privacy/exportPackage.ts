@@ -1047,6 +1047,60 @@ const ORG_AREAS: readonly {
            order by due_date`,
   },
   {
+    file: "data/household-budget-plans.json",
+    sql: `select id, month::text as month, category, planned_minor,
+                 created_at, updated_at
+            from household_budget_plans where organization_id = $1
+           order by month, category`,
+  },
+  {
+    file: "data/household-entries.json",
+    sql: `select id, kind, category, amount_minor, currency,
+                 entry_date::text as entry_date, title, source,
+                 bank_transaction_id, document_id, category_source,
+                 created_at, updated_at
+            from household_entries where organization_id = $1
+           order by entry_date`,
+  },
+  {
+    file: "data/household-category-rules.json",
+    sql: `select id, match_value, category, evidence_count,
+                 created_at, updated_at
+            from household_category_rules where organization_id = $1
+           order by match_value`,
+  },
+  {
+    file: "data/household-bills.json",
+    sql: `select id, title, payee, category, amount_minor, currency,
+                 next_due_date::text as next_due_date, recurrence, active,
+                 last_paid_date::text as last_paid_date, created_at, updated_at
+            from household_bills where organization_id = $1
+           order by next_due_date`,
+  },
+  {
+    file: "data/household-subscriptions.json",
+    sql: `select id, name, amount_minor, previous_amount_minor, currency,
+                 period, next_renewal_date::text as next_renewal_date, status,
+                 created_at, updated_at
+            from household_subscriptions where organization_id = $1
+           order by next_renewal_date`,
+  },
+  {
+    file: "data/household-goals.json",
+    sql: `select id, name, kind, target_minor, current_minor, currency,
+                 deadline::text as deadline, created_at, updated_at
+            from household_goals where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/household-debts.json",
+    sql: `select id, name, lender, balance_minor, installment_minor, currency,
+                 due_day, interest_rate_bps, end_date::text as end_date, status,
+                 created_at, updated_at
+            from household_debts where organization_id = $1
+           order by created_at`,
+  },
+  {
     file: "data/sign-envelopes.json",
     sql: `select id, contract_id, case_id, provider, provider_document_id,
                  level, status,

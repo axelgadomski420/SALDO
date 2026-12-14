@@ -450,3 +450,13 @@ w docs/I18N_CURRENCIES.md).
       umowami/ratami, sezonowością i luką płynności (F-13); RED TEAM
       przelicza prognozę, podatki, płace, pakiety, sprawozdania i
       zeznania, rejestr weryfikacji, blokada rozbieżności (F-04)
+- [x] HOUSEHOLD budżet domowy PRIVATE (2026-12-14, migracja 0037,
+      `docs/HOUSEHOLD.md`): plan vs wykonanie z transakcji bankowych
+      (import idempotentny, kategoryzacja ucząca się z korekt) i
+      wpisów ręcznych z dowodem, rachunki cykliczne z wykrywaniem
+      duplikatów, subskrypcje z kosztem rocznym i alertami
+      odnowienia/podwyżki, cele i fundusz awaryjny w miesiącach
+      wydatków, zobowiązania kredytowe, stopa oszczędzania,
+      anomalie i rekomendacje z dowodami, prognoza końca miesiąca
+      Future Engine, ustalenia CFO/FUTURE w briefingu, UI
+      `/household` PL/EN

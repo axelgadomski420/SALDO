@@ -19,6 +19,11 @@ import type { OrganizationKind } from "./organizations.ts";
 import { scoutFindings, type ScoutSignal } from "./scout.ts";
 import { diffDays, type DigitalTwin, type TwinTransactionInput } from "./twin.ts";
 import { brainFindings, type BrainContext } from "./brain.ts";
+import type {
+  HouseholdAnomaly,
+  HouseholdRecommendation,
+  SubscriptionAlert,
+} from "./household.ts";
 
 export type AgentId =
   | "cfo"
@@ -266,6 +271,28 @@ export interface AgentExtras {
   readonly banking?: BankingAgentContext;
   /** SALDO BRAIN contexts (Etap C); absent in pure-domain tests. */
   readonly brain?: BrainContext;
+  /** Household budget context (PRIVATE); absent without household data. */
+  readonly household?: HouseholdAgentContext;
+}
+
+export interface HouseholdAgentContext {
+  readonly month: string;
+  readonly balanceActualMinor: number;
+  readonly incomeActualMinor: number;
+  readonly expenseActualMinor: number;
+  readonly savingsRatePercent: number | null;
+  readonly emergencyMonths: number | null;
+  readonly subscriptionAlerts: readonly SubscriptionAlert[];
+  readonly anomalies: readonly HouseholdAnomaly[];
+  readonly recommendations: readonly HouseholdRecommendation[];
+  readonly monthEndBaseMinor: number;
+  readonly monthEndFirstNegativeDate: string | null;
+  readonly overdueBills: readonly {
+    id: string;
+    title: string;
+    amountMinor: number;
+    nextDueDate: string;
+  }[];
 }
 
 export interface BankingAgentContext {
@@ -681,6 +708,88 @@ export function cfoFindings(
     }
   }
 
+  return findings;
+}
+
+/** CFO/FUTURE household findings (PRIVATE budget, deterministic). */
+export function householdFindings(extras: AgentExtras): FindingDraft[] {
+  const household = extras.household;
+  if (!household) return [];
+  const findings: FindingDraft[] = [];
+  if (household.incomeActualMinor > 0 && household.balanceActualMinor < 0) {
+    findings.push({
+      agentId: "cfo",
+      type: "household-negative-balance",
+      severity: "warning",
+      title: "Budżet domowy: wydatki przekraczają dochody",
+      description: `W miesiącu ${household.month} dochody ${zl(household.incomeActualMinor)}, wydatki ${zl(household.expenseActualMinor)}, saldo ${zl(household.balanceActualMinor)}.`,
+      evidence: [{ kind: "forecast", id: "household", label: `Budżet domowy ${household.month}` }],
+      recommendation: "Ogranicz wydatki zmienne albo przesuń płatności, aby zamknąć miesiąc bez deficytu.",
+      dedupeKey: `cfo:household-negative:${household.month}`,
+    });
+  }
+  for (const alert of household.subscriptionAlerts) {
+    findings.push({
+      agentId: "cfo",
+      type: alert.kind === "price-increase" ? "household-subscription-increase" : "household-subscription-renewal",
+      severity: "warning",
+      title: alert.kind === "price-increase"
+        ? `Podwyżka subskrypcji: ${alert.name}`
+        : `Odnowienie subskrypcji: ${alert.name}`,
+      description: alert.detailPl,
+      evidence: [{ kind: "forecast", id: alert.subscriptionId, label: alert.name }],
+      recommendation: "Zdecyduj przed odnowieniem, czy subskrypcja jest nadal potrzebna.",
+      dedupeKey: `cfo:household-subscription:${alert.subscriptionId}:${alert.kind}`,
+    });
+  }
+  for (const anomaly of household.anomalies) {
+    findings.push({
+      agentId: "cfo",
+      type: "household-expense-anomaly",
+      severity: "warning",
+      title: `Anomalia wydatków domowych: ${anomaly.labelPl}`,
+      description: anomaly.detailPl,
+      evidence: [{ kind: "forecast", id: "household", label: `Budżet domowy ${household.month}` }],
+      recommendation: "Sprawdź, czy wzrost jest jednorazowy; jeśli tak, nie zmieniaj planu.",
+      dedupeKey: `cfo:household-anomaly:${anomaly.category}:${household.month}`,
+    });
+  }
+  if (household.emergencyMonths !== null && household.emergencyMonths < 3) {
+    findings.push({
+      agentId: "cfo",
+      type: "household-emergency-fund-low",
+      severity: "warning",
+      title: "Fundusz awaryjny poniżej 3 miesięcy wydatków",
+      description: `Fundusz awaryjny pokrywa ${household.emergencyMonths} mies. przeciętnych wydatków domowych.`,
+      evidence: [{ kind: "forecast", id: "household", label: "Fundusz awaryjny" }],
+      recommendation: "Buduj fundusz awaryjny do 3–6 miesięcy wydatków przed dodatkowymi celami.",
+      dedupeKey: "cfo:household-emergency-fund",
+    });
+  }
+  for (const bill of household.overdueBills) {
+    findings.push({
+      agentId: "future",
+      type: "household-bill-overdue",
+      severity: "warning",
+      title: `Rachunek po terminie: ${bill.title}`,
+      description: `Rachunek ${bill.title} ${zl(bill.amountMinor)} miał termin ${bill.nextDueDate} i nie został oznaczony jako opłacony.`,
+      evidence: [{ kind: "forecast", id: bill.id, label: bill.title }],
+      recommendation: "Opłać rachunek albo oznacz go jako opłacony w budżecie domowym.",
+      dedupeKey: `future:household-bill:${bill.id}:${bill.nextDueDate}`,
+    });
+  }
+  if (household.monthEndFirstNegativeDate) {
+    findings.push({
+      agentId: "future",
+      type: "household-month-end-negative",
+      severity: "critical",
+      title: "Prognoza budżetu domowego: saldo poniżej zera przed końcem miesiąca",
+      description: `Future Engine: po rachunkach, subskrypcjach i ratach saldo spada poniżej zera ${household.monthEndFirstNegativeDate}; prognoza końca miesiąca ${zl(household.monthEndBaseMinor)}.`,
+      evidence: [{ kind: "forecast", id: "household", label: `Budżet domowy ${household.month}` }],
+      recommendation: "Przesuń wydatki, przyspiesz wpływy albo wykorzystaj fundusz awaryjny świadomie, z planem odbudowy.",
+      dedupeKey: `future:household-month-end:${household.month}`,
+    });
+  }
   return findings;
 }
 
@@ -1911,10 +2020,14 @@ export function runAgentRules(
     case "cfo":
       return [
         ...cfoFindings(twin, extras),
+        ...householdFindings(extras).filter((f) => f.agentId === "cfo"),
         ...collectionsFindings(extras).filter((f) => f.agentId === "cfo"),
       ];
     case "future":
-      return futureFindings(twin, forecast);
+      return [
+        ...futureFindings(twin, forecast),
+        ...householdFindings(extras).filter((f) => f.agentId === "future"),
+      ];
     case "guardian":
       return [...guardianFindings(twin, extras), ...crmFindings(extras).filter((f) => f.agentId === "guardian"), ...collectionsFindings(extras).filter((f) => f.agentId === "guardian")];
     case "tax":

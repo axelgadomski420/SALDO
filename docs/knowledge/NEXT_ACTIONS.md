@@ -40,5 +40,6 @@ P3 optymalizacja (embeddingi, Redis, wydajność).
    (CI czeka na aktywację przez właściciela, docs/CI.md).
    F-13 zobowiązania w prognozie i F-04 RED TEAM w obliczeniach
    ZROBIONE 2026-12-14 (migracja 0036, docs/FUTURE_ENGINE.md).
-   Kolejność dalej: budżet domowy PRIVATE, governance
-   COMPANY/FOUNDATION, staging.
+   Budżet domowy PRIVATE ZROBIONY 2026-12-14 (migracja 0037,
+   docs/HOUSEHOLD.md). Kolejność dalej: governance
+   COMPANY/FOUNDATION, budżetowanie i kontroling, staging.
