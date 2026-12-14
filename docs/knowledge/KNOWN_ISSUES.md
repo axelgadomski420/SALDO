@@ -25,3 +25,8 @@ Wersja: 2026-12-14.
   boundaries, brak testów obciążeniowych. Naprawione w audycie:
   F-01 floor poufności AI, CSRF Origin, F-11A/B PIT, F-06
   harmonogram agentów, F-07 AI poza transakcją, F-17 blocked→planned.
+- Audyt obszarowy: SEC-02 cross-tenant FK, DB-01 brak RLS/composite
+  FK, SEC-04/05 SSRF e-commerce i rate limiting, IDEM-01/02, BILL-02,
+  FE-01 słownik i18n 480 KB w kliencie, CI-01, TEST-01, API-01,
+  IP-01 licencje LGPL sharp. Naprawione: SEC-01 push SSRF, BILL-01
+  checkout idempotency, SEC-03 APP_BASE_URL, SEC-09 CSV injection.

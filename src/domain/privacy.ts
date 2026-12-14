@@ -209,7 +209,10 @@ export function exportContainsSecret(serialized: string): boolean {
 
 export function csvCell(value: unknown): string {
   if (value === null || value === undefined) return "";
-  const text = value instanceof Date ? value.toISOString() : String(value);
+  const raw = value instanceof Date ? value.toISOString() : String(value);
+  // CSV formula injection (audit SEC-09): neutralize cells Excel would
+  // execute as formulas when an accountant opens the export.
+  const text = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return /[";\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

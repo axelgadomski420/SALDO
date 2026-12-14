@@ -59,21 +59,27 @@ export async function POST(request: Request) {
   const body = await readJsonBody(request);
   let subscription;
   try {
-    subscription = validatePushSubscription(body);
+    subscription = validatePushSubscription(body, {
+      allowLoopback: process.env.SALDO_PUSH_ALLOW_LOOPBACK === "true",
+    });
   } catch {
     return await jsonError(400, "Nieprawidłowa subskrypcja powiadomień.", {
       code: "push.invalidSubscription",
     });
   }
-  await pool.query(
+  // Ownership: an endpoint already registered to another user is never
+  // reassigned (audit SEC-01) — the conflict update only fires for the
+  // same owner, and a foreign endpoint yields 409 below.
+  const { rows: savedRows } = await pool.query(
     `insert into push_subscriptions (user_id, endpoint, p256dh, auth, user_agent)
      values ($1, $2, $3, $4, $5)
      on conflict (endpoint) do update
-       set user_id = excluded.user_id,
-           p256dh = excluded.p256dh,
+       set p256dh = excluded.p256dh,
            auth = excluded.auth,
            user_agent = excluded.user_agent,
-           last_seen_at = now()`,
+           last_seen_at = now()
+       where push_subscriptions.user_id = excluded.user_id
+     returning id`,
     [
       user.id,
       subscription.endpoint,
@@ -82,6 +88,11 @@ export async function POST(request: Request) {
       request.headers.get("user-agent")?.slice(0, 300) ?? null,
     ],
   );
+  if (savedRows.length === 0) {
+    return await jsonError(409, "Ten endpoint powiadomień należy do innego użytkownika.", {
+      code: "push.endpointOwnedByAnotherUser",
+    });
+  }
   return NextResponse.json(
     await localizePayload({ saved: true, message: "Subskrypcja powiadomień zapisana." }),
     { status: 201 },

@@ -206,14 +206,39 @@ test("validatePushSubscription accepts browser shape and normalizes", () => {
     p256dh: keys.publicKey,
     auth,
   });
-  // http is allowed only for localhost (local development/tests).
-  assert.ok(
-    validatePushSubscription({
-      endpoint: "http://localhost:3000/push",
-      p256dh: keys.publicKey,
-      auth,
-    }),
+  // Audit SEC-01: loopback/private endpoints are SSRF and rejected by
+  // default; only an explicit dev opt-in allows localhost.
+  assert.throws(
+    () =>
+      validatePushSubscription({
+        endpoint: "http://localhost:3000/push",
+        p256dh: keys.publicKey,
+        auth,
+      }),
+    /SSRF/,
   );
+  assert.ok(
+    validatePushSubscription(
+      {
+        endpoint: "http://localhost:3000/push",
+        p256dh: keys.publicKey,
+        auth,
+      },
+      { allowLoopback: true },
+    ),
+  );
+  for (const endpoint of [
+    "https://127.0.0.1/push",
+    "https://169.254.169.254/latest/meta-data",
+    "https://10.0.0.5/push",
+    "https://push.example.com:8443/push",
+  ]) {
+    assert.throws(
+      () => validatePushSubscription({ endpoint, p256dh: keys.publicKey, auth }),
+      /SSRF/,
+      endpoint,
+    );
+  }
 });
 
 test("validatePushSubscription rejects invalid subscriptions in Polish", () => {

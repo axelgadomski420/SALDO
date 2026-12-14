@@ -176,7 +176,10 @@ export async function sendPushToUser(
 
   for (const subscription of subscriptions) {
     try {
-      const valid = validatePushSubscription(subscription);
+      const valid = validatePushSubscription(subscription, {
+        allowLoopback:
+          (deps.env ?? process.env).SALDO_PUSH_ALLOW_LOOPBACK === "true",
+      });
       const { body } = encryptPushPayload({
         payload: plaintext,
         p256dh: valid.p256dh,
@@ -184,6 +187,8 @@ export async function sendPushToUser(
       });
       const response = await fetchFn(valid.endpoint, {
         method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(10_000),
         headers: {
           Authorization: vapidAuthorization({
             endpoint: valid.endpoint,

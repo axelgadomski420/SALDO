@@ -1,3 +1,4 @@
+import { validateWebhookUrl } from "../../domain/publicApi.ts";
 import {
   createCipheriv,
   createECDH,
@@ -250,6 +251,7 @@ export interface PushSubscriptionInput {
  */
 export function validatePushSubscription(
   input: unknown,
+  options: { allowLoopback?: boolean } = {},
 ): PushSubscriptionInput {
   if (typeof input !== "object" || input === null) {
     throw new Error("Subskrypcja push musi być obiektem.");
@@ -270,12 +272,22 @@ export function validatePushSubscription(
   } catch {
     throw new Error("Adres endpoint subskrypcji push nie jest poprawnym URL.");
   }
+  // SSRF guard (audit SEC-01): the server POSTs to this endpoint, so it
+  // must be a public https URL on port 443 — same rules as outbound
+  // webhooks. Loopback is allowed only with an explicit operator opt-in
+  // for local development (SALDO_PUSH_ALLOW_LOOPBACK=true), never by
+  // default in any environment.
   const isLocalhost =
     url.hostname === "localhost" || url.hostname === "127.0.0.1";
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocalhost)) {
-    throw new Error(
-      "Adres endpoint subskrypcji push musi używać HTTPS (HTTP dozwolone tylko dla localhost).",
-    );
+  if (options.allowLoopback && isLocalhost) {
+    // explicit dev opt-in
+  } else {
+    const verdict = validateWebhookUrl(endpoint);
+    if (!verdict.ok) {
+      throw new Error(
+        "Adres endpoint subskrypcji push musi być publicznym adresem HTTPS na porcie 443 (blokada SSRF).",
+      );
+    }
   }
 
   const p256dh = keys.p256dh;

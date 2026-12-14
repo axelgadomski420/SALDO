@@ -347,3 +347,19 @@ export function signStripeWebhookForTest(
     .digest("hex");
   return `t=${timestampSeconds},v1=${signature}`;
 }
+
+/**
+ * Deterministic Stripe idempotency key for checkout (audit BILL-01):
+ * parallel/duplicate checkout calls for the same organization and plan
+ * on the same UTC day reuse one Checkout Session instead of creating
+ * two live subscriptions. A fresh attempt the next day gets a new key.
+ */
+export function checkoutIdempotencyKey(
+  organizationId: string,
+  planId: string,
+  priceVersion: string,
+  now: Date = new Date(),
+): string {
+  const day = now.toISOString().slice(0, 10);
+  return `saldo-checkout-${organizationId}-${planId}-${priceVersion}-${day}`;
+}

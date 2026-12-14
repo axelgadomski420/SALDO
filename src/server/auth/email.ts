@@ -47,9 +47,15 @@ export function appBaseUrl(
     try {
       return new URL(configured).origin;
     } catch {
-      // Invalid APP_BASE_URL: fall through to the request origin rather
-      // than emailing a broken link.
+      // Invalid APP_BASE_URL: in production fail closed (audit SEC-03) —
+      // deriving the origin of emailed one-time-token links from the
+      // Host header lets an attacker poison reset/invite links.
+      if (env.NODE_ENV === "production") {
+        throw new Error("APP_BASE_URL jest nieprawidłowe; linki email wymagają poprawnej konfiguracji.");
+      }
     }
+  } else if (env.NODE_ENV === "production") {
+    throw new Error("Brak APP_BASE_URL; linki email wymagają jawnej konfiguracji w produkcji.");
   }
   return new URL(request.url).origin;
 }

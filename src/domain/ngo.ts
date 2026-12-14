@@ -698,7 +698,8 @@ function csvAmount(minor: number): string {
 }
 
 function csvCell(value: string): string {
-  return /[";\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  const text = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /** Semicolon CSV with decimal commas, matching Polish Excel conventions. */

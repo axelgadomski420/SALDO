@@ -266,3 +266,50 @@ Stripe test, weryfikacji prawnej dokumentów i szablonów. Kod,
 testy i uczciwość statusów są na poziomie umożliwiającym pilot
 1–3 firm; ryzyka P1 z audytu naprawione lub jawnie przypisane
 decyzji właściciela (F-02).
+
+## Uzupełnienie: audyty obszarowe (bezpieczeństwo/backend/DB, frontend/testy/IP)
+
+Trzy równoległe audyty read-only dostarczyły dodatkowych znalezisk;
+najważniejsze naprawiono w drugiej partii tego przyrostu:
+
+- **SEC-01 · P1 · SSRF przez endpoint Web Push — NAPRAWIONE.**
+  Walidacja przyjmowała dowolny https i http://localhost w każdym
+  środowisku, wysyłka bez timeoutu/redirect guard, a upsert pozwalał
+  przejąć cudzy endpoint. Teraz: publiczny https port 443 (reguły
+  webhooków), loopback tylko za jawnym `SALDO_PUSH_ALLOW_LOOPBACK`,
+  `redirect:"error"`, timeout 10 s, endpoint innego użytkownika → 409.
+- **BILL-01 · P1 · podwójna subskrypcja Stripe przy równoległym
+  checkout — NAPRAWIONE.** Losowy klucz idempotencji zastąpiony
+  deterministycznym per organizacja+plan+wersja cennika+dzień UTC.
+- **SEC-03 · P2 · host poisoning linków email — NAPRAWIONE.**
+  Produkcja bez poprawnego `APP_BASE_URL` fail-closed zamiast origin
+  z nagłówka Host.
+- **SEC-09 · P3 · CSV formula injection — NAPRAWIONE** w obu
+  eksporterach CSV (prefix `'` dla `= + - @`).
+- **SEC-06 CSRF** potwierdzone niezależnie — naprawione w partii 1.
+
+Pozostałe znaleziska obszarowe (backlog, dowody w raportach audytów):
+SEC-02 cross-tenant FK bez sprawdzenia organizacji (parentContractId,
+mailbox documentId/caseId, SMS notificationId; P2), DB-01 brak RLS i
+composite FK — izolacja tylko aplikacyjna (P2), SEC-04 SSRF e-commerce
+fail-open DNS + rebinding (P2), SEC-05 rate limiting wąski zakres i
+pułapka wspólnego IP bez TRUST_PROXY (P2), IDEM-01 idempotencja
+public API check→execute→insert (P2), IDEM-02 podwójna wysyłka
+mailbox bez claim (P2), BILL-02 webhooki Stripe out-of-order (P2),
+SEC-07 limity ciała omijane chunked w webhookach/multipart (P3),
+AUTH-01 sesje 30 dni bez idle timeout domyślnie, scrypt N=16384 (P3),
+WH-01/02 replay webhooków Salt Edge/sklepów i współbieżne duplikaty
+AutoSignly/JustSend (P3), DB-02 brakujące indeksy org/FK (23 tabele,
+P3), PERF-01 N+1 CRM/assets (P3).
+Frontend/testy/IP: FE-01 słownik i18n PL+EN 480 KB w każdym kliencie
+(P1), CI-01 ci.yml lokalny, test przed install, bez e2e/a11y (P1),
+TEST-01 warstwa serwisów bez unit testów, jeden monolityczny e2e (P1),
+API-01 72 handlery bez obsługi błędów (P1), IP-01 rejestr licencji
+brak — 14 pakietów LGPL-3.0 (sharp/libvips) nieuwzględnionych w
+OWNERSHIP_IP, brak LICENSE (P1), FE-02 fałszywe puste stany przed
+fetch (P2), FE-03 parsowanie kwot zamienia „1 000,50” w 0 zł po cichu
+(P2), FE-04 duplikacja fetchJson ×37 (P2), FE-05 brak app shell (P2),
+A11Y-01 audyt a11y to wąski regex (P2), I18N-01 skaner ma false
+negatives (P2), ARCH-01 cykle importów 7 serwisów (P2), PERF-01
+lokalizacja EN regex ~700 szablonów/string (P2), DEP-01 typy
+nodemailer 2 majory w tyle (P2).

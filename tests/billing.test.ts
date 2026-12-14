@@ -305,3 +305,12 @@ test("rate limits cover billing and webhook probing", () => {
   assert.ok(rateLimitRulesFor("/api/billing/checkout", "POST").length > 0);
   assert.equal(rateLimitRulesFor("/api/billing", "GET").length, 0);
 });
+
+test("audit BILL-01: checkout idempotency key is deterministic per org/plan/day", async () => {
+  const { checkoutIdempotencyKey } = await import("../src/domain/billing.ts");
+  const a = checkoutIdempotencyKey("org-1", "jdg-pro", "2026-12-14-v3", new Date("2026-12-14T10:00:00Z"));
+  const b = checkoutIdempotencyKey("org-1", "jdg-pro", "2026-12-14-v3", new Date("2026-12-14T22:00:00Z"));
+  const nextDay = checkoutIdempotencyKey("org-1", "jdg-pro", "2026-12-14-v3", new Date("2026-12-15T10:00:00Z"));
+  assert.equal(a, b);
+  assert.notEqual(a, nextDay);
+});

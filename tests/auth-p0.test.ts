@@ -166,3 +166,18 @@ test("rate limits cover resend, token confirm and sensitive auth actions", () =>
   assert.ok(rateLimitRulesFor("/api/auth/mfa/enroll/confirm", "POST").length > 0);
   assert.deepEqual(rateLimitRulesFor("/api/auth/security", "GET"), []);
 });
+
+test("audit SEC-03: production emailed-link origin fails closed without APP_BASE_URL", async () => {
+  const { appBaseUrl } = await import("../src/server/auth/email.ts");
+  const req = new Request("https://attacker.example/reset");
+  assert.throws(() => appBaseUrl(req, { NODE_ENV: "production" } as NodeJS.ProcessEnv), /APP_BASE_URL/);
+  assert.throws(
+    () => appBaseUrl(req, { NODE_ENV: "production", APP_BASE_URL: "not a url" } as NodeJS.ProcessEnv),
+    /APP_BASE_URL/,
+  );
+  assert.equal(
+    appBaseUrl(req, { NODE_ENV: "production", APP_BASE_URL: "https://saldo.example/app" } as NodeJS.ProcessEnv),
+    "https://saldo.example",
+  );
+  assert.equal(appBaseUrl(req, {} as NodeJS.ProcessEnv), "https://attacker.example");
+});

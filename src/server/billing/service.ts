@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
   billingConfig,
+  checkoutIdempotencyKey,
   evaluateBillingAccess,
   grossMinorForNet,
   isSubscriptionStatus,
@@ -400,7 +401,7 @@ export async function createCheckoutSession(
       success_url: `${input.baseUrl}/billing?checkout=success`,
       cancel_url: `${input.baseUrl}/billing?checkout=cancelled`,
     },
-    `saldo-checkout-${organization.id}-${randomUUID()}`,
+    checkoutIdempotencyKey(organization.id, plan.id, plan.priceVersion),
   );
 
   const client = await pool.connect();

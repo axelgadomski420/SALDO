@@ -255,3 +255,12 @@ test("legal templates are marked drafts and docs/legal copies match", async () =
     assert.ok(file.includes("[PODMIOT") || doc.kind === "cookies");
   }
 });
+
+test("audit SEC-09: CSV formula injection neutralized", () => {
+  const csv = toCsv(["name"], [["=2+2"], ["+cmd"], ["@SUM(A1)"], ["-1"], ["normal"]]);
+  assert.ok(csv.includes("'=2+2"));
+  assert.ok(csv.includes("'+cmd"));
+  assert.ok(csv.includes("'@SUM(A1)"));
+  assert.ok(csv.includes("'-1"));
+  assert.ok(csv.includes("normal"));
+});
