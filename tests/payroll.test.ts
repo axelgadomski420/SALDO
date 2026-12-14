@@ -214,7 +214,7 @@ test("payroll: calendar generates payer obligations only for payers", () => {
 });
 
 test("payroll: agent HR/PAYROLL findings and forecast outflows", () => {
-  assert.equal(AGENTS.length, 15);
+  assert.equal(AGENTS.length, 21);
   assert.ok(AGENTS.some((a) => a.id === "payroll"));
   const twin = { asOf: "2026-12-13" } as never;
   const findings = payrollFindings(twin, {

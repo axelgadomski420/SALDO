@@ -371,8 +371,8 @@ test("legal findings: due soon, overdue, upcoming change", () => {
   );
 });
 
-test("collective: 15 agents, scout/legal rules run, CEO conflict scout vs future", () => {
-  assert.equal(AGENTS.length, 15);
+test("collective: 21 agents, scout/legal rules run, CEO conflict scout vs future", () => {
+  assert.equal(AGENTS.length, 21);
   assert.ok(AGENTS.some((a) => a.id === "scout"));
   assert.ok(AGENTS.some((a) => a.id === "legal"));
   assert.equal(can("viewer", "legal:read"), true);

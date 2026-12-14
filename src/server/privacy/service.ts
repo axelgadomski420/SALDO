@@ -1200,6 +1200,7 @@ async function purgeOrganization(
       "notification_preferences",
       "command_proposals",
       "command_tasks",
+      "grant_calls",
       "learning_proposals",
       "memory_records",
       "zus_decisions",

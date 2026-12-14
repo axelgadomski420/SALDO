@@ -406,8 +406,11 @@ w docs/I18N_CURRENCIES.md).
       profili i izolacją, poziomy autonomii LEVEL 0–5 z kill
       switchem i odwoływaniem mandatów, centrum powiadomień
       (deduplikacja/cooldown/cisza nocna, SMS nieskonfigurowany)
-- [ ] Etap C inteligencja: agenci MEMORY/EXPERIENCE/GOVERNMENT,
-      RED TEAM, Future obywatela
+- [x] Etap C inteligencja (migracja 0031, `docs/SALDO_BRAIN.md`):
+      kolektyw 21 agentów z kontraktami walidowanymi przy
+      przebiegu, MEMORY/GOVERNMENT/DOCUMENT/PAYMENT/SUPPLIER/GRANT,
+      RED TEAM niezależne przeliczenie, GUARDIAN bramki,
+      konflikty CEO nowych agentów, kompetencje uczenia
 - [ ] Etap D integracje: AutoSignly SIGN, JustSend SMS, CEIDG/KRS,
       e-Deklaracje/JPK bramka, e-Doręczenia/Poczta po umowach
 - [ ] Etap E autonomia i skalowanie: staging UE, CI, pilot, DR

@@ -6,9 +6,11 @@ Wersja: 2026-12-14. Kolejność wg promptu 3.0 Część XIV.
    ekranem po zalogowaniu, dashboardy czterech profili z
    przełącznikiem i izolacją, poziomy autonomii LEVEL 0–5 z kill
    switchem, centrum powiadomień (docs/COMMAND_CENTER.md).
-2. Etap C (inteligencja): agenci MEMORY/EXPERIENCE/GOVERNMENT/
-   DOCUMENT/PAYMENT/SUPPLIER/GRANT wg kontraktów, RED TEAM
-   niezależna weryfikacja, Future 4 scenariusze dla obywatela.
+2. Etap C (inteligencja) ZROBIONY 2026-12-14: kolektyw 21 agentów
+   z kontraktami, MEMORY/GOVERNMENT/DOCUMENT/PAYMENT/SUPPLIER/GRANT,
+   RED TEAM niezależna weryfikacja, GUARDIAN bramki
+   (docs/SALDO_BRAIN.md). Future 4 scenariusze dla obywatela jako
+   dalsze rozszerzenie.
 3. Etap D (integracje): adapter AutoSignly SIGN, adapter JustSend
    SMS, CEIDG/KRS odczyt, bramka e-Deklaracje/JPK, e-Doręczenia i
    Poczta po umowach, KSeF na tokenie testowym.

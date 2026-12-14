@@ -18,6 +18,7 @@ import {
 import type { OrganizationKind } from "./organizations.ts";
 import { scoutFindings, type ScoutSignal } from "./scout.ts";
 import { diffDays, type DigitalTwin, type TwinTransactionInput } from "./twin.ts";
+import { brainFindings, type BrainContext } from "./brain.ts";
 
 export type AgentId =
   | "cfo"
@@ -34,7 +35,13 @@ export type AgentId =
   | "operator"
   | "learning"
   | "payroll"
-  | "banking";
+  | "banking"
+  | "memory"
+  | "government"
+  | "document"
+  | "payment"
+  | "supplier"
+  | "grant";
 
 export interface AgentDefinition {
   readonly id: AgentId;
@@ -129,6 +136,42 @@ export const AGENTS: readonly AgentDefinition[] = [
     tools: ["bank-connections", "bank-transactions", "bank-accounts", "transaction-matches"],
   },
   {
+    id: "memory",
+    name: "SALDO MEMORY",
+    responsibility: "Pamięć projektu: konflikty decyzji, nieaktualne i niezweryfikowane informacje, propozycje aktualizacji — bez zapisywania hipotez jako faktów",
+    tools: ["memory-records", "decision-registry"],
+  },
+  {
+    id: "government",
+    name: "SALDO GOVERNMENT",
+    responsibility: "Sprawy urzędowe: właściwy organ, terminy odwołań, brakujące dokumenty i zablokowane kroki — przygotowuje, nie składa samodzielnie",
+    tools: ["cases", "case-deadlines", "case-checklist"],
+  },
+  {
+    id: "document",
+    name: "SALDO DOCUMENT",
+    responsibility: "Dokumenty: klasyfikacja, kompletność ekstrakcji, możliwe duplikaty i wygasające dokumenty/umowy",
+    tools: ["documents", "document-extractions", "evidence-id"],
+  },
+  {
+    id: "payment",
+    name: "SALDO PAYMENT",
+    responsibility: "Przygotowanie płatności: odbiorca, kwota, tytuł, blokada duplikatów i limitów, pakiet do akceptacji człowieka — nigdy nie wykonuje przelewu",
+    tools: ["payment-packages", "purchase-invoices", "bank-transactions"],
+  },
+  {
+    id: "supplier",
+    name: "SALDO SUPPLIER",
+    responsibility: "Dostawcy: rosnące zakupy, koncentracja, wygasające umowy i alternatywy z kartoteki kontrahentów",
+    tools: ["counterparties", "purchase-invoices", "contracts"],
+  },
+  {
+    id: "grant",
+    name: "SALDO GRANT",
+    responsibility: "Granty: ręcznie dodane nabory z regulaminem, kwalifikowalność, tempo wydatkowania i terminy rozliczeń — bez wymyślania konkursów",
+    tools: ["grant-projects", "grant-calls", "grant-deadlines", "grant-firewall"],
+  },
+  {
     id: "ceo",
     name: "SALDO CEO",
     responsibility: "Koordynator kolektywu: deduplikacja ustaleń, konflikty między agentami, Top 3 priorytety i pakiety decyzyjne dla człowieka",
@@ -164,7 +207,11 @@ export interface FindingEvidence {
     | "sales-offer"
     | "sales-order"
     | "bank-connection"
-    | "bank-account";
+    | "bank-account"
+    | "memory-record"
+    | "case"
+    | "payment-package"
+    | "grant-call";
   readonly id: string;
   readonly label: string;
 }
@@ -216,6 +263,8 @@ export interface AgentExtras {
   readonly sales?: SalesAgentContext;
   /** Banking connections/anomalies context; absent in pure-domain tests. */
   readonly banking?: BankingAgentContext;
+  /** SALDO BRAIN contexts (Etap C); absent in pure-domain tests. */
+  readonly brain?: BrainContext;
 }
 
 export interface BankingAgentContext {
@@ -1876,6 +1925,13 @@ export function runAgentRules(
       return payrollFindings(twin, extras);
     case "banking":
       return bankingFindings(extras);
+    case "memory":
+    case "government":
+    case "document":
+    case "payment":
+    case "supplier":
+    case "grant":
+      return extras.brain ? brainFindings(agentId, extras.brain) : [];
     case "legal":
       return extras.legal
         ? legalFindings({

@@ -25,3 +25,8 @@ Wersja: 2026-12-14.
   rozpoznanie intencji jest deterministyczne z dowodami, a kill
   switch i poziom autonomii bramkują przygotowanie i wykonanie
   niezależnie od siebie.
+
+- Etap C: nowy agent wymaga jednocześnie definicji, kontraktu,
+  kontekstu z bazy, kompetencji uczenia, tematu CEO i ograniczeń
+  CHECK w migracji — pominięcie jednego miejsca daje agenta, który
+  istnieje w UI, ale nie działa albo nie uczy się.

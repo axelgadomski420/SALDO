@@ -4881,6 +4881,13 @@ export const plPhrases = {
   "Cooldown: takie powiadomienie już wysłano niedawno.": "Cooldown: takie powiadomienie już wysłano niedawno.",
   "SALDO COMMAND CENTER": "SALDO COMMAND CENTER",
   "min": "min",
+  "SALDO BRAIN · Etap C": "SALDO BRAIN · Etap C",
+  "Kolektyw 21 agentów z kontraktami.": "Kolektyw 21 agentów z kontraktami.",
+  "Kontrakt v{0}: wejście {1}; zakres {2}; uprawnienia {3}; limit {4} ustaleń; timeout {5} ms; retry {6}; wykonanie {7}.": "Kontrakt v{0}: wejście {1}; zakres {2}; uprawnienia {3}; limit {4} ustaleń; timeout {5} ms; retry {6}; wykonanie {7}.",
+  "tylko OPERATOR za mandatem PCAFE": "tylko OPERATOR za mandatem PCAFE",
+  "brak — analiza i rekomendacje": "brak — analiza i rekomendacje",
+  "Skuteczność: otwarte {0}, potwierdzone {1}, odrzucone {2}, akceptacja {3}.": "Skuteczność: otwarte {0}, potwierdzone {1}, odrzucone {2}, akceptacja {3}.",
+  "brak decyzji": "brak decyzji",
 } as const;
 
 export type PhraseKey = keyof typeof plPhrases;
@@ -9759,4 +9766,11 @@ export const enPhrases: Record<PhraseKey, string> = {
   "Cooldown: takie powiadomienie już wysłano niedawno.": "Cooldown: such a notification was already sent recently.",
   "SALDO COMMAND CENTER": "SALDO COMMAND CENTER",
   "min": "min",
+  "SALDO BRAIN · Etap C": "SALDO BRAIN · Stage C",
+  "Kolektyw 21 agentów z kontraktami.": "A collective of 21 agents with contracts.",
+  "Kontrakt v{0}: wejście {1}; zakres {2}; uprawnienia {3}; limit {4} ustaleń; timeout {5} ms; retry {6}; wykonanie {7}.": "Contract v{0}: input {1}; scope {2}; permissions {3}; limit {4} findings; timeout {5} ms; retry {6}; execution {7}.",
+  "tylko OPERATOR za mandatem PCAFE": "OPERATOR only, under a PCAFE mandate",
+  "brak — analiza i rekomendacje": "none — analysis and recommendations",
+  "Skuteczność: otwarte {0}, potwierdzone {1}, odrzucone {2}, akceptacja {3}.": "Effectiveness: open {0}, acknowledged {1}, dismissed {2}, acceptance {3}.",
+  "brak decyzji": "no decisions yet",
 };

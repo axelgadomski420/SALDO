@@ -909,6 +909,10 @@ export type TopicId =
   | "operations"
   | "learning"
   | "payroll"
+  | "government"
+  | "payments"
+  | "suppliers"
+  | "memory"
   | "other";
 
 const TOPIC_BY_TYPE: Record<string, TopicId> = {
@@ -968,6 +972,25 @@ const TOPIC_BY_TYPE: Record<string, TopicId> = {
   "payroll-unpaid": "payroll",
   "payroll-deadline": "payroll",
   "payroll-run-missing": "payroll",
+  "memory-conflict": "memory",
+  "memory-stale": "memory",
+  "memory-unverified": "memory",
+  "government-deadline-overdue": "government",
+  "government-deadline-soon": "government",
+  "government-case-incomplete": "government",
+  "documents-unclassified": "documents",
+  "documents-incomplete": "documents",
+  "documents-duplicate-name": "documents",
+  "document-expiring": "documents",
+  "payment-duplicate-blocked": "payments",
+  "payment-package-awaiting": "payments",
+  "payables-overdue": "payments",
+  "supplier-price-growth": "suppliers",
+  "supplier-contract-expiring": "suppliers",
+  "supplier-concentration": "suppliers",
+  "grant-call-deadline": "grants",
+  "grant-spending-pace": "grants",
+  "grant-settlement-deadline": "grants",
 };
 
 export function findingTopic(finding: CollectiveFinding): TopicId {
@@ -989,6 +1012,10 @@ const TOPIC_LABELS: Record<TopicId, string> = {
   operations: "Operacje (OPERATOR)",
   learning: "Uczenie kolektywu (LEARNING)",
   payroll: "Kadry i płace",
+  government: "Sprawy urzędowe (GOVERNMENT)",
+  payments: "Płatności (PAYMENT)",
+  suppliers: "Dostawcy (SUPPLIER)",
+  memory: "Pamięć projektu (MEMORY)",
   other: "Pozostałe",
 };
 
@@ -1184,6 +1211,45 @@ export function detectConflicts(
       agents: ["legal", "strategist"],
     });
   }
+  if (
+    has("payment-duplicate-blocked") &&
+    (has("payables-overdue") || has("obligation-overdue"))
+  ) {
+    conflicts.push({
+      id: "payment-duplicate-vs-overdue",
+      title: "Konflikt: duplikat płatności kontra zaległe zobowiązania",
+      description:
+        "PAYMENT zablokował identyczny pakiet płatności, a jednocześnie istnieją przeterminowane zobowiązania. Pośpiech w spłacie nie może ominąć blokady duplikatu.",
+      resolution:
+        "Priorytet bezpieczeństwa: najpierw potwierdź, czy to odrębne zobowiązanie z dokumentem źródłowym, dopiero potem przygotuj nowy pakiet.",
+      agents: ["payment", "guardian", "ceo"],
+    });
+  }
+  if (
+    has("government-deadline-overdue") &&
+    scenarios.some((s) => s.kind === "price-increase")
+  ) {
+    conflicts.push({
+      id: "government-deadline-vs-growth",
+      title: "Konflikt: termin urzędowy kontra scenariusz wzrostu",
+      description:
+        "GOVERNMENT zgłasza minięty termin urzędowy, a STRATEGIST proponuje scenariusz przychodowy.",
+      resolution:
+        "Priorytet legalności: najpierw sprawa urzędowa i skutki uchybienia, potem wzrost.",
+      agents: ["government", "strategist"],
+    });
+  }
+  if (has("memory-conflict") && scenarios.length > 0) {
+    conflicts.push({
+      id: "memory-conflict-vs-strategy",
+      title: "Konflikt: sprzeczne decyzje w pamięci kontra strategia",
+      description:
+        "MEMORY wykrył sprzeczne aktywne decyzje. Strategia oparta na nieustalonej decyzji właściciela może być błędna.",
+      resolution:
+        "Najpierw rozstrzygnij konflikt pamięci; CEO nie rekomenduje scenariusza na sprzecznych założeniach.",
+      agents: ["memory", "ceo", "strategist"],
+    });
+  }
   return conflicts;
 }
 
@@ -1230,6 +1296,10 @@ const TOPIC_SCENARIOS: Record<TopicId, readonly ScenarioKind[]> = {
   operations: [],
   learning: [],
   payroll: ["surplus-buffer"],
+  government: [],
+  payments: ["surplus-buffer"],
+  suppliers: ["cost-reduction"],
+  memory: [],
   other: ["price-increase", "cost-reduction", "dso-reduction"],
 };
 

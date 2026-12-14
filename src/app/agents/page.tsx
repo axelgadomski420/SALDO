@@ -17,6 +17,27 @@ interface AgentInfo {
   name: string;
   responsibility: string;
   tools: string[];
+  contract: {
+    version: number;
+    input: string[];
+    output: string[];
+    dataScope: string[];
+    permissions: string[];
+    limits: { maxFindings: number; maxEvidencePerFinding: number };
+    timeoutMs: number;
+    retry: { maxAttempts: number; backoffMs: number };
+    errorPolicy: string;
+    canExecute: boolean;
+    requiresMandateForExecution: boolean;
+  } | null;
+}
+
+interface Effectiveness {
+  agentId: string;
+  open: number;
+  acknowledged: number;
+  dismissed: number;
+  acceptanceRate: number | null;
 }
 
 interface Finding {
@@ -53,6 +74,7 @@ export default function AgentsPage() {
   const [organizationId, setOrganizationId] = useState("");
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
+  const [effectiveness, setEffectiveness] = useState<Effectiveness[]>([]);
   const [statusFilter, setStatusFilter] = useState("open");
   const [explainWithAi, setExplainWithAi] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,11 +83,12 @@ export default function AgentsPage() {
 
   const load = useCallback(async (orgId: string, status: string) => {
     if (!orgId) return;
-    const data = await fetchJson<{ agents: AgentInfo[]; findings: Finding[] }>(
+    const data = await fetchJson<{ agents: AgentInfo[]; findings: Finding[]; effectiveness?: Effectiveness[] }>(
       `/api/agents/findings?organizationId=${encodeURIComponent(orgId)}&status=${status}`,
     );
     setAgents(data.agents);
     setFindings(data.findings);
+    setEffectiveness(data.effectiveness ?? []);
   }, []);
 
   useEffect(() => {
@@ -152,8 +175,8 @@ export default function AgentsPage() {
       </header>
 
       <section className="hero">
-        <p className="eyebrow">{ph("SALDO COLLECTIVE · Etap II")}</p>
-        <h1>{ph("Agenci, którzy pilnują firmy.")}</h1>
+        <p className="eyebrow">{ph("SALDO BRAIN · Etap C")}</p>
+        <h1>{ph("Kolektyw 21 agentów z kontraktami.")}</h1>
         <p className="lede">
           {ph("CFO, FUTURE, TAX, GUARDIAN i ACCOUNTANT analizują Digital Twin, Tax Engine i księgi regułami deterministycznymi i zgłaszają ustalenia z dowodami. Nie wykonują operacji finansowych — decyzja zawsze należy do Ciebie.")}</p>
       </section>
@@ -190,6 +213,29 @@ export default function AgentsPage() {
                 <span>
                   {agent.responsibility} {" "}{ph("· narzędzia:")}{" "}{agent.tools.join(", ")}
                 </span>
+                {agent.contract ? (
+                  <span>
+                    {ph("Kontrakt v{0}: wejście {1}; zakres {2}; uprawnienia {3}; limit {4} ustaleń; timeout {5} ms; retry {6}; wykonanie {7}.",
+                      agent.contract.version,
+                      agent.contract.input.join(", "),
+                      agent.contract.dataScope.join(", "),
+                      agent.contract.permissions.join(", "),
+                      agent.contract.limits.maxFindings,
+                      agent.contract.timeoutMs,
+                      agent.contract.retry.maxAttempts,
+                      agent.contract.canExecute ? ph("tylko OPERATOR za mandatem PCAFE") : ph("brak — analiza i rekomendacje"))}
+                  </span>
+                ) : null}
+                {(() => {
+                  const eff = effectiveness.find((e) => e.agentId === agent.id);
+                  return eff ? (
+                    <span>
+                      {ph("Skuteczność: otwarte {0}, potwierdzone {1}, odrzucone {2}, akceptacja {3}.",
+                        eff.open, eff.acknowledged, eff.dismissed,
+                        eff.acceptanceRate === null ? ph("brak decyzji") : `${eff.acceptanceRate}%`)}
+                    </span>
+                  ) : null;
+                })()}
               </div>
               <span className="badge badge-foundation">{ph("regułowy")}</span>
             </li>

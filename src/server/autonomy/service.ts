@@ -21,6 +21,7 @@ import {
   type PcafeStatus,
 } from "@/domain/autonomy";
 import { pcafeOutcomeExperience } from "@/domain/experiences";
+import { assessPaymentPackage } from "@/domain/brain";
 
 import { approveProposal } from "@/server/accounting/service";
 import { recordExperience } from "@/server/agents/experiences";
@@ -833,6 +834,36 @@ async function planSubject(
     });
   }
   const payment = validated.value;
+  // SALDO PAYMENT duplicate guard: an identical prepared/accepted
+  // package blocks a second one before any PCAFE operation is created.
+  const { rows: existingPackages } = await pool.query(
+    `select id, recipient_name, amount_minor, title, status
+       from payment_packages
+      where organization_id = $1
+        and status in ('prepared', 'accepted_by_human')`,
+    [organizationId],
+  ).catch(() => ({ rows: [] as Record<string, unknown>[] }));
+  const assessment = assessPaymentPackage({
+    recipientName: payment.recipientName,
+    amountMinor: payment.amountMinor,
+    title: payment.title,
+    existing: existingPackages.map((row) => ({
+      id: row.id as string,
+      recipientName: row.recipient_name as string,
+      amountMinor: Number(row.amount_minor),
+      title: row.title as string,
+      status: row.status as string,
+    })),
+    singleLimitMinor: null,
+    availableMinor: null,
+  });
+  if (assessment.duplicateOf) {
+    throw new AutonomyError(
+      409,
+      "Identyczny pakiet płatności już istnieje — duplikat zablokowany przez agenta PAYMENT.",
+      { duplicateOf: assessment.duplicateOf },
+    );
+  }
   const evidence: unknown[] = [];
   let evidenceComplete = true;
   if (subjectId && subjectId !== "new") {

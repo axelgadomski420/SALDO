@@ -429,8 +429,8 @@ test("loop stats: drift only with enough sample, weekly lines label small sample
   assert.match(lines[0], /ALERT DRYFU/);
 });
 
-test("collective: BANKING is the 15th agent and emits findings", () => {
-  assert.equal(AGENTS.length, 15);
+test("collective: BANKING in 21-agent collective and emits findings", () => {
+  assert.equal(AGENTS.length, 21);
   assert.ok(AGENTS.some((agent) => agent.id === "banking"));
   const extras: AgentExtras = {
     transactions: [],

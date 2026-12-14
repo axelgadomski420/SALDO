@@ -39,6 +39,7 @@ import { loadCrmAgentContext } from "@/server/crm/service";
 import { loadCollectionsAgentContext } from "@/server/collections/service";
 import { loadSalesAgentContext } from "@/server/sales/service";
 import { loadBankingAgentContext } from "@/server/banking/service";
+import { loadBrainContext } from "@/server/agents/brain-context";
 
 /**
  * Loads the organization's confirmed data and builds the Digital Twin,
@@ -399,6 +400,9 @@ export async function loadTwinBundle(
       () => undefined,
     ),
     banking: await loadBankingAgentContext(pool, organizationId, asOf).catch(
+      () => undefined,
+    ),
+    brain: await loadBrainContext(pool, organizationId, asOf).catch(
       () => undefined,
     ),
     accounting: accountingContext,

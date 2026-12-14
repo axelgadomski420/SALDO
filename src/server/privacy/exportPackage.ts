@@ -368,6 +368,12 @@ const ORG_AREAS: readonly {
             from grant_projects where organization_id = $1`,
   },
   {
+    file: "data/grant-calls.json",
+    sql: `select id, title, grantor, deadline, status, eligibility_notes,
+                 regulation_url, max_amount_minor, created_by, created_at, updated_at
+            from grant_calls where organization_id = $1`,
+  },
+  {
     file: "data/ngo-budget-lines.json",
     sql: `select id, project_id, category, name, limit_minor, is_indirect,
                  ordinal, created_at, updated_at

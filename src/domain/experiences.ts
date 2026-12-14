@@ -162,6 +162,25 @@ const COMPETENCE: Record<
     { kind: "match_outcome" },
     { kind: "category_correction" },
   ],
+  // SALDO BRAIN (Etap C): each new agent learns from verified outcomes
+  // of its own findings; DOCUMENT also from extraction corrections,
+  // PAYMENT from PCAFE package outcomes, GRANT from NGO findings.
+  memory: [{ kind: "finding_outcome", sourceAgents: ["memory"] }, { kind: "learning_outcome" }],
+  government: [{ kind: "finding_outcome", sourceAgents: ["government", "legal"] }],
+  document: [
+    { kind: "finding_outcome", sourceAgents: ["document"] },
+    { kind: "extraction_correction" },
+  ],
+  payment: [
+    { kind: "finding_outcome", sourceAgents: ["payment"] },
+    { kind: "pcafe_outcome" },
+    { kind: "match_outcome" },
+  ],
+  supplier: [{ kind: "finding_outcome", sourceAgents: ["supplier", "scout"] }],
+  grant: [
+    { kind: "finding_outcome", sourceAgents: ["grant", "ngo"] },
+    { kind: "strategy_outcome" },
+  ],
 };
 
 /**

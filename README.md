@@ -349,6 +349,10 @@ rozmowa z deterministycznym rozpoznaniem intencji, kolejka
 zatwierdzeń, dashboardy czterech profili, poziomy autonomii
 LEVEL 0–5 z kill switchem, centrum powiadomień; dokumentacja
 `docs/COMMAND_CENTER.md`.
+SALDO BRAIN (Etap C): kolektyw 21 agentów z kontraktami —
+MEMORY, GOVERNMENT, DOCUMENT, PAYMENT (blokada duplikatów, bez
+przelewów), SUPPLIER, GRANT (nabory ręczne z regulaminem);
+dokumentacja `docs/SALDO_BRAIN.md`, ekran `/agents`.
 e-Doręczenia i Poczta Polska są jawnie zablokowane do czasu umów —
 pismo jest przygotowane, nadanie ręczne wymaga dowodu.
 

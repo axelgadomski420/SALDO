@@ -18,6 +18,8 @@ import { appendAudit } from "@/server/audit";
 import { complete } from "@/server/ai/service";
 import { loadTwinBundle } from "@/server/twin/service";
 import { emitWebhookEvent } from "@/server/publicApi/service";
+import { createHash } from "node:crypto";
+import { buildAgentContracts, contractForAgent } from "@/domain/brain";
 
 /**
  * Agent runner: executes the deterministic rule agents over the twin,
@@ -85,11 +87,23 @@ export async function runAgents(
   const results: AgentRunResult[] = [];
 
   for (const agentId of input.agentIds) {
+    // Contract validation at run registration: an agent without a
+    // valid contract (scope, permissions, limits) does not run.
+    const contract = contractForAgent(AGENTS, agentId);
+    const contractHash = createHash("sha256")
+      .update(JSON.stringify(contract)).digest("hex");
     const { rows: runRows } = await pool.query(
+      `insert into agent_runs
+         (organization_id, agent_id, trigger, created_by,
+          contract_version, contract_hash)
+       values ($1, $2, 'manual', $3, $4, $5) returning id`,
+      [input.organizationId, agentId, input.actorUserId,
+       contract.version, contractHash],
+    ).catch(async () => pool.query(
       `insert into agent_runs (organization_id, agent_id, trigger, created_by)
        values ($1, $2, 'manual', $3) returning id`,
       [input.organizationId, agentId, input.actorUserId],
-    );
+    ));
     const runId = (runRows[0] as { id: string }).id;
     try {
       const ruleDrafts = runAgentRules(
@@ -120,7 +134,7 @@ export async function runAgents(
         tuningParameters[row.parameter_key] = Number(row.value);
       }
       const drafts = applyExperiencePriorities(
-        ruleDrafts,
+        ruleDrafts.slice(0, contract.limits.maxFindings),
         experiences,
         tuningParameters,
       );
@@ -250,7 +264,35 @@ export async function runAgents(
 }
 
 export function agentCatalog() {
-  return AGENTS;
+  const contracts = buildAgentContracts(AGENTS);
+  return AGENTS.map((agent) => ({
+    ...agent,
+    contract: contracts.find((c) => c.agentId === agent.id) ?? null,
+  }));
+}
+
+export async function agentEffectiveness(pool: Pool, organizationId: string) {
+  const { rows } = await pool.query(
+    `select agent_id,
+            count(*) filter (where status = 'open')::int as open_count,
+            count(*) filter (where status = 'acknowledged')::int as acknowledged,
+            count(*) filter (where status = 'dismissed')::int as dismissed
+       from agent_findings where organization_id = $1 group by agent_id`,
+    [organizationId],
+  ).catch(() => ({ rows: [] as Record<string, unknown>[] }));
+  const byAgent = new Map(rows.map((r) => [r.agent_id as string, r]));
+  return AGENTS.map((agent) => {
+    const row = byAgent.get(agent.id);
+    const acknowledged = Number(row?.acknowledged ?? 0);
+    const dismissed = Number(row?.dismissed ?? 0);
+    const decided = acknowledged + dismissed;
+    return {
+      agentId: agent.id,
+      open: Number(row?.open_count ?? 0),
+      acknowledged, dismissed,
+      acceptanceRate: decided > 0 ? Math.round((acknowledged / decided) * 100) : null,
+    };
+  });
 }
 
 export async function listFindings(

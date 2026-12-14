@@ -342,7 +342,7 @@ r = await alice.request("/api/agents/run", {
   json: { organizationId: orgId },
 });
 expectStatus(r, 200, "run agents");
-assert.equal(r.data.runs.length, 15); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING, PAYROLL, BANKING
+assert.equal(r.data.runs.length, 21); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING, PAYROLL, BANKING
 assert.ok(r.data.runs.every((run) => run.status === "completed"), JSON.stringify(r.data.runs));
 const firstNew = r.data.runs.reduce((sum, run) => sum + run.newFindingsCount, 0);
 assert.ok(firstNew > 0, "agents must find the unconnected integrations");
@@ -727,7 +727,7 @@ ok("doświadczenia zapisane z ustaleń, dopasowania, korekty, podatku i prognozy
 
 r = await alice.request(`/api/agents/metrics?organizationId=${orgId}`);
 expectStatus(r, 200, "agent metrics");
-assert.equal(r.data.metrics.perAgent.length, 15); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING, PAYROLL, BANKING
+assert.equal(r.data.metrics.perAgent.length, 21); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING, PAYROLL, BANKING
 const guardianMetrics = r.data.metrics.perAgent.find((a) => a.agentId === "guardian");
 assert.ok(
   guardianMetrics.experiencesVerified >= 2,
@@ -1939,9 +1939,9 @@ if (process.env.SALDO_E2E_BACKUP === "1") {
 
 r = await alice.request(`/api/learning/scorecards?organizationId=${orgId}`);
 expectStatus(r, 200, "learning scorecards");
-assert.equal(r.data.scorecards.length, 15);
+assert.equal(r.data.scorecards.length, 21);
 assert.ok(Array.isArray(r.data.weeklyReport) && r.data.weeklyReport.length >= 1);
-ok("LEARNING: karty skuteczności 15 agentów i raport tygodniowy");
+ok("LEARNING: karty skuteczności 21 agentów i raport tygodniowy");
 
 // Create enough decided findings for one agent so LEARNING proposes tuning.
 r = await alice.request(`/api/agents/findings?organizationId=${orgId}&status=open`);
@@ -3628,6 +3628,24 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   assert.equal(r.data.paymentPackage.status, "accepted_by_human");
   assert.equal(r.data.paymentPackage.iban, "PL61109010140000071219812874");
   ok("pakiet płatności przygotowany bez wykonania przelewu; akceptacja człowieka odsłania IBAN");
+
+  r = await owner.request("/api/autonomy/operations", {
+    method: "POST",
+    json: {
+      organizationId: autonomyOrgId,
+      action: "prepare-payment-package",
+      subjectId: "new",
+      params: { payment: {
+        recipientName: "E2E Dostawca", recipientNip: "5261040828",
+        iban: "PL61 1090 1014 0000 0712 1981 2874",
+        amountMinor: 12345, title: "Zapłata za FV/2026/99",
+      } },
+    },
+  });
+  expectStatus(r, 409, "payment duplicate blocked");
+  ok("PAYMENT: identyczny pakiet płatności zablokowany jako duplikat, przelew niewykonany");
+
+
 
   // Briefing reports autonomy; tenant boundary holds.
   r = await owner.request("/api/briefing/generate", {
@@ -6396,7 +6414,7 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
     json: { organizationId: orgId },
   });
   expectStatus(r, 200, "run agents (banking)");
-  assert.equal(r.data.runs.length, 15);
+  assert.equal(r.data.runs.length, 21);
   r = await alice.request(
     `/api/agents/findings?organizationId=${orgId}&status=open`,
   );
@@ -7150,6 +7168,32 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   r = await alice.request(`/api/command?organizationId=${pitOrgId}`);
   expectStatus(r, 404, "command tenant boundary");
   ok("granica tenanta COMMAND CENTER: cudzy profil dostaje 404, dane izolowane");
+
+
+  // MASTER BUILD PROMPT 3.0 Etap C: SALDO BRAIN.
+  r = await pitUser.request("/api/agents/run", {
+    method: "POST",
+    json: { organizationId: pitOrgId, agents: ["memory", "government", "document", "payment", "supplier", "grant"] },
+  });
+  expectStatus(r, 200, "brain agents run");
+  assert.equal(r.data.runs.length, 6);
+  assert.ok(r.data.runs.every((run) => run.status === "completed"));
+  r = await pitUser.request(`/api/agents/findings?organizationId=${pitOrgId}&status=open`);
+  expectStatus(r, 200, "brain findings");
+  assert.equal(r.data.agents.length, 21);
+  assert.ok(r.data.agents.every((a) => a.contract && a.contract.version === 1));
+  assert.ok(r.data.agents.filter((a) => a.contract.canExecute).every((a) => a.id === "operator"));
+  assert.equal(r.data.effectiveness.length, 21);
+  assert.ok(r.data.findings.some((f) => f.agentId === "memory" && f.type === "memory-conflict"));
+  assert.ok(r.data.findings.some((f) => f.agentId === "government"));
+  ok("SALDO BRAIN: 21 agentów z kontraktami, MEMORY konflikt i GOVERNMENT termin z dowodami");
+
+  r = await pitUser.request("/api/briefing/generate", {
+    method: "POST", json: { organizationId: pitOrgId, force: true },
+  });
+  assert.ok(r.status === 200 || r.status === 201, `brain briefing: ${r.status}`);
+  assert.match(JSON.stringify(r.data.briefing.content), /MEMORY|GOVERNMENT|konflikt|termin/i);
+  ok("briefing pokazuje ustalenia agentów BRAIN");
 
   r = await alice.request(`/api/cases?organizationId=${orgId}&caseId=${caseId}`);
   expectStatus(r, 404, "case tenant boundary");

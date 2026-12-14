@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { agentCatalog, decideFinding, listFindings } from "@/server/agents/service";
+import { agentCatalog, agentEffectiveness, decideFinding, listFindings } from "@/server/agents/service";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, jsonError, readJsonBody, localizePayload } from "@/server/http";
 import { guardOrganization } from "@/server/ksef/guard";
@@ -17,7 +17,8 @@ export async function GET(request: Request) {
     return await jsonError(400, "Nieznany status ustaleń.");
   }
   const findings = await listFindings(pool, organizationId as string, status);
-  return NextResponse.json(await localizePayload({ agents: agentCatalog(), findings }));
+  const effectiveness = await agentEffectiveness(pool, organizationId as string);
+  return NextResponse.json(await localizePayload({ agents: agentCatalog(), findings, effectiveness }));
 }
 
 /** Acknowledge / dismiss / reopen a finding. */
