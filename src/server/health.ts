@@ -92,7 +92,7 @@ export interface ReadinessReport {
 }
 
 /** Expected schema version shipped with this build. */
-export const EXPECTED_MIGRATION_VERSION = 41;
+export const EXPECTED_MIGRATION_VERSION = 44;
 
 /** Scheduler is stale when no job run was recorded for this long. */
 export const SCHEDULER_STALE_MINUTES = 20;

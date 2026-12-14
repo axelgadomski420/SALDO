@@ -1,5 +1,6 @@
 "use client";
 
+import HelpLink from "@/app/HelpLink";
 import { ph } from "@/app/i18n-client";
 
 import Link from "next/link";
@@ -275,6 +276,7 @@ export default function ReportsPage() {
       <section className="hero">
         <p className="eyebrow">{ph("SALDO REPORTING · Autonomous Reporting")}</p>
         <h1>{ph("Raporty finansowe, policzone z ksiąg i dokumentów.")}</h1>
+        <HelpLink taskId="reports-overview" />
         <p className="lede">
           {ph("Rachunek wyników, bilans uproszczony, przepływy i struktura kosztów — każda pozycja ze źródłem i kompletnością. Raport miesięczny generuje się autonomicznie pierwszego dnia miesiąca za miesiąc poprzedni.")}</p>
       </section>

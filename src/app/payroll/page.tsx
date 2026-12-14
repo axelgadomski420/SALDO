@@ -1,5 +1,6 @@
 "use client";
 
+import HelpLink from "@/app/HelpLink";
 import { ph } from "@/app/i18n-client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -126,6 +127,7 @@ export default function PayrollPage() {
       <section className="hero">
         <p className="eyebrow">{ph("SALDO HR / PAYROLL")}</p>
         <h1>{ph("Kadry i płace")}</h1>
+        <HelpLink taskId="payroll-basics" />
         <p className="lede">
           {ph("Pracownicy, umowy i miesięczne listy płac liczone deterministycznie wg parametrów ZUS/PIT. PESEL i IBAN są szyfrowane i pokazywane wyłącznie w masce; odczyty trafiają do audytu. SALDO przygotowuje dane do DRA, PIT-4R i PIT-11, ale nie wysyła deklaracji do ZUS ani urzędu skarbowego.")}
         </p>

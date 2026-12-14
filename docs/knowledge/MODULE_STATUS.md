@@ -53,7 +53,10 @@ kontekstowymi, baner i rejestr ciasteczek zgodny z rzeczywistym
 użyciem w kodzie (analityczne/marketingowe nieużywane), centrum
 RODO ze sprostowaniem danych, historią zgód i eksportem CSV oraz
 kontaktem administratora/IOD z konfiguracji operatora
-(migracja 0043, docs/HELP_PRIVACY_COOKIES.md),
+(migracja 0043, docs/HELP_PRIVACY_COOKIES.md); przegląd
+kompletności 2026-12-14: zrzuty osadzone WebP data URI,
+18 zadań pomocy, rejestr żądań RODO ze statusami i terminem
+30 dni (migracja 0044),
 Etap E autonomia i skalowanie (detekcja proaktywna schedulerem
 z deduplikacją/ciszą nocną, autonomia delegowana 4-5 w mandacie
 z limitami dziennymi, kolejka priorytetowa/backpressure, cache,

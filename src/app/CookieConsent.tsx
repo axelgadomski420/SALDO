@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ALL_OPTIONAL_CONSENT,
   COOKIE_CONSENT_EVENT,
@@ -178,18 +178,43 @@ export default function CookieConsent() {
   const [visible, setVisible] = useState(false);
   const [customizing, setCustomizing] = useState(false);
   const [choice, setChoice] = useState<CookieConsentChoice>(NO_OPTIONAL_CONSENT);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // True when the banner was re-opened from settings/footer and a valid
+  // decision already exists — then Esc may close it without deciding.
+  const reopenedRef = useRef(false);
 
   useEffect(() => {
     if (consentNeedsDecision(readStoredConsent())) setVisible(true);
     const openSettings = () => {
       const stored = readStoredConsent();
       if (stored) setChoice(normalizeCookieChoice(stored));
+      reopenedRef.current = !consentNeedsDecision(stored);
       setCustomizing(true);
       setVisible(true);
     };
     window.addEventListener(COOKIE_SETTINGS_EVENT, openSettings);
     return () => window.removeEventListener(COOKIE_SETTINGS_EVENT, openSettings);
   }, []);
+
+  // Accessibility: move focus to the banner heading when it appears so
+  // keyboard and screen-reader users meet the dialog instead of having
+  // to hunt for it; Esc leaves the customise view, or closes the banner
+  // when it was only re-opened (a decision already exists). Esc never
+  // dismisses a first, undecided banner — consent must be a choice.
+  useEffect(() => {
+    if (visible) headingRef.current?.focus();
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (customizing) setCustomizing(false);
+      else if (reopenedRef.current) setVisible(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [visible, customizing]);
 
   if (!visible) return null;
 
@@ -199,9 +224,17 @@ export default function CookieConsent() {
   };
 
   return (
-    <section className="cookie-banner" role="region" aria-label={ph("Zgoda na ciasteczka")}>
-      <h2>{ph("Ciasteczka w SALDO")}</h2>
-      <p>
+    <section
+      className="cookie-banner"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="cookie-banner-heading"
+      aria-describedby="cookie-banner-desc"
+    >
+      <h2 id="cookie-banner-heading" ref={headingRef} tabIndex={-1}>
+        {ph("Ciasteczka w SALDO")}
+      </h2>
+      <p id="cookie-banner-desc">
         {ph("Używamy ciasteczek niezbędnych do logowania oraz — tylko za Twoją zgodą — funkcjonalnych (język i wygląd). Nie używamy ciasteczek analitycznych ani marketingowych. Szczegóły:")}{" "}
         <a href="/legal/cookies">{ph("polityka cookies")}</a>{" "}
         {ph("oraz rejestr ciasteczek w ustawieniach prywatności.")}

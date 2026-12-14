@@ -1,5 +1,6 @@
 "use client";
 
+import HelpLink from "@/app/HelpLink";
 import { ph, currentPhraseLocale } from "@/app/i18n-client";
 
 import Link from "next/link";
@@ -428,6 +429,7 @@ export default function BankingPage() {
       <section className="hero">
         <p className="eyebrow">{ph("SALDO BANKING · tylko odczyt")}</p>
         <h1>{ph("Rachunki i transakcje")}</h1>
+        <HelpLink taskId="connect-bank" />
         <p className="lede">
           {ph("SALDO czyta salda i transakcje po zgodzie udzielonej w Twoim banku albo z wgranego wyciągu MT940/CSV. Nie przechowujemy danych logowania do banku i nie wykonujemy płatności.")}</p>
       </section>

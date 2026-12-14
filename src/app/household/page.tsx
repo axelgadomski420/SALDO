@@ -1,5 +1,6 @@
 "use client";
 
+import HelpLink from "@/app/HelpLink";
 import { ph } from "@/app/i18n-client";
 import { useCallback, useEffect, useState } from "react";
 
@@ -166,6 +167,7 @@ export default function HouseholdPage() {
 
       <section className="panel">
         <h1>{ph("Budżet domowy PRIVATE")}</h1>
+        <HelpLink taskId="household-budget" />
         <p>
           {ph("Plan miesięczny kontra wykonanie z transakcji bankowych i wpisów ręcznych, rachunki cykliczne, subskrypcje z kosztem rocznym, cele oszczędnościowe, fundusz awaryjny i zobowiązania. Dane tylko z Twoich prawdziwych źródeł; prognoza końca miesiąca z Future Engine.")}
         </p>

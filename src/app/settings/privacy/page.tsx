@@ -1,5 +1,6 @@
 "use client";
 
+import HelpLink from "@/app/HelpLink";
 import { ph, currentPhraseLocale } from "@/app/i18n-client";
 import { CookieSettingsPanel } from "@/app/CookieConsent";
 import { COOKIE_REGISTRY } from "@/domain/cookies";
@@ -65,9 +66,21 @@ interface CookieConsentEntry {
   source: string;
   createdAt: string;
 }
+interface PrivacyRequestEntry {
+  id: string;
+  type: string;
+  status: string;
+  note: string | null;
+  resolutionNote: string | null;
+  dueAt: string;
+  overdue: boolean;
+  resolvedAt: string | null;
+  createdAt: string;
+}
 interface Privacy {
   consentHistory: ConsentHistoryEntry[];
   cookieConsents: CookieConsentEntry[];
+  privacyRequests: PrivacyRequestEntry[];
   operatorContact: {
     adminEmail: string | null;
     adminName: string | null;
@@ -125,6 +138,8 @@ export default function PrivacySettingsPage() {
   const [code, setCode] = useState("");
   const [confirmationName, setConfirmationName] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [requestType, setRequestType] = useState("restriction");
+  const [requestNote, setRequestNote] = useState("");
 
   useEffect(() => {
     if (privacy?.profile) setDisplayName(privacy.profile.displayName);
@@ -168,6 +183,22 @@ export default function PrivacySettingsPage() {
   const pendingDeletion = privacy?.deletionRequests.find(
     (r) => r.status === "pending",
   );
+
+  function submitPrivacyRequest(event: FormEvent) {
+    event.preventDefault();
+    void run(async () => {
+      await api("/api/privacy/requests", {
+        method: "POST",
+        body: JSON.stringify({
+          type: requestType,
+          note: requestNote || undefined,
+          organizationId: organizationId || undefined,
+        }),
+      });
+      setRequestNote("");
+      return ph("Żądanie RODO zostało zapisane. Termin odpowiedzi administratora to 30 dni od wpływu; status zobaczysz na liście poniżej.");
+    });
+  }
 
   function requestExport(scope: "organization" | "user") {
     void run(async () => {
@@ -238,6 +269,7 @@ export default function PrivacySettingsPage() {
         </nav>
       </header>
       <h1>{ph("Prywatność i dane (RODO)")}</h1>
+      <HelpLink taskId="privacy-rights" />
       <p className="lede">
         {ph("Eksport danych, zgody, retencja, podprocesorzy oraz usuwanie konta i organizacji. Dokumenty prawne są szkicami do weryfikacji prawnika.")}</p>
       {error && <div className="form-error" role="alert">{error}</div>}
@@ -370,6 +402,49 @@ export default function PrivacySettingsPage() {
             )}
             {privacy.consentHistory.length === 0 && privacy.cookieConsents.length === 0 && (
               <p className="status-empty">{ph("Brak zapisanych decyzji.")}</p>
+            )}
+          </section>
+
+          <section className="settings-card" aria-labelledby="requests-heading">
+            <h2 id="requests-heading">{ph("Żądania RODO")}</h2>
+            <p>
+              {ph("Każde prawo z RODO złożysz jako żądanie ze statusem i terminem odpowiedzi 30 dni od wpływu (art. 12). Dostęp i przenoszenie zrealizujesz też od razu eksportem poniżej, sprostowanie formularzem wyżej, a usunięcie sekcją usuwania. Ograniczenie przetwarzania, sprzeciw i wycofanie zgody wymagają decyzji administratora — dlatego mają ten rejestr.")}
+            </p>
+            <form onSubmit={submitPrivacyRequest}>
+              <label className="field">
+                <span>{ph("Rodzaj żądania")}</span>
+                <select value={requestType} onChange={(e) => setRequestType(e.target.value)}>
+                  <option value="access">{ph("Dostęp do danych (art. 15)")}</option>
+                  <option value="rectification">{ph("Sprostowanie (art. 16)")}</option>
+                  <option value="erasure">{ph("Usunięcie (art. 17)")}</option>
+                  <option value="restriction">{ph("Ograniczenie przetwarzania (art. 18)")}</option>
+                  <option value="portability">{ph("Przenoszenie danych (art. 20)")}</option>
+                  <option value="objection">{ph("Sprzeciw (art. 21)")}</option>
+                  <option value="consent_withdrawal">{ph("Wycofanie zgody (art. 7)")}</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>{ph("Uwagi do żądania (opcjonalnie)")}</span>
+                <textarea value={requestNote} onChange={(e) => setRequestNote(e.target.value)} maxLength={2000} rows={3} />
+              </label>
+              <button className="button-secondary" type="submit" disabled={busy}>
+                {ph("Złóż żądanie RODO")}
+              </button>
+            </form>
+            {privacy.privacyRequests.length > 0 ? (
+              <ul>
+                {privacy.privacyRequests.map((entry) => (
+                  <li key={entry.id}>
+                    {new Date(entry.createdAt).toLocaleString(currentPhraseLocale())} — {entry.type}
+                    {ph(", status:")} {entry.status}
+                    {ph(", termin odpowiedzi:")} {new Date(entry.dueAt).toLocaleDateString(currentPhraseLocale())}
+                    {entry.overdue ? ph(" — po terminie") : ""}
+                    {entry.resolutionNote ? `${ph(", rozstrzygnięcie:")} ${entry.resolutionNote}` : ""}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="status-empty">{ph("Brak złożonych żądań.")}</p>
             )}
           </section>
 

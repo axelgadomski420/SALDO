@@ -14,6 +14,9 @@ import {
   deletionScheduledFor,
   evaluateConsents,
   exportTokenState,
+  isPrivacyRequestType,
+  privacyRequestDueAt,
+  privacyRequestOverdue,
   legalHoldActive,
   legalHoldRetainUntil,
   toCsv,
@@ -61,6 +64,103 @@ type Queryable = Pool | PoolClient;
 
 const sha256Hex = (value: string) =>
   createHash("sha256").update(value).digest("hex");
+
+/* ------------------------- GDPR requests --------------------------- */
+
+export interface PrivacyRequestEntry {
+  readonly id: string;
+  readonly type: string;
+  readonly status: string;
+  readonly note: string | null;
+  readonly resolutionNote: string | null;
+  readonly organizationId: string | null;
+  readonly dueAt: string;
+  readonly overdue: boolean;
+  readonly resolvedAt: string | null;
+  readonly createdAt: string;
+}
+
+function mapPrivacyRequest(row: Record<string, unknown>): PrivacyRequestEntry {
+  const dueAt = new Date(row.due_at as string);
+  return {
+    id: String(row.id),
+    type: String(row.type),
+    status: String(row.status),
+    note: (row.note as string | null) ?? null,
+    resolutionNote: (row.resolution_note as string | null) ?? null,
+    organizationId: (row.organization_id as string | null) ?? null,
+    dueAt: dueAt.toISOString(),
+    overdue: privacyRequestOverdue({ status: String(row.status), dueAt }),
+    resolvedAt: row.resolved_at
+      ? new Date(row.resolved_at as string).toISOString()
+      : null,
+    createdAt: new Date(row.created_at as string).toISOString(),
+  };
+}
+
+/**
+ * Submit a data-subject request (GDPR art. 12). Every right is covered;
+ * self-service rights (export, rectification form, deletion flow) stay
+ * available in parallel — the register gives each request a status and
+ * the statutory 30-day response deadline instead of a description only.
+ */
+export async function createPrivacyRequest(
+  pool: Pool,
+  input: {
+    userId: string;
+    type: unknown;
+    note?: unknown;
+    organizationId?: unknown;
+    metadata?: RequestMetadata;
+  },
+): Promise<PrivacyRequestEntry[]> {
+  if (!isPrivacyRequestType(input.type)) {
+    throw new PrivacyError(400, "Nieznany rodzaj żądania RODO.");
+  }
+  const note =
+    typeof input.note === "string" ? input.note.trim().slice(0, 2000) : "";
+  let organizationId: string | null = null;
+  if (typeof input.organizationId === "string" && input.organizationId) {
+    const { rows } = await pool.query(
+      `select 1 from memberships where user_id = $1 and organization_id = $2`,
+      [input.userId, input.organizationId],
+    );
+    if (rows.length === 0) {
+      throw new PrivacyError(404, "Nie znaleziono organizacji.");
+    }
+    organizationId = input.organizationId;
+  }
+  const now = new Date();
+  await pool.query(
+    `insert into privacy_requests
+       (user_id, organization_id, type, note, due_at)
+     values ($1, $2, $3, $4, $5)`,
+    [input.userId, organizationId, input.type, note || null, privacyRequestDueAt(now)],
+  );
+  await appendAuthAudit(pool, {
+    userId: input.userId,
+    action: "privacy_request.submitted",
+    subject: "privacy",
+    details: { type: input.type },
+    metadata: input.metadata,
+  });
+  return listPrivacyRequests(pool, input.userId);
+}
+
+export async function listPrivacyRequests(
+  pool: Pool,
+  userId: string,
+  limit = 50,
+): Promise<PrivacyRequestEntry[]> {
+  const { rows } = await pool.query(
+    `select id, type, status, note, resolution_note, organization_id,
+            due_at, resolved_at, created_at
+       from privacy_requests where user_id = $1
+      order by created_at desc limit $2`,
+    [userId, limit],
+  );
+  return (rows as Record<string, unknown>[]).map(mapPrivacyRequest);
+}
 
 /* ------------------------------ Consents ----------------------------- */
 
@@ -432,15 +532,17 @@ export async function getPrivacyOverview(
     [userId],
   );
 
-  const [consentHistory, cookieConsents] = await Promise.all([
+  const [consentHistory, cookieConsents, privacyRequests] = await Promise.all([
     listLegalConsentHistory(pool, userId),
     listCookieConsents(pool, userId),
+    listPrivacyRequests(pool, userId),
   ]);
 
   return {
     consents,
     consentHistory,
     cookieConsents,
+    privacyRequests,
     operatorContact: privacyOperatorConfig(),
     profile: userRows[0]
       ? {

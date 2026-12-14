@@ -331,6 +331,65 @@ export function createZip(
   return Buffer.concat([...localParts, ...centralParts, end]);
 }
 
+/* ------------------- GDPR data-subject requests ------------------- */
+
+/**
+ * Data-subject request register (review of the HELP/PRIVACY increment):
+ * every GDPR right gets a submittable request with a statutory response
+ * deadline, not just a description. Rights that already have a self-service
+ * action (access/portability → export, rectification → profile form,
+ * erasure → deletion flow) stay self-service; the register covers all of
+ * them plus restriction, objection and consent withdrawal, which need a
+ * human decision by the controller. Deadline: one month from receipt
+ * (GDPR art. 12(3)); extendable by two further months for complex cases,
+ * which must be recorded as a status note — the register keeps due_at
+ * honest instead of silently moving it.
+ */
+export const PRIVACY_REQUEST_TYPES = [
+  "access",
+  "rectification",
+  "erasure",
+  "restriction",
+  "portability",
+  "objection",
+  "consent_withdrawal",
+] as const;
+export type PrivacyRequestType = (typeof PRIVACY_REQUEST_TYPES)[number];
+
+export const PRIVACY_REQUEST_STATUSES = [
+  "submitted",
+  "in_progress",
+  "completed",
+  "rejected",
+] as const;
+export type PrivacyRequestStatus = (typeof PRIVACY_REQUEST_STATUSES)[number];
+
+export function isPrivacyRequestType(value: unknown): value is PrivacyRequestType {
+  return (
+    typeof value === "string" &&
+    (PRIVACY_REQUEST_TYPES as readonly string[]).includes(value)
+  );
+}
+
+export const PRIVACY_REQUEST_RESPONSE_DAYS = 30;
+
+/** Statutory response deadline: receipt + 30 days (art. 12(3) GDPR). */
+export function privacyRequestDueAt(createdAt: Date): Date {
+  return new Date(
+    createdAt.getTime() + PRIVACY_REQUEST_RESPONSE_DAYS * 24 * 60 * 60 * 1000,
+  );
+}
+
+export function privacyRequestOverdue(input: {
+  readonly status: string;
+  readonly dueAt: Date;
+  readonly now?: Date;
+}): boolean {
+  if (input.status === "completed" || input.status === "rejected") return false;
+  const now = input.now ?? new Date();
+  return input.dueAt.getTime() < now.getTime();
+}
+
 /* --------------------- Tokens, grace, legal hold -------------------- */
 
 export const EXPORT_DOWNLOAD_TTL_MS = 24 * 60 * 60 * 1000;

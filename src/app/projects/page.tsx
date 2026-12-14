@@ -1,5 +1,6 @@
 "use client";
 
+import HelpLink from "@/app/HelpLink";
 import { ph } from "@/app/i18n-client";
 import { useCallback, useEffect, useState } from "react";
 
@@ -152,6 +153,7 @@ export default function ProjectsPage() {
   return (
     <main id="main" tabIndex={-1} className="shell">
       <h1>{ph("Projekty i czas pracy")}</h1>
+        <HelpLink taskId="projects-time" />
       <label>
         {ph("Organizacja")}
         <select value={organizationId} onChange={(e) => setOrganizationId(e.target.value)}>

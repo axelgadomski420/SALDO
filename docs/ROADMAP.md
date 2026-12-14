@@ -537,3 +537,14 @@ w docs/I18N_CURRENCIES.md).
       kontaktowych, historię zgód prawnych i ciasteczkowych
       z eksportem CSV oraz kontakt administratora/IOD
       z konfiguracji operatora (placeholder właściciela)
+- [x] Przegląd kompletności pomocy/RODO/cookies (2026-12-14,
+      migracja 0044, `docs/HELP_PRIVACY_COOKIES.md`): zrzuty
+      /help osadzone jako WebP data URI (działają z czystego
+      klona), 6 nowych zadań pomocy (bank, kadry, raporty,
+      projekty, budżet domowy, NGO) i linki kontekstowe na tych
+      ekranach oraz onboardingu i prywatności, wersja instrukcji
+      i druk rozdziału, baner cookies jako dialog WCAG (fokus,
+      Esc), rejestr żądań RODO (migracja 0044) ze statusami
+      i terminem odpowiedzi 30 dni dla wszystkich praw,
+      EXPECTED_MIGRATION_VERSION naprawione na 44; 682 testy,
+      e2e PASS 338 kroków

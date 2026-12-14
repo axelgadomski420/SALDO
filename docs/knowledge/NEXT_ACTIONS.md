@@ -38,6 +38,33 @@ KSeF test, prawnik); P1 kluczowe funkcje profili i COMMAND
 CENTER; P2 kompletność operacyjna (SIGN, SMS, rejestry);
 P3 optymalizacja (embeddingi, Redis, wydajność).
 
+Przegląd kompletności pomocy/RODO/cookies ZROBIONY 2026-12-14
+(migracja 0044, docs/HELP_PRIVACY_COOKIES.md sekcja przeglądu):
+zrzuty /help osadzone jako WebP data URI (kanał tekstowy),
+6 nowych zadań pomocy (bank, kadry, raporty, projekty, budżet
+domowy, NGO), wersja instrukcji i druk, WCAG banera (dialog,
+fokus, Esc), rejestr żądań RODO ze statusami i terminem 30 dni,
+EXPECTED_MIGRATION_VERSION naprawione na 44.
+
+Rekomendacje po przeglądzie (bez wdrożenia, do decyzji):
+- P1: panel operatora/platform-admina do obsługi żądań RODO
+  (zmiana statusu, notatka rozstrzygnięcia, alert o żądaniach
+  po terminie) — rejestr ma już dane i terminy, brakuje widoku
+  obsługi po stronie administratora.
+- P1: udokumentowana procedura naruszenia ochrony danych
+  (ocena 72 h do UODO, rejestr naruszeń) jako moduł operacyjny,
+  nie tylko opis — wymaga decyzji właściciela o procesie.
+- P2: zrzuty ekranu dla 6 nowych zadań pomocy (bank/kadry/
+  raporty/projekty/budżet/NGO) z konta demonstracyjnego,
+  generowane tym samym skryptem co istniejące.
+- P2: test przeglądarkowy banera cookies na stagingu (pokazuje
+  się raz, fokus, Esc) — e2e pokrywa API, nie zachowanie klienta.
+- P3: retencja w praktyce — zadanie schedulera czyszczące dane
+  po okresach retencji poza legal hold (dziś retencja to polityka
+  i legal hold, bez automatycznego czyszczenia kategorii).
+- P3: wersjonowanie pomocy powiązane z wersją aplikacji
+  (changelog „co nowego” w /help po wdrożeniach).
+
 7. MASTER AUDIT & EXCELLENCE 2026-12-14 ZROBIONY
    (docs/MASTER_EXCELLENCE_AUDIT.md): naprawione F-01/CSRF/F-11A/B/
    F-06/F-07/F-17/F-16 oraz P1 F-02/API-01/FE-01/CI-01/IP-01

@@ -11,6 +11,11 @@
  * screens can offer a contextual "How to do it?" link to the anchor.
  */
 
+/** Help-centre content version, shown on /help so users and support can
+ * refer to the same edition of the instructions. Bump on content edits. */
+export const HELP_GUIDE_VERSION = "1.1";
+export const HELP_GUIDE_UPDATED_AT = "2026-12-14";
+
 export interface HelpTask {
   readonly id: string;
   /** Screen the task is about — target of contextual help links. */
@@ -446,6 +451,157 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       },
     ],
   },
+  {
+    id: "daily-work",
+    titlePl: "Codzienna praca: bank, kadry, raporty, projekty",
+    titleEn: "Daily work: banking, payroll, reports, projects",
+    tasks: [
+      {
+        id: "connect-bank",
+        screenPath: "/banking",
+        titlePl: "Połącz konto bankowe i potwierdź dopasowania",
+        titleEn: "Connect a bank account and confirm matches",
+        summaryPl: "Połączenie AIS (tylko odczyt), import wyciągów i propozycje dopasowań transakcji do faktur.",
+        summaryEn: "AIS connection (read-only), statement import and proposed transaction-to-invoice matches.",
+        stepsPl: [
+          "Wejdź w Bankowość i wybierz połączenie z bankiem — przekierujemy Cię do banku, gdzie sam udzielasz zgody AIS (tylko odczyt, SALDO nie wykonuje przelewów).",
+          "Po powrocie poczekaj na synchronizację transakcji; możesz też wgrać wyciąg MT940/CSV ręcznie.",
+          "SALDO proponuje dopasowania transakcji do faktur — każde dopasowanie potwierdzasz albo odrzucasz sam; nic nie księguje się automatycznie.",
+          "Zgoda bankowa wygasa — SALDO przypomni 30, 14 i 3 dni przed końcem; odnowisz ją w tym samym ekranie.",
+        ],
+        stepsEn: [
+          "Open Banking and choose a bank connection — you are redirected to your bank, where you grant the AIS consent yourself (read-only; SALDO never makes transfers).",
+          "After returning, wait for transactions to sync; you can also upload an MT940/CSV statement manually.",
+          "SALDO proposes transaction-to-invoice matches — you confirm or reject each one yourself; nothing posts automatically.",
+          "Bank consent expires — SALDO reminds you 30, 14 and 3 days ahead; renew it on the same screen.",
+        ],
+        screenshot: null,
+        screenshotAltPl: "",
+        screenshotAltEn: "",
+        keywords: ["bank", "konto bankowe", "wyciąg", "dopasowanie", "banking", "ais", "transakcje"],
+      },
+      {
+        id: "payroll-basics",
+        screenPath: "/payroll",
+        titlePl: "Policz listę płac i sprawdź składki",
+        titleEn: "Run payroll and check contributions",
+        summaryPl: "Pracownicy, umowy, lista płac z deterministycznymi składkami ZUS i zaliczką PIT.",
+        summaryEn: "Employees, contracts, and a payroll run with deterministic ZUS contributions and PIT advance.",
+        stepsPl: [
+          "Wejdź w Kadry i płace i dodaj pracownika oraz umowę (PESEL i IBAN są szyfrowane i pokazywane w masce).",
+          "Utwórz listę płac za miesiąc — kwoty policzy deterministyczny silnik z parametrami ZUS/MF na dany rok, nie AI.",
+          "Sprawdź rozbicie brutto → składki → zaliczka PIT → netto oraz koszt pracodawcy.",
+          "Zatwierdzenie listy przechodzi weryfikację RED TEAM; dane do DRA/PIT-4R/PIT-11 SALDO przygotowuje, ale nie wysyła za Ciebie do ZUS/US.",
+        ],
+        stepsEn: [
+          "Open HR & payroll and add an employee and a contract (national ID and IBAN are encrypted and shown masked).",
+          "Create the payroll run for the month — amounts are computed by the deterministic engine from that year's ZUS/MF parameters, not by AI.",
+          "Review the gross → contributions → PIT advance → net breakdown and the employer cost.",
+          "Approving the run passes a RED TEAM verification; SALDO prepares DRA/PIT-4R/PIT-11 data but does not file them with ZUS/the tax office for you.",
+        ],
+        screenshot: null,
+        screenshotAltPl: "",
+        screenshotAltEn: "",
+        keywords: ["płace", "kadry", "lista płac", "zus", "pracownik", "payroll", "hr", "wynagrodzenie"],
+      },
+      {
+        id: "reports-overview",
+        screenPath: "/reports",
+        titlePl: "Wygeneruj raport finansowy",
+        titleEn: "Generate a financial report",
+        summaryPl: "RZiS, bilans uproszczony, przepływy i wiekowanie należności z jawną kompletnością danych.",
+        summaryEn: "P&L, simplified balance sheet, cash flow and receivables aging with explicit data completeness.",
+        stepsPl: [
+          "Wejdź w Raporty i wybierz rodzaj raportu oraz okres.",
+          "Raport powstaje wyłącznie z zaksięgowanych danych; braki są pokazane wprost (pusta sekcja to brak danych, nie zero).",
+          "Pobierz raport jako CSV albo widok do druku, jeśli potrzebujesz go poza SALDO.",
+          "Miesięczny raport autonomiczny znajdziesz też w briefingu.",
+        ],
+        stepsEn: [
+          "Open Reports and pick the report type and period.",
+          "The report is built only from posted data; gaps are shown explicitly (an empty section means missing data, not zero).",
+          "Download the report as CSV or a print view if you need it outside SALDO.",
+          "The monthly autonomous report also appears in your briefing.",
+        ],
+        screenshot: null,
+        screenshotAltPl: "",
+        screenshotAltEn: "",
+        keywords: ["raport", "rzis", "bilans", "cash flow", "report", "sprawozdanie", "wyniki"],
+      },
+      {
+        id: "projects-time",
+        screenPath: "/projects",
+        titlePl: "Prowadź projekt i rejestruj czas pracy",
+        titleEn: "Run a project and track time",
+        summaryPl: "Projekt z budżetem, wpisy czasu, zatwierdzanie i fakturowanie zatwierdzonego czasu.",
+        summaryEn: "A project with a budget, time entries, approval and invoicing of approved time.",
+        stepsPl: [
+          "Wejdź w Projekty i załóż projekt: klient, budżet godzin i kosztów, stawki godzinowe.",
+          "Dodawaj wpisy czasu ręcznie albo timerem; wpisy trafiają do zatwierdzenia przez osobę uprawnioną.",
+          "Zatwierdzony czas fakturowalny zamienisz w pozycje faktury jednym działaniem — ten sam czas nie da się zafakturować drugi raz.",
+          "Rentowność projektu (przychody, koszty czasu, marża) widać na karcie projektu; przekroczenie budżetu zgłasza agent CFO.",
+        ],
+        stepsEn: [
+          "Open Projects and create a project: client, hour and cost budgets, hourly rates.",
+          "Add time entries manually or with the timer; entries go to approval by an authorised person.",
+          "Approved billable time converts into invoice lines in one action — the same time cannot be invoiced twice.",
+          "Project profitability (revenue, time cost, margin) is on the project card; the CFO agent flags budget overruns.",
+        ],
+        screenshot: null,
+        screenshotAltPl: "",
+        screenshotAltEn: "",
+        keywords: ["projekt", "czas pracy", "timer", "rentowność", "project", "time tracking"],
+      },
+      {
+        id: "household-budget",
+        screenPath: "/household",
+        titlePl: "Prowadź budżet domowy (profil prywatny)",
+        titleEn: "Keep a household budget (private profile)",
+        summaryPl: "Plan miesięczny kontra wykonanie, rachunki cykliczne, subskrypcje i cele oszczędnościowe.",
+        summaryEn: "Monthly plan vs actuals, recurring bills, subscriptions and savings goals.",
+        stepsPl: [
+          "W profilu prywatnym wejdź w Budżet domowy i ustaw plan miesięczny per kategoria.",
+          "Wykonanie zasila się z transakcji bankowych i wpisów ręcznych; kategorię poprawisz jednym kliknięciem, a SALDO uczy się z korekt.",
+          "Dodaj rachunki cykliczne i subskrypcje — SALDO przypomni o terminie i odnowieniu oraz pokaże roczny koszt subskrypcji.",
+          "Ustaw cel oszczędnościowy i obserwuj fundusz awaryjny wyrażony w miesiącach wydatków.",
+        ],
+        stepsEn: [
+          "In a private profile open Household budget and set the monthly plan per category.",
+          "Actuals come from bank transactions and manual entries; fix a category in one click and SALDO learns from corrections.",
+          "Add recurring bills and subscriptions — SALDO reminds you about due dates and renewals and shows the yearly subscription cost.",
+          "Set a savings goal and watch the emergency fund expressed in months of spending.",
+        ],
+        screenshot: null,
+        screenshotAltPl: "",
+        screenshotAltEn: "",
+        keywords: ["budżet domowy", "wydatki", "subskrypcje", "oszczędności", "household", "budget"],
+      },
+      {
+        id: "ngo-grants",
+        screenPath: "/ngo",
+        titlePl: "Rozliczaj projekty i granty (NGO/fundacja)",
+        titleEn: "Settle projects and grants (NGO/foundation)",
+        summaryPl: "Projekty grantowe, budżety, transze i Grant Firewall: środki zastrzeżone kontra wolne.",
+        summaryEn: "Grant projects, budgets, tranches and the Grant Firewall: restricted vs free funds.",
+        stepsPl: [
+          "Wejdź w NGO i załóż projekt grantowy z budżetem i harmonogramem transz.",
+          "Przypisuj koszty do projektu — kwalifikowalność jest sprawdzana względem budżetu i zasad grantu.",
+          "Grant Firewall oddziela środki zastrzeżone od wolnych: dotacja nigdy nie jest pokazywana jako wolna gotówka.",
+          "Raport dla grantodawcy wygenerujesz z rozliczonych danych projektu.",
+        ],
+        stepsEn: [
+          "Open NGO and create a grant project with a budget and tranche schedule.",
+          "Allocate costs to the project — eligibility is checked against the budget and grant rules.",
+          "The Grant Firewall separates restricted from free funds: a grant is never shown as free cash.",
+          "Generate the grantor report from the project's settled data.",
+        ],
+        screenshot: null,
+        screenshotAltPl: "",
+        screenshotAltEn: "",
+        keywords: ["grant", "dotacja", "ngo", "fundacja", "projekt grantowy", "firewall"],
+      },
+    ],
+  },
 ];
 
 export const ALL_HELP_TASKS: readonly HelpTask[] = HELP_SECTIONS.flatMap(
@@ -469,6 +625,12 @@ export const HELP_LINKS_BY_SCREEN: Readonly<Record<string, string>> = {
   "/settings/privacy": "privacy-rights",
   "/briefing": "briefing-notifications",
   "/onboarding": "onboarding",
+  "/banking": "connect-bank",
+  "/payroll": "payroll-basics",
+  "/reports": "reports-overview",
+  "/projects": "projects-time",
+  "/household": "household-budget",
+  "/ngo": "ngo-grants",
 };
 
 function normalizeForSearch(value: string): string {

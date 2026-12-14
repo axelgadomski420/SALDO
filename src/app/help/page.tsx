@@ -1,7 +1,14 @@
 import Link from "next/link";
 import { languageOf } from "@/domain/i18n";
 import { phraseFor } from "@/domain/phrase";
-import { HELP_SECTIONS, searchHelp } from "@/domain/help";
+import {
+  HELP_GUIDE_UPDATED_AT,
+  HELP_GUIDE_VERSION,
+  HELP_SECTIONS,
+  searchHelp,
+} from "@/domain/help";
+import { GUIDE_IMAGE_DATA } from "@/guide-images/index";
+import PrintButton from "./PrintButton";
 import { getPool } from "@/server/db";
 import { requestLocale } from "@/server/i18n";
 
@@ -43,6 +50,10 @@ export default async function HelpPage({
       <p className="lede">
         {phraseFor(lang, "Instrukcje krok po kroku do najczęstszych zadań w SALDO — z prawdziwymi zrzutami ekranu aplikacji. Zrzuty pokazują przykładowe dane konta demonstracyjnego; Twoje dane będą wyglądać inaczej.")}
       </p>
+      <p className="status-empty">
+        {phraseFor(lang, "Wersja instrukcji: {0}, ostatnia aktualizacja: {1}.", HELP_GUIDE_VERSION, HELP_GUIDE_UPDATED_AT)}{" "}
+        <PrintButton />
+      </p>
 
       <form method="get" action="/help" role="search">
         <label className="field">
@@ -82,7 +93,12 @@ export default async function HelpPage({
             </h2>
             {tasks.map((task) => (
               <article key={task.id} id={task.id} className="panel">
-                <h3>{lang === "en" ? task.titleEn : task.titlePl}</h3>
+                <h3>
+                  {lang === "en" ? task.titleEn : task.titlePl}{" "}
+                  <a href={`#${task.id}`} className="help-anchor" aria-label={phraseFor(lang, "Link do tego zadania")}>
+                    #
+                  </a>
+                </h3>
                 <p>{lang === "en" ? task.summaryEn : task.summaryPl}</p>
                 <ol className="help-steps">
                   {(lang === "en" ? task.stepsEn : task.stepsPl).map((step, index) => (
@@ -94,7 +110,7 @@ export default async function HelpPage({
                     {/* Screenshots are static guide assets with example data. */}
                     <img
                       className="help-screenshot"
-                      src={task.screenshot}
+                      src={GUIDE_IMAGE_DATA[task.screenshot] ?? task.screenshot}
                       alt={lang === "en" ? task.screenshotAltEn : task.screenshotAltPl}
                       loading="lazy"
                     />

@@ -1,5 +1,6 @@
 "use client";
 
+import HelpLink from "@/app/HelpLink";
 import { ph } from "@/app/i18n-client";
 
 import Link from "next/link";
@@ -489,6 +490,7 @@ export default function OnboardingPage() {
       <section className="hero">
         <p className="eyebrow">{t("onboarding.title")}</p>
         <h1>{t("onboarding.title")}</h1>
+      <HelpLink taskId="onboarding" />
         <p className="lede">{t("onboarding.lede")}</p>
       </section>
 

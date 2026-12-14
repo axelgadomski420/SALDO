@@ -101,6 +101,58 @@ Oprócz istniejących eksportu/usuwania/zgód/podprocesorów/retencji:
 - `npm test` 679 zaliczonych / 0 błędów (19 pominiętych services-db bez
   bazy), typecheck czysty, build OK, a11y 63 strony bez naruszeń.
 
+## Przegląd kompletności 2026-12-14 (po wdrożeniu) i poprawki
+
+Przegląd przyrostu z dowodami w kodzie; wdrożone poprawki:
+
+- **Zrzuty ekranu /help działają z czystego klona.** 15 PNG
+  z `public/guide/` nie przeszło kanałem snapshotu (tylko pliki
+  tekstowe). Generator `scripts/generate-guide-images.mjs` (sharp,
+  WebP szer. 900, q55) tworzy moduły TS z data URI w `src/guide-images/`
+  (~552 KB łącznie); `/help` renderuje osadzone obrazy, PNG zostają
+  lokalnie jako oryginały. Test pilnuje, że każdy zrzut zadania ma
+  osadzony odpowiednik.
+- **Pokrycie pomocy rozszerzone.** Brakowało zadań i linków
+  kontekstowych dla bankowości, kadr/płac, raportów, projektów,
+  budżetu domowego i NGO — dodana sekcja „Codzienna praca”
+  (6 zadań, na razie bez zrzutów) oraz `HelpLink` na tych ekranach
+  i dodatkowo na onboardingu i `/settings/privacy`, które mapa
+  pomocy obejmowała bez renderowanego linku. Test sprawdza zgodność
+  mapy z faktycznie renderowanymi linkami.
+- **Wersja instrukcji i druk.** `/help` pokazuje wersję instrukcji
+  (`HELP_GUIDE_VERSION`) i datę aktualizacji, każde zadanie ma
+  kotwicę `#id` z linkiem, przycisk „Drukuj instrukcję” i reguły
+  `@media print` ukrywają baner/stopkę/nawigację.
+- **Baner cookies — WCAG.** Baner jest teraz `role="dialog"`
+  z `aria-labelledby/describedby`, po pokazaniu fokus przechodzi na
+  nagłówek; Esc wychodzi z widoku wyboru kategorii albo zamyka baner
+  ponownie otwarty z ustawień (gdy decyzja już istnieje). Esc nigdy
+  nie zamyka pierwszego, nierozstrzygniętego banera — zgoda ma być
+  wyborem, nie zniknięciem. Zasoby zewnętrzne: audyt kodu potwierdził
+  brak fontów/skryptów/osadzeń zewnętrznych ładowanych przed zgodą
+  (jedyne googleapis to serwerowy endpoint AI, nie zasób strony).
+  Decyzja cookies jest per urządzenie/przeglądarka (localStorage);
+  serwer zapisuje dodatkowo historię per zalogowane konto — zmiana
+  użytkownika na tym samym urządzeniu nie kasuje decyzji urządzenia,
+  co jest zgodne z modelem zgody na urządzenie; opis w rejestrze.
+- **Rejestr żądań RODO (migracja 0044).** Prawa ograniczenia
+  przetwarzania, sprzeciwu i wycofania zgody istniały tylko jako
+  opis. Teraz każde prawo (dostęp, sprostowanie, usunięcie,
+  ograniczenie, przenoszenie, sprzeciw, wycofanie zgody) ma składalne
+  żądanie: `privacy_requests` ze statusem i terminem odpowiedzi
+  30 dni od wpływu (art. 12 RODO, liczony w domenie), API
+  `GET/POST /api/privacy/requests`, sekcja „Żądania RODO”
+  w `/settings/privacy`, wpis w przeglądzie prywatności i eksport
+  `data/privacy-requests.json` w pakiecie użytkownika.
+- **`EXPECTED_MIGRATION_VERSION` było nieaktualne** (41 przy
+  migracji 0043) — health check mógł nie zgłosić rozjazdu schematu;
+  zaktualizowane do 44.
+
+Weryfikacja przeglądu: `npm test` 682 zaliczone / 0 błędów
+(19 services-db pominiętych bez bazy; z bazą 19/19), typecheck
+czysty, build OK, a11y 63 strony bez naruszeń, e2e PASS 338 kroków
+(+2: wersja instrukcji, rejestr żądań RODO z terminem 30 dni).
+
 ## Ograniczenia
 
 - Baner jest komponentem klienckim (decyzja żyje w przeglądarce);

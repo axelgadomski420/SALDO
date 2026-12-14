@@ -8560,6 +8560,36 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   assert.ok(csv.includes("dokument prawny"), "CSV contains legal decisions");
   assert.ok(csv.includes("funkcjonalne"), "CSV contains the changed choice");
   ok("RODO: eksport historii zgód CSV zawiera decyzje prawne i ciasteczkowe");
+
+  // Wersja instrukcji jest publikowana na stronie pomocy.
+  assert.ok(helpHtml.includes("Wersja instrukcji"), "help page shows guide version");
+  ok("HELP: strona pomocy pokazuje wersję instrukcji i datę aktualizacji");
+
+  // Rejestr żądań RODO: złożenie żądania ograniczenia ze statusem
+  // i terminem odpowiedzi 30 dni; walidacja odrzuca nieznany rodzaj.
+  r = await helpClient.request("/api/privacy/requests", {
+    method: "POST",
+    json: { type: "restriction", note: "E2E: wstrzymaj przetwarzanie do wyjaśnienia" },
+  });
+  expectStatus(r, 201, "privacy request created");
+  assert.equal(r.data.privacyRequests.length, 1);
+  const req0 = r.data.privacyRequests[0];
+  assert.equal(req0.type, "restriction");
+  assert.equal(req0.status, "submitted");
+  assert.equal(req0.overdue, false);
+  const dueMs = new Date(req0.dueAt).getTime() - new Date(req0.createdAt).getTime();
+  assert.ok(Math.abs(dueMs - 30 * 24 * 60 * 60 * 1000) < 5000, "due date is +30 days");
+  r = await helpClient.request("/api/privacy/requests", {
+    method: "POST",
+    json: { type: "marketing" },
+  });
+  expectStatus(r, 400, "privacy request unknown type rejected");
+  r = await helpClient.request("/api/privacy/requests");
+  expectStatus(r, 200, "privacy requests list");
+  assert.equal(r.data.privacyRequests.length, 1);
+  r = await helpClient.request("/api/privacy");
+  assert.equal(r.data.privacy.privacyRequests.length, 1, "overview includes requests");
+  ok("RODO: rejestr żądań — żądanie ze statusem i terminem 30 dni, walidacja rodzaju");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

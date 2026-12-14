@@ -1,5 +1,6 @@
 "use client";
 
+import HelpLink from "@/app/HelpLink";
 import { ph } from "@/app/i18n-client";
 
 import Link from "next/link";
@@ -272,6 +273,7 @@ export default function NgoPage() {
       <section className="hero">
         <p className="eyebrow">{ph("SALDO FOUNDATION · 499 zł brutto/mies.")}</p>
         <h1>{ph("Projekty grantowe z Grant Firewall.")}</h1>
+        <HelpLink taskId="ngo-grants" />
         <p className="lede">
           {ph("Środki dotacji o określonym przeznaczeniu nie są ogólną gotówką organizacji. SALDO oddziela gotówkę zastrzeżoną projektowo od swobodnej w Digital Twin, prognozie płynności i briefingu, a kwalifikowalność każdego kosztu sprawdza deterministycznie: okres projektu, kategoria, potwierdzone źródło i limit linii budżetowej.")}</p>
       </section>

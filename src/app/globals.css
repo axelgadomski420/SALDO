@@ -522,6 +522,12 @@ h1, h2, h3, p, li, td, th { overflow-wrap: break-word; }
   line-height: 1.55;
 }
 .cookie-banner h2 { margin: 0 0 8px; font-size: 17px; }
+.cookie-banner h2:focus-visible { outline: 3px solid var(--focus, #7dd3fc); outline-offset: 2px; }
+.help-anchor { text-decoration: none; color: var(--muted); font-size: 0.8em; }
+@media print {
+  .cookie-banner, .site-footer, .topbar { display: none !important; }
+  .help-screenshot { max-width: 100%; }
+}
 .cookie-banner-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .cookie-categories { border: 1px solid var(--control-border); border-radius: 12px; padding: 12px 16px; margin: 12px 0; }
 .cookie-categories legend { padding: 0 6px; font-weight: 600; }

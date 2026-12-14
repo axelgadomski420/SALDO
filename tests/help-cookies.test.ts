@@ -20,12 +20,20 @@ import {
 } from "../src/domain/cookies.ts";
 import {
   ALL_HELP_TASKS,
+  HELP_GUIDE_UPDATED_AT,
+  HELP_GUIDE_VERSION,
   HELP_LINKS_BY_SCREEN,
   HELP_SECTIONS,
   helpTaskById,
   searchHelp,
 } from "../src/domain/help.ts";
-import { LEGAL_DOCUMENT_VERSION } from "../src/domain/privacy.ts";
+import {
+  LEGAL_DOCUMENT_VERSION,
+  isPrivacyRequestType,
+  privacyRequestDueAt,
+  privacyRequestOverdue,
+} from "../src/domain/privacy.ts";
+import { GUIDE_IMAGE_DATA } from "../src/guide-images/index.ts";
 
 /* ------------------------------ Cookies ------------------------------ */
 
@@ -150,6 +158,15 @@ test("help centre: sections, tasks, bilingual steps and screenshots exist", () =
       assert.ok(task.screenshot.startsWith("/guide/"), task.id);
       const file = new URL(`../public${task.screenshot}`, import.meta.url);
       assert.ok(readFileSync(file).length > 1000, `screenshot missing: ${task.id}`);
+      // The screenshot must also exist as an embedded text module — the
+      // GitHub snapshot channel cannot push binaries, so a PNG-only
+      // screenshot would render as an empty frame from a fresh clone.
+      const embedded = GUIDE_IMAGE_DATA[task.screenshot];
+      assert.ok(
+        embedded?.startsWith("data:image/webp;base64,"),
+        `screenshot not embedded as data URI: ${task.id}`,
+      );
+      assert.ok(embedded.length > 5000, `embedded screenshot too small: ${task.id}`);
     }
   }
   for (const pwa of ["pwa-android", "pwa-ios", "pwa-desktop-push"]) {
@@ -165,6 +182,76 @@ test("help search: diacritics-insensitive, both languages, empty = all", () => {
   assert.ok(searchHelp("cookies").some((t) => t.id === "privacy-rights"));
   assert.equal(searchHelp("").length, ALL_HELP_TASKS.length);
   assert.equal(searchHelp("zzz-nonexistent-word").length, 0);
+});
+
+test("help centre: version is published and daily-work screens are covered", () => {
+  assert.ok(HELP_GUIDE_VERSION.length > 0);
+  assert.match(HELP_GUIDE_UPDATED_AT, /^\d{4}-\d{2}-\d{2}$/);
+  for (const id of [
+    "connect-bank",
+    "payroll-basics",
+    "reports-overview",
+    "projects-time",
+    "household-budget",
+    "ngo-grants",
+  ]) {
+    assert.ok(helpTaskById(id), `daily-work task ${id} present`);
+  }
+  // Every screen with a contextual link in HELP_LINKS_BY_SCREEN is also
+  // rendered by at least one page that imports HelpLink.
+  const root = new URL("../src/app/", import.meta.url).pathname;
+  for (const screen of Object.keys(HELP_LINKS_BY_SCREEN)) {
+    const pageFile = join(root, screen, "page.tsx");
+    const source = readFileSync(pageFile, "utf8");
+    assert.ok(
+      source.includes("HelpLink"),
+      `screen ${screen} has a help mapping but its page renders no HelpLink`,
+    );
+  }
+});
+
+test("embedded guide images cover every PNG in public/guide", () => {
+  const dir = new URL("../public/guide/", import.meta.url).pathname;
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".png"))) {
+    assert.ok(
+      GUIDE_IMAGE_DATA[`/guide/${file}`],
+      `public/guide/${file} has no embedded module — run scripts/generate-guide-images.mjs`,
+    );
+  }
+});
+
+/* --------------------------- GDPR requests --------------------------- */
+
+test("privacy requests: types, 30-day deadline and overdue rules", () => {
+  for (const type of [
+    "access",
+    "rectification",
+    "erasure",
+    "restriction",
+    "portability",
+    "objection",
+    "consent_withdrawal",
+  ]) {
+    assert.equal(isPrivacyRequestType(type), true, type);
+  }
+  assert.equal(isPrivacyRequestType("marketing"), false);
+  assert.equal(isPrivacyRequestType(undefined), false);
+  const created = new Date("2026-12-01T10:00:00Z");
+  const due = privacyRequestDueAt(created);
+  assert.equal(due.toISOString(), "2026-12-31T10:00:00.000Z");
+  assert.equal(
+    privacyRequestOverdue({ status: "submitted", dueAt: due, now: new Date("2026-12-30T00:00:00Z") }),
+    false,
+  );
+  assert.equal(
+    privacyRequestOverdue({ status: "submitted", dueAt: due, now: new Date("2027-01-02T00:00:00Z") }),
+    true,
+  );
+  assert.equal(
+    privacyRequestOverdue({ status: "completed", dueAt: due, now: new Date("2027-01-02T00:00:00Z") }),
+    false,
+    "a completed request is never overdue",
+  );
 });
 
 test("contextual help links point at real tasks and screens", () => {
