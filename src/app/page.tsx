@@ -27,6 +27,7 @@ export default async function HomePage() {
         <nav className="nav-links" aria-label={tr("nav.account")}>
           <span className="stage">{tr("home.stage")}</span>
           <a href="/cases">{translatePhrase(languageOf(locale), "Moje sprawy")}</a>
+          <a href="/cases/templates">{translatePhrase(languageOf(locale), "Szablony spraw i pism")}</a>
           <a href="/personal/tax">{translatePhrase(languageOf(locale), "PIT osoby prywatnej")}</a>
           <a href="/personal/zus">{translatePhrase(languageOf(locale), "ZUS obywatela")}</a>
           <a href="/mailbox">{translatePhrase(languageOf(locale), "Skrzynka korespondencji")}</a>

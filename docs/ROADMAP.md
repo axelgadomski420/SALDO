@@ -381,7 +381,12 @@ w docs/I18N_CURRENCIES.md).
       PIT-11 za zgodą, kalkulator emerytury z dzielnikiem GUS 2026,
       świadczenia i zasiłki, wnioski EMP/ERN/ZAS-53/ZAM/Z-15,
       decyzje z terminem odwołania, ekran `/personal/zus`
-- [ ] C4 szablony spraw
-      administracja/konsument/rodzina/mieszkanie, C5 dashboard obywatela
+- [x] C4 szablony spraw i pism (migracja 0028, `docs/CASE_TEMPLATES.md`):
+      rejestr 32 procedur administracja/konsument/mieszkanie/cywilne
+      z podstawą prawną, źródłem i datą weryfikacji, kreator sprawy
+      z terminem deterministycznym i checklistą, analiza decyzji
+      administracyjnej, szablony własne z wersjonowaniem, UI
+      `/cases/templates` PL/EN
+- [ ] C5 dashboard obywatela
 - [ ] e-Doręczenia i Poczta Polska po umowach, IDENTITY, LEGAL
       INTELLIGENCE, CONTRACT+SIGN (AutoSignly), autonomia spraw

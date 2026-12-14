@@ -128,6 +128,7 @@ export default function CasesPage() {
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label={ph("Nawigacja")}>
           <Link href="/">{ph("Pulpit")}</Link>
+          <Link href="/cases/templates">{ph("Szablony spraw i pism")}</Link>
           <Link href="/mailbox">{ph("Skrzynka korespondencji")}</Link>
           <Link href="/documents">{ph("Dokumenty")}</Link>
           <Link href="/billing">{ph("Rozliczenia")}</Link>

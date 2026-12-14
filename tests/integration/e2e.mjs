@@ -6820,6 +6820,129 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   expectStatus(r, 404, "personal zus tenant boundary");
   ok("granica tenanta ZUS obywatela: inna organizacja dostaje 404");
 
+  // C4 szablony spraw i pism: katalog procedur, kreator reklamacji
+  // z terminem odpowiedzi 14 dni, odwołanie administracyjne 14 dni,
+  // analiza decyzji, szablon własny z wersjonowaniem.
+  r = await pitUser.request(`/api/cases/templates?organizationId=${pitOrgId}&q=kaucja`);
+  expectStatus(r, 200, "procedure catalog search");
+  assert.ok(r.data.total >= 30);
+  assert.ok(r.data.procedures.some((p) => p.id === "mieszkanie-zwrot-kaucji"));
+  assert.ok(r.data.procedures.every((p) => p.legalBasisPl && p.verifiedAt));
+  ok("katalog procedur: co najmniej 30, każda z podstawą prawną i datą weryfikacji");
+
+  r = await pitUser.request("/api/cases/templates", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "create-case",
+      procedureId: "konsument-reklamacja-towaru", channel: "manual",
+      data: { senderName: "E2E Obywatel" },
+    },
+  });
+  expectStatus(r, 422, "incomplete procedure data blocked");
+  ok("kreator blokuje niekompletne dane reklamacji (422)");
+
+  r = await pitUser.request("/api/cases/templates", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "create-case",
+      procedureId: "konsument-reklamacja-towaru", channel: "manual",
+      data: {
+        senderName: "E2E Obywatel", senderAddress: "ul. Testowa 1, Warszawa",
+        recipient: "Sklep E2E, ul. Handlowa 2", eventDate: "2026-12-01",
+        product: "Pralka E2E, zamówienie 123/2026",
+        facts: "Pralka przestała wirować po tygodniu użytkowania.",
+        demand: "Naprawa albo wymiana towaru na wolny od wad.",
+      },
+    },
+  });
+  expectStatus(r, 201, "complaint case from procedure");
+  assert.ok(r.data.case.id);
+  assert.equal(r.data.deadline.kind, "statutory");
+  assert.ok(r.data.checklist.length >= 1);
+  assert.match(r.data.letter.body, /art\. 43a|Art\. 43a|niezgodności towaru z umową/);
+  assert.match(r.data.letter.body, /Nie jest poradą prawną/);
+  const complaintCaseId = r.data.case.id;
+  const complaintDue = String(r.data.deadline.due_date).slice(0, 10);
+  ok(`reklamacja towaru: sprawa, pismo, checklista i termin odpowiedzi 14 dni (${complaintDue})`);
+
+  r = await pitUser.request("/api/cases", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "alerts-run" },
+  });
+  expectStatus(r, 200, "complaint alerts run");
+  r = await pitUser.request(`/api/cases?organizationId=${pitOrgId}&caseId=${complaintCaseId}`);
+  expectStatus(r, 200, "complaint case detail");
+  assert.ok(r.data.deadlines.some((d) => d.kind === "statutory"));
+  assert.ok(r.data.messages.length >= 1);
+  ok("sprawa reklamacji ma termin ustawowy, szkic w MAILBOX i alerty");
+
+  r = await pitUser.request("/api/cases/templates", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "analyze-decision", createCase: true,
+      text: "URZĄD GMINY w Przykładowie. DECYZJA z dnia 2026-11-20, znak: GK.123.2026. " +
+        "Odmawiam przyznania świadczenia. Pouczenie: od decyzji przysługuje odwołanie " +
+        "do Samorządowego Kolegium Odwoławczego w terminie 14 dni od doręczenia.",
+      deliveryDate: "2026-12-01", deliveryConfirmed: true,
+    },
+  });
+  expectStatus(r, 201, "admin decision analysis");
+  assert.equal(r.data.analysis.appealDays, 14);
+  assert.equal(r.data.analysis.reference, "GK.123.2026");
+  assert.equal(String(r.data.deadline.due_date).slice(0, 10), "2026-12-15");
+  assert.equal(r.data.deadline.kind, "statutory");
+  ok("decyzja administracyjna: analiza, sprawa odwołania i termin ustawowy 14 dni (2026-12-15)");
+
+  r = await pitUser.request("/api/cases/templates", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "analyze-decision", createCase: false,
+      text: "URZĄD GMINY. DECYZJA z dnia 2026-11-20, znak: GK.124.2026. " +
+        "Pouczenie: odwołanie w terminie 14 dni od doręczenia.",
+      deliveryDate: "2026-12-01", deliveryConfirmed: false,
+    },
+  });
+  expectStatus(r, 200, "unconfirmed delivery analysis");
+  assert.equal(r.data.analysis.deadline.kind, "predicted");
+  ok("bez potwierdzenia doręczenia termin jest przewidywany, nie ustawowy");
+
+  r = await pitUser.request("/api/cases/templates", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "template-save",
+      name: `Wezwanie E2E ${runId}`,
+      body: "Ja, {{imie}}, wzywam do zapłaty {{kwota}} zł w terminie do {{termin}}.",
+    },
+  });
+  expectStatus(r, 201, "user template save");
+  const tplId = r.data.template.id;
+  assert.equal(r.data.template.version, 1);
+  r = await pitUser.request("/api/cases/templates", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "template-save", id: tplId,
+      name: `Wezwanie E2E ${runId}`,
+      body: "Ja, {{imie}}, ostatecznie wzywam do zapłaty {{kwota}} zł do {{termin}}.",
+    },
+  });
+  expectStatus(r, 201, "user template edit");
+  assert.equal(r.data.template.version, 2);
+  r = await pitUser.request("/api/cases/templates", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "template-render", templateId: tplId,
+      recipient: "Dłużnik E2E", channel: "manual",
+      data: { imie: "E2E Obywatel", kwota: "500", termin: "2026-12-31" },
+    },
+  });
+  expectStatus(r, 201, "user template render");
+  assert.match(r.data.rendered, /ostatecznie wzywam do zapłaty 500 zł/);
+  ok("szablon własny: wersjonowanie v1→v2 i render ze zmiennymi do szkicu MAILBOX");
+
+  r = await alice.request(`/api/cases/templates?organizationId=${pitOrgId}`);
+  expectStatus(r, 404, "case templates tenant boundary");
+  ok("granica tenanta szablonów spraw: inna organizacja dostaje 404");
+
   r = await alice.request("/api/organizations", {
     method: "POST",
     json: {

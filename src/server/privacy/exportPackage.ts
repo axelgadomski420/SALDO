@@ -940,6 +940,24 @@ const ORG_AREAS: readonly {
             from zus_decisions where organization_id = $1 order by created_at`,
   },
   {
+    file: "data/case-checklist.json",
+    sql: `select id, case_id, title, required, status, document_id
+            from case_checklist_items where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/letter-templates.json",
+    sql: `select id, name, body, variables, version, created_at, updated_at
+            from user_letter_templates where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/letter-template-versions.json",
+    sql: `select id, template_id, version, name, body, variables, created_at
+            from user_letter_template_versions where organization_id = $1
+           order by created_at`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at
