@@ -479,3 +479,14 @@ w docs/I18N_CURRENCIES.md).
       API, IDEM-01 claim-first (faktury, public API, koperty, SMS),
       IDEM-02 atomowy claim wysyłki mailbox, BILL-02 watermarki
       zdarzeń Stripe przeciw out-of-order
+- [x] CONTROLLING budżetowanie i kontroling (2026-12-14,
+      migracja 0040, `docs/CONTROLLING.md`): budżety roczne/miesięczne
+      z wersjami, rewizjami i akceptacją, centra kosztów/projekty/
+      działy, plan przychodów/kosztów/wyniku/capex, import CSV planu,
+      wykonanie z zaksięgowanych zapisów (mapowanie kont na centra)
+      i wpisów dokumentowych, wariancja plan kontra wykonanie kwota
+      i %, prognoza końca roku run-rate i zobowiązania, alerty progów,
+      miękka blokada wydatku ponad budżet z uzasadnieniem, KPI marża/
+      EBITDA przybliżona/koszty stałe i zmienne/break-even/płynność/
+      DSO/DPO/rentowność centrów, ustalenia CFO/STRATEGIST, UI
+      `/controlling` PL/EN

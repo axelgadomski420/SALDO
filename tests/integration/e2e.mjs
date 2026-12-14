@@ -8174,6 +8174,112 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   assert.deepEqual(dispatchStatuses, [200, 409],
     `concurrent dispatch: one wins, one refused (${dispatchStatuses})`);
   ok("IDEM-02: równoległy dispatch mailbox — jedna wysyłka, druga odrzucona 409");
+
+  // CONTROLLING (migracja 0040): centrum, budżet z liniami, akceptacja,
+  // wykonanie ponad plan, wariancja i alert, miękka blokada, rewizja
+  // z importem CSV, prognoza końca roku, granica tenanta.
+  r = await alice.request("/api/controlling", {
+    method: "POST",
+    json: { organizationId: orgId, action: "center",
+      code: `OPS-${runId}`, name: `Operacje E2E ${runId}`, kind: "cost" },
+  });
+  expectStatus(r, 201, "controlling center");
+  const centerId = r.data.center.id;
+  r = await alice.request("/api/controlling", {
+    method: "POST",
+    json: { organizationId: orgId, action: "budget", fiscalYear: 2026,
+      name: `Budżet E2E ${runId}`, alertThresholdBps: 9000 },
+  });
+  expectStatus(r, 201, "controlling budget");
+  const budgetId = r.data.budget.id;
+  for (let month = 1; month <= 12; month += 1) {
+    r = await alice.request("/api/controlling", {
+      method: "POST",
+      json: { organizationId: orgId, action: "line", budgetId,
+        costCenterId: centerId, category: "revenue", month,
+        plannedMinor: 200000, costBehavior: "na" },
+    });
+    expectStatus(r, 201, `controlling revenue line ${month}`);
+    r = await alice.request("/api/controlling", {
+      method: "POST",
+      json: { organizationId: orgId, action: "line", budgetId,
+        costCenterId: centerId, category: "operating_cost", month,
+        plannedMinor: 100000, costBehavior: "variable" },
+    });
+    expectStatus(r, 201, `controlling cost line ${month}`);
+  }
+  r = await alice.request("/api/controlling", {
+    method: "POST",
+    json: { organizationId: orgId, action: "approve", budgetId },
+  });
+  expectStatus(r, 200, "controlling approve");
+  assert.equal(r.data.budget.status, "approved");
+  ok("CONTROLLING: centrum kosztów, budżet miesięczny przychodów/kosztów zatwierdzony");
+
+  r = await alice.request("/api/controlling", {
+    method: "POST",
+    json: { organizationId: orgId, action: "actual", costCenterId: centerId,
+      category: "operating_cost", entryDate: "2026-12-10",
+      amountMinor: 1500000, title: `Koszt ponad plan E2E ${runId}` },
+  });
+  expectStatus(r, 201, "controlling actual entry");
+  r = await alice.request(
+    `/api/controlling?organizationId=${orgId}&year=2026&budgetId=${budgetId}&throughMonth=12`);
+  expectStatus(r, 200, "controlling summary");
+  const costRow = r.data.variance.rows.find(
+    (row) => row.costCenterId === centerId && row.category === "operating_cost");
+  assert.ok(costRow, "variance row for center costs");
+  assert.equal(costRow.plannedYtdMinor, 1200000);
+  assert.ok(costRow.actualYtdMinor >= 1500000,
+    `actual YTD includes entry: ${costRow.actualYtdMinor}`);
+  assert.equal(costRow.alert, "over");
+  assert.ok(r.data.alerts.some((a) => a.costCenterId === centerId),
+    "budget alert present");
+  assert.ok(r.data.forecast.result.forecastMinor !== undefined,
+    "year-end forecast present");
+  assert.ok("breakEvenRevenueMinor" in r.data.kpis, "KPI break-even field");
+  assert.ok(r.data.profitability.some((row) => row.costCenterId === centerId),
+    "center profitability present");
+  ok("CONTROLLING: wykonanie ponad plan, wariancja i alert over, prognoza końca roku, KPI");
+
+  r = await alice.request("/api/controlling", {
+    method: "POST",
+    json: { organizationId: orgId, action: "check-expense", budgetId,
+      costCenterId: centerId, category: "operating_cost", month: 12,
+      amountMinor: 10000 },
+  });
+  expectStatus(r, 422, "controlling soft block without justification");
+  r = await alice.request("/api/controlling", {
+    method: "POST",
+    json: { organizationId: orgId, action: "check-expense", budgetId,
+      costCenterId: centerId, category: "operating_cost", month: 12,
+      amountMinor: 10000,
+      justification: `Awaryjna naprawa linii E2E ${runId}, decyzja zarządu.` },
+  });
+  expectStatus(r, 201, "controlling soft block justified");
+  assert.equal(r.data.check.status, "soft_block_justified");
+  ok("CONTROLLING: miękka blokada wydatku ponad budżet wymaga uzasadnienia");
+
+  r = await alice.request("/api/controlling", {
+    method: "POST",
+    json: { organizationId: orgId, action: "revision", budgetId },
+  });
+  expectStatus(r, 201, "controlling revision");
+  const revisionId = r.data.budget.id;
+  assert.equal(r.data.budget.version, 2);
+  r = await alice.request("/api/controlling", {
+    method: "POST",
+    json: { organizationId: orgId, action: "import-csv", budgetId: revisionId,
+      csv: "center_code;category;account_code;month;amount;cost_behavior\n"
+        + `OPS-${runId};capex;;6;5 000,50;na\n` },
+  });
+  expectStatus(r, 200, "controlling csv import");
+  assert.equal(r.data.imported, 1);
+  ok("CONTROLLING: rewizja budżetu wersja 2 z importem CSV planu capex");
+
+  r = await bob.request(`/api/controlling?organizationId=${orgId}&year=2026`);
+  expectStatus(r, 404, "controlling tenant boundary");
+  ok("granica tenanta CONTROLLING: obcy użytkownik dostaje 404");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

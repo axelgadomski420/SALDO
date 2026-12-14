@@ -1161,6 +1161,36 @@ const ORG_AREAS: readonly {
            order by created_at`,
   },
   {
+    file: "data/cost-centers.json",
+    sql: `select * from cost_centers where organization_id = $1
+           order by code`,
+  },
+  {
+    file: "data/budgets.json",
+    sql: `select * from budgets where organization_id = $1
+           order by fiscal_year, version`,
+  },
+  {
+    file: "data/budget-lines.json",
+    sql: `select * from budget_lines where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/budget-account-mappings.json",
+    sql: `select * from budget_account_mappings where organization_id = $1
+           order by account_code`,
+  },
+  {
+    file: "data/budget-actual-entries.json",
+    sql: `select * from budget_actual_entries where organization_id = $1
+           order by entry_date`,
+  },
+  {
+    file: "data/budget-expense-checks.json",
+    sql: `select * from budget_expense_checks where organization_id = $1
+           order by created_at`,
+  },
+  {
     file: "data/sign-envelopes.json",
     sql: `select id, contract_id, case_id, provider, provider_document_id,
                  level, status,

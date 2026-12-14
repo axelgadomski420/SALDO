@@ -49,5 +49,9 @@ P3 optymalizacja (embeddingi, Redis, wydajność).
    i idempotencji ZROBIONE 2026-12-14 (migracja 0039): SEC-02/DB-01
    composite FK, SEC-04 safeFetch, SEC-05 limiter w bazie, IDEM-01/02
    claim-first, BILL-02 watermarki; RLS wg planu w docs/SECURITY.md.
-   Kolejność dalej: budżetowanie i kontroling, projekty i czas
-   pracy, staging.
+   Budżetowanie i kontroling ZROBIONE 2026-12-14 (migracja 0040,
+   docs/CONTROLLING.md): budżety z wersjami/rewizjami, centra
+   kosztów, wariancja, prognoza końca roku, miękka blokada wydatku,
+   KPI, ustalenia CFO/STRATEGIST.
+   Kolejność dalej: projekty i czas pracy, testy serwisów TEST-01,
+   staging.

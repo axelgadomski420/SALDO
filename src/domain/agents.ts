@@ -276,6 +276,22 @@ export interface AgentExtras {
   readonly household?: HouseholdAgentContext;
   /** Governance context (COMPANY/FOUNDATION); absent without a profile. */
   readonly governance?: GovernanceAgentContext;
+  /** Controlling context; absent without an approved budget. */
+  readonly controlling?: ControllingAgentContext;
+}
+
+export interface ControllingAgentContext {
+  readonly year: number;
+  readonly budgetName: string;
+  readonly alerts: readonly {
+    costCenterId: string | null; centerName: string | null;
+    category: string; plannedYtdMinor: number; actualYtdMinor: number;
+    usedPercent: number | null; alert: string;
+  }[];
+  readonly resultVarianceMinor: number;
+  readonly forecastResultMinor: number;
+  readonly marginPercent: number | null;
+  readonly breakEvenRevenueMinor: number | null;
 }
 
 export interface GovernanceAgentContext {
@@ -807,6 +823,44 @@ export function householdFindings(extras: AgentExtras): FindingDraft[] {
       evidence: [{ kind: "forecast", id: "household", label: `Budżet domowy ${household.month}` }],
       recommendation: "Przesuń wydatki, przyspiesz wpływy albo wykorzystaj fundusz awaryjny świadomie, z planem odbudowy.",
       dedupeKey: `future:household-month-end:${household.month}`,
+    });
+  }
+  return findings;
+}
+
+
+/** CFO/STRATEGIST controlling findings (budget variance, deterministic). */
+export function controllingFindings(extras: AgentExtras): FindingDraft[] {
+  const controlling = extras.controlling;
+  if (!controlling) return [];
+  const findings: FindingDraft[] = [];
+  for (const alert of controlling.alerts) {
+    const over = alert.alert === "over";
+    findings.push({
+      agentId: "cfo",
+      type: over ? "budget-overrun" : "budget-threshold",
+      severity: over ? "critical" : "warning",
+      title: over
+        ? `Budżet przekroczony: ${alert.centerName ?? "cała organizacja"} / ${alert.category}`
+        : `Budżet blisko progu: ${alert.centerName ?? "cała organizacja"} / ${alert.category}`,
+      description: `Plan YTD ${zl(alert.plannedYtdMinor)}, wykonanie ${zl(alert.actualYtdMinor)}${alert.usedPercent === null ? "" : ` (${alert.usedPercent}% planu)`} w budżecie ${controlling.budgetName} ${controlling.year}.`,
+      evidence: [{ kind: "forecast", id: "controlling", label: `Budżet ${controlling.budgetName} ${controlling.year}` }],
+      recommendation: over
+        ? "Zatrzymaj dalsze wydatki w tej kategorii albo przygotuj rewizję budżetu z uzasadnieniem; miękka blokada wymaga uzasadnienia ponad plan."
+        : "Monitoruj wydatki do końca okresu; przy obecnym tempie kategoria przekroczy plan.",
+      dedupeKey: `cfo:budget-${alert.alert}:${controlling.year}:${alert.costCenterId ?? "org"}:${alert.category}`,
+    });
+  }
+  if (controlling.resultVarianceMinor < 0) {
+    findings.push({
+      agentId: "strategist",
+      type: "budget-result-variance",
+      severity: "warning",
+      title: "Wynik poniżej planu budżetu",
+      description: `Wariancja wyniku YTD ${zl(controlling.resultVarianceMinor)}; prognoza wyniku na koniec roku ${zl(controlling.forecastResultMinor)}${controlling.marginPercent === null ? "" : `, marża ${controlling.marginPercent}%`}${controlling.breakEvenRevenueMinor === null ? "" : `, próg rentowności ${zl(controlling.breakEvenRevenueMinor)} przychodów`}.`,
+      evidence: [{ kind: "forecast", id: "controlling", label: `Budżet ${controlling.budgetName} ${controlling.year}` }],
+      recommendation: "Przeanalizuj centra z ujemną wariancją i zdecyduj: korekta kosztów, przyspieszenie przychodów albo rewizja budżetu.",
+      dedupeKey: `strategist:budget-result:${controlling.year}`,
     });
   }
   return findings;
@@ -2099,6 +2153,7 @@ export function runAgentRules(
         ...cfoFindings(twin, extras),
         ...householdFindings(extras).filter((f) => f.agentId === "cfo"),
         ...collectionsFindings(extras).filter((f) => f.agentId === "cfo"),
+        ...controllingFindings(extras).filter((f) => f.agentId === "cfo"),
       ];
     case "future":
       return [
@@ -2145,8 +2200,9 @@ export function runAgentRules(
           })
         : []),
       ];
-    case "ceo":
     case "strategist":
+      return controllingFindings(extras).filter((f) => f.agentId === "strategist");
+    case "ceo":
     case "red-team":
     case "operator":
     case "learning":

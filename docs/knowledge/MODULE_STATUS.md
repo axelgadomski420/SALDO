@@ -29,7 +29,13 @@ migracja 0037, docs/HOUSEHOLD.md), GOVERNANCE COMPANY/FOUNDATION
 (organy/kadencje, wspólnicy/udziały, zgromadzenia/uchwały z kworum,
 terminy KRS/CRBR/sprawozdań, statut, rozdzielenie działalności,
 sprawozdanie ministra/OPP, wolontariat; migracja 0038,
-docs/GOVERNANCE.md),
+docs/GOVERNANCE.md), naprawy P2 bezpieczeństwa i idempotencji
+(composite FK, safeFetch, limiter w bazie, claim-first, watermarki
+Stripe; migracja 0039), CONTROLLING budżetowanie i kontroling
+(budżety z wersjami/rewizjami, centra kosztów, plan
+przychodów/kosztów/wyniku/capex, import CSV, wykonanie z ksiąg
+i dokumentów, wariancja, prognoza końca roku, alerty i miękka
+blokada wydatku, KPI; migracja 0040, docs/CONTROLLING.md),
 billing Stripe, RODO
 eksport/usuwanie, API publiczne i webhooki, autonomia mandatowa PCAFE.
 
