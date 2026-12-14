@@ -36,7 +36,11 @@ Stripe; migracja 0039), CONTROLLING budżetowanie i kontroling
 przychodów/kosztów/wyniku/capex, import CSV, wykonanie z ksiąg
 i dokumentów, wariancja, prognoza końca roku, alerty i miękka
 blokada wydatku, KPI; migracja 0040, docs/CONTROLLING.md),
-billing Stripe, RODO
+Etap E autonomia i skalowanie (detekcja proaktywna schedulerem
+z deduplikacją/ciszą nocną, autonomia delegowana 4-5 w mandacie
+z limitami dziennymi, kolejka priorytetowa/backpressure, cache,
+paginacja kursorowa, load/restore test; migracja 0041,
+docs/AUTONOMY_SCALING.md), billing Stripe, RODO
 eksport/usuwanie, API publiczne i webhooki, autonomia mandatowa PCAFE.
 
 Planowane/niepełne: API ARCHITECT,

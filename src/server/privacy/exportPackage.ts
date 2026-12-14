@@ -1191,6 +1191,11 @@ const ORG_AREAS: readonly {
            order by created_at`,
   },
   {
+    file: "data/detection-events.json",
+    sql: `select * from detection_events where organization_id = $1
+           order by detected_at`,
+  },
+  {
     file: "data/sign-envelopes.json",
     sql: `select id, contract_id, case_id, provider, provider_document_id,
                  level, status,

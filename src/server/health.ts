@@ -84,16 +84,26 @@ export interface ReadinessReport {
     readonly storage: ComponentHealth;
     readonly scheduler: ComponentHealth;
     readonly backup: ComponentHealth;
+    /** Etap E: OPERATOR queue depth / oldest queued age / stuck runs. */
+    readonly queue: ComponentHealth;
+    /** Etap E: proactive detection freshness (detection_events). */
+    readonly detection: ComponentHealth;
   };
 }
 
 /** Expected schema version shipped with this build. */
-export const EXPECTED_MIGRATION_VERSION = 10;
+export const EXPECTED_MIGRATION_VERSION = 41;
 
 /** Scheduler is stale when no job run was recorded for this long. */
 export const SCHEDULER_STALE_MINUTES = 20;
 /** Backup is stale past this age (matches the briefing alert limit). */
 export const BACKUP_STALE_HOURS = 26;
+/** Oldest queued OPERATOR task older than this degrades the queue. */
+export const QUEUE_OLDEST_QUEUED_MINUTES = 30;
+/** A task 'running' longer than this is considered stuck. */
+export const QUEUE_RUNNING_STUCK_MINUTES = 30;
+/** Proactive detection runs every 15 min; no event for this long degrades. */
+export const DETECTION_STALE_MINUTES = 60;
 
 /**
  * Full readiness: database, migration version vs this build, document
@@ -128,6 +138,14 @@ export async function checkReadiness(
   let backup: ComponentHealth = {
     status: "degraded",
     detail: "brak udanej kopii zapasowej",
+  };
+  let queue: ComponentHealth = {
+    status: "degraded",
+    detail: "stan kolejki OPERATORA nieznany",
+  };
+  let detection: ComponentHealth = {
+    status: "degraded",
+    detail: "brak wykryć proaktywnych (detekcja nie była jeszcze uruchomiona)",
   };
   if (pool && db.database === "ok") {
     try {
@@ -173,6 +191,88 @@ export async function checkReadiness(
       scheduler = { status: "degraded", detail: "nie udało się odczytać stanu schedulera" };
       backup = { status: "degraded", detail: "nie udało się odczytać stanu backupów" };
     }
+    // Etap E components are read separately: before migration 0041 the
+    // detection_events table does not exist, and that must degrade only
+    // the detection component, not mask scheduler/backup state.
+    try {
+      const { rows } = await pool.query(
+        `select
+           count(*) filter (where status = 'queued') as queued,
+           count(*) filter (where status = 'running') as running,
+           count(*) filter (
+             where status = 'running'
+               and claimed_at is not null
+               and claimed_at < $1::timestamptz
+                     - ($2 || ' minutes')::interval
+           ) as stuck_running,
+           min(created_at) filter (
+             where status = 'queued' and scheduled_for <= $1::timestamptz
+           ) as oldest_queued_at
+           from operator_tasks`,
+        [now.toISOString(), String(QUEUE_RUNNING_STUCK_MINUTES)],
+      );
+      const row = rows[0] as {
+        queued: string;
+        running: string;
+        stuck_running: string;
+        oldest_queued_at: string | Date | null;
+      };
+      const queued = Number(row.queued);
+      const running = Number(row.running);
+      const stuck = Number(row.stuck_running);
+      const oldestAgeMinutes = row.oldest_queued_at
+        ? (now.getTime() - new Date(row.oldest_queued_at).getTime()) / 60_000
+        : null;
+      const base = `oczekujące ${queued}, w trakcie ${running}` +
+        (oldestAgeMinutes === null
+          ? ""
+          : `, najstarsze oczekujące ${Math.floor(oldestAgeMinutes)} min`);
+      queue =
+        stuck > 0
+          ? {
+              status: "degraded",
+              detail: `${base}; ${stuck} zadań w stanie running ponad ${QUEUE_RUNNING_STUCK_MINUTES} min (zawieszone?)`,
+            }
+          : oldestAgeMinutes !== null &&
+              oldestAgeMinutes > QUEUE_OLDEST_QUEUED_MINUTES
+            ? {
+                status: "degraded",
+                detail: `${base} (limit ${QUEUE_OLDEST_QUEUED_MINUTES} min) — sprawdź worker/backpressure OPERATORA`,
+              }
+            : { status: "ok", detail: base };
+    } catch {
+      queue = {
+        status: "degraded",
+        detail: "nie udało się odczytać stanu kolejki OPERATORA",
+      };
+    }
+    try {
+      const { rows } = await pool.query(
+        `select max(detected_at) as last_detection from detection_events`,
+      );
+      const last = (rows[0] as { last_detection: string | Date | null })
+        .last_detection;
+      if (last) {
+        const ageMinutes =
+          (now.getTime() - new Date(last).getTime()) / 60_000;
+        detection =
+          ageMinutes <= DETECTION_STALE_MINUTES
+            ? {
+                status: "ok",
+                detail: `ostatnie wykrycie ${Math.floor(ageMinutes)} min temu`,
+              }
+            : {
+                status: "degraded",
+                detail: `ostatnie wykrycie ${Math.floor(ageMinutes)} min temu (limit ${DETECTION_STALE_MINUTES} min) — sprawdź job proactive-detection`,
+              };
+      }
+    } catch {
+      detection = {
+        status: "degraded",
+        detail:
+          "tabela detection_events niedostępna (migracja 0041 niezaaplikowana?)",
+      };
+    }
   }
 
   const migrations: ComponentHealth =
@@ -197,6 +297,8 @@ export async function checkReadiness(
     storage,
     scheduler,
     backup,
+    queue,
+    detection,
   };
   const status =
     components.database.status === "down" || storage.status === "down"

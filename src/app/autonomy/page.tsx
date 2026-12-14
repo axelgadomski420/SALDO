@@ -61,6 +61,22 @@ interface PaymentPackage {
   status: string;
 }
 
+interface Scaling {
+  settings: { enabled: boolean; autonomyLevel: number };
+  mandates: {
+    id: string; name: string; status: string; autoExecute: boolean;
+    dailyLimitMinor: number | null; dailyUsedMinor: number;
+    dailyExecutionLimit: number | null; executionsToday: number;
+    monthlyLimitMinor: number; monthlyUsedMinor: number;
+  }[];
+  executions: { id: string; action: string; status: string; amountMinor: number; createdAt: string }[];
+  nextCursor: string | null;
+  effectiveness: { scorePercent: number | null; total: number; note: string };
+  detections: { id: string; kind: string; priority: string; title: string; body: string; status: string; detectedAt: string }[];
+  queue: { queued: number; running: number; failed: number; oldestQueuedAgeMinutes: number | null };
+  cache: { hits: number; misses: number; size: number };
+}
+
 interface Summary {
   settings: { enabled: boolean; pausedUntil: string | null; pauseReason: string | null };
   mandates: Mandate[];
@@ -125,6 +141,7 @@ export default function AutonomyPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [scaling, setScaling] = useState<Scaling | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -158,6 +175,10 @@ export default function AutonomyPage() {
       `/api/autonomy?organizationId=${encodeURIComponent(orgId)}`,
     );
     setSummary(data);
+    const scalingData = await fetchJson<Scaling>(
+      `/api/autonomy/scaling?organizationId=${encodeURIComponent(orgId)}&limit=10`,
+    ).catch(() => null);
+    setScaling(scalingData);
   }, []);
 
   useEffect(() => {
@@ -718,6 +739,131 @@ export default function AutonomyPage() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="panel" aria-labelledby="scaling-heading">
+        <h2 id="scaling-heading">{ph("Etap E: detekcja proaktywna i autonomia delegowana")}</h2>
+        <p className="status-empty">
+          {ph("Scheduler wykrywa terminy, wygasające umowy i kadencje, anomalie oraz lukę płynności bez odświeżania ekranu. Autonomia delegowana (poziom 4–5) wykonuje wyłącznie bezpieczne akcje w mandacie z limitami dziennymi i miesięcznymi; kill switch jest nadrzędny.")}
+        </p>
+        {scaling ? (
+          <>
+            <p className="status-empty">
+              {ph("Poziom autonomii: {0}. Skuteczność wykonań: {1} ({2} operacji). Kolejka OPERATORA: {3} oczekujących, {4} w trakcie, {5} nieudanych. Cache: {6} trafień, {7} chybień.",
+                scaling.settings.autonomyLevel,
+                scaling.effectiveness.scorePercent === null ? ph("brak danych") : `${scaling.effectiveness.scorePercent}%`,
+                scaling.effectiveness.total,
+                scaling.queue.queued, scaling.queue.running, scaling.queue.failed,
+                scaling.cache.hits, scaling.cache.misses)}
+            </p>
+            <ul className="modules">
+              {scaling.mandates.map((mandate) => (
+                <li key={mandate.id}>
+                  <div>
+                    <strong>{mandate.name} — {STATUS_LABELS[mandate.status] ?? mandate.status}</strong>
+                    <span>
+                      {ph("Wykonanie delegowane: {0}. Dziś: {1} wykonań, zużyto {2} z limitu dziennego {3}; miesiąc: {4} z {5}.",
+                        mandate.autoExecute ? ph("włączone") : ph("wyłączone"),
+                        mandate.executionsToday,
+                        zl(mandate.dailyUsedMinor),
+                        mandate.dailyLimitMinor === null ? ph("brak limitu dziennego") : zl(mandate.dailyLimitMinor),
+                        zl(mandate.monthlyUsedMinor), zl(mandate.monthlyLimitMinor))}
+                    </span>
+                    {isOwner && mandate.status === "active" && (
+                      <span style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                        <button
+                          className="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void act(async () => {
+                              await fetchJson("/api/autonomy/scaling", post({
+                                organizationId,
+                                action: "update-mandate-delegation",
+                                mandateId: mandate.id,
+                                dailyLimitMinor: mandate.dailyLimitMinor,
+                                dailyExecutionLimit: mandate.dailyExecutionLimit,
+                                autoExecute: !mandate.autoExecute,
+                              }));
+                              return mandate.autoExecute
+                                ? ph("Wykonanie delegowane mandatu wyłączone.")
+                                : ph("Wykonanie delegowane mandatu włączone dla bezpiecznych akcji.");
+                            })
+                          }
+                        >
+                          {mandate.autoExecute ? ph("Wyłącz delegowanie") : ph("Włącz delegowanie")}
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <h3>{ph("Ostatnie wykrycia proaktywne")}</h3>
+            {scaling.detections.length === 0 && (
+              <p className="status-empty">{ph("Brak wykryć. Detekcja działa w schedulerze co 15 minut.")}</p>
+            )}
+            <ul className="modules">
+              {scaling.detections.map((detection) => (
+                <li key={detection.id}>
+                  <div>
+                    <strong>{detection.title} — {detection.priority}</strong>
+                    <span>{detection.body} · {detection.status}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <h3>{ph("Raport wykonań autonomii")}</h3>
+            {scaling.executions.length === 0 && (
+              <p className="status-empty">{ph("Brak wykonań operacji PCAFE.")}</p>
+            )}
+            <ul className="modules">
+              {scaling.executions.map((execution) => (
+                <li key={execution.id}>
+                  <div>
+                    <strong>{execution.action} — {STATUS_LABELS[execution.status] ?? execution.status}</strong>
+                    <span>{zl(execution.amountMinor)} · {new Date(execution.createdAt).toLocaleString(currentPhraseLocale())}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {isOwner && (
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                <button
+                  className="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      const result = await fetchJson<{ result: { inserted: number; notifications: number } }>(
+                        "/api/autonomy/scaling",
+                        post({ organizationId, action: "run-detection" }),
+                      );
+                      return ph("Detekcja zakończona: {0} nowych wykryć, {1} powiadomień.", result.result.inserted, result.result.notifications);
+                    })
+                  }
+                >
+                  {ph("Uruchom detekcję teraz")}
+                </button>
+                <button
+                  className="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      const result = await fetchJson<{ result: { queued: number; blocked: unknown[] } }>(
+                        "/api/autonomy/scaling",
+                        post({ organizationId, action: "run-delegated" }),
+                      );
+                      return ph("Autonomia delegowana: {0} operacji zakolejkowanych, {1} zablokowanych limitami lub bramką.", result.result.queued, result.result.blocked.length);
+                    })
+                  }
+                >
+                  {ph("Uruchom autonomię delegowaną")}
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="status-empty">{ph("Ładowanie danych Etapu E…")}</p>
+        )}
       </section>
 
       <section className="panel" aria-labelledby="packages-heading">

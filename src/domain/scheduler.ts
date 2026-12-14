@@ -91,6 +91,27 @@ export const SYSTEM_JOBS: readonly SystemJob[] = [
     timeoutSeconds: 300,
     optional: true,
   },
+  {
+    // Etap E: proactive detection must not depend on someone opening a
+    // screen. Missed slots are skipped — the next pass re-reads the
+    // current state and dedupe keys prevent duplicate notifications.
+    id: "proactive-detection",
+    label: "Detekcja proaktywna (terminy, umowy, kadencje, anomalie, płynność)",
+    schedule: { kind: "interval", minutes: 15 },
+    missedPolicy: "skip",
+    timeoutSeconds: 300,
+  },
+  {
+    // Etap E: delegated autonomy re-drives approved PCAFE operations
+    // inside auto-execute mandates (level 4-5, kill switch supreme).
+    // Skipping a missed slot is safe: operations stay approved and the
+    // next pass re-checks every limit before queueing anything.
+    id: "delegated-autonomy",
+    label: "Autonomia delegowana (operacje PCAFE w mandatach auto-execute)",
+    schedule: { kind: "interval", minutes: 5 },
+    missedPolicy: "skip",
+    timeoutSeconds: 300,
+  },
 ];
 
 export function systemJob(id: string): SystemJob | null {

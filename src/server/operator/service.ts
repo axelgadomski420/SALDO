@@ -41,6 +41,11 @@ import {
   purgeDueDeletions,
 } from "@/server/privacy/service";
 import { DEFAULT_SCENARIO_PARAMS } from "@/domain/strategy";
+import {
+  backpressureDecision,
+  priorityForOperatorKind,
+  type BackpressureDecision,
+} from "@/domain/autonomy-scaling";
 
 /**
  * SALDO OPERATOR service: durable queue of SAFE internal tasks with
@@ -77,11 +82,13 @@ export interface OperatorTaskRecord {
   readonly createdByKind: string;
   readonly createdAt: string;
   readonly finishedAt: string | null;
+  /** Etap E queue priority 0-100 (higher runs first). */
+  readonly priority: number;
 }
 
 const TASK_COLUMNS = `id, kind, payload, status, scheduled_for, attempts,
   max_attempts, idempotency_key, result, error, steps, created_by_kind,
-  created_at, finished_at`;
+  created_at, finished_at, priority`;
 
 function toTask(row: Record<string, unknown>): OperatorTaskRecord {
   const kind = row.kind as OperatorTaskKind;
@@ -103,6 +110,7 @@ function toTask(row: Record<string, unknown>): OperatorTaskRecord {
     finishedAt: row.finished_at
       ? new Date(row.finished_at as string | Date).toISOString()
       : null,
+    priority: Number(row.priority ?? 0),
   };
 }
 
@@ -117,10 +125,16 @@ export async function enqueueOperatorTask(
     createdByKind?: "agent" | "human" | "schedule";
     actorUserId?: string | null;
     maxAttempts?: number;
+    /** Etap E: explicit queue priority 0-100; default per task kind. */
+    priority?: number;
   },
 ): Promise<{ task: OperatorTaskRecord; created: boolean }> {
   const verdict = validateOperatorTaskKind(input.kind);
   if (!verdict.ok) throw new OperatorError(422, verdict.error);
+  const priority =
+    input.priority === undefined
+      ? priorityForOperatorKind(verdict.kind)
+      : Math.min(100, Math.max(0, Math.trunc(input.priority) || 0));
   const scheduledFor = input.scheduledFor ?? new Date();
   const idempotencyKey =
     input.idempotencyKey ??
@@ -131,8 +145,8 @@ export async function enqueueOperatorTask(
     const { rows } = await client.query(
       `insert into operator_tasks
          (organization_id, kind, payload, scheduled_for, max_attempts,
-          idempotency_key, created_by_kind, created_by)
-       values ($1,$2,$3,$4,$5,$6,$7,$8)
+          idempotency_key, created_by_kind, created_by, priority)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        on conflict (organization_id, idempotency_key) do nothing
        returning ${TASK_COLUMNS}`,
       [
@@ -144,6 +158,7 @@ export async function enqueueOperatorTask(
         idempotencyKey,
         input.createdByKind ?? "human",
         input.actorUserId ?? null,
+        priority,
       ],
     );
     let task: OperatorTaskRecord;
@@ -983,6 +998,24 @@ export interface OperatorProcessResult {
     status: string;
     error: string | null;
   }[];
+  /**
+   * Etap E backpressure: present when this pass claimed nothing because
+   * the running-task count already reached OPERATOR_CONCURRENCY. The
+   * queued work is not lost — the next pass claims it once a slot frees.
+   */
+  readonly backpressure?: BackpressureDecision & {
+    readonly running: number;
+    readonly concurrency: number;
+    readonly queueDepth: number;
+  };
+}
+
+/** Parallel OPERATOR executions allowed across workers (Etap E). */
+export function operatorConcurrency(): number {
+  const parsed = Number(process.env.OPERATOR_CONCURRENCY);
+  return Number.isInteger(parsed) && parsed >= 1
+    ? Math.min(64, parsed)
+    : 4;
 }
 
 /**
@@ -1016,6 +1049,42 @@ export async function processOperatorTasks(
   };
   const processed: { id: string; kind: string; status: string; error: string | null }[] = [];
 
+  // Etap E backpressure: when other workers already run at least
+  // OPERATOR_CONCURRENCY tasks, claim nothing in this pass. This pass
+  // executes sequentially, so once a slot is free it may work through
+  // its limit without ever adding parallel executions itself.
+  const concurrency = operatorConcurrency();
+  const { rows: loadRows } = await pool.query(
+    `select
+       count(*) filter (where status = 'running') as running,
+       count(*) filter (where status = 'queued' and scheduled_for <= $1)
+         as queue_depth
+       from operator_tasks`,
+    [now.toISOString()],
+  );
+  const running = Number(
+    (loadRows[0] as { running: string }).running ?? 0,
+  );
+  const queueDepth = Number(
+    (loadRows[0] as { queue_depth: string }).queue_depth ?? 0,
+  );
+  const decision = backpressureDecision({
+    queueDepth,
+    running,
+    concurrency,
+    // The queue itself is durable and unbounded; maxQueue only feeds
+    // the domain decision's wait/shed wording, never drops work here.
+    maxQueue: Number.MAX_SAFE_INTEGER,
+    priority: "critical",
+  });
+  if (running >= concurrency) {
+    return {
+      ...summary,
+      tasks: processed,
+      backpressure: { ...decision, running, concurrency, queueDepth },
+    };
+  }
+
   for (let i = 0; i < limit; i += 1) {
     const { rows } = await pool.query(
       `update operator_tasks
@@ -1025,7 +1094,7 @@ export async function processOperatorTasks(
           select id from operator_tasks
            where status = 'queued' and scheduled_for <= $1
              and ($2::uuid is null or organization_id = $2)
-           order by scheduled_for, created_at
+           order by priority desc, scheduled_for, created_at
            for update skip locked
            limit 1
         )

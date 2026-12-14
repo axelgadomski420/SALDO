@@ -1238,6 +1238,7 @@ async function purgeOrganization(
       "case_steps",
       "case_deadlines",
       "cases",
+      "detection_events",
       "budget_expense_checks",
       "budget_actual_entries",
       "budget_account_mappings",

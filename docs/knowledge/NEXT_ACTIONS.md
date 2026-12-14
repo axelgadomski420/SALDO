@@ -26,8 +26,12 @@ Wersja: 2026-12-14. Kolejność wg promptu 3.0 Część XIV.
    właściciela. Pozostałe integracje: bramka e-Deklaracje/JPK,
    e-Doręczenia i Poczta po umowach, KSeF na tokenie testowym,
    token CEIDG właściciela, konta AutoSignly/JustSend.
-6. Etap E (autonomia i skalowanie): staging UE, CI, monitoring,
-   backup PITR, pilot, disaster recovery.
+6. Etap E (autonomia i skalowanie) ZROBIONY w kodzie 2026-12-14
+   (migracja 0041, docs/AUTONOMY_SCALING.md): detekcja proaktywna,
+   autonomia delegowana, kolejka z priorytetami/backpressure,
+   cache/paginacja/indeksy, load i restore test. Pozostaje
+   właścicielskie: staging UE, CI, monitoring, backup PITR,
+   pilot, disaster recovery.
 
 Plan P0–P3: P0 bezpieczeństwo/dane/błędy finansowe (staging, CI,
 KSeF test, prawnik); P1 kluczowe funkcje profili i COMMAND
@@ -53,5 +57,6 @@ P3 optymalizacja (embeddingi, Redis, wydajność).
    docs/CONTROLLING.md): budżety z wersjami/rewizjami, centra
    kosztów, wariancja, prognoza końca roku, miękka blokada wydatku,
    KPI, ustalenia CFO/STRATEGIST.
-   Kolejność dalej: projekty i czas pracy, testy serwisów TEST-01,
-   staging.
+   Etap E autonomia i skalowanie ZROBIONY 2026-12-14 (migracja
+   0041, docs/AUTONOMY_SCALING.md). Kolejność dalej: projekty
+   i czas pracy, testy serwisów TEST-01, staging.

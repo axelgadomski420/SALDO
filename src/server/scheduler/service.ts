@@ -19,6 +19,10 @@ import { processOperatorTasks } from "@/server/operator/service";
 import { purgeDueDeletions } from "@/server/privacy/service";
 import { runMonthlyReportsCron } from "@/server/reports/service";
 import { processDueWebhookDeliveries } from "@/server/publicApi/service";
+import {
+  runDelegatedAutonomy,
+  runProactiveDetection,
+} from "@/server/scaling/service";
 
 /**
  * Unified scheduler dispatcher (P0-12). An external scheduler (hosting
@@ -134,6 +138,16 @@ const HANDLERS: Record<string, JobHandler> = {
       anchor.userId,
     );
     return { models: result.models, fetchedAt: result.fetchedAt };
+  },
+  // Etap E: detection writes deduped detection_events + notifications;
+  // delegated autonomy only queues PCAFE execution inside mandates.
+  "proactive-detection": async (pool, now) => {
+    const result = await runProactiveDetection(pool, now);
+    return { ...result };
+  },
+  "delegated-autonomy": async (pool, now) => {
+    const result = await runDelegatedAutonomy(pool, now);
+    return { ...result };
   },
 };
 

@@ -490,3 +490,17 @@ w docs/I18N_CURRENCIES.md).
       EBITDA przybliżona/koszty stałe i zmienne/break-even/płynność/
       DSO/DPO/rentowność centrów, ustalenia CFO/STRATEGIST, UI
       `/controlling` PL/EN
+- [x] Etap E autonomia i skalowanie (2026-12-14, migracja 0041,
+      `docs/AUTONOMY_SCALING.md`): proaktywna detekcja schedulerem
+      co 15 min (terminy, wygasające umowy/kadencje, anomalie, luka
+      płynności) z deduplikacją detection_events, priorytetami
+      i ciszą nocną; autonomia delegowana poziom 4-5 tylko dla
+      bezpiecznych akcji w mandacie auto_execute z limitami
+      dziennymi/miesięcznymi i kill switchem nadrzędnym, raport
+      wykonań i skuteczność z rzeczywistych wyników; kolejka
+      OPERATORA z priorytetami i backpressure, cache TTL
+      z inwalidacją, paginacja kursorowa, indeksy, health
+      queue/detection, graceful shutdown workera, load test
+      z p95 i restore test (jawnie unavailable bez narzędzi PG);
+      UI sekcja Etapu E na `/autonomy` PL/EN. Staging UE/CI/PITR/
+      pilot nadal właścicielskie

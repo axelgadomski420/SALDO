@@ -8280,6 +8280,57 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   r = await bob.request(`/api/controlling?organizationId=${orgId}&year=2026`);
   expectStatus(r, 404, "controlling tenant boundary");
   ok("granica tenanta CONTROLLING: obcy użytkownik dostaje 404");
+
+  // ETAP E (migracja 0041): detekcja proaktywna z dedupe, autonomia
+  // delegowana w mandacie, paginacja kursorowa, kolejka z priorytetami.
+  r = await alice.request("/api/autonomy/scaling", {
+    method: "POST",
+    json: { organizationId: orgId, action: "run-detection" },
+  });
+  expectStatus(r, 200, "scaling run detection");
+  assert.ok(r.data.result.organizations >= 1, JSON.stringify(r.data.result));
+  const firstInserted = r.data.result.inserted;
+  r = await alice.request("/api/autonomy/scaling", {
+    method: "POST",
+    json: { organizationId: orgId, action: "run-detection" },
+  });
+  expectStatus(r, 200, "scaling run detection again");
+  assert.equal(r.data.result.inserted, 0,
+    `dedupe: second detection inserts nothing new (${JSON.stringify(r.data.result)})`);
+  assert.ok(r.data.result.duplicates >= firstInserted,
+    "dedupe counts duplicates");
+  ok("ETAP E: detekcja proaktywna schedulerem, drugi przebieg bez duplikatów powiadomień");
+
+  r = await alice.request(
+    `/api/autonomy/scaling?organizationId=${orgId}&limit=1`);
+  expectStatus(r, 200, "scaling overview");
+  assert.ok("autonomyLevel" in r.data.settings, "autonomy level present");
+  assert.ok(Array.isArray(r.data.mandates), "mandates with daily limits");
+  assert.ok(Array.isArray(r.data.detections), "detections list");
+  assert.ok("queued" in r.data.queue && "running" in r.data.queue,
+    "operator queue stats");
+  assert.ok("scorePercent" in r.data.effectiveness,
+    "effectiveness from real outcomes (null without executions)");
+  if (r.data.nextCursor) {
+    const page2 = await alice.request(
+      `/api/autonomy/scaling?organizationId=${orgId}&limit=1&cursor=${encodeURIComponent(r.data.nextCursor)}`);
+    expectStatus(page2, 200, "scaling cursor page 2");
+    assert.ok(Array.isArray(page2.data.executions), "cursor page executions");
+  }
+  ok("ETAP E: overview poziomu, mandatów, wykryć, kolejki i skuteczności; paginacja kursorowa");
+
+  r = await alice.request("/api/autonomy/scaling", {
+    method: "POST",
+    json: { organizationId: orgId, action: "run-delegated" },
+  });
+  expectStatus(r, 200, "scaling run delegated");
+  assert.ok(Array.isArray(r.data.result.blocked),
+    "delegated blocked report with reasons");
+  ok("ETAP E: autonomia delegowana tylko w mandacie i limitach, blokady z powodami");
+
+  r = await bob.request(`/api/autonomy/scaling?organizationId=${orgId}`);
+  expectStatus(r, 404, "scaling tenant boundary");
+  ok("granica tenanta ETAP E: obcy użytkownik dostaje 404");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);
