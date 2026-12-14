@@ -36,6 +36,12 @@ Stripe; migracja 0039), CONTROLLING budżetowanie i kontroling
 przychodów/kosztów/wyniku/capex, import CSV, wykonanie z ksiąg
 i dokumentów, wariancja, prognoza końca roku, alerty i miękka
 blokada wydatku, KPI; migracja 0040, docs/CONTROLLING.md),
+PROJECTS & TIME projekty i czas pracy (projekty z klientem,
+budżetem godzin/kosztów i alertami, kamienie milowe, zadania,
+link do centrum kontrolingu i projektu grantowego NGO, czas
+timer/ręczny ze stawkami per osoba/projekt, zatwierdzanie,
+faktura z czasu co do grosza, rentowność/marża, ewidencja KP
+z nieobecnościami HR; migracja 0042, docs/PROJECTS_TIME.md),
 Etap E autonomia i skalowanie (detekcja proaktywna schedulerem
 z deduplikacją/ciszą nocną, autonomia delegowana 4-5 w mandacie
 z limitami dziennymi, kolejka priorytetowa/backpressure, cache,

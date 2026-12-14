@@ -1191,6 +1191,36 @@ const ORG_AREAS: readonly {
            order by created_at`,
   },
   {
+    file: "data/projects.json",
+    sql: `select * from projects where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/project-milestones.json",
+    sql: `select * from project_milestones where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/project-tasks.json",
+    sql: `select * from project_tasks where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/project-rates.json",
+    sql: `select * from project_rates where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/time-entries.json",
+    sql: `select * from time_entries where organization_id = $1
+           order by entry_date`,
+  },
+  {
+    file: "data/project-costs.json",
+    sql: `select * from project_costs where organization_id = $1
+           order by entry_date`,
+  },
+  {
     file: "data/detection-events.json",
     sql: `select * from detection_events where organization_id = $1
            order by detected_at`,

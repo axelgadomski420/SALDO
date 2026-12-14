@@ -48,6 +48,7 @@ import { loadBrainContext } from "@/server/agents/brain-context";
 import { loadHouseholdAgentContext } from "@/server/household/service";
 import { loadGovernanceAgentContext } from "@/server/governance/service";
 import { loadControllingAgentContext } from "@/server/controlling/service";
+import { loadProjectsAgentContext } from "@/server/projects/service";
 
 /**
  * Loads the organization's confirmed data and builds the Digital Twin,
@@ -647,6 +648,10 @@ export async function loadTwinBundle(
       )) ?? undefined,
     controlling:
       (await loadControllingAgentContext(pool, organizationId, asOf).catch(
+        () => null,
+      )) ?? undefined,
+    projects:
+      (await loadProjectsAgentContext(pool, organizationId).catch(
         () => null,
       )) ?? undefined,
     accounting: accountingContext,

@@ -278,6 +278,25 @@ export interface AgentExtras {
   readonly governance?: GovernanceAgentContext;
   /** Controlling context; absent without an approved budget. */
   readonly controlling?: ControllingAgentContext;
+  /** Projects & time context; absent without projects or signals. */
+  readonly projects?: ProjectsAgentContext;
+}
+
+export interface ProjectsAgentContext {
+  readonly alerts: readonly {
+    projectId: string; projectName: string; alert: string;
+    usedMinutesPercent: number | null; usedCostPercent: number | null;
+  }[];
+  readonly negativeMargin: readonly {
+    projectId: string; projectName: string;
+    marginMinor: number; marginPercent: number | null;
+  }[];
+  readonly unbilled: readonly {
+    projectId: string; projectName: string; unbilledMinor: number;
+  }[];
+  readonly overdueTasks: readonly {
+    projectName: string; title: string; dueDate: string;
+  }[];
 }
 
 export interface ControllingAgentContext {
@@ -861,6 +880,67 @@ export function controllingFindings(extras: AgentExtras): FindingDraft[] {
       evidence: [{ kind: "forecast", id: "controlling", label: `Budżet ${controlling.budgetName} ${controlling.year}` }],
       recommendation: "Przeanalizuj centra z ujemną wariancją i zdecyduj: korekta kosztów, przyspieszenie przychodów albo rewizja budżetu.",
       dedupeKey: `strategist:budget-result:${controlling.year}`,
+    });
+  }
+  return findings;
+}
+
+/** CFO/STRATEGIST projects & time findings (budgets, margin, unbilled). */
+export function projectsFindings(extras: AgentExtras): FindingDraft[] {
+  const projects = extras.projects;
+  if (!projects) return [];
+  const findings: FindingDraft[] = [];
+  for (const alert of projects.alerts) {
+    const over = alert.alert === "over";
+    findings.push({
+      agentId: "cfo",
+      type: over ? "project-budget-overrun" : "project-budget-threshold",
+      severity: over ? "critical" : "warning",
+      title: over
+        ? `Budżet projektu przekroczony: ${alert.projectName}`
+        : `Budżet projektu blisko progu: ${alert.projectName}`,
+      description: `Zużycie budżetu projektu ${alert.projectName}: czas ${alert.usedMinutesPercent === null ? "bez budżetu godzin" : `${alert.usedMinutesPercent}%`}, koszty ${alert.usedCostPercent === null ? "bez budżetu kosztów" : `${alert.usedCostPercent}%`}.`,
+      evidence: [{ kind: "forecast", id: "projects", label: `Projekt ${alert.projectName}` }],
+      recommendation: over
+        ? "Zatrzymaj dalsze prace ponad budżet albo uzgodnij z klientem aneks/zwiększenie budżetu przed kontynuacją."
+        : "Monitoruj tempo zużycia budżetu; przy obecnym tempie projekt przekroczy plan przed końcem.",
+      dedupeKey: `cfo:project-budget-${alert.alert}:${alert.projectId}`,
+    });
+  }
+  for (const item of projects.unbilled) {
+    findings.push({
+      agentId: "cfo",
+      type: "project-unbilled-time",
+      severity: "warning",
+      title: `Niezafakturowany czas projektu: ${item.projectName}`,
+      description: `Zatwierdzony czas fakturowalny projektu ${item.projectName} o wartości ${zl(item.unbilledMinor)} czeka na fakturę.`,
+      evidence: [{ kind: "forecast", id: "projects", label: `Projekt ${item.projectName}` }],
+      recommendation: "Wystaw fakturę za zatwierdzony czas albo świadomie przenieś rozliczenie na kolejny okres.",
+      dedupeKey: `cfo:project-unbilled:${item.projectId}`,
+    });
+  }
+  for (const item of projects.negativeMargin) {
+    findings.push({
+      agentId: "strategist",
+      type: "project-negative-margin",
+      severity: "warning",
+      title: `Ujemna marża projektu: ${item.projectName}`,
+      description: `Marża projektu ${item.projectName} wynosi ${zl(item.marginMinor)}${item.marginPercent === null ? "" : ` (${item.marginPercent}% przychodu)`} przy dotychczasowym przychodzie i kosztach czasu oraz bezpośrednich.`,
+      evidence: [{ kind: "forecast", id: "projects", label: `Projekt ${item.projectName}` }],
+      recommendation: "Przeanalizuj stawki i zakres projektu: renegocjacja stawki, ograniczenie czasu niefakturowalnego albo korekta zakresu.",
+      dedupeKey: `strategist:project-margin:${item.projectId}`,
+    });
+  }
+  for (const task of projects.overdueTasks) {
+    findings.push({
+      agentId: "strategist",
+      type: "project-task-overdue",
+      severity: "warning",
+      title: `Zadanie po terminie: ${task.title}`,
+      description: `Zadanie „${task.title}” w projekcie ${task.projectName} miało termin ${task.dueDate} i nadal nie jest ukończone.`,
+      evidence: [{ kind: "forecast", id: "projects", label: `Projekt ${task.projectName}` }],
+      recommendation: "Ukończ zadanie albo przesuń termin i zaktualizuj kamienie milowe projektu.",
+      dedupeKey: `strategist:project-task-overdue:${task.projectName}:${task.title}:${task.dueDate}`,
     });
   }
   return findings;
@@ -2154,6 +2234,7 @@ export function runAgentRules(
         ...householdFindings(extras).filter((f) => f.agentId === "cfo"),
         ...collectionsFindings(extras).filter((f) => f.agentId === "cfo"),
         ...controllingFindings(extras).filter((f) => f.agentId === "cfo"),
+        ...projectsFindings(extras).filter((f) => f.agentId === "cfo"),
       ];
     case "future":
       return [
@@ -2201,7 +2282,10 @@ export function runAgentRules(
         : []),
       ];
     case "strategist":
-      return controllingFindings(extras).filter((f) => f.agentId === "strategist");
+      return [
+        ...controllingFindings(extras).filter((f) => f.agentId === "strategist"),
+        ...projectsFindings(extras).filter((f) => f.agentId === "strategist"),
+      ];
     case "ceo":
     case "red-team":
     case "operator":

@@ -58,5 +58,9 @@ P3 optymalizacja (embeddingi, Redis, wydajność).
    kosztów, wariancja, prognoza końca roku, miękka blokada wydatku,
    KPI, ustalenia CFO/STRATEGIST.
    Etap E autonomia i skalowanie ZROBIONY 2026-12-14 (migracja
-   0041, docs/AUTONOMY_SCALING.md). Kolejność dalej: projekty
-   i czas pracy, testy serwisów TEST-01, staging.
+   0041, docs/AUTONOMY_SCALING.md). Projekty i czas pracy
+   ZROBIONE 2026-12-14 (migracja 0042, docs/PROJECTS_TIME.md):
+   projekty z klientem/budżetem/alertami, kamienie milowe,
+   zadania, czas timer/ręczny ze stawkami per osoba/projekt,
+   zatwierdzanie, faktura z czasu, rentowność, ewidencja KP.
+   Kolejność dalej: testy serwisów TEST-01, staging.

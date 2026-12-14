@@ -8281,6 +8281,146 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   expectStatus(r, 404, "controlling tenant boundary");
   ok("granica tenanta CONTROLLING: obcy użytkownik dostaje 404");
 
+  // PROJECTS & TIME (migracja 0042): projekt z klientem i budżetem,
+  // stawka projektowa, czas zgłoszony i zatwierdzony, faktura z czasu,
+  // rentowność z marżą, alert budżetu, granica tenanta.
+  r = await alice.request("/api/onboarding/step", {
+    method: "POST",
+    json: {
+      organizationId: orgId, action: "save-profile",
+      legalName: `E2E Firma Testowa Żródło ${runId}`,
+      addressLine1: "ul. Testowa 1", addressLine2: "00-001 Warszawa",
+      taxRegime: "kpir", fiscalYearEndMonth: 12,
+      taxSettings: {
+        incomeTaxForm: "pit-scale", vatPayer: true, vatPeriod: "monthly",
+        incomeTaxPeriod: "monthly", zusVariant: "full",
+        zusSicknessInsurance: true, zusEmployer: false,
+        citSmallTaxpayer: false, businessStartDate: null,
+      },
+    },
+  });
+  expectStatus(r, 200, "projects seller profile");
+  r = await alice.request("/api/crm", {
+    method: "POST",
+    json: { organizationId: orgId, action: "create",
+      name: `E2E Klient Projektów ${runId}`, nip: "5261040828",
+      kind: "customer", addressLine1: "ul. Kliencka 5, 00-002 Warszawa" },
+  });
+  expectStatus(r, 201, "projects counterparty");
+  const projectClientId = r.data.counterparty.id;
+
+  r = await alice.request("/api/projects", {
+    method: "POST",
+    json: { organizationId: orgId, action: "project",
+      name: `Wdrożenie E2E ${runId}`, counterpartyId: projectClientId,
+      costCenterId: centerId, status: "active",
+      budgetMinutes: 120, budgetCostMinor: 100000 },
+  });
+  expectStatus(r, 201, "project create");
+  const projectId = r.data.project.id;
+  assert.equal(r.data.project.costCenterId, centerId);
+  ok("PROJECTS: projekt z klientem, budżetem godzin/kosztów i centrum kontrolingu");
+
+  r = await alice.request("/api/projects", {
+    method: "POST",
+    json: { organizationId: orgId, action: "rate", projectId,
+      billableRateMinor: 15000, costRateMinor: 8000 },
+  });
+  expectStatus(r, 201, "project rate");
+  r = await alice.request("/api/projects", {
+    method: "POST",
+    json: { organizationId: orgId, action: "milestone", projectId,
+      name: `Start E2E ${runId}`, dueDate: "2026-12-31" },
+  });
+  expectStatus(r, 201, "project milestone");
+  r = await alice.request("/api/projects", {
+    method: "POST",
+    json: { organizationId: orgId, action: "task", projectId,
+      title: `Analiza E2E ${runId}`, dueDate: "2026-12-20" },
+  });
+  expectStatus(r, 201, "project task");
+  const projectTaskId = r.data.task.id;
+  ok("PROJECTS: stawka projektowa 150/80 zł, kamień milowy i zadanie z terminem");
+
+  r = await alice.request("/api/projects", {
+    method: "POST",
+    json: { organizationId: orgId, action: "time", projectId,
+      taskId: projectTaskId, entryDate: "2026-12-14", minutes: 120,
+      billable: true },
+  });
+  expectStatus(r, 201, "project time entry");
+  const entryId = r.data.timeEntry.id;
+  // 120 min * 150 zł/h = 300,00 zł netto; koszt 120 * 80 = 160,00 zł.
+  assert.equal(r.data.timeEntry.amountMinor, 30000);
+  assert.equal(r.data.timeEntry.costMinor, 16000);
+  r = await alice.request("/api/projects", {
+    method: "POST",
+    json: { organizationId: orgId, action: "time-approve", entryId },
+  });
+  expectStatus(r, 422, "approve before submit refused");
+  r = await alice.request("/api/projects", {
+    method: "POST",
+    json: { organizationId: orgId, action: "time-submit", entryId },
+  });
+  expectStatus(r, 200, "project time submit");
+  r = await alice.request("/api/projects", {
+    method: "POST",
+    json: { organizationId: orgId, action: "time-approve", entryId },
+  });
+  expectStatus(r, 200, "project time approve");
+  assert.equal(r.data.timeEntry.status, "approved");
+  ok("PROJECTS: czas 120 min wyceniony co do grosza, zatwierdzenie tylko po zgłoszeniu");
+
+  r = await alice.request("/api/projects", {
+    method: "POST",
+    json: { organizationId: orgId, action: "cost", projectId,
+      kind: "cost", entryDate: "2026-12-14", amountMinor: 4000,
+      title: `Hosting E2E ${runId}` },
+  });
+  expectStatus(r, 201, "project direct cost");
+
+  r = await alice.request("/api/projects", {
+    method: "POST",
+    json: { organizationId: orgId, action: "bill-time", projectId,
+      issueDate: "2026-12-14", vatRate: "23" },
+  });
+  expectStatus(r, 201, "project bill time");
+  assert.equal(r.data.entriesBilled, 1);
+  assert.equal(r.data.invoice.netMinor, 30000);
+  assert.equal(r.data.invoice.vatMinor, 6900);
+  assert.equal(r.data.invoice.grossMinor, 36900);
+  const projectInvoiceNumber = r.data.invoice.number;
+  ok(`PROJECTS: faktura ${projectInvoiceNumber} z zatwierdzonego czasu, netto 300,00 zł + VAT 23%`);
+
+  r = await alice.request("/api/projects", {
+    method: "POST",
+    json: { organizationId: orgId, action: "bill-time", projectId,
+      issueDate: "2026-12-14", vatRate: "23" },
+  });
+  expectStatus(r, 422, "second billing refused (no unbilled time)");
+  ok("PROJECTS: ponowne zafakturowanie tego samego czasu niemożliwe");
+
+  r = await alice.request(`/api/projects?organizationId=${orgId}&projectId=${projectId}`);
+  expectStatus(r, 200, "projects overview");
+  const projectView = r.data.projects.find((p) => p.id === projectId);
+  assert.ok(projectView, "project in overview");
+  // Przychód 300,00 (faktura), koszty: czas 160,00 + bezpośredni 40,00.
+  assert.equal(projectView.profitability.revenueMinor, 30000);
+  assert.equal(projectView.profitability.timeCostMinor, 16000);
+  assert.equal(projectView.profitability.directCostMinor, 4000);
+  assert.equal(projectView.profitability.marginMinor, 10000);
+  assert.equal(projectView.profitability.unbilledMinor, 0);
+  // Budżet godzin 120 min zużyty w całości = próg 100% (threshold/over path).
+  assert.equal(projectView.budget.usedMinutes, 120);
+  assert.notEqual(projectView.budget.alert, "none");
+  assert.ok(r.data.detail.timeEntries.some(
+    (e) => e.id === entryId && e.invoiceId !== null), "entry marked invoiced");
+  ok("PROJECTS: rentowność — przychód 300,00, koszty 200,00, marża 100,00 zł; alert budżetu godzin");
+
+  r = await bob.request(`/api/projects?organizationId=${orgId}`);
+  expectStatus(r, 404, "projects tenant boundary");
+  ok("granica tenanta PROJECTS: obcy użytkownik dostaje 404");
+
   // ETAP E (migracja 0041): detekcja proaktywna z dedupe, autonomia
   // delegowana w mandacie, paginacja kursorowa, kolejka z priorytetami.
   r = await alice.request("/api/autonomy/scaling", {

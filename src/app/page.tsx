@@ -75,6 +75,7 @@ export default async function HomePage() {
           <a href="/household">{translatePhrase(languageOf(locale), "Budżet domowy")}</a>
           <a href="/governance">{translatePhrase(languageOf(locale), "Governance")}</a>
           <a href="/controlling">{translatePhrase(languageOf(locale), "Budżetowanie i kontroling")}</a>
+          <a href="/projects">{translatePhrase(languageOf(locale), "Projekty i czas pracy")}</a>
           <a href="/operator">OPERATOR</a>
           <a href="/autonomy">{tr("nav.autonomy")}</a>
           <a href="/learning">LEARNING</a>

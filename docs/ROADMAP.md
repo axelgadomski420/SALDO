@@ -490,6 +490,17 @@ w docs/I18N_CURRENCIES.md).
       EBITDA przybliżona/koszty stałe i zmienne/break-even/płynność/
       DSO/DPO/rentowność centrów, ustalenia CFO/STRATEGIST, UI
       `/controlling` PL/EN
+- [x] PROJECTS & TIME projekty i czas pracy (2026-12-14,
+      migracja 0042, `docs/PROJECTS_TIME.md`): projekty z klientem/
+      kontrahentem, budżetem godzin i kosztów z alertami, kamienie
+      milowe i zadania z przypisaniem i terminami, link do centrum
+      kosztów kontrolingu i projektu grantowego NGO bez dublowania,
+      czas pracy timer i ręczny ze stawkami per osoba/projekt
+      (snapshot), zatwierdzanie czasu, faktura z zatwierdzonego
+      czasu istniejącym silnikiem faktur co do grosza, koszty
+      bezpośrednie i przychody, rentowność i marża projektu,
+      podstawowa ewidencja czasu pracy KP z nieobecnościami HR,
+      ustalenia CFO/STRATEGIST, UI `/projects` PL/EN
 - [x] Etap E autonomia i skalowanie (2026-12-14, migracja 0041,
       `docs/AUTONOMY_SCALING.md`): proaktywna detekcja schedulerem
       co 15 min (terminy, wygasające umowy/kadencje, anomalie, luka
