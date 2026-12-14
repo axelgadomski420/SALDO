@@ -1,6 +1,7 @@
 "use client";
 
 import { ph, currentPhraseLocale } from "@/app/i18n-client";
+import HelpLink from "@/app/HelpLink";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -172,6 +173,7 @@ export default function SecuritySettingsPage() {
         </nav>
       </header>
       <h1>{t("nav.security")}</h1>
+      <HelpLink taskId="security-mfa" />
       <p className="lede">{ph("MFA, weryfikacja adresu email, hasło i aktywne sesje.")}</p>
       {error && <div className="form-error" role="alert">{error}</div>}
       {notice && <div className="form-ok" role="status">{notice}</div>}

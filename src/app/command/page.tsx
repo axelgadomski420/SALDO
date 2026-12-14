@@ -1,6 +1,7 @@
 "use client";
 
 import { ph } from "@/app/i18n-client";
+import HelpLink from "@/app/HelpLink";
 import { useCallback, useEffect, useState } from "react";
 
 interface Profile {
@@ -129,6 +130,7 @@ export default function CommandPage() {
       <section className="panel">
         <p className="eyebrow">{ph("SALDO COMMAND CENTER")}</p>
         <h1>{ph("Centrum dowodzenia")}</h1>
+      <HelpLink taskId="command-center" />
         <p>
           {ph("Opisz sprawę własnymi słowami. SALDO rozpozna intencję i instytucję z dowodami i zaproponuje sprawę — nic nie wykona bez Twojej zgody.")}
         </p>

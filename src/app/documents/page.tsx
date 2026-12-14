@@ -1,6 +1,7 @@
 "use client";
 
 import { ph, currentPhraseLocale } from "@/app/i18n-client";
+import HelpLink from "@/app/HelpLink";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -159,6 +160,7 @@ export default function DocumentsPage() {
         <span className="stage">{ph("Dokumenty")}</span>
       </header>
       <h1>{ph("Dokumenty i dowody")}</h1>
+      <HelpLink taskId="add-document" />
       <p className="lede">
         {ph("Każdy przyjęty dokument otrzymuje Evidence ID — trwały identyfikator dowodu, do którego odwołują się księgowania i audyt. SALDO przyjmuje pliki PDF, JPEG, PNG, WebP i XML do 25 MB i rozpoznaje typ po zawartości, nie po nazwie. Ten sam plik wgrany ponownie nie tworzy duplikatu.")}</p>
 

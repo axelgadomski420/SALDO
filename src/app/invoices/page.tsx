@@ -1,6 +1,7 @@
 "use client";
 
 import { ph } from "@/app/i18n-client";
+import HelpLink from "@/app/HelpLink";
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
@@ -583,6 +584,7 @@ export default function InvoicesPage() {
         <span className="stage">{ph("Faktury sprzedażowe")}</span>
       </header>
       <h1>{ph("Faktury i KSeF")}</h1>
+      <HelpLink taskId="create-invoice" />
       <p className="lede">
         {ph("Wystaw fakturę w strukturze FA(3) i wyślij ją do KSeF w sesji interaktywnej. SALDO zapisuje status przed wysyłką i nigdy nie wysyła tej samej faktury dwa razy — przy niejednoznacznym wyniku uzgadnia ją z KSeF po referencji. Po przyjęciu pobiera UPO do dokumentów.")}</p>
 

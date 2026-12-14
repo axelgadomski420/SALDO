@@ -1,6 +1,7 @@
 "use client";
 
 import { ph } from "@/app/i18n-client";
+import HelpLink from "@/app/HelpLink";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -256,6 +257,7 @@ export default function AccountingPage() {
       <section className="hero">
         <p className="eyebrow">{ph("SALDO ACCOUNTING")}</p>
         <h1>{ph("Księgowość, która proponuje — Ty zatwierdzasz.")}</h1>
+        <HelpLink taskId="approve-posting" />
         <p className="lede">
           {ph("SALDO przygotowuje dekretację z faktur, dokumentów i transakcji regułami deterministycznymi, z uzasadnieniem i dowodami. Wpis do księgi powstaje dopiero po Twoim zatwierdzeniu i walidacji bilansu; korekta jest zawsze wpisem odwracającym, a zamknięty okres jest nieedytowalny.")}</p>
       </section>

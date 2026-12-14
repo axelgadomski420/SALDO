@@ -66,4 +66,11 @@ P3 optymalizacja (embeddingi, Redis, wydajność).
    Testy serwisów TEST-01 ZROBIONE 2026-12-14
    (tests/services-db.test.ts 19/19 na bazie, docs/TEST_COVERAGE.md;
    npm run test:services przy SALDO_SERVICE_TEST_DATABASE_URL).
+   Centrum pomocy /help + RODO + ciasteczka w aplikacji ZROBIONE
+   2026-12-14 (migracja 0043, docs/HELP_PRIVACY_COOKIES.md):
+   instrukcja krok po kroku ze zrzutami (dane przykładowe)
+   i wyszukiwarką, linki kontekstowe „Jak to zrobić?”, baner zgody
+   na ciasteczka z rejestrem zgodnym z kodem (analityka/marketing
+   obecnie nieużywane), historia zgód z eksportem CSV, sprostowanie
+   danych, kontakt administratora/IOD z env właściciela.
    Kolejność dalej: staging.

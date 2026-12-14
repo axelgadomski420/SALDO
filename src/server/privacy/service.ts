@@ -16,6 +16,7 @@ import {
   exportTokenState,
   legalHoldActive,
   legalHoldRetainUntil,
+  toCsv,
   tombstoneAuditChain,
   type ConsentKind,
   type ConsentStatus,
@@ -27,6 +28,12 @@ import { verifyPassword } from "../auth/passwords.ts";
 import { verifySecondFactor } from "../auth/account.ts";
 import { cancelSubscriptionImmediately } from "../billing/service.ts";
 import { getDocumentStorage } from "../documents/storage.ts";
+import {
+  COOKIE_POLICY_VERSION,
+  normalizeCookieChoice,
+  privacyOperatorConfig,
+  type CookieConsentChoice,
+} from "../../domain/cookies.ts";
 import {
   buildOrganizationExport,
   buildUserExport,
@@ -167,6 +174,203 @@ export async function updateConsent(
   return loadConsentStatus(pool, input.userId);
 }
 
+/* --------------------------- Cookie consents -------------------------- */
+
+export interface CookieConsentHistoryEntry {
+  readonly id: string;
+  readonly policyVersion: string;
+  readonly functional: boolean;
+  readonly analytics: boolean;
+  readonly marketing: boolean;
+  readonly source: string;
+  readonly createdAt: string;
+}
+
+/**
+ * Record a cookie-category decision of a signed-in user. Anonymous
+ * decisions never reach the server (they live in the browser only);
+ * necessary cookies are not part of the choice by construction.
+ */
+export async function recordCookieConsent(
+  pool: Pool,
+  input: {
+    userId: string;
+    choice: unknown;
+    source?: unknown;
+    metadata?: RequestMetadata;
+  },
+): Promise<CookieConsentHistoryEntry[]> {
+  const choice: CookieConsentChoice = normalizeCookieChoice(input.choice);
+  const source =
+    input.source === "settings" || input.source === "footer"
+      ? input.source
+      : "banner";
+  await pool.query(
+    `insert into cookie_consent_records
+       (user_id, policy_version, functional, analytics, marketing, source,
+        ip_address, user_agent)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      input.userId,
+      COOKIE_POLICY_VERSION,
+      choice.functional,
+      choice.analytics,
+      choice.marketing,
+      source,
+      input.metadata?.ipAddress ?? null,
+      input.metadata?.userAgent ?? null,
+    ],
+  );
+  await appendAuthAudit(pool, {
+    userId: input.userId,
+    action: "cookie_consent.recorded",
+    subject: "cookies",
+    details: {
+      version: COOKIE_POLICY_VERSION,
+      functional: String(choice.functional),
+      analytics: String(choice.analytics),
+      marketing: String(choice.marketing),
+    },
+    metadata: input.metadata,
+  });
+  return listCookieConsents(pool, input.userId);
+}
+
+export async function listCookieConsents(
+  pool: Pool,
+  userId: string,
+  limit = 50,
+): Promise<CookieConsentHistoryEntry[]> {
+  const { rows } = await pool.query(
+    `select id, policy_version, functional, analytics, marketing, source,
+            created_at
+       from cookie_consent_records where user_id = $1
+      order by created_at desc limit $2`,
+    [userId, limit],
+  );
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    id: String(row.id),
+    policyVersion: String(row.policy_version),
+    functional: row.functional === true,
+    analytics: row.analytics === true,
+    marketing: row.marketing === true,
+    source: String(row.source),
+    createdAt: new Date(row.created_at as string).toISOString(),
+  }));
+}
+
+export interface LegalConsentHistoryEntry {
+  readonly id: string;
+  readonly documentKind: string;
+  readonly documentVersion: string;
+  readonly granted: boolean;
+  readonly source: string;
+  readonly createdAt: string;
+}
+
+export async function listLegalConsentHistory(
+  pool: Pool,
+  userId: string,
+  limit = 100,
+): Promise<LegalConsentHistoryEntry[]> {
+  const { rows } = await pool.query(
+    `select id, document_kind, document_version, granted, source, created_at
+       from consent_records where user_id = $1
+      order by created_at desc limit $2`,
+    [userId, limit],
+  );
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    id: String(row.id),
+    documentKind: String(row.document_kind),
+    documentVersion: String(row.document_version),
+    granted: row.granted === true,
+    source: String(row.source),
+    createdAt: new Date(row.created_at as string).toISOString(),
+  }));
+}
+
+/**
+ * Combined consent-history export (GDPR accountability, art. 7): legal
+ * document acceptances and cookie-category decisions in one CSV.
+ */
+export function buildConsentHistoryCsv(input: {
+  legal: readonly LegalConsentHistoryEntry[];
+  cookies: readonly CookieConsentHistoryEntry[];
+}): string {
+  const rows: (readonly unknown[])[] = [];
+  for (const entry of input.legal) {
+    rows.push([
+      entry.createdAt,
+      "dokument prawny",
+      entry.documentKind,
+      entry.documentVersion,
+      entry.granted ? "udzielona/akceptacja" : "wycofana/brak akceptacji",
+      entry.source,
+    ]);
+  }
+  for (const entry of input.cookies) {
+    const granted = [
+      entry.functional ? "funkcjonalne" : null,
+      entry.analytics ? "analityczne" : null,
+      entry.marketing ? "marketingowe" : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    rows.push([
+      entry.createdAt,
+      "ciasteczka",
+      "kategorie opcjonalne",
+      entry.policyVersion,
+      granted ? `dozwolone: ${granted}` : "tylko niezbędne",
+      entry.source,
+    ]);
+  }
+  rows.sort((a, b) => String(b[0]).localeCompare(String(a[0])));
+  return toCsv(
+    ["data", "rodzaj", "zakres", "wersja", "decyzja", "źródło"],
+    rows,
+  );
+}
+
+/* ------------------------- Profile rectification ---------------------- */
+
+/**
+ * GDPR art. 16 rectification of the account holder's own contact data.
+ * The display name is corrected directly; the e-mail address is the
+ * sign-in identifier, so it changes only through the verified e-mail
+ * change flow — this function refuses to silently rewrite it.
+ */
+export async function updateDisplayName(
+  pool: Pool,
+  input: { userId: string; displayName: unknown; metadata?: RequestMetadata },
+): Promise<{ email: string; displayName: string }> {
+  const displayName =
+    typeof input.displayName === "string" ? input.displayName.trim() : "";
+  if (displayName.length < 2 || displayName.length > 120) {
+    throw new PrivacyError(
+      400,
+      "Podaj imię i nazwisko (2–120 znaków) do sprostowania.",
+    );
+  }
+  const { rows } = await pool.query(
+    `update users set display_name = $2, updated_at = now()
+      where id = $1 returning email, display_name`,
+    [input.userId, displayName],
+  );
+  if (!rows[0]) throw new PrivacyError(404, "Nie znaleziono konta.");
+  await appendAuthAudit(pool, {
+    userId: input.userId,
+    action: "profile.rectified",
+    subject: "display_name",
+    details: {},
+    metadata: input.metadata,
+  });
+  return {
+    email: String(rows[0].email),
+    displayName: String(rows[0].display_name),
+  };
+}
+
 /* ------------------------------ Overview ----------------------------- */
 
 export async function getPrivacyOverview(
@@ -223,13 +427,27 @@ export async function getPrivacyOverview(
   }
 
   const { rows: userRows } = await pool.query(
-    `select deletion_requested_at, deletion_scheduled_for, deleted_at
+    `select email, display_name, deletion_requested_at, deletion_scheduled_for, deleted_at
        from users where id = $1`,
     [userId],
   );
 
+  const [consentHistory, cookieConsents] = await Promise.all([
+    listLegalConsentHistory(pool, userId),
+    listCookieConsents(pool, userId),
+  ]);
+
   return {
     consents,
+    consentHistory,
+    cookieConsents,
+    operatorContact: privacyOperatorConfig(),
+    profile: userRows[0]
+      ? {
+          email: String(userRows[0].email),
+          displayName: String(userRows[0].display_name),
+        }
+      : null,
     legalDocuments: CURRENT_LEGAL_DOCUMENTS.map((doc) => ({ ...doc, draft: true })),
     legalDocumentsRegistry: legalDocuments.rows,
     organizations: (organizations.rows as Record<string, unknown>[]).map((row) => ({
@@ -1703,6 +1921,11 @@ async function purgeUser(
     deleted.consent_records = await deleteCount(
       client,
       "delete from consent_records where user_id = $1",
+      [userId],
+    );
+    deleted.cookie_consent_records = await deleteCount(
+      client,
+      "delete from cookie_consent_records where user_id = $1",
       [userId],
     );
     await client.query(

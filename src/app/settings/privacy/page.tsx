@@ -1,6 +1,8 @@
 "use client";
 
 import { ph, currentPhraseLocale } from "@/app/i18n-client";
+import { CookieSettingsPanel } from "@/app/CookieConsent";
+import { COOKIE_REGISTRY } from "@/domain/cookies";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -46,7 +48,32 @@ interface Subprocessor {
   optional: boolean;
   notes: string | null;
 }
+interface ConsentHistoryEntry {
+  id: string;
+  documentKind: string;
+  documentVersion: string;
+  granted: boolean;
+  source: string;
+  createdAt: string;
+}
+interface CookieConsentEntry {
+  id: string;
+  policyVersion: string;
+  functional: boolean;
+  analytics: boolean;
+  marketing: boolean;
+  source: string;
+  createdAt: string;
+}
 interface Privacy {
+  consentHistory: ConsentHistoryEntry[];
+  cookieConsents: CookieConsentEntry[];
+  operatorContact: {
+    adminEmail: string | null;
+    adminName: string | null;
+    dpo: { appointed: boolean; name: string | null; email: string | null };
+  };
+  profile: { email: string; displayName: string } | null;
   consents: {
     terms: { accepted: boolean; version: string | null; currentVersion: string };
     privacy: { accepted: boolean; version: string | null; currentVersion: string };
@@ -97,6 +124,11 @@ export default function PrivacySettingsPage() {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [confirmationName, setConfirmationName] = useState("");
+  const [displayName, setDisplayName] = useState("");
+
+  useEffect(() => {
+    if (privacy?.profile) setDisplayName(privacy.profile.displayName);
+  }, [privacy?.profile]);
 
   const load = useCallback(async (orgId?: string) => {
     const suffix = orgId ? `?organizationId=${encodeURIComponent(orgId)}` : "";
@@ -251,6 +283,126 @@ export default function PrivacySettingsPage() {
                 {privacy.consents.marketing.granted ? ph("Wycofaj zgodę marketingową") : ph("Udziel zgody marketingowej")}
               </button>
             </div>
+          </section>
+
+          <section className="settings-card" aria-labelledby="profile-heading">
+            <h2 id="profile-heading">{ph("Twoje dane i sprostowanie")}</h2>
+            <p>
+              {ph("Masz prawo do sprostowania swoich danych (RODO art. 16). Imię i nazwisko poprawisz tutaj od razu; adres e-mail jest identyfikatorem logowania i zmienisz go wyłącznie procedurą z potwierdzeniem własności — napisz w tej sprawie do administratora.")}
+            </p>
+            {privacy.profile && (
+              <form onSubmit={(event) => {
+                event.preventDefault();
+                void run(async () => {
+                  await api("/api/privacy/profile", {
+                    method: "PATCH",
+                    body: JSON.stringify({ displayName }),
+                  });
+                  return ph("Dane sprostowane.");
+                });
+              }}>
+                <label className="field">
+                  <span>{ph("Adres e-mail konta (identyfikator logowania)")}</span>
+                  <input value={privacy.profile.email} readOnly />
+                </label>
+                <label className="field">
+                  <span>{ph("Imię i nazwisko")}</span>
+                  <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+                </label>
+                <button className="button-secondary" type="submit" disabled={busy}>
+                  {ph("Zapisz sprostowanie")}
+                </button>
+              </form>
+            )}
+            <h3>{ph("Kontakt w sprawach prywatności")}</h3>
+            <p>
+              {ph("Administrator danych:")}{" "}
+              {privacy.operatorContact.adminName ?? ph("SALDO — dane podmiotu do uzupełnienia przez właściciela w dokumentach prawnych (szkice).")}{" "}
+              {privacy.operatorContact.adminEmail
+                ? privacy.operatorContact.adminEmail
+                : ph("Adres kontaktowy administratora nie został jeszcze uzupełniony przez właściciela.")}
+            </p>
+            <p>
+              {ph("Inspektor ochrony danych:")}{" "}
+              {privacy.operatorContact.dpo.appointed
+                ? `${privacy.operatorContact.dpo.name ?? ""} ${privacy.operatorContact.dpo.email ?? ""}`.trim()
+                : ph("nie powołano — gdy zostanie powołany, jego dane kontaktowe pojawią się tutaj.")}
+            </p>
+          </section>
+
+          <section className="settings-card" aria-labelledby="consent-history-heading">
+            <h2 id="consent-history-heading">{ph("Historia zgód")}</h2>
+            <p>
+              {ph("Każda decyzja o dokumentach prawnych i kategoriach ciasteczek jest zapisywana z wersją i datą (rozliczalność, RODO art. 7). Pobierz pełną historię jako plik CSV.")}
+            </p>
+            <p>
+              <a href="/api/privacy/cookie-consents?format=csv">{ph("Pobierz historię zgód (CSV)")}</a>
+            </p>
+            {privacy.consentHistory.length > 0 && (
+              <>
+                <h3>{ph("Dokumenty prawne")}</h3>
+                <ul>
+                  {privacy.consentHistory.map((entry) => (
+                    <li key={entry.id}>
+                      {new Date(entry.createdAt).toLocaleString(currentPhraseLocale())} — {entry.documentKind}{ph(", wersja")}{" "}{entry.documentVersion}{ph(", decyzja:")}{" "}{entry.granted ? ph("akceptacja/udzielona") : ph("brak/wycofana")}{ph(", źródło:")}{" "}{entry.source}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {privacy.cookieConsents.length > 0 && (
+              <>
+                <h3>{ph("Ciasteczka")}</h3>
+                <ul>
+                  {privacy.cookieConsents.map((entry) => (
+                    <li key={entry.id}>
+                      {new Date(entry.createdAt).toLocaleString(currentPhraseLocale())}{ph(" — wersja polityki")}{" "}{entry.policyVersion}{ph(", dozwolone:")}{" "}
+                      {[
+                        entry.functional ? ph("funkcjonalne") : null,
+                        entry.analytics ? ph("analityczne") : null,
+                        entry.marketing ? ph("marketingowe") : null,
+                      ].filter(Boolean).join(", ") || ph("tylko niezbędne")}
+                      {ph(", źródło:")}{" "}{entry.source}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {privacy.consentHistory.length === 0 && privacy.cookieConsents.length === 0 && (
+              <p className="status-empty">{ph("Brak zapisanych decyzji.")}</p>
+            )}
+          </section>
+
+          <section className="settings-card" aria-labelledby="cookies-heading" id="cookies">
+            <h2 id="cookies-heading">{ph("Ciasteczka")}</h2>
+            <p>
+              {ph("Wybór kategorii zmienisz w każdej chwili — tutaj, w stopce strony (Ustawienia ciasteczek) albo przy ponownej wizycie po zmianie polityki cookies. SALDO nie ładuje żadnych skryptów analitycznych ani marketingowych, więc kategorie te niczego dziś nie włączają.")}
+            </p>
+            <CookieSettingsPanel source="settings" />
+            <h3>{ph("Rejestr ciasteczek")}</h3>
+            <table className="cookie-table">
+              <thead>
+                <tr>
+                  <th>{ph("Nazwa")}</th>
+                  <th>{ph("Kategoria")}</th>
+                  <th>{ph("Cel")}</th>
+                  <th>{ph("Okres przechowywania")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {COOKIE_REGISTRY.map((entry) => (
+                  <tr key={entry.name}>
+                    <td>{entry.name}</td>
+                    <td>{entry.category}</td>
+                    <td>{currentPhraseLocale() === "en-GB" ? entry.purposeEn : entry.purposePl}</td>
+                    <td>{currentPhraseLocale() === "en-GB" ? entry.retentionEn : entry.retentionPl}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p>
+              {ph("Pełna treść:")} <Link href="/legal/cookies">{ph("polityka cookies")}</Link>
+            </p>
           </section>
 
           <section className="settings-card" aria-labelledby="export-heading">

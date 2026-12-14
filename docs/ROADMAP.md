@@ -523,3 +523,17 @@ w docs/I18N_CURRENCIES.md).
       loader aliasu `@/` w tests/helpers usuwa blokadę importów Node;
       mapa pokrycia 52/115 plików src/server z testem bezpośrednim,
       reszta jawnie e2e + testy domenowe
+- [x] Centrum pomocy, RODO i ciasteczka w aplikacji (2026-12-14,
+      migracja 0043, `docs/HELP_PRIVACY_COOKIES.md`): `/help`
+      z instrukcją krok po kroku pogrupowaną zadaniami, zrzutami
+      ekranu z danymi przykładowymi, wyszukiwarką bez diakrytyków
+      i rozdziałem instalacji PWA (Android/iOS/desktop + push);
+      kontekstowe linki „Jak to zrobić?” z głównych ekranów; baner
+      zgody na ciasteczka z kategoriami według rzeczywistego
+      rejestru (niezbędne/funkcjonalne; analityczne i marketingowe
+      obecnie nieużywane — nic opcjonalnego nie ładuje się przed
+      zgodą), zmiana wyboru w stopce i `/settings/privacy`, rejestr
+      ciasteczek; centrum RODO rozbudowane o sprostowanie danych
+      kontaktowych, historię zgód prawnych i ciasteczkowych
+      z eksportem CSV oraz kontakt administratora/IOD
+      z konfiguracji operatora (placeholder właściciela)

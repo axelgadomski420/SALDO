@@ -1,0 +1,505 @@
+/**
+ * In-app help centre content (HELP/PRIVACY/COOKIES increment).
+ *
+ * Task-based, step-by-step instructions rendered by /help. The steps are
+ * the in-app edition of the standalone user guide
+ * (~/workspace/user-guide, docs/HELP_PRIVACY_COOKIES.md); screenshots in
+ * public/guide/ come from that guide and show EXAMPLE data from a demo
+ * account — every task that carries one says so. Content is bilingual by
+ * construction (pl/en fields), searchable with diacritics-insensitive
+ * matching, and each task deep-links to the screen it describes so main
+ * screens can offer a contextual "How to do it?" link to the anchor.
+ */
+
+export interface HelpTask {
+  readonly id: string;
+  /** Screen the task is about — target of contextual help links. */
+  readonly screenPath: string;
+  readonly titlePl: string;
+  readonly titleEn: string;
+  readonly summaryPl: string;
+  readonly summaryEn: string;
+  readonly stepsPl: readonly string[];
+  readonly stepsEn: readonly string[];
+  /** Screenshot file under /guide/ (example data), or null. */
+  readonly screenshot: string | null;
+  readonly screenshotAltPl: string;
+  readonly screenshotAltEn: string;
+  readonly keywords: readonly string[];
+}
+
+export interface HelpSection {
+  readonly id: string;
+  readonly titlePl: string;
+  readonly titleEn: string;
+  readonly tasks: readonly HelpTask[];
+}
+
+export const HELP_SECTIONS: readonly HelpSection[] = [
+  {
+    id: "start",
+    titlePl: "Start: konto i pierwsze kroki",
+    titleEn: "Getting started: account and first steps",
+    tasks: [
+      {
+        id: "register-login",
+        screenPath: "/login",
+        titlePl: "Załóż konto i zaloguj się",
+        titleEn: "Create an account and sign in",
+        summaryPl: "Rejestracja z akceptacją regulaminu i polityki prywatności oraz logowanie.",
+        summaryEn: "Registration with terms and privacy acceptance, and signing in.",
+        stepsPl: [
+          "Otwórz stronę rejestracji i podaj adres e-mail, imię i nazwisko oraz hasło.",
+          "Zaznacz akceptację regulaminu i polityki prywatności (wymagane) — zgoda marketingowa jest dobrowolna i możesz ją później wycofać w ustawieniach prywatności.",
+          "Kliknij „Załóż konto”, a potem potwierdź adres e-mail linkiem z wiadomości.",
+          "Przy kolejnych wizytach użyj strony logowania; jeśli masz włączone MFA, podaj kod z aplikacji uwierzytelniającej.",
+        ],
+        stepsEn: [
+          "Open the registration page and enter your e-mail, name and password.",
+          "Accept the terms and privacy policy (required) — marketing consent is optional and can be withdrawn later in privacy settings.",
+          "Click “Create account”, then confirm your e-mail address with the link we sent.",
+          "On later visits use the sign-in page; with MFA enabled, enter the code from your authenticator app.",
+        ],
+        screenshot: "/guide/02-rejestracja.png",
+        screenshotAltPl: "Formularz rejestracji konta SALDO (dane przykładowe)",
+        screenshotAltEn: "SALDO account registration form (example data)",
+        keywords: ["rejestracja", "konto", "logowanie", "hasło", "register", "sign in", "login"],
+      },
+      {
+        id: "onboarding",
+        screenPath: "/onboarding",
+        titlePl: "Skonfiguruj profil i przejdź listę startową",
+        titleEn: "Set up your profile and the activation checklist",
+        summaryPl: "Wybór profilu (PRIVATE, JDG, COMPANY, FOUNDATION) i kroki aktywacji.",
+        summaryEn: "Choosing a profile (PRIVATE, JDG, COMPANY, FOUNDATION) and the activation steps.",
+        stepsPl: [
+          "Po zalogowaniu wybierz rodzaj profilu: osoba prywatna, JDG, spółka albo fundacja.",
+          "Uzupełnij dane organizacji (nazwa, NIP, forma opodatkowania) — SALDO sprawdzi poprawność NIP.",
+          "Przejdź listę startową krok po kroku: każdy punkt pokazuje, czy jest zrobiony, czy czeka na Ciebie.",
+          "Możesz przerwać i wrócić później — kreator zapamiętuje postęp.",
+        ],
+        stepsEn: [
+          "After signing in, pick the profile type: private individual, sole trader, company or foundation.",
+          "Fill in the organisation details (name, tax ID, tax regime) — SALDO validates the tax ID checksum.",
+          "Work through the activation checklist; every item shows whether it is done or waiting for you.",
+          "You can stop and come back later — the wizard remembers your progress.",
+        ],
+        screenshot: "/guide/05-onboarding.png",
+        screenshotAltPl: "Lista startowa onboardingu (dane przykładowe)",
+        screenshotAltEn: "Onboarding activation checklist (example data)",
+        keywords: ["onboarding", "profil", "lista startowa", "aktywacja", "checklist", "setup"],
+      },
+      {
+        id: "command-center",
+        screenPath: "/command",
+        titlePl: "Korzystaj z Centrum dowodzenia",
+        titleEn: "Use the Command Center",
+        summaryPl: "Główny ekran po zalogowaniu: rozmowa z SALDO, kolejka akceptacji i najważniejsze sprawy.",
+        summaryEn: "The main screen after sign-in: talking to SALDO, the approval queue and top matters.",
+        stepsPl: [
+          "Po zalogowaniu trafiasz do Centrum dowodzenia — to Twój ekran główny.",
+          "Napisz, co chcesz zrobić (np. „przygotuj fakturę”), a SALDO rozpozna sprawę i zaproponuje działanie.",
+          "Nic nie wykona się bez Twojej zgody: propozycje czekają w kolejce akceptacji.",
+          "Zatwierdź albo odrzuć każdą propozycję — status zmieni się z „oczekuje” na „potwierdzone” albo „błąd”.",
+        ],
+        stepsEn: [
+          "After signing in you land in the Command Center — your main screen.",
+          "Type what you want to do (e.g. “prepare an invoice”) and SALDO will recognise the matter and propose an action.",
+          "Nothing executes without your consent: proposals wait in the approval queue.",
+          "Approve or reject each proposal — its status moves from “awaiting” to “confirmed” or “error”.",
+        ],
+        screenshot: "/guide/04-command-center.png",
+        screenshotAltPl: "Centrum dowodzenia SALDO (dane przykładowe)",
+        screenshotAltEn: "SALDO Command Center (example data)",
+        keywords: ["centrum dowodzenia", "command center", "ekran główny", "akceptacja", "approval"],
+      },
+    ],
+  },
+  {
+    id: "documents-invoices",
+    titlePl: "Dokumenty i faktury",
+    titleEn: "Documents and invoices",
+    tasks: [
+      {
+        id: "add-document",
+        screenPath: "/documents",
+        titlePl: "Dodaj dokument do sejfu dokumentów",
+        titleEn: "Add a document to the document vault",
+        summaryPl: "Wgrywanie PDF/zdjęć z Evidence ID, klasyfikacja i kolejka weryfikacji OCR.",
+        summaryEn: "Uploading PDFs/photos with an Evidence ID, classification and the OCR review queue.",
+        stepsPl: [
+          "Wejdź w Dokumenty i kliknij dodawanie dokumentu.",
+          "Wybierz plik PDF albo zdjęcie (maks. 25 MB) — SALDO sprawdzi typ pliku po zawartości, nie po nazwie.",
+          "Dokument dostaje Evidence ID i sumę SHA-256; duplikat tego samego pliku zostanie wykryty.",
+          "Jeśli dokument wymaga odczytu OCR, trafia do kolejki weryfikacji — potwierdź albo popraw rozpoznane pola, zanim trafią do podatków.",
+        ],
+        stepsEn: [
+          "Open Documents and click add document.",
+          "Pick a PDF or photo (max 25 MB) — SALDO checks the file type by content, not by name.",
+          "The document gets an Evidence ID and a SHA-256 checksum; an identical file is detected as a duplicate.",
+          "If the document needs OCR, it lands in the review queue — confirm or correct the extracted fields before they feed taxes.",
+        ],
+        screenshot: "/guide/06-dokumenty.png",
+        screenshotAltPl: "Lista dokumentów z Evidence ID (dane przykładowe)",
+        screenshotAltEn: "Document list with Evidence IDs (example data)",
+        keywords: ["dokument", "upload", "evidence id", "ocr", "skan", "document", "wgrywanie"],
+      },
+      {
+        id: "create-invoice",
+        screenPath: "/invoices",
+        titlePl: "Wystaw fakturę sprzedaży krok po kroku",
+        titleEn: "Issue a sales invoice step by step",
+        summaryPl: "Nowa faktura: nabywca, pozycje, stawki VAT, podgląd i zapis.",
+        summaryEn: "A new invoice: buyer, lines, VAT rates, preview and save.",
+        stepsPl: [
+          "Wejdź w Faktury i kliknij „Nowa faktura”.",
+          "Wybierz nabywcę z CRM albo dodaj nowego (NIP zostanie zweryfikowany na białej liście VAT).",
+          "Dodaj pozycje: nazwę, ilość, cenę netto i stawkę VAT — kwoty brutto policzy deterministyczny silnik, nie AI.",
+          "Sprawdź podsumowanie i zapisz. Numer faktury nada się automatycznie w serii FV/rok/numer.",
+          "Wysyłka do KSeF wymaga połączenia KSeF i mandatu — bez nich faktura zostaje w SALDO jako zapisana.",
+        ],
+        stepsEn: [
+          "Open Invoices and click “New invoice”.",
+          "Pick the buyer from CRM or add a new one (the tax ID is verified against the VAT whitelist).",
+          "Add lines: name, quantity, net price and VAT rate — gross amounts are computed by the deterministic engine, not AI.",
+          "Check the summary and save. The invoice number is assigned automatically in the FV/year/number series.",
+          "Sending to KSeF needs a KSeF connection and a mandate — without them the invoice simply stays saved in SALDO.",
+        ],
+        screenshot: "/guide/07-faktury.png",
+        screenshotAltPl: "Formularz nowej faktury (dane przykładowe)",
+        screenshotAltEn: "New invoice form (example data)",
+        keywords: ["faktura", "wystaw", "sprzedaż", "vat", "invoice", "ksef"],
+      },
+    ],
+  },
+  {
+    id: "accounting-taxes",
+    titlePl: "Księgowość i podatki",
+    titleEn: "Accounting and taxes",
+    tasks: [
+      {
+        id: "approve-posting",
+        screenPath: "/accounting",
+        titlePl: "Zatwierdź propozycję dekretacji",
+        titleEn: "Approve a posting proposal",
+        summaryPl: "Propozycje księgowań Wn/Ma z uzasadnieniem księguje dopiero człowiek.",
+        summaryEn: "Debit/credit posting proposals with a rationale are posted only by a human.",
+        stepsPl: [
+          "Wejdź w Księgowość — propozycje dekretacji czekają z uzasadnieniem i Evidence ID dokumentu.",
+          "Sprawdź linie Wn/Ma: suma musi się bilansować co do grosza.",
+          "Zatwierdź propozycję albo ją odrzuć. Korekta zaksięgowanego zapisu odbywa się wyłącznie zapisem odwrotnym (storno).",
+          "Zamknięty okres jest niemutowalny — nie da się dopisać zapisu wstecz.",
+        ],
+        stepsEn: [
+          "Open Accounting — posting proposals wait with a rationale and the document Evidence ID.",
+          "Check the debit/credit lines: they must balance to the grosz.",
+          "Approve or reject the proposal. A posted entry can only be corrected with a reversing entry.",
+          "A closed period is immutable — no back-dated entries.",
+        ],
+        screenshot: "/guide/09-ksiegowosc.png",
+        screenshotAltPl: "Ekran księgowości z propozycjami dekretacji (dane przykładowe)",
+        screenshotAltEn: "Accounting screen with posting proposals (example data)",
+        keywords: ["księgowość", "dekretacja", "dekret", "wn ma", "accounting", "posting", "księgowanie"],
+      },
+      {
+        id: "taxes-deadlines",
+        screenPath: "/taxes",
+        titlePl: "Sprawdź podatki i terminy",
+        titleEn: "Check taxes and deadlines",
+        summaryPl: "Szacunki VAT/PIT/CIT/ZUS z reguł ze źródłem prawnym i kalendarz obowiązków.",
+        summaryEn: "VAT/PIT/CIT/ZUS estimates from sourced rules and the obligations calendar.",
+        stepsPl: [
+          "Wejdź w Podatki, aby zobaczyć szacunki za bieżący okres i kalendarz obowiązków.",
+          "Każde wyliczenie pokazuje reguły i źródła prawne oraz ostrzeżenia o brakujących danych.",
+          "Terminy są typowane: ustawowy, urzędowy, umowny albo przewidywany — przewidywany nigdy nie jest pokazywany jako ustawowy.",
+          "Pamiętaj: to szacunki, nie deklaracje. Deklarację składasz oficjalnym kanałem po weryfikacji.",
+        ],
+        stepsEn: [
+          "Open Taxes to see estimates for the current period and the obligations calendar.",
+          "Every calculation shows the rules and legal sources used, plus missing-data warnings.",
+          "Deadlines are typed: statutory, official, contractual or predicted — a predicted one is never shown as statutory.",
+          "Remember: these are estimates, not filings. You submit the real filing through the official channel after review.",
+        ],
+        screenshot: "/guide/10-podatki.png",
+        screenshotAltPl: "Ekran podatków z kalendarzem obowiązków (dane przykładowe)",
+        screenshotAltEn: "Taxes screen with the obligations calendar (example data)",
+        keywords: ["podatki", "vat", "pit", "cit", "zus", "terminy", "taxes", "deadline", "jpk"],
+      },
+    ],
+  },
+  {
+    id: "cases-contracts",
+    titlePl: "Sprawy, umowy i podpis",
+    titleEn: "Cases, contracts and signing",
+    tasks: [
+      {
+        id: "open-case",
+        screenPath: "/cases",
+        titlePl: "Załóż sprawę urzędową lub konsumencką",
+        titleEn: "Open an official or consumer case",
+        summaryPl: "Sprawa z instytucją, planem działania, terminem i dokumentami dowodowymi.",
+        summaryEn: "A case with the institution, action plan, deadline and evidence documents.",
+        stepsPl: [
+          "Wejdź w Moje sprawy i kliknij nową sprawę albo wybierz szablon sprawy/pisma.",
+          "Wybierz instytucję i kategorię — SALDO zaproponuje plan działania i termin z podstawą.",
+          "Dołącz dokumenty: każdy dostaje Evidence ID i trafia do rejestru wysyłek przy nadaniu.",
+          "Śledź status sprawy; SALDO przypomni o terminie odpowiednim kanałem (aplikacja, e-mail, push, SMS za zgodą).",
+        ],
+        stepsEn: [
+          "Open My cases and click a new case, or pick a case/letter template.",
+          "Choose the institution and category — SALDO proposes an action plan and a deadline with its basis.",
+          "Attach documents: each gets an Evidence ID and lands in the dispatch register when sent.",
+          "Track the case status; SALDO reminds you about deadlines on the right channel (app, e-mail, push, SMS with consent).",
+        ],
+        screenshot: "/guide/11-sprawy.png",
+        screenshotAltPl: "Lista spraw z terminami (dane przykładowe)",
+        screenshotAltEn: "Case list with deadlines (example data)",
+        keywords: ["sprawa", "urząd", "pismo", "case", "reklamacja", "odwołanie"],
+      },
+      {
+        id: "contract-sign",
+        screenPath: "/contracts",
+        titlePl: "Przygotuj umowę i wyślij do podpisu",
+        titleEn: "Prepare a contract and send it for signing",
+        summaryPl: "Szablon umowy, analiza ryzyk z cytatami i podpis AutoSignly po konfiguracji.",
+        summaryEn: "A contract template, risk analysis with quotes and AutoSignly signing once configured.",
+        stepsPl: [
+          "Wejdź w Umowy i wybierz szablon (np. najem, zlecenie, NDA) — generator nie wymyśla stron ani kwot, brakujące dane zgłosi jako błąd.",
+          "Przeczytaj analizę ryzyk: każde ryzyko wskazuje konkretny fragment i paragraf umowy.",
+          "Szablon to szkic — przed produkcyjnym użyciem zweryfikuj go z prawnikiem.",
+          "Podpis elektroniczny działa przez AutoSignly po podłączeniu konta w Integracjach; umowa jest „podpisana” dopiero po potwierdzeniu dostawcy i pobraniu podpisanego PDF.",
+        ],
+        stepsEn: [
+          "Open Contracts and pick a template (e.g. lease, mandate, NDA) — the generator never invents parties or amounts; missing data is reported as an error.",
+          "Read the risk analysis: every risk points at the exact contract fragment and paragraph.",
+          "The template is a draft — have a lawyer review it before production use.",
+          "E-signing works through AutoSignly once the account is connected in Integrations; a contract counts as “signed” only after the provider confirms and the signed PDF is stored.",
+        ],
+        screenshot: "/guide/12-umowy.png",
+        screenshotAltPl: "Rejestr umów (dane przykładowe)",
+        screenshotAltEn: "Contract register (example data)",
+        keywords: ["umowa", "podpis", "autosignly", "contract", "sign", "szablon"],
+      },
+    ],
+  },
+  {
+    id: "notifications-security",
+    titlePl: "Powiadomienia, bezpieczeństwo i Twoje dane",
+    titleEn: "Notifications, security and your data",
+    tasks: [
+      {
+        id: "briefing-notifications",
+        screenPath: "/briefing",
+        titlePl: "Czytaj briefing i ustaw powiadomienia",
+        titleEn: "Read the briefing and set notifications",
+        summaryPl: "Dzienny briefing, centrum powiadomień, cisza nocna i kanały powiadomień.",
+        summaryEn: "The daily briefing, notification centre, quiet hours and notification channels.",
+        stepsPl: [
+          "Briefing znajdziesz w menu Briefing — powstaje raz dziennie i podsumowuje finanse, terminy i ustalenia agentów.",
+          "W centrum powiadomień ustaw kanały: aplikacja, e-mail, push i SMS (SMS wymaga zgody na numer telefonu).",
+          "Ustaw ciszę nocną (domyślnie 22:00–07:00) — krytyczne alerty i tak zostaną w aplikacji.",
+          "Powiadomienia push wymagają zainstalowanej aplikacji (PWA) i zgody przeglądarki.",
+        ],
+        stepsEn: [
+          "Find the briefing in the Briefing menu — it is generated once a day and summarises finances, deadlines and agent findings.",
+          "In the notification centre choose channels: app, e-mail, push and SMS (SMS needs phone-number consent).",
+          "Set quiet hours (default 22:00–07:00) — critical alerts still stay in the app.",
+          "Push notifications need the installed app (PWA) and browser permission.",
+        ],
+        screenshot: "/guide/13-briefing.png",
+        screenshotAltPl: "Dzienny briefing SALDO (dane przykładowe)",
+        screenshotAltEn: "SALDO daily briefing (example data)",
+        keywords: ["briefing", "powiadomienia", "push", "sms", "notifications", "cisza nocna"],
+      },
+      {
+        id: "security-mfa",
+        screenPath: "/settings/security",
+        titlePl: "Włącz logowanie dwuetapowe (MFA)",
+        titleEn: "Enable two-factor sign-in (MFA)",
+        summaryPl: "TOTP, kody odzyskiwania i lista urządzeń z aktywnymi sesjami.",
+        summaryEn: "TOTP, recovery codes and the list of devices with active sessions.",
+        stepsPl: [
+          "Wejdź w Ustawienia → Bezpieczeństwo.",
+          "Włącz MFA i zeskanuj kod QR aplikacją uwierzytelniającą (kod jest jednorazowy dla Twojego konta).",
+          "Zapisz 10 kodów odzyskiwania w bezpiecznym miejscu — pokazują się tylko raz i są przechowywane jako hashe.",
+          "Na liście urządzeń możesz cofnąć sesję, której nie rozpoznajesz.",
+        ],
+        stepsEn: [
+          "Open Settings → Security.",
+          "Enable MFA and scan the QR code with your authenticator app (the code is one-time for your account).",
+          "Store the 10 recovery codes somewhere safe — they are shown once and stored only as hashes.",
+          "In the device list you can revoke any session you do not recognise.",
+        ],
+        screenshot: "/guide/15-bezpieczenstwo-mfa.png",
+        screenshotAltPl: "Ustawienia bezpieczeństwa i MFA (dane przykładowe)",
+        screenshotAltEn: "Security and MFA settings (example data)",
+        keywords: ["mfa", "bezpieczeństwo", "2fa", "totp", "security", "kody odzyskiwania", "hasło"],
+      },
+      {
+        id: "privacy-rights",
+        screenPath: "/settings/privacy",
+        titlePl: "Skorzystaj z praw RODO: eksport, sprostowanie, usunięcie",
+        titleEn: "Use your GDPR rights: export, rectification, deletion",
+        summaryPl: "Centrum prywatności: eksport danych, korekta danych kontaktowych, zgody, ciasteczka i usuwanie.",
+        summaryEn: "The privacy centre: data export, contact-data correction, consents, cookies and deletion.",
+        stepsPl: [
+          "Wejdź w Ustawienia → Prywatność i dane (RODO).",
+          "Eksport: pobierz pakiet ZIP swoich danych albo danych organizacji (link jednorazowy, ważny 24 godziny).",
+          "Sprostowanie: popraw imię i nazwisko na koncie w sekcji Twoje dane; adres e-mail zmienisz z potwierdzeniem własności.",
+          "Ciasteczka: w sekcji Ciasteczka zmienisz wybór kategorii w każdej chwili; historia decyzji jest zapisywana i możesz ją pobrać jako CSV.",
+          "Usunięcie: zaplanuj usunięcie konta lub organizacji — obowiązuje okres karencji z możliwością cofnięcia, a dane księgowe obejmuje legal hold.",
+        ],
+        stepsEn: [
+          "Open Settings → Privacy & data (GDPR).",
+          "Export: download a ZIP package of your data or your organisation's data (one-time link, valid 24 hours).",
+          "Rectification: correct the name on your account in the Your data section; e-mail changes require ownership confirmation.",
+          "Cookies: in the Cookies section you can change category choices at any time; the decision history is recorded and downloadable as CSV.",
+          "Deletion: schedule account or organisation deletion — a grace period with undo applies, and accounting data is covered by legal hold.",
+        ],
+        screenshot: "/guide/16-eksport-danych.png",
+        screenshotAltPl: "Centrum prywatności z eksportem danych (dane przykładowe)",
+        screenshotAltEn: "Privacy centre with data export (example data)",
+        keywords: ["rodo", "prywatność", "eksport", "usunięcie", "sprostowanie", "gdpr", "privacy", "ciasteczka", "cookies", "zgody"],
+      },
+    ],
+  },
+  {
+    id: "pwa",
+    titlePl: "Aplikacja na telefonie i komputerze (PWA)",
+    titleEn: "The app on your phone and computer (PWA)",
+    tasks: [
+      {
+        id: "pwa-android",
+        screenPath: "/settings/app",
+        titlePl: "Zainstaluj SALDO na Androidzie",
+        titleEn: "Install SALDO on Android",
+        summaryPl: "Instalacja z Chrome: menu ⋮ → „Zainstaluj aplikację”.",
+        summaryEn: "Install from Chrome: menu ⋮ → “Install app”.",
+        stepsPl: [
+          "Otwórz SALDO w przeglądarce Chrome na telefonie i zaloguj się.",
+          "Dotknij menu ⋮ w prawym górnym rogu Chrome.",
+          "Wybierz „Zainstaluj aplikację” (albo „Dodaj do ekranu głównego”) i potwierdź instalację.",
+          "Ikona SALDO pojawi się na ekranie głównym i w szufladzie aplikacji — od teraz otwierasz SALDO jak zwykłą aplikację.",
+          "Po pierwszym uruchomieniu zezwól na powiadomienia, jeśli chcesz otrzymywać alerty push.",
+        ],
+        stepsEn: [
+          "Open SALDO in Chrome on your phone and sign in.",
+          "Tap the ⋮ menu in Chrome's top-right corner.",
+          "Choose “Install app” (or “Add to Home screen”) and confirm.",
+          "The SALDO icon appears on your home screen and in the app drawer — from now on SALDO opens like a regular app.",
+          "On first launch, allow notifications if you want push alerts.",
+        ],
+        screenshot: "/guide/18-mobile-command.png",
+        screenshotAltPl: "SALDO na telefonie po instalacji (dane przykładowe)",
+        screenshotAltEn: "SALDO on a phone after installation (example data)",
+        keywords: ["pwa", "android", "instalacja", "telefon", "chrome", "install", "app"],
+      },
+      {
+        id: "pwa-ios",
+        screenPath: "/settings/app",
+        titlePl: "Zainstaluj SALDO na iPhonie",
+        titleEn: "Install SALDO on iPhone",
+        summaryPl: "Instalacja z Safari: Udostępnij → „Do ekranu początkowego”.",
+        summaryEn: "Install from Safari: Share → “Add to Home Screen”.",
+        stepsPl: [
+          "Otwórz SALDO w Safari na iPhonie i zaloguj się (instalacja PWA na iOS działa tylko z Safari).",
+          "Dotknij ikony Udostępnij (kwadrat ze strzałką w górę) na dolnym pasku.",
+          "Przewiń listę i wybierz „Do ekranu początkowego”, a potem „Dodaj”.",
+          "Ikona SALDO pojawi się na ekranie początkowym; uruchom aplikację z ikony i zezwól na powiadomienia w ustawieniach iOS, jeśli chcesz alerty push.",
+        ],
+        stepsEn: [
+          "Open SALDO in Safari on your iPhone and sign in (PWA installation on iOS works only from Safari).",
+          "Tap the Share icon (square with an arrow) on the bottom bar.",
+          "Scroll the list, choose “Add to Home Screen”, then “Add”.",
+          "The SALDO icon appears on your home screen; launch the app from the icon and allow notifications in iOS settings if you want push alerts.",
+        ],
+        screenshot: "/guide/19-mobile-faktury.png",
+        screenshotAltPl: "SALDO na iPhonie po instalacji (dane przykładowe)",
+        screenshotAltEn: "SALDO on iPhone after installation (example data)",
+        keywords: ["pwa", "iphone", "ios", "safari", "instalacja", "install", "apple"],
+      },
+      {
+        id: "pwa-desktop-push",
+        screenPath: "/settings/app",
+        titlePl: "Zainstaluj na komputerze i włącz powiadomienia push",
+        titleEn: "Install on desktop and enable push notifications",
+        summaryPl: "Ikona instalacji w pasku adresu, zgoda na push, aktualizacja i odinstalowanie.",
+        summaryEn: "The install icon in the address bar, push consent, updates and uninstalling.",
+        stepsPl: [
+          "Na komputerze otwórz SALDO w Chrome albo Edge i kliknij ikonę instalacji w pasku adresu (monitor ze strzałką), a potem „Zainstaluj”.",
+          "SALDO otworzy się w osobnym oknie aplikacji i przypnie do paska zadań/docka.",
+          "Push: przy pierwszym uruchomieniu aplikacja zapyta o zgodę na powiadomienia — kliknij „Zezwól”. Zgodę zmienisz w ustawieniach przeglądarki i w centrum powiadomień SALDO.",
+          "Aktualizacja jest automatyczna: gdy pojawi się nowa wersja, aplikacja pokaże propozycję odświeżenia — nigdy nie przeładuje się sama w trakcie pracy.",
+          "Odinstalowanie: w oknie aplikacji wybierz menu → „Odinstaluj SALDO” albo usuń ikonę na telefonie jak zwykłą aplikację. Dane na koncie zostają — odinstalowanie nie usuwa konta.",
+        ],
+        stepsEn: [
+          "On desktop, open SALDO in Chrome or Edge and click the install icon in the address bar (monitor with an arrow), then “Install”.",
+          "SALDO opens in its own app window and pins to your taskbar/dock.",
+          "Push: on first launch the app asks for notification permission — click “Allow”. You can change it in browser settings and in SALDO's notification centre.",
+          "Updates are automatic: when a new version appears, the app offers a refresh — it never reloads on its own mid-work.",
+          "Uninstall: in the app window choose menu → “Uninstall SALDO”, or remove the phone icon like any app. Your account data stays — uninstalling does not delete your account.",
+        ],
+        screenshot: "/guide/20-mobile-dokumenty.png",
+        screenshotAltPl: "Widok dokumentów SALDO na urządzeniu mobilnym (dane przykładowe)",
+        screenshotAltEn: "SALDO documents view on a mobile device (example data)",
+        keywords: ["pwa", "komputer", "desktop", "push", "powiadomienia", "aktualizacja", "odinstalowanie", "uninstall"],
+      },
+    ],
+  },
+];
+
+export const ALL_HELP_TASKS: readonly HelpTask[] = HELP_SECTIONS.flatMap(
+  (section) => section.tasks,
+);
+
+export function helpTaskById(id: string): HelpTask | null {
+  return ALL_HELP_TASKS.find((task) => task.id === id) ?? null;
+}
+
+/** Screen path → help task id, for contextual "How to do it?" links. */
+export const HELP_LINKS_BY_SCREEN: Readonly<Record<string, string>> = {
+  "/invoices": "create-invoice",
+  "/documents": "add-document",
+  "/accounting": "approve-posting",
+  "/taxes": "taxes-deadlines",
+  "/cases": "open-case",
+  "/contracts": "contract-sign",
+  "/command": "command-center",
+  "/settings/security": "security-mfa",
+  "/settings/privacy": "privacy-rights",
+  "/briefing": "briefing-notifications",
+  "/onboarding": "onboarding",
+};
+
+function normalizeForSearch(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/ł/g, "l")
+    .trim();
+}
+
+/**
+ * Diacritics-insensitive help search over titles, summaries, steps and
+ * keywords in both languages. Empty query returns every task.
+ */
+export function searchHelp(query: string): HelpTask[] {
+  const needle = normalizeForSearch(query);
+  if (!needle) return [...ALL_HELP_TASKS];
+  const terms = needle.split(/\s+/).filter(Boolean);
+  return ALL_HELP_TASKS.filter((task) => {
+    const haystack = normalizeForSearch(
+      [
+        task.titlePl,
+        task.titleEn,
+        task.summaryPl,
+        task.summaryEn,
+        ...task.stepsPl,
+        ...task.stepsEn,
+        ...task.keywords,
+      ].join(" \n "),
+    );
+    return terms.every((term) => haystack.includes(term));
+  });
+}

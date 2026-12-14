@@ -8473,4 +8473,93 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("granica tenanta ETAP E: obcy użytkownik dostaje 404");
 }
 
+// HELP / PRIVACY / COOKIES: centrum pomocy z wyszukiwarką, rejestr decyzji
+// o ciasteczkach (baner → tylko niezbędne → zmiana w ustawieniach),
+// sprostowanie danych i eksport historii zgód CSV.
+{
+  const helpClient = new Client();
+  const helpEmail = `e2e-help-${runId}@example.invalid`;
+  r = await helpClient.request("/api/auth/register", {
+    method: "POST",
+    json: {
+      email: helpEmail, password: PASSWORD, displayName: "E2E Pomoc",
+      acceptTerms: true, acceptPrivacy: true, marketingConsent: false,
+    },
+  });
+  expectStatus(r, 201, "help register");
+
+  // Strona pomocy renderuje się i wyszukiwarka znajduje zadanie o fakturze.
+  const helpHtml = await (await fetch(`${BASE}/help`)).text();
+  assert.ok(helpHtml.includes("Pomoc i instrukcja obsługi"), "help page renders");
+  assert.ok(helpHtml.includes("Zainstaluj SALDO na Androidzie"), "help PWA section");
+  const searchHtml = await (await fetch(`${BASE}/help?q=faktura`)).text();
+  assert.ok(searchHtml.includes("Wystaw fakturę sprzedaży krok po kroku"), "help search finds invoice task");
+  assert.ok(!searchHtml.includes("Zainstaluj SALDO na iPhonie"), "help search filters other tasks");
+  ok("HELP: centrum pomocy renderuje instrukcje i wyszukiwarka filtruje zadania");
+
+  // Baner: decyzja „tylko niezbędne” zapisana na serwerze (użytkownik zalogowany).
+  r = await helpClient.request("/api/privacy/cookie-consents", {
+    method: "POST",
+    json: { functional: false, analytics: false, marketing: false, source: "banner" },
+  });
+  expectStatus(r, 200, "cookie consent necessary-only recorded");
+  assert.equal(r.data.cookieConsents.length, 1);
+  assert.equal(r.data.cookieConsents[0].functional, false);
+  ok("COOKIES: decyzja z banera (tylko niezbędne) zapisana z wersją polityki");
+
+  // Zmiana wyboru w ustawieniach prywatności dopisuje nowy wpis historii.
+  r = await helpClient.request("/api/privacy/cookie-consents", {
+    method: "POST",
+    json: { functional: true, analytics: false, marketing: false, source: "settings" },
+  });
+  expectStatus(r, 200, "cookie consent change in settings");
+  assert.equal(r.data.cookieConsents.length, 2);
+  assert.equal(r.data.cookieConsents[0].functional, true);
+  assert.equal(r.data.cookieConsents[0].source, "settings");
+  ok("COOKIES: zmiana zgody w ustawieniach dopisuje wpis, historia zachowana");
+
+  // Anonimowa decyzja nie trafia na serwer.
+  const anon = new Client();
+  r = await anon.request("/api/privacy/cookie-consents", {
+    method: "POST",
+    json: { functional: true, analytics: true, marketing: true, source: "banner" },
+  });
+  expectStatus(r, 401, "anonymous cookie consent not recorded server-side");
+  ok("COOKIES: anonimowy wybór zostaje tylko w przeglądarce (401 bez sesji)");
+
+  // Przegląd prywatności: historia zgód, kontakt operatora, profil.
+  r = await helpClient.request("/api/privacy");
+  expectStatus(r, 200, "privacy overview with cookie history");
+  assert.equal(r.data.privacy.cookieConsents.length, 2);
+  assert.ok(r.data.privacy.consentHistory.length >= 2, "legal consent history present");
+  assert.ok("operatorContact" in r.data.privacy, "operator contact block present");
+  assert.equal(r.data.privacy.profile.email, helpEmail);
+  ok("RODO: przegląd prywatności zawiera historię zgód, kontakt operatora i profil");
+
+  // Sprostowanie danych kontaktowych (art. 16).
+  r = await helpClient.request("/api/privacy/profile", {
+    method: "PATCH",
+    json: { displayName: "E2E Pomoc Sprostowana" },
+  });
+  expectStatus(r, 200, "profile rectification");
+  assert.equal(r.data.profile.displayName, "E2E Pomoc Sprostowana");
+  r = await helpClient.request("/api/privacy/profile", {
+    method: "PATCH",
+    json: { displayName: "X" },
+  });
+  expectStatus(r, 400, "profile rectification validation");
+  ok("RODO: sprostowanie imienia i nazwiska działa, walidacja odrzuca zbyt krótkie");
+
+  // Eksport historii zgód jako CSV (zgody prawne + ciasteczkowe).
+  const csvResponse = await fetch(`${BASE}/api/privacy/cookie-consents?format=csv`, {
+    headers: { cookie: helpClient.cookie ?? "" },
+  });
+  assert.equal(csvResponse.status, 200, "consent history CSV status");
+  const csv = await csvResponse.text();
+  assert.ok(csv.includes("ciasteczka"), "CSV contains cookie decisions");
+  assert.ok(csv.includes("dokument prawny"), "CSV contains legal decisions");
+  assert.ok(csv.includes("funkcjonalne"), "CSV contains the changed choice");
+  ok("RODO: eksport historii zgód CSV zawiera decyzje prawne i ciasteczkowe");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

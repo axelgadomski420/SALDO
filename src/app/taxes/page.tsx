@@ -1,6 +1,7 @@
 "use client";
 
 import { ph } from "@/app/i18n-client";
+import HelpLink from "@/app/HelpLink";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -259,6 +260,7 @@ export default function TaxesPage() {
       <section className="hero">
         <p className="eyebrow">{ph("SALDO TAX ENGINE · Etap II")}</p>
         <h1>{ph("Podatki policzone regułami, nie zgadywane.")}</h1>
+      <HelpLink taskId="taxes-deadlines" />
         <p className="lede">
           {ph("Wersjonowane reguły ze źródłami prawnymi, kalendarz obowiązków z przesunięciami terminów i obliczenia VAT/PIT/CIT/ZUS z rozbiciem, dowodami i ostrzeżeniami o brakach danych. To szacunki do weryfikacji księgowej — nie deklaracje.")}</p>
       </section>

@@ -1422,6 +1422,12 @@ export async function buildUserExport(
               from consent_records where user_id = $1 order by created_at`,
     },
     {
+      file: "data/cookie-consents.json",
+      sql: `select id, policy_version, functional, analytics, marketing,
+                   source, created_at
+              from cookie_consent_records where user_id = $1 order by created_at`,
+    },
+    {
       file: "data/sessions.json",
       sql: `select id, created_at, last_seen_at, expires_at, user_agent, ip_address
               from sessions where user_id = $1 order by created_at`,

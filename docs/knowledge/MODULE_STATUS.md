@@ -47,6 +47,13 @@ link do centrum kontrolingu i projektu grantowego NGO, czas
 timer/ręczny ze stawkami per osoba/projekt, zatwierdzanie,
 faktura z czasu co do grosza, rentowność/marża, ewidencja KP
 z nieobecnościami HR; migracja 0042, docs/PROJECTS_TIME.md),
+HELP & PRIVACY centrum pomocy /help z instrukcją krok po kroku
+i zrzutami (dane przykładowe), wyszukiwarką PL/EN i linkami
+kontekstowymi, baner i rejestr ciasteczek zgodny z rzeczywistym
+użyciem w kodzie (analityczne/marketingowe nieużywane), centrum
+RODO ze sprostowaniem danych, historią zgód i eksportem CSV oraz
+kontaktem administratora/IOD z konfiguracji operatora
+(migracja 0043, docs/HELP_PRIVACY_COOKIES.md),
 Etap E autonomia i skalowanie (detekcja proaktywna schedulerem
 z deduplikacją/ciszą nocną, autonomia delegowana 4-5 w mandacie
 z limitami dziennymi, kolejka priorytetowa/backpressure, cache,

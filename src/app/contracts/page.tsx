@@ -1,6 +1,7 @@
 "use client";
 
 import { ph } from "@/app/i18n-client";
+import HelpLink from "@/app/HelpLink";
 import { useCallback, useEffect, useState } from "react";
 
 interface Organization { id: string; legalName: string; kind: string }
@@ -167,6 +168,7 @@ export default function ContractsPage() {
 
       <section className="panel">
         <h1>{ph("CONTRACT INTELLIGENCE — umowy")}</h1>
+      <HelpLink taskId="contract-sign" />
         <p>
           {ph("Rejestr umów z cyklem życia, generator z szablonów szkicowych i analiza ryzyk z cytatem oraz paragrafem z dokumentu. Szablony wymagają weryfikacji prawnika; podpis AutoSignly albo ręcznie, zawsze z dowodem Evidence ID.")}
         </p>

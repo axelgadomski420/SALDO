@@ -1,6 +1,7 @@
 "use client";
 
 import { ph } from "@/app/i18n-client";
+import HelpLink from "@/app/HelpLink";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -173,6 +174,7 @@ export default function BriefingPage() {
       <section className="hero">
         <p className="eyebrow">{ph("Autonomous Daily Briefing · Etap II")}</p>
         <h1>{ph("Co się zmieniło, co może się wydarzyć.")}</h1>
+      <HelpLink taskId="briefing-notifications" />
         <p className="lede">
           {ph("Codzienny raport generowany deterministycznie z Digital Twin, prognozy płynności, Tax Engine i ustaleń agentów. Każda liczba pochodzi z danych Twojej firmy; prognozy i kwoty podatkowe są oznaczone jako szacunki.")}</p>
       </section>

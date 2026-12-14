@@ -6,8 +6,10 @@ import { normalizeTheme, THEME_COOKIE } from "@/domain/pwa";
 import { translatePhrase } from "@/domain/phrase";
 import { getPool } from "@/server/db";
 import { requestLocale } from "@/server/i18n";
+import CookieConsent from "./CookieConsent";
 import { LocaleProvider } from "./i18n-client";
 import PwaClient from "./PwaClient";
+import SiteFooter from "./SiteFooter";
 import "./globals.css";
 
 /** Zoom is never disabled (WCAG 1.4.4); theme colour follows the OS. */
@@ -60,6 +62,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           {translatePhrase(languageOf(locale), "Przejdź do treści głównej")}
         </a>
         <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
+        <SiteFooter />
+        <CookieConsent />
         <PwaClient />
       </body>
     </html>

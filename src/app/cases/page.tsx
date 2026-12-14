@@ -1,6 +1,7 @@
 "use client";
 
 import { ph } from "@/app/i18n-client";
+import HelpLink from "@/app/HelpLink";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -137,6 +138,7 @@ export default function CasesPage() {
       <section className="hero">
         <p className="eyebrow">{ph("SALDO PRO — sprawy prowadzone do końca")}</p>
         <h1>{ph("Moje sprawy")}</h1>
+      <HelpLink taskId="open-case" />
         <p className="lede">
           {ph("Opisz sprawę albo wskaż dokument z urzędu. SALDO rozpozna instytucję, przygotuje plan działań, przypilnuje terminów i zapisze każdą decyzję. Termin wykryty w dokumencie wymaga Twojego potwierdzenia i nigdy nie jest przedstawiany jako ustawowy.")}
         </p>
