@@ -41,5 +41,9 @@ P3 optymalizacja (embeddingi, Redis, wydajność).
    F-13 zobowiązania w prognozie i F-04 RED TEAM w obliczeniach
    ZROBIONE 2026-12-14 (migracja 0036, docs/FUTURE_ENGINE.md).
    Budżet domowy PRIVATE ZROBIONY 2026-12-14 (migracja 0037,
-   docs/HOUSEHOLD.md). Kolejność dalej: governance
-   COMPANY/FOUNDATION, budżetowanie i kontroling, staging.
+   docs/HOUSEHOLD.md). GOVERNANCE COMPANY/FOUNDATION ZROBIONE
+   2026-12-14 (migracja 0038, docs/GOVERNANCE.md): organy/kadencje,
+   wspólnicy/udziały, zgromadzenia/uchwały z kworum, zadania
+   KRS/CRBR, statut, rozdzielenie działalności, sprawozdanie
+   ministra/OPP, wolontariat. Kolejność dalej: budżetowanie
+   i kontroling, projekty i czas pracy, staging.

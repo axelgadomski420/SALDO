@@ -1101,6 +1101,66 @@ const ORG_AREAS: readonly {
            order by created_at`,
   },
   {
+    file: "data/governance-profile.json",
+    sql: `select * from governance_profiles where organization_id = $1
+           order by organization_id`,
+  },
+  {
+    file: "data/governance-bodies.json",
+    sql: `select * from governance_bodies where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/governance-members.json",
+    sql: `select * from governance_members where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/governance-shareholders.json",
+    sql: `select * from governance_shareholders where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/governance-meetings.json",
+    sql: `select * from governance_meetings where organization_id = $1
+           order by meeting_date`,
+  },
+  {
+    file: "data/governance-resolutions.json",
+    sql: `select * from governance_resolutions where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/governance-obligations.json",
+    sql: `select * from governance_obligations where organization_id = $1
+           order by due_date`,
+  },
+  {
+    file: "data/governance-statute-versions.json",
+    sql: `select * from governance_statute_versions where organization_id = $1
+           order by version`,
+  },
+  {
+    file: "data/governance-activity-accounts.json",
+    sql: `select * from governance_activity_accounts where organization_id = $1
+           order by account_code`,
+  },
+  {
+    file: "data/governance-volunteers.json",
+    sql: `select * from governance_volunteers where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/governance-conflicts.json",
+    sql: `select * from governance_conflicts where organization_id = $1
+           order by declared_date`,
+  },
+  {
+    file: "data/governance-shareholder-loans.json",
+    sql: `select * from governance_shareholder_loans where organization_id = $1
+           order by created_at`,
+  },
+  {
     file: "data/sign-envelopes.json",
     sql: `select id, contract_id, case_id, provider, provider_document_id,
                  level, status,

@@ -7956,6 +7956,151 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   r = await bob.request(`/api/household?organizationId=${personalOrgId}`);
   expectStatus(r, 404, "household tenant boundary");
   ok("granica tenanta HOUSEHOLD: obcy użytkownik dostaje 404");
+
+  // GOVERNANCE (migracja 0038): COMPANY zgromadzenie -> uchwała ->
+  // zadania KRS/CRBR; FOUNDATION sprawozdanie, statut, wolontariat.
+  r = await alice.request("/api/governance", {
+    method: "POST",
+    json: { organizationId: companyOrgId, action: "profile",
+      shareCapitalMinor: 500000, meetingQuorumBps: 5000, majorityBps: 5000 },
+  });
+  expectStatus(r, 200, "governance company profile");
+  r = await alice.request("/api/governance", {
+    method: "POST",
+    json: { organizationId: companyOrgId, action: "shareholder",
+      name: `Anna E2E ${runId}`, sharesCount: 60, shareValueMinor: 5000,
+      votesPerShare: 1 },
+  });
+  expectStatus(r, 201, "governance shareholder Anna");
+  r = await alice.request("/api/governance", {
+    method: "POST",
+    json: { organizationId: companyOrgId, action: "shareholder",
+      name: `Bartosz E2E ${runId}`, sharesCount: 40, shareValueMinor: 5000,
+      votesPerShare: 1 },
+  });
+  expectStatus(r, 201, "governance shareholder Bartosz");
+  r = await alice.request("/api/governance", {
+    method: "POST",
+    json: { organizationId: companyOrgId, action: "body",
+      kind: "board", name: `Zarząd E2E ${runId}`, termYears: 3 },
+  });
+  expectStatus(r, 201, "governance board body");
+  const govBoardId = r.data.body.id;
+  const termSoon = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10);
+  r = await alice.request("/api/governance", {
+    method: "POST",
+    json: { organizationId: companyOrgId, action: "member",
+      bodyId: govBoardId, personName: `Anna E2E ${runId}`, role: "prezes zarządu",
+      termStart: "2024-01-01", termEnd: termSoon },
+  });
+  expectStatus(r, 201, "governance board member");
+  r = await alice.request("/api/governance", {
+    method: "POST",
+    json: { organizationId: companyOrgId, action: "meeting",
+      bodyKind: "shareholders", kind: "ordinary",
+      title: `Zwyczajne zgromadzenie E2E ${runId}`,
+      meetingDate: new Date().toISOString().slice(0, 10),
+      agenda: "Zatwierdzenie sprawozdania, zmiana zarządu", status: "planned" },
+  });
+  expectStatus(r, 201, "governance meeting");
+  const govMeetingId = r.data.meeting.id;
+  ok("GOVERNANCE COMPANY: profil z kworum, wspólnicy, zarząd z kadencją, zgromadzenie z porządkiem");
+
+  r = await alice.request("/api/governance", {
+    method: "POST",
+    json: { organizationId: companyOrgId, action: "resolution",
+      meetingId: govMeetingId, bodyKind: "shareholders",
+      number: `1/${runId}`, title: "Zmiana zarządu E2E",
+      subjectKind: "board_change",
+      votesFor: 60, votesAgainst: 40, votesAbstain: 0 },
+  });
+  expectStatus(r, 201, "governance board change resolution");
+  assert.equal(r.data.resolution.status, "adopted");
+  assert.equal(r.data.resolution.vote.quorumMet, true);
+  assert.ok(r.data.resolution.createdObligations.includes("krs_change"));
+  assert.ok(r.data.resolution.createdObligations.includes("crbr_update"));
+  r = await alice.request("/api/governance", {
+    method: "POST",
+    json: { organizationId: companyOrgId, action: "resolution",
+      meetingId: govMeetingId, bodyKind: "shareholders",
+      number: `2/${runId}`, title: "Uchwała bez kworum E2E",
+      subjectKind: "other", votesFor: 30, votesAgainst: 0, votesAbstain: 0 },
+  });
+  expectStatus(r, 201, "governance no quorum resolution");
+  assert.equal(r.data.resolution.status, "rejected");
+  assert.equal(r.data.resolution.vote.quorumMet, false);
+  ok("GOVERNANCE: uchwała z kworum przyjęta i utworzyła zadania KRS/CRBR, uchwała bez kworum odrzucona");
+
+  r = await alice.request(`/api/governance?organizationId=${companyOrgId}`);
+  expectStatus(r, 200, "governance company summary");
+  assert.equal(r.data.profileKind, "COMPANY");
+  assert.equal(r.data.capital.capitalMinor, 500000);
+  assert.equal(r.data.capital.capitalMatchesDeclared, true);
+  assert.ok(r.data.termAlerts.some((a) => a.kind === "expiring"), "term alert");
+  assert.ok(
+    r.data.obligations.some((o) => o.kind === "krs_change" && o.status === "open"),
+    "KRS obligation open",
+  );
+  assert.ok(
+    r.data.obligations.some((o) => o.kind === "ordinary_meeting"
+      && o.deadlineKind === "statutory"),
+    "ordinary meeting statutory deadline",
+  );
+  assert.ok(
+    r.data.meetings.some((m) => m.id === govMeetingId && m.status === "held"),
+    "meeting held after resolution",
+  );
+  ok("GOVERNANCE COMPANY: kapitał zgodny, alert kadencji, terminy ustawowe i zadania KRS");
+
+  r = await alice.request("/api/governance", {
+    method: "POST",
+    json: { organizationId: ngoOrgId, action: "profile",
+      supervisingMinister: "Minister Kultury i Dziedzictwa Narodowego",
+      oppStatus: "none", majorityBps: 5000 },
+  });
+  expectStatus(r, 200, "governance foundation profile");
+  r = await alice.request("/api/governance", {
+    method: "POST",
+    json: { organizationId: ngoOrgId, action: "statute",
+      goals: `Cele statutowe E2E ${runId}`,
+      activityPaid: true, activityBusiness: false },
+  });
+  expectStatus(r, 201, "governance statute version");
+  assert.equal(r.data.statute.version >= 1, true);
+  r = await alice.request("/api/governance", {
+    method: "POST",
+    json: { organizationId: ngoOrgId, action: "activity-account",
+      accountCode: "701", activityKind: "unpaid" },
+  });
+  expectStatus(r, 200, "governance activity mapping");
+  const volunteerStart = new Date(Date.now() - 60 * 86400_000).toISOString().slice(0, 10);
+  r = await alice.request("/api/governance", {
+    method: "POST",
+    json: { organizationId: ngoOrgId, action: "volunteer",
+      fullName: `Ewa E2E ${runId}`, scope: "Wsparcie beneficjentów",
+      startDate: volunteerStart, writtenAgreement: false },
+  });
+  expectStatus(r, 201, "governance volunteer");
+  assert.equal(r.data.volunteer.needsWrittenAgreement, true);
+  r = await alice.request(`/api/governance?organizationId=${ngoOrgId}`);
+  expectStatus(r, 200, "governance foundation summary");
+  assert.equal(r.data.profileKind, "FOUNDATION");
+  const annualReport = r.data.obligations.find(
+    (o) => o.kind === "foundation_annual_report" && o.status === "open");
+  assert.ok(annualReport, "foundation annual report obligation");
+  assert.equal(annualReport.deadlineKind, "official",
+    "foundation report deadline is official, not statutory");
+  assert.ok(r.data.statutes.length >= 1, "statute version present");
+  assert.ok(r.data.activity.summary.byKind.length === 3, "activity separation");
+  assert.ok(
+    r.data.volunteers.some((v) => v.needsWrittenAgreement),
+    "volunteer written agreement alert",
+  );
+  ok("GOVERNANCE FOUNDATION: statut, rozdzielenie działalności, sprawozdanie do ministra (termin oficjalny), wolontariat");
+
+  r = await bob.request(`/api/governance?organizationId=${companyOrgId}`);
+  expectStatus(r, 404, "governance tenant boundary");
+  ok("granica tenanta GOVERNANCE: obcy użytkownik dostaje 404");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

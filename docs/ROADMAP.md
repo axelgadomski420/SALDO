@@ -460,3 +460,14 @@ w docs/I18N_CURRENCIES.md).
       anomalie i rekomendacje z dowodami, prognoza końca miesiąca
       Future Engine, ustalenia CFO/FUTURE w briefingu, UI
       `/household` PL/EN
+- [x] GOVERNANCE COMPANY i FOUNDATION (2026-12-14, migracja 0038,
+      `docs/GOVERNANCE.md`): organy i kadencje z alertami, wspólnicy
+      i udziały z kapitałem i flagą beneficjenta >25%, zgromadzenia
+      z porządkiem i protokołami, uchwały z kworum/wiekszością
+      z umowy spółki/statutu i zadaniami KRS 7 dni / CRBR 14 dni /
+      sprawozdanie do rejestru 15 dni, kalendarz terminów typowanych,
+      statut fundacji wersjonowany, rozdzielenie działalności
+      z mapowania kont i zapisów księgowych, sprawozdanie do ministra
+      (termin oficjalny, nie ustawowy) i OPP do 15 lipca, wolontariat
+      z porozumieniem pisemnym >30 dni, konflikty interesów, pożyczki
+      wspólników, ustalenia LEGAL/GOVERNMENT, UI `/governance` PL/EN

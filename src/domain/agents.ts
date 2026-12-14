@@ -19,6 +19,7 @@ import type { OrganizationKind } from "./organizations.ts";
 import { scoutFindings, type ScoutSignal } from "./scout.ts";
 import { diffDays, type DigitalTwin, type TwinTransactionInput } from "./twin.ts";
 import { brainFindings, type BrainContext } from "./brain.ts";
+import type { TermAlert } from "./governance.ts";
 import type {
   HouseholdAnomaly,
   HouseholdRecommendation,
@@ -273,6 +274,24 @@ export interface AgentExtras {
   readonly brain?: BrainContext;
   /** Household budget context (PRIVATE); absent without household data. */
   readonly household?: HouseholdAgentContext;
+  /** Governance context (COMPANY/FOUNDATION); absent without a profile. */
+  readonly governance?: GovernanceAgentContext;
+}
+
+export interface GovernanceAgentContext {
+  readonly profileKind: string;
+  readonly overdue: readonly {
+    id: string; kind: string; title: string; dueDate: string;
+    deadlineKind: string; legalBasis: string | null; daysLeft: number;
+  }[];
+  readonly upcoming: readonly {
+    id: string; kind: string; title: string; dueDate: string;
+    deadlineKind: string; legalBasis: string | null; daysLeft: number;
+  }[];
+  readonly termAlerts: readonly TermAlert[];
+  readonly volunteersNeedingWritten: readonly {
+    id: string; fullName: string; startDate: string;
+  }[];
 }
 
 export interface HouseholdAgentContext {
@@ -788,6 +807,64 @@ export function householdFindings(extras: AgentExtras): FindingDraft[] {
       evidence: [{ kind: "forecast", id: "household", label: `Budżet domowy ${household.month}` }],
       recommendation: "Przesuń wydatki, przyspiesz wpływy albo wykorzystaj fundusz awaryjny świadomie, z planem odbudowy.",
       dedupeKey: `future:household-month-end:${household.month}`,
+    });
+  }
+  return findings;
+}
+
+/** LEGAL/GOVERNMENT governance findings (COMPANY/FOUNDATION deadlines). */
+export function governanceFindings(extras: AgentExtras): FindingDraft[] {
+  const governance = extras.governance;
+  if (!governance) return [];
+  const findings: FindingDraft[] = [];
+  for (const obligation of governance.overdue) {
+    findings.push({
+      agentId: "government",
+      type: "governance-obligation-overdue",
+      severity: "critical",
+      title: `Obowiązek governance po terminie: ${obligation.title}`,
+      description: `Termin ${obligation.dueDate} (${obligation.deadlineKind}) minął ${-obligation.daysLeft} dni temu. Podstawa: ${obligation.legalBasis ?? "brak w rejestrze"}.`,
+      evidence: [{ kind: "legal-obligation", id: obligation.id, label: obligation.title }],
+      recommendation: "Wykonaj obowiązek ręcznie przez oficjalny kanał (KRS/CRBR/minister/NIW) i oznacz go w governance z dowodem złożenia.",
+      dedupeKey: `government:governance-overdue:${obligation.id}`,
+    });
+  }
+  for (const obligation of governance.upcoming) {
+    findings.push({
+      agentId: "government",
+      type: "governance-obligation-upcoming",
+      severity: "warning",
+      title: `Zbliża się termin governance: ${obligation.title}`,
+      description: `Termin ${obligation.dueDate} (${obligation.deadlineKind}) za ${obligation.daysLeft} dni. Podstawa: ${obligation.legalBasis ?? "brak w rejestrze"}.`,
+      evidence: [{ kind: "legal-obligation", id: obligation.id, label: obligation.title }],
+      recommendation: "Przygotuj dokumenty i zaplanuj złożenie przed terminem; SALDO nie składa wniosków do rejestrów samodzielnie.",
+      dedupeKey: `government:governance-upcoming:${obligation.id}:${obligation.dueDate}`,
+    });
+  }
+  for (const alert of governance.termAlerts) {
+    findings.push({
+      agentId: "legal",
+      type: alert.kind === "expired" ? "governance-term-expired" : "governance-term-expiring",
+      severity: alert.kind === "expired" ? "critical" : "warning",
+      title: alert.kind === "expired"
+        ? `Kadencja wygasła: ${alert.personName}`
+        : `Kadencja kończy się wkrótce: ${alert.personName}`,
+      description: alert.detailPl,
+      evidence: [{ kind: "legal-obligation", id: alert.memberId, label: alert.personName }],
+      recommendation: "Zweryfikuj mandat i reprezentację; powołaj organ uchwałą i zgłoś zmianę do KRS, jeśli wymaga wpisu.",
+      dedupeKey: `legal:governance-term:${alert.memberId}:${alert.termEnd}`,
+    });
+  }
+  for (const volunteer of governance.volunteersNeedingWritten) {
+    findings.push({
+      agentId: "legal",
+      type: "governance-volunteer-written-agreement",
+      severity: "warning",
+      title: `Wolontariat bez porozumienia pisemnego: ${volunteer.fullName}`,
+      description: `Świadczenia od ${volunteer.startDate} trwają ponad 30 dni bez odnotowanego porozumienia pisemnego (art. 44 ust. 4 ustawy o działalności pożytku publicznego i o wolontariacie).`,
+      evidence: [{ kind: "legal-obligation", id: volunteer.id, label: volunteer.fullName }],
+      recommendation: "Zawrzyj porozumienie pisemne określające zakres, sposób i czas świadczeń oraz warunki rozwiązania.",
+      dedupeKey: `legal:governance-volunteer:${volunteer.id}`,
     });
   }
   return findings;
@@ -2042,15 +2119,21 @@ export function runAgentRules(
       return payrollFindings(twin, extras);
     case "banking":
       return bankingFindings(extras);
-    case "memory":
     case "government":
+      return [
+        ...(extras.brain ? brainFindings(agentId, extras.brain) : []),
+        ...governanceFindings(extras).filter((f) => f.agentId === "government"),
+      ];
+    case "memory":
     case "document":
     case "payment":
     case "supplier":
     case "grant":
       return extras.brain ? brainFindings(agentId, extras.brain) : [];
     case "legal":
-      return extras.legal
+      return [
+        ...governanceFindings(extras).filter((f) => f.agentId === "legal"),
+        ...(extras.legal
         ? legalFindings({
             asOf: twin.asOf,
             kind: extras.legal.kind,
@@ -2060,7 +2143,8 @@ export function runAgentRules(
             acts: extras.legal.acts,
             contracts: extras.legal.contracts,
           })
-        : [];
+        : []),
+      ];
     case "ceo":
     case "strategist":
     case "red-team":

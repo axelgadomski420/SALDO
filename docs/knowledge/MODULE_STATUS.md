@@ -25,7 +25,11 @@ i RED TEAM w obliczeniach (migracja 0036, docs/FUTURE_ENGINE.md),
 HOUSEHOLD budżet domowy PRIVATE (plan vs wykonanie z banku i wpisów
 ręcznych, rachunki z duplikatami, subskrypcje z kosztem rocznym,
 cele/fundusz awaryjny, zobowiązania, prognoza końca miesiąca;
-migracja 0037, docs/HOUSEHOLD.md),
+migracja 0037, docs/HOUSEHOLD.md), GOVERNANCE COMPANY/FOUNDATION
+(organy/kadencje, wspólnicy/udziały, zgromadzenia/uchwały z kworum,
+terminy KRS/CRBR/sprawozdań, statut, rozdzielenie działalności,
+sprawozdanie ministra/OPP, wolontariat; migracja 0038,
+docs/GOVERNANCE.md),
 billing Stripe, RODO
 eksport/usuwanie, API publiczne i webhooki, autonomia mandatowa PCAFE.
 

@@ -8,6 +8,7 @@
  */
 
 export const plPhrases = {
+  "Governance": "Governance",
   "RED TEAM wykrył rozbieżność — zatwierdzenie wstrzymane do wyjaśnienia: {0}": "RED TEAM wykrył rozbieżność — zatwierdzenie wstrzymane do wyjaśnienia: {0}",
   "Luka płynności w prognozie: {0} od {1}, działania zapobiegawcze w SALDO FUTURE.": "Luka płynności w prognozie: {0} od {1}, działania zapobiegawcze w SALDO FUTURE.",
   "Rozważ zaliczki od klientów, skrócenie terminów płatności i finansowanie pomostowe; SALDO nie zaciąga zobowiązań samodzielnie.": "Rozważ zaliczki od klientów, skrócenie terminów płatności i finansowanie pomostowe; SALDO nie zaciąga zobowiązań samodzielnie.",
@@ -4961,6 +4962,7 @@ export const plPhrases = {
 export type PhraseKey = keyof typeof plPhrases;
 
 export const enPhrases: Record<PhraseKey, string> = {
+  "Governance": "Governance",
   "RED TEAM wykrył rozbieżność — zatwierdzenie wstrzymane do wyjaśnienia: {0}": "RED TEAM found a discrepancy — approval held for explanation: {0}",
   "Luka płynności w prognozie: {0} od {1}, działania zapobiegawcze w SALDO FUTURE.": "Liquidity gap in the forecast: {0} from {1}, preventive actions in SALDO FUTURE.",
   "Rozważ zaliczki od klientów, skrócenie terminów płatności i finansowanie pomostowe; SALDO nie zaciąga zobowiązań samodzielnie.": "Consider customer advances, shorter payment terms and bridge financing; SALDO does not take on liabilities by itself.",
