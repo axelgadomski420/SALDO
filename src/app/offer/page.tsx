@@ -185,7 +185,7 @@ function OfferForm() {
 
 export default function OfferPage() {
   return (
-    <main className="auth-shell">
+    <main id="main" tabIndex={-1} className="auth-shell">
       <div className="topbar"><strong>SALDO</strong></div>
       <Suspense fallback={<div className="card">{ph("Wczytywanie oferty…")}</div>}>
         <OfferForm />

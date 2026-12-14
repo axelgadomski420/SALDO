@@ -235,6 +235,14 @@ przypomnienia o wygasaniu, konwersja do zamówienia ZAM
 z rezerwacją stanu, częściowe WZ z COGS, faktura częściowa i ZAL,
 backlog i analityka konwersji, ustalenia SCOUT — ekran /sales,
 szczegóły w [docs/SALES_OFFERS.md](docs/SALES_OFFERS.md).
+PWA i dostępność: aplikacja instalowalna z manifestem i ikonami
+generowanymi, service worker przechowujący wyłącznie powłokę
+i statyki (odpowiedzi finansowe nigdy nie trafiają do cache), ekran
+offline, kolejka bezpiecznych notatek z synchronizacją i jawnym
+konfliktem, Web Push VAPID za zgodą urządzenia (bez kluczy jawnie
+nieskonfigurowane), motywy jasny/ciemny/wysoki kontrast oraz audyt
+WCAG 2.2 AA z testami kontrastu palety — ekran /settings/app,
+szczegóły w [docs/PWA_ACCESSIBILITY.md](docs/PWA_ACCESSIBILITY.md).
 Kolektyw domykają OPERATOR i LEARNING: OPERATOR wykonuje
 z kolejki wyłącznie bezpieczne operacje wewnętrzne (odświeżanie ustaleń,
 propozycje dekretacji, briefing, raport miesięczny, ocena prognoz, kursy
@@ -367,5 +375,6 @@ npm run typecheck
 - [AI Router](docs/AI_ROUTER.md)
 - [Autonomia: mandaty i PCAFE](docs/AUTONOMY_PCAFE.md)
 - [i18n EN i wielowalutowość](docs/I18N_CURRENCIES.md)
+- [PWA i dostępność WCAG](docs/PWA_ACCESSIBILITY.md)
 - [Migracje bazy danych](docs/MIGRATIONS.md)
 - [Snapshot schematu](db/schema.sql)

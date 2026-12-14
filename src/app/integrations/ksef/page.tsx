@@ -169,7 +169,7 @@ export default function KsefIntegrationPage() {
   }
 
   return (
-    <main className="auth-shell" style={{ maxWidth: 720 }}>
+    <main id="main" tabIndex={-1} className="auth-shell" style={{ maxWidth: 720 }}>
       <header className="topbar">
         <Link
           href="/"

@@ -50,7 +50,7 @@ const SKIP_METHODS = new Set([
   "includes", "indexOf", "startsWith", "endsWith", "get", "set", "has",
   "delete", "add", "remove", "toggle", "querySelector", "querySelectorAll",
   "closest", "matches", "getAttribute", "setAttribute", "removeAttribute",
-  "split", "join", "replace", "replaceAll", "localeCompare",
+  "split", "join", "replace", "replaceAll", "localeCompare", "matchMedia",
 ]);
 const BRAND_JSX = new Set([
   "SALDO", "KSeF", "NGO", "NGO PRO", "CIT", "VAT", "NIP", "ZUS", "PIT",
@@ -88,6 +88,7 @@ function isSkippedString(node, parent) {
       ts.SyntaxKind.EqualsEqualsEqualsToken,
       ts.SyntaxKind.ExclamationEqualsToken,
       ts.SyntaxKind.ExclamationEqualsEqualsToken,
+      ts.SyntaxKind.InKeyword,
     ].includes(parent.operatorToken.kind)
   ) return true;
   if (ts.isCaseClause(parent)) return true;
@@ -95,6 +96,12 @@ function isSkippedString(node, parent) {
     const callee = parent.expression;
     // Already routed through a dictionary.
     if (ts.isIdentifier(callee) && ["t", "tr", "ph", "phrase", "phraseFor", "phraseForUi"].includes(callee.text)) return true;
+    // translatePhrase(language, "Polish key") is dictionary-routed too.
+    if (
+      ts.isIdentifier(callee) &&
+      callee.text === "translatePhrase" &&
+      parent.arguments[1] === node
+    ) return true;
     if (
       ts.isPropertyAccessExpression(callee) &&
       SKIP_METHODS.has(callee.name.text) &&

@@ -113,7 +113,7 @@ export default function AnnualTaxPage() {
   const currentForm = computation?.form ?? form;
 
   return (
-    <main>
+    <main id="main" tabIndex={-1}>
       <p><Link href="/taxes">{ph("← Podatki")}</Link></p>
       <h1>{ph("Deklaracje roczne CIT-8 i PIT")}</h1>
       <p>

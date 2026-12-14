@@ -104,7 +104,7 @@ export default function MembersSettingsPage() {
   const canManage = myRole === "owner" || myRole === "admin";
 
   return (
-    <main className="shell">
+    <main id="main" tabIndex={-1} className="shell">
       <header className="topbar">
         <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>SALDO</Link>
         <nav className="nav-links" aria-label={ph("Ustawienia")}>

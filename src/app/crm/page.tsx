@@ -161,7 +161,7 @@ export default function CrmPage() {
   };
 
   return (
-    <main>
+    <main id="main" tabIndex={-1}>
       <h1>{ph("CRM i kontrahenci")}</h1>
       <p>
         {ph("Kartoteka kontrahentów z weryfikacją na białej liście VAT, w VIES, GUS i KRS (dowód zapytania zapisany), scoringiem płatniczym, limitami kredytowymi, zadaniami i pipeline ofert. Bez klucza GUS weryfikacja REGON jest jawnie nieskonfigurowana.")}

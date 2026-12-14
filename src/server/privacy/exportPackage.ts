@@ -1004,6 +1004,20 @@ export async function buildUserExport(
               from data_export_jobs where requested_by = $1 order by created_at`,
     },
     {
+      // Push subscriptions without secret material: the endpoint is a
+      // capability URL and p256dh/auth are keys — never exported.
+      file: "data/push-subscriptions.json",
+      sql: `select id, user_agent, created_at, last_seen_at
+              from push_subscriptions where user_id = $1 order by created_at`,
+    },
+    {
+      file: "data/offline-queue.json",
+      sql: `select id, client_mutation_id, kind, body, client_created_at,
+                   synced_at
+              from offline_queue_items where user_id = $1
+             order by synced_at`,
+    },
+    {
       file: "data/deletion-requests.json",
       sql: `select id, scope, organization_id, status, scheduled_for,
                    cancelled_at, completed_at, report, created_at

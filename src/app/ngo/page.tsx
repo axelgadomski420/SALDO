@@ -256,7 +256,7 @@ export default function NgoPage() {
   const selectedOrg = organizations.find((org) => org.id === organizationId);
 
   return (
-    <main className="shell">
+    <main id="main" tabIndex={-1} className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label={ph("Nawigacja")}>

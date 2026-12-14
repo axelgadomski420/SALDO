@@ -240,7 +240,7 @@ export default function AccountingPage() {
   const expenseAccounts = accounts.filter((a) => a.kind === "expense");
 
   return (
-    <main className="shell">
+    <main id="main" tabIndex={-1} className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label={ph("Nawigacja")}>

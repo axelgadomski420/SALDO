@@ -231,7 +231,7 @@ export default function JpkPage() {
     setSettings((current) => (current ? { ...current, ...patch } : current));
 
   return (
-    <main className="page">
+    <main id="main" tabIndex={-1} className="page">
       <section className="hero">
         <p className="eyebrow">{ph("SALDO TAX ENGINE · JPK_V7(3)")}</p>
         <h1>{ph("JPK_V7 wygenerowany z ewidencji, złożony przez Ciebie.")}</h1>

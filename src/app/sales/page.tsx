@@ -264,7 +264,7 @@ export default function SalesPage() {
       .map(({ orderLineId, quantityMilli }) => ({ orderLineId, quantityMilli }));
 
   return (
-    <main>
+    <main id="main" tabIndex={-1}>
       <h1>{ph("Oferty i zamówienia sprzedaży")}</h1>
       <p>
         {ph("Oferty OFE z rabatami i cennikami, publiczny link akceptacji z dowodem, zamówienia z rezerwacją stanu, częściowym WZ i fakturą częściową albo zaliczkową ZAL.")}

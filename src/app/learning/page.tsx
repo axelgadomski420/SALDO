@@ -149,7 +149,7 @@ export default function LearningPage() {
   const activeParameters = parameters.filter((p) => p.active);
 
   return (
-    <main className="shell">
+    <main id="main" tabIndex={-1} className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label={ph("Nawigacja")}>

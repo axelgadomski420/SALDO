@@ -7,7 +7,7 @@ import { CURL, JS, PYTHON, WEBHOOK_VERIFY } from "./examples";
 
 export default function DevelopersPage() {
   return (
-    <main className="page">
+    <main id="main" tabIndex={-1} className="page">
       <p><Link href="/">{ph("← Pulpit")}</Link></p>
       <h1>{ph("Dokumentacja API SALDO")}</h1>
       <p>

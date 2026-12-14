@@ -139,7 +139,7 @@ export default function ApiSettingsPage() {
   }
 
   return (
-    <main className="page">
+    <main id="main" tabIndex={-1} className="page">
       <p><Link href="/">{ph("← Pulpit")}</Link></p>
       <h1>{ph("API publiczne i webhooki")}</h1>
       <p>

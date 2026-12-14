@@ -87,14 +87,14 @@ function MonthlyChart({ report }: { report: FinancialReport }) {
               y={y(Math.max(0, point.revenueMinor))}
               width={barWidth}
               height={height - pad - y(Math.max(0, point.revenueMinor))}
-              fill="#4fd8c8"
+              fill="var(--accent)"
             />
             <rect
               x={x + 1}
               y={y(Math.max(0, point.costsMinor))}
               width={barWidth}
               height={height - pad - y(Math.max(0, point.costsMinor))}
-              fill="#f2cc60"
+              fill="var(--warning)"
             />
             <text
               x={x}
@@ -148,7 +148,7 @@ function CostBars({ report }: { report: FinancialReport }) {
               style={{
                 height: 8,
                 width: `${Math.round((Math.abs(line.amountMinor) / max) * 100)}%`,
-                background: "#4fd8c8",
+                background: "var(--accent)",
                 borderRadius: 4,
               }}
             />
@@ -261,7 +261,7 @@ export default function ReportsPage() {
   const cmp = report?.comparison;
 
   return (
-    <main className="shell">
+    <main id="main" tabIndex={-1} className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label={ph("Nawigacja")}>
@@ -428,8 +428,8 @@ export default function ReportsPage() {
             <h2>{ph("Przychody vs koszty — 12 miesięcy")}</h2>
             <MonthlyChart report={report} />
             <p>
-              <span style={{ color: "#4fd8c8" }}>■</span> przychody{" "}
-              <span style={{ color: "#f2cc60" }}>■</span> koszty
+              <span aria-hidden="true" style={{ color: "var(--accent)" }}>■</span> {ph("Przychody")}{" "}
+              <span aria-hidden="true" style={{ color: "var(--warning)" }}>■</span> {ph("Koszty")}
             </p>
           </section>
 

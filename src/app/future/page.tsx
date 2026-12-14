@@ -102,10 +102,10 @@ async function fetchJson<T>(url: string): Promise<T> {
 }
 
 const SCENARIO_COLORS: Record<string, string> = {
-  base: "#4fd8c8",
-  optimistic: "#7ee787",
-  pessimistic: "#f2cc60",
-  crisis: "#ff7b72",
+  base: "var(--accent)",
+  optimistic: "var(--success)",
+  pessimistic: "var(--warning)",
+  crisis: "var(--danger)",
 };
 
 function ForecastChart({ forecast }: { forecast: Forecast }) {
@@ -182,7 +182,7 @@ export default function FuturePage() {
   }, [load]);
 
   return (
-    <main className="shell">
+    <main id="main" tabIndex={-1} className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label={ph("Nawigacja")}>

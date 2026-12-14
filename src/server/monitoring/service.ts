@@ -14,6 +14,7 @@ import { phraseFor, translatePhrase } from "@/domain/phrase";
 import { smtpConfig } from "@/server/briefing/email";
 import { logEvent } from "@/server/logger";
 import { registrySnapshot } from "./registry.ts";
+import { sendPushToPlatformAdmins } from "@/server/push/service";
 
 /**
  * Monitoring transport (P0-7): Sentry-compatible error reporting,
@@ -232,6 +233,17 @@ export async function raiseAlert(
       suppressed,
     ],
   );
+  if (!suppressed && alert.severity === "critical") {
+    // Critical platform alerts also go to platform admins' devices
+    // (Web Push, only where they consented). Best-effort by design.
+    await sendPushToPlatformAdmins(pool, {
+      title: alert.title,
+      body: scrubMessage(alert.detail).slice(0, 240),
+      url: "/settings/system",
+      tag: `saldo-alert-${alert.dedupeKey}`,
+      urgency: "high",
+    }).catch(() => undefined);
+  }
   logEvent(suppressed ? "info" : "warn", "alert_raised", {
     kind: alert.kind,
     severity: alert.severity,

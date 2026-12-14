@@ -29,6 +29,8 @@ export function securityHeaders(
     "font-src 'self' data:",
     "connect-src 'self'",
     "object-src 'none'",
+    "worker-src 'self'",
+    "manifest-src 'self'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",

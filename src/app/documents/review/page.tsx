@@ -64,8 +64,8 @@ const CONFIDENCE_LABELS: Record<string, string> = {
 
 const CONFIDENCE_COLORS: Record<string, string> = {
   high: "var(--accent)",
-  medium: "#e0b341",
-  low: "#ff6b6b",
+  medium: "var(--warning)",
+  low: "var(--danger)",
 };
 
 function displayValue(key: string, field: ExtractedField | null): string {
@@ -206,7 +206,7 @@ export default function ReviewQueuePage() {
   }
 
   return (
-    <main className="shell">
+    <main id="main" tabIndex={-1} className="shell">
       <header className="topbar">
         <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>
           SALDO
@@ -302,7 +302,7 @@ export default function ReviewQueuePage() {
                         {field.origin === "human" ? ph("· poprawione") : ""}
                       </span>
                     ) : (
-                      <span style={{ color: "#ff6b6b" }}> {" "}{ph("· nie rozpoznano")}</span>
+                      <span style={{ color: "var(--danger)" }}> {" "}{ph("· nie rozpoznano")}</span>
                     )}
                   </span>
                   <input

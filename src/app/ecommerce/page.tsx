@@ -114,7 +114,7 @@ export default function EcommercePage() {
   };
 
   return (
-    <main>
+    <main id="main" tabIndex={-1}>
       <h1>{ph("E-commerce i OSS")}</h1>
       <p>
         {ph("Zamówienia z Allegro, Shopify i WooCommerce: faktura B2B/B2C, WZ i koszt własny z magazynu, prowizje platformy, rozliczenie wypłat oraz ewidencja OSS/WSTO do deklaracji VIU-DO. Bez poświadczeń połączenie jest jawnie nieskonfigurowane — SALDO nie udaje synchronizacji.")}

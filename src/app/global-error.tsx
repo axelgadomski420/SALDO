@@ -24,7 +24,7 @@ export default function GlobalError({
   return (
     <html lang={language}>
       <body>
-        <main style={{ padding: "2rem", fontFamily: "system-ui, sans-serif" }}>
+        <main id="main" tabIndex={-1} style={{ padding: "2rem", fontFamily: "system-ui, sans-serif" }}>
           <h1>{phraseForUi(language, "Coś poszło nie tak")}</h1>
           <p>
             {phraseForUi(

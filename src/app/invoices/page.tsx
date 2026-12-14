@@ -571,7 +571,7 @@ export default function InvoicesPage() {
   }
 
   return (
-    <main className="auth-shell" style={{ maxWidth: 860 }}>
+    <main id="main" tabIndex={-1} className="auth-shell" style={{ maxWidth: 860 }}>
       <header className="topbar">
         <Link
           href="/"

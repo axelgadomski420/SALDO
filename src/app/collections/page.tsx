@@ -116,7 +116,7 @@ export default function CollectionsPage() {
   };
 
   return (
-    <main>
+    <main id="main" tabIndex={-1}>
       <h1>{ph("Windykacja i przypomnienia")}</h1>
       <p>
         {ph("Sekwencje przypomnień z eskalacją tonu, odsetki ustawowe i handlowe ze stawek obwieszczeń, rekompensata 40/70/100 EUR, noty odsetkowe, alokacja wpłat, obietnice, plany ratalne, wezwania i ulga na złe długi VAT. Automatyczna wysyłka wyłącznie mandatem PCAFE — skan tworzy operacje do akceptacji albo wykonania w mandacie.")}

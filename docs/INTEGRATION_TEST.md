@@ -73,7 +73,13 @@ z rabatem całościowym, link akceptacji: viewed → accepted z dowodem,
 druga odpowiedź 409 i zły token 404, konwersja z rezerwacją stanu,
 częściowe WZ z COGS i faktura częściowa, blokada rezerwacji przy
 braku wolnego stanu, edycja wysłanej oferty = wersja 2 ze snapshotem
-i martwym starym linkiem, analityka konwersji, granica tenanta) oraz
+i martwym starym linkiem, analityka konwersji, granica tenanta), PWA i WCAG (manifest PL/EN
+z ikonami maskable i skrótami, service worker z API network-only,
+ekran offline, ikony PNG generowane i 404 dla złego rozmiaru, push
+bez kluczy VAPID jawnie nieskonfigurowane 503 i anonim 401, kolejka
+offline created/duplicate/conflict i odrzucenie rodzaju finansowego,
+HTML: lang, skip link, landmark main, manifest, brak blokady zoomu,
+cookie motywu wysokiego kontrastu) oraz
 P0-13 onboarding (świeża organizacja, kreator
 z zapisywanym postępem i pomijaniem, import historycznych faktur CSV:
 podgląd, wszystko-albo-nic z Evidence ID, import częściowy, deduplikacja

@@ -6179,4 +6179,121 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("analityka konwersji 100% i granica tenanta sprzedaży");
 }
 
+
+/* ---------------- PWA + WCAG (migracja 0023) ---------------- */
+{
+  // Manifest: installable, maskable icons, shortcuts, Polish by default.
+  let r = await alice.request("/manifest.webmanifest");
+  expectStatus(r, 200, "manifest");
+  assert.equal(r.data.short_name, "SALDO");
+  assert.equal(r.data.display, "standalone");
+  assert.equal(r.data.lang, "pl-PL");
+  const iconSizes = r.data.icons.map((icon) => `${icon.sizes}:${icon.purpose}`);
+  assert.ok(iconSizes.includes("192x192:any"), iconSizes.join(","));
+  assert.ok(iconSizes.includes("512x512:maskable"), iconSizes.join(","));
+  assert.ok(r.data.shortcuts.length >= 3);
+  r = await alice.request("/manifest.webmanifest", {
+    headers: { cookie: "saldo_locale=en-GB" },
+  });
+  assert.equal(r.data.lang, "en");
+  ok("PWA: manifest instalowalny z ikonami maskable, skrótami i językiem");
+
+  // Service worker + offline shell: API is network-only, never cached.
+  r = await alice.request("/sw.js");
+  expectStatus(r, 200, "service worker");
+  assert.match(r.text, /saldo-shell-v1/);
+  assert.match(r.text, /\/api\//);
+  assert.match(r.text, /network-only|never cache/i);
+  r = await alice.request("/offline");
+  expectStatus(r, 200, "offline page");
+  assert.match(r.text, /offline/i);
+  assert.match(r.text, /id="main"/);
+  ok("PWA: service worker (API network-only) i ekran offline bez danych");
+
+  // Generated PNG icons, allow-listed sizes only.
+  const icon = await fetch(`${BASE}/api/pwa/icon/192`);
+  assert.equal(icon.status, 200);
+  assert.match(icon.headers.get("content-type") ?? "", /image\/png/);
+  const bytes = new Uint8Array(await icon.arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+  const maskable = await fetch(`${BASE}/api/pwa/icon/512?maskable=1`);
+  assert.equal(maskable.status, 200);
+  const badIcon = await fetch(`${BASE}/api/pwa/icon/999`);
+  assert.equal(badIcon.status, 404);
+  ok("PWA: ikony PNG generowane (192/512 maskable), zły rozmiar 404");
+
+  // Push without VAPID keys: honest not-configured, no fake success.
+  r = await alice.request("/api/push");
+  expectStatus(r, 200, "push status");
+  assert.equal(r.data.configured, false);
+  assert.equal(r.data.publicKey, null);
+  r = await alice.request("/api/push", {
+    method: "POST",
+    json: {
+      endpoint: "https://push.example.test/sub/1",
+      p256dh: "B" + "A".repeat(86),
+      auth: "A".repeat(22),
+    },
+  });
+  expectStatus(r, 503, "push subscribe without VAPID");
+  assert.equal(r.data.code, "push.notConfigured");
+  const anon = new Client();
+  r = await anon.request("/api/push", { method: "POST", json: {} });
+  expectStatus(r, 401, "push subscribe anonymous");
+  ok("push: bez kluczy VAPID jawnie nieskonfigurowane (503), anonim 401");
+
+  // Offline queue: create, idempotent replay, explicit conflict.
+  const mutationId = `e2e-${runId}-note`;
+  const item = {
+    id: mutationId,
+    kind: "note",
+    text: "Notatka offline e2e",
+    createdAt: new Date().toISOString(),
+  };
+  r = await alice.request("/api/offline/sync", {
+    method: "POST", json: { items: [item] },
+  });
+  expectStatus(r, 200, "offline sync create");
+  assert.equal(r.data.results[0].outcome, "created");
+  r = await alice.request("/api/offline/sync", {
+    method: "POST", json: { items: [item] },
+  });
+  assert.equal(r.data.results[0].outcome, "duplicate");
+  r = await alice.request("/api/offline/sync", {
+    method: "POST",
+    json: { items: [{ ...item, text: "Inna treść tej samej pozycji" }] },
+  });
+  assert.equal(r.data.results[0].outcome, "conflict");
+  r = await alice.request("/api/offline/sync", {
+    method: "POST",
+    json: { items: [{ ...item, id: `${mutationId}-bad`, kind: "payment" }] },
+  });
+  expectStatus(r, 400, "offline sync rejects financial kind");
+  r = await alice.request("/api/offline/sync");
+  expectStatus(r, 200, "offline queue list");
+  assert.ok(r.data.items.some((entry) => entry.id === mutationId));
+  ok("kolejka offline: created/duplicate/conflict, rodzaj finansowy odrzucony");
+
+  // Accessibility HTML: lang, skip link, main landmark, zoom allowed,
+  // theme cookie honoured server-side.
+  r = await alice.request("/");
+  expectStatus(r, 200, "dashboard html");
+  assert.match(r.text, /<html lang="pl"/);
+  assert.match(r.text, /class="skip-link" href="#main"/);
+  assert.match(r.text, /<main id="main"/);
+  assert.match(r.text, /rel="manifest"/);
+  assert.doesNotMatch(r.text, /maximum-scale|user-scalable=no/);
+  r = await alice.request("/", {
+    headers: { cookie: `${alice.cookie}; saldo_theme=contrast` },
+  });
+  assert.match(r.text, /data-theme="contrast"/);
+  r = await alice.request("/login");
+  assert.match(r.text, /<main id="main"/);
+  assert.match(r.text, /<label/);
+  r = await alice.request("/settings/app");
+  expectStatus(r, 200, "app settings page");
+  assert.match(r.text, /<main id="main"/);
+  ok("WCAG HTML: lang, skip link, landmark main, zoom dozwolony, motyw kontrastu");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

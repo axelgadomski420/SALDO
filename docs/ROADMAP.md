@@ -158,6 +158,17 @@
       i briefing, UI /sales i /offer PL/EN; natywny PDF, podpis
       kwalifikowany akceptacji i automatyczny scheduler przypomnień
       poza zakresem
+- [x] PWA i dostępność WCAG 2.2 AA (migracja 0023,
+      docs/PWA_ACCESSIBILITY.md): manifest z ikonami generowanymi
+      i maskable, własny service worker (powłoka/statyki cache,
+      /api/* zawsze network-only, ekran offline, aktualizacja za
+      zgodą), kolejka offline bezpiecznych notatek z idempotencją
+      i jawnym konfliktem, Web Push VAPID + aes128gcm bez zależności
+      (briefing i krytyczne alerty; bez kluczy jawnie
+      nieskonfigurowane), motywy system/jasny/ciemny/wysoki kontrast,
+      skip link, fokus 3px, cele dotykowe 44px, reduced motion,
+      forced colors, testy kontrastu palety i audyt statyczny
+      npm run a11y:audit; axe/czytnik ekranu na stagingu poza zakresem
 - [ ] KSeF: sesje wsadowe, korekta zbiorcza, załączniki, tryb
       offline24/awaryjny, harmonogram synchronizacji
 - [x] Adapter bankowy w trybie odczytu: Salt Edge AIS v6 za interfejsem

@@ -1586,6 +1586,18 @@ async function purgeUser(
       "delete from auth_tokens where user_id = $1",
       [userId],
     );
+    // Push endpoints are capability URLs and offline notes are user
+    // content: both go with the account, no legal hold applies.
+    deleted.push_subscriptions = await deleteCount(
+      client,
+      "delete from push_subscriptions where user_id = $1",
+      [userId],
+    );
+    deleted.offline_queue_items = await deleteCount(
+      client,
+      "delete from offline_queue_items where user_id = $1",
+      [userId],
+    );
     deleted.consent_records = await deleteCount(
       client,
       "delete from consent_records where user_id = $1",

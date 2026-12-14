@@ -26,7 +26,7 @@ export default async function LegalDocumentPage({
   const doc = legalDocumentLocalized(slug, language);
   if (!doc) notFound();
   return (
-    <main className="shell">
+    <main id="main" tabIndex={-1} className="shell">
       <header className="topbar">
         <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>
           SALDO

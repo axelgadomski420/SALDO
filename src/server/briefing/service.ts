@@ -22,6 +22,8 @@ import { loadTwinBundle } from "@/server/twin/service";
 import { listDeadlines } from "@/server/ngo/service";
 import { sendBriefingEmail, smtpConfigured } from "./email";
 import { emitWebhookEvent } from "@/server/publicApi/service";
+import { sendPushToOrganization } from "@/server/push/service";
+import { translatePhrase } from "@/domain/phrase";
 
 /**
  * Daily Briefing service: deterministic generation from the twin bundle,
@@ -624,6 +626,30 @@ export async function generateBriefing(
     type: "briefing.ready",
     data: { briefingId: record.id, date, headline: briefing.headline },
   });
+  // Web Push to owners/admins who consented on a device. The payload
+  // is deliberately generic: no amounts or findings on a lock screen.
+  // Unconfigured VAPID is a no-op inside the push service.
+  try {
+    const { rows } = await pool.query(
+      "select language from organizations where id = $1",
+      [input.organizationId],
+    );
+    const language =
+      (rows[0] as { language?: string } | undefined)?.language === "en"
+        ? "en"
+        : "pl";
+    await sendPushToOrganization(pool, input.organizationId, {
+      title: translatePhrase(language, "SALDO — briefing gotowy"),
+      body: translatePhrase(
+        language,
+        "Otwórz SALDO, aby zobaczyć dzisiejszy briefing.",
+      ),
+      url: "/briefing",
+      tag: `saldo-briefing-${date}`,
+    });
+  } catch {
+    // Push is best-effort; the briefing record is the delivery.
+  }
   return { briefing: record, created: true };
 }
 

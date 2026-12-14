@@ -21,7 +21,7 @@ export default async function HomePage() {
   const tr = (key: Parameters<typeof t>[1], values?: Record<string, string | number>) =>
     t(locale, key, values);
   return (
-    <main className="shell">
+    <main id="main" tabIndex={-1} className="shell">
       <header className="topbar">
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label={tr("nav.account")}>
@@ -60,6 +60,7 @@ export default async function HomePage() {
           <a href="/settings/system">{tr("nav.system")}</a>
           <a href="/settings/api">{tr("nav.api")}</a>
           <a href="/developers">Developers</a>
+          <a href="/settings/app">{translatePhrase(languageOf(locale), "Aplikacja i dostępność")}</a>
           <a href="/login">{tr("nav.login")}</a>
           <a href="/register">{tr("nav.register")}</a>
           <LanguageSwitcher />
