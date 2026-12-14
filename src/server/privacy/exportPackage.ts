@@ -886,6 +886,29 @@ const ORG_AREAS: readonly {
            order by created_at`,
   },
   {
+    file: "data/personal-tax-returns.json",
+    sql: `select id, tax_year, form, filing_mode, status, version,
+                 correction_of, correction_justification, calculation,
+                 case_id, filed_at, created_at
+            from personal_tax_returns where organization_id = $1
+           order by tax_year desc, form, version`,
+  },
+  {
+    file: "data/personal-income-sources.json",
+    sql: `select id, return_id, kind, payer_name, revenue_minor,
+                 costs_minor, social_minor, health_minor, advances_minor,
+                 months, commuting, confirmed, created_at
+            from personal_income_sources where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/personal-reliefs.json",
+    sql: `select id, return_id, kind, amount_minor, children_months,
+                 internet_years_used, self_employed, note, created_at
+            from personal_reliefs where organization_id = $1
+           order by created_at`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

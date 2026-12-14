@@ -336,6 +336,7 @@ Audyt kodu i macierz integracji: `docs/MASTER_AUDIT.md`. Plan etapów:
 `docs/TRANSFORMATION_PLAN.md`. Fundament obywatelski (konto osoby
 prywatnej, sprawy z terminami typowanymi, SALDO MAILBOX z rejestrem
 wysyłki, ALERT ENGINE): `docs/CASES_MAILBOX.md`, UI `/cases` i `/mailbox`.
+PIT osoby prywatnej C2: `docs/PERSONAL_PIT.md`, kreator `/personal/tax`.
 e-Doręczenia i Poczta Polska są jawnie zablokowane do czasu umów —
 pismo jest przygotowane, nadanie ręczne wymaga dowodu.
 

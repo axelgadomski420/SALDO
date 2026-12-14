@@ -373,7 +373,10 @@ w docs/I18N_CURRENCIES.md).
       osoby prywatnej, sprawy z terminami typowanymi i planem działań,
       klasyfikacja dokumentu, SALDO MAILBOX z rejestrem operacji wysyłki,
       ALERT ENGINE in-app/e-mail/push, UI `/cases` i `/mailbox` PL/EN
-- [ ] C2 PIT osoby prywatnej, C3 ZUS obywatela, C4 szablony spraw
+- [x] C2 PIT osoby prywatnej (migracja 0026, `docs/PERSONAL_PIT.md`):
+      PIT-37/36/38/39, PIT-11 wielu płatników, ulgi, małżonkowie,
+      korekty, pisma do urzędu jako sprawy, kreator `/personal/tax`
+- [ ] C3 ZUS obywatela, C4 szablony spraw
       administracja/konsument/rodzina/mieszkanie, C5 dashboard obywatela
 - [ ] e-Doręczenia i Poczta Polska po umowach, IDENTITY, LEGAL
       INTELLIGENCE, CONTRACT+SIGN (AutoSignly), autonomia spraw

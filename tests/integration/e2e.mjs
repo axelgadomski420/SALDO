@@ -6619,6 +6619,102 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   assert.ok(r.data.operations.length >= 2);
   ok("e-Doręczenia bez umowy: blocked_no_integration, pismo przygotowane, zero udawanego nadania");
 
+  // C2 PIT osoby prywatnej: PIT-11 dwóch pracodawców, ulga na dziecko,
+  // PIT-37 z nadpłatą, XML, sprawa wniosku o zwrot nadpłaty.
+  const pitUser = new Client();
+  r = await pitUser.request("/api/auth/register", {
+    method: "POST",
+    json: {
+      email: `e2e-pit-${runId}@example.invalid`, password: PASSWORD,
+      displayName: "E2E PIT Osoba", acceptTerms: true, acceptPrivacy: true,
+    },
+  });
+  expectStatus(r, 201, "pit user register");
+  r = await pitUser.request("/api/organizations", {
+    method: "POST",
+    json: { kind: "personal", legalName: `E2E PIT Osoba ${runId}` },
+  });
+  expectStatus(r, 201, "pit personal organization");
+  const pitOrgId = r.data.organization.id;
+  r = await pitUser.request("/api/personal-tax", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "create", year: 2025, form: "PIT-37" },
+  });
+  expectStatus(r, 201, "create personal PIT-37");
+  const pitReturnId = r.data.return.id;
+  r = await pitUser.request("/api/personal-tax", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "source-add", returnId: pitReturnId,
+      kind: "employment", payerName: "Pracodawca A",
+      revenueMinor: 6000000, costsMinor: 300000, socialMinor: 822600,
+      healthMinor: 466000, advancesMinor: 360000,
+    },
+  });
+  expectStatus(r, 201, "PIT-11 employer A");
+  r = await pitUser.request("/api/personal-tax", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "source-add", returnId: pitReturnId,
+      kind: "employment", payerName: "Pracodawca B",
+      revenueMinor: 2400000, costsMinor: 150000, socialMinor: 329000,
+      healthMinor: 186400, advancesMinor: 144000,
+    },
+  });
+  expectStatus(r, 201, "PIT-11 employer B");
+  r = await pitUser.request("/api/personal-tax", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "relief-add", returnId: pitReturnId,
+      kind: "children", childrenMonths: [12],
+    },
+  });
+  expectStatus(r, 201, "child relief");
+  assert.equal(r.data.calculation.taxBaseMinor, 6798400);
+  assert.equal(r.data.calculation.childReliefMinor, 111204);
+  assert.ok(r.data.calculation.overpaymentMinor > 0);
+  ok("PIT-37: dwóch pracodawców, ulga na dziecko, nadpłata co do grosza");
+
+  r = await pitUser.request(
+    `/api/personal-tax?organizationId=${pitOrgId}&id=${pitReturnId}&format=xml`,
+  );
+  expectStatus(r, 200, "PIT XML export");
+  assert.match(r.text, /PIT-37/);
+  assert.match(r.text, /Nadplata/);
+  r = await pitUser.request("/api/personal-tax", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "approve", returnId: pitReturnId },
+  });
+  expectStatus(r, 200, "approve PIT-37");
+  assert.equal(r.data.return.status, "approved");
+  r = await pitUser.request("/api/personal-tax", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "mark-filed", returnId: pitReturnId },
+  });
+  expectStatus(r, 422, "filed without real UPO rejected");
+  ok("XML e-Deklaracji i zatwierdzenie; złożenie bez UPO uczciwie odrzucone");
+
+  r = await pitUser.request("/api/personal-tax", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "letter", returnId: pitReturnId,
+      kind: "overpayment_refund", taxpayerName: "E2E PIT Osoba",
+      taxOffice: "Urząd Skarbowy Warszawa-Mokotów",
+      justification: "Wnoszę o zwrot nadpłaty na rachunek bankowy wskazany w zeznaniu.",
+    },
+  });
+  expectStatus(r, 201, "overpayment refund letter");
+  assert.ok(r.data.case.id);
+  assert.match(r.data.letter.body, /art\. 73/);
+  r = await pitUser.request(`/api/cases?organizationId=${pitOrgId}&caseId=${r.data.case.id}`);
+  expectStatus(r, 200, "refund case detail");
+  assert.ok(r.data.deadlines.some((d) => d.kind === "statutory"));
+  ok("wniosek o zwrot nadpłaty jako sprawa z terminem ustawowym i szkicem pisma");
+
+  r = await alice.request(`/api/personal-tax?organizationId=${orgId}&id=${pitReturnId}`);
+  expectStatus(r, 404, "personal tax tenant boundary");
+  ok("granica tenanta PIT osoby prywatnej: inna organizacja dostaje 404");
+
   r = await alice.request("/api/organizations", {
     method: "POST",
     json: {
