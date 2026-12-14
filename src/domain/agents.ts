@@ -33,7 +33,8 @@ export type AgentId =
   | "legal"
   | "operator"
   | "learning"
-  | "payroll";
+  | "payroll"
+  | "banking";
 
 export interface AgentDefinition {
   readonly id: AgentId;
@@ -122,6 +123,12 @@ export const AGENTS: readonly AgentDefinition[] = [
     tools: ["employees", "employment-contracts", "payroll-runs", "tax-calendar"],
   },
   {
+    id: "banking",
+    name: "SALDO BANKING",
+    responsibility: "Połączenia bankowe read-only: wygasające zgody PSD2, nieudane synchronizacje, deterministyczne anomalie transakcji, rosnące opłaty bankowe, nieaktywne rachunki i propozycje dopasowań o wysokiej pewności do mandatu",
+    tools: ["bank-connections", "bank-transactions", "bank-accounts", "transaction-matches"],
+  },
+  {
     id: "ceo",
     name: "SALDO CEO",
     responsibility: "Koordynator kolektywu: deduplikacja ustaleń, konflikty między agentami, Top 3 priorytety i pakiety decyzyjne dla człowieka",
@@ -155,7 +162,9 @@ export interface FindingEvidence {
     | "inventory-item"
     | "counterparty"
     | "sales-offer"
-    | "sales-order";
+    | "sales-order"
+    | "bank-connection"
+    | "bank-account";
   readonly id: string;
   readonly label: string;
 }
@@ -205,6 +214,54 @@ export interface AgentExtras {
   readonly collections?: CollectionsAgentContext;
   /** Sales offers/orders context; absent in pure-domain tests. */
   readonly sales?: SalesAgentContext;
+  /** Banking connections/anomalies context; absent in pure-domain tests. */
+  readonly banking?: BankingAgentContext;
+}
+
+export interface BankingAgentContext {
+  readonly connections: readonly {
+    id: string;
+    provider: string;
+    providerName: string | null;
+    status: string;
+    consentExpiresAt: string | null;
+    consentDaysLeft: number | null;
+    consentLevel: string;
+    lastSyncAt: string | null;
+    lastError: string | null;
+    syncFailures: number;
+  }[];
+  readonly anomalies: readonly {
+    kind: string;
+    transactionId: string;
+    counterpartyName: string | null;
+    amountMinor: number;
+    currency: string;
+    bookingDate: string;
+    detail: string;
+    severity: "warning" | "critical";
+  }[];
+  readonly bankFees: {
+    last30Minor: number;
+    prior30Minor: number;
+    rising: boolean;
+  };
+  readonly inactiveAccounts: readonly {
+    id: string;
+    ibanMasked: string | null;
+    currency: string;
+    balanceMinor: number | null;
+    lastTransactionAt: string | null;
+  }[];
+  readonly foreignCurrencyAccounts: number;
+  /** Match proposals at/above the mandate confidence bar (score ≥ 85). */
+  readonly highConfidenceMatches: readonly {
+    id: string;
+    score: number;
+    amountMinor: number;
+    currency: string;
+    label: string;
+  }[];
 }
 
 export interface CrmAgentContext {
@@ -1664,6 +1721,133 @@ export function salesFindings(extras: AgentExtras): FindingDraft[] {
   return findings;
 }
 
+/** BANKING: consent expiry, sync failures, anomalies, fees, inactivity. */
+export function bankingFindings(extras: AgentExtras): FindingDraft[] {
+  const ctx = extras.banking;
+  if (!ctx) return [];
+  const findings: FindingDraft[] = [];
+  for (const connection of ctx.connections) {
+    const label = connection.providerName ?? connection.provider;
+    if (connection.status === "expired" || connection.consentLevel === "expired") {
+      findings.push({
+        agentId: "banking",
+        type: "banking-consent-expired",
+        severity: "critical",
+        title: `Zgoda bankowa wygasła: ${label}`,
+        description: `Połączenie z dostawcą ${connection.provider} nie ma ważnej zgody PSD2 — synchronizacja rachunków i transakcji jest zatrzymana. Odnowienie wymaga silnego uwierzytelnienia (SCA) właściciela rachunku w banku; SALDO nie może odnowić zgody samodzielnie.`,
+        evidence: [{ kind: "bank-connection", id: connection.id, label }],
+        recommendation:
+          "Otwórz moduł Bankowość i połącz bank ponownie (zgoda do 180 dni), aby wznowić synchronizację.",
+        dedupeKey: `banking:consent-expired:${connection.id}`,
+      });
+    } else if (
+      connection.consentLevel === "critical" ||
+      connection.consentLevel === "warning"
+    ) {
+      findings.push({
+        agentId: "banking",
+        type: "banking-consent-expiring",
+        severity: connection.consentLevel === "critical" ? "critical" : "warning",
+        title: `Zgoda bankowa wygasa za ${connection.consentDaysLeft} dni: ${label}`,
+        description: `Zgoda PSD2 dla połączenia ${connection.provider} wygasa ${connection.consentExpiresAt?.slice(0, 10)}. Po wygaśnięciu synchronizacja stanie do czasu ponownego SCA w banku.`,
+        evidence: [{ kind: "bank-connection", id: connection.id, label }],
+        recommendation:
+          "Odnow zgodę w module Bankowość przed terminem, aby uniknąć przerwy w danych.",
+        dedupeKey: `banking:consent-expiring:${connection.id}:${connection.consentExpiresAt?.slice(0, 10)}`,
+      });
+    }
+    if (connection.syncFailures >= 2 || (connection.status === "error" && connection.lastError)) {
+      findings.push({
+        agentId: "banking",
+        type: "banking-sync-failing",
+        severity: "warning",
+        title: `Synchronizacja banku nie działa: ${label}`,
+        description: `Ostatnie synchronizacje połączenia ${connection.provider} kończą się błędem (${connection.syncFailures} z rzędu). Ostatni błąd: ${connection.lastError ?? "brak szczegółów"}. Ostatnia udana synchronizacja: ${connection.lastSyncAt?.slice(0, 10) ?? "nigdy"}.`,
+        evidence: [{ kind: "bank-connection", id: connection.id, label }],
+        recommendation:
+          "Sprawdź status zgody w module Bankowość; przy wygasłej zgodzie połącz bank ponownie. Import wyciągu MT940/CSV działa niezależnie od dostawcy.",
+        dedupeKey: `banking:sync-failing:${connection.id}`,
+      });
+    }
+  }
+  for (const anomaly of ctx.anomalies) {
+    findings.push({
+      agentId: "banking",
+      type: `banking-anomaly-${anomaly.kind}`,
+      severity: anomaly.severity,
+      title:
+        anomaly.kind === "duplicate-payment"
+          ? `Możliwa podwójna płatność: ${anomaly.counterpartyName ?? "kontrahent"}`
+          : anomaly.kind === "new-payee"
+            ? `Nowy odbiorca dużej płatności: ${anomaly.counterpartyName ?? "kontrahent"}`
+            : `Nietypowa kwota płatności: ${anomaly.counterpartyName ?? "kontrahent"}`,
+      description: `${anomaly.detail} Transakcja z ${anomaly.bookingDate}.`,
+      evidence: [
+        {
+          kind: "transaction",
+          id: anomaly.transactionId,
+          label: anomaly.counterpartyName ?? anomaly.bookingDate,
+        },
+      ],
+      recommendation:
+        anomaly.kind === "duplicate-payment"
+          ? "Zweryfikuj, czy faktura nie została opłacona dwukrotnie; w razie potrzeby wystąp o zwrot nadpłaty."
+          : "Zweryfikuj transakcję w module Bankowość przed kolejną płatnością do tego odbiorcy.",
+      dedupeKey: `banking:anomaly:${anomaly.kind}:${anomaly.transactionId}`,
+    });
+  }
+  if (ctx.bankFees.rising) {
+    findings.push({
+      agentId: "banking",
+      type: "banking-fees-rising",
+      severity: "warning",
+      title: "Opłaty bankowe rosną",
+      description: `Opłaty bankowe z ostatnich 30 dni: ${zl(ctx.bankFees.last30Minor)} wobec ${zl(ctx.bankFees.prior30Minor)} w poprzednich 30 dniach (wzrost co najmniej 50%).`,
+      evidence: [{ kind: "bank-account", id: "bank-fees", label: "opłaty bankowe" }],
+      recommendation:
+        "Przejrzyj taryfę opłat i prowizji banku; rozważ negocjację pakietu albo zmianę rachunku firmowego.",
+      dedupeKey: "banking:fees-rising",
+    });
+  }
+  for (const account of ctx.inactiveAccounts) {
+    findings.push({
+      agentId: "banking",
+      type: "banking-account-inactive",
+      severity: "info",
+      title: `Nieaktywny rachunek ${account.ibanMasked ?? ""} (${account.currency})`,
+      description: `Na rachunku nie było transakcji od ponad 90 dni${account.lastTransactionAt ? ` (ostatnia: ${account.lastTransactionAt.slice(0, 10)})` : ""}. Saldo: ${account.balanceMinor === null ? "nieznane" : zl(account.balanceMinor)}. Rachunek może generować opłaty za prowadzenie.`,
+      evidence: [
+        { kind: "bank-account", id: account.id, label: account.ibanMasked ?? account.currency },
+      ],
+      recommendation:
+        "Rozważ zamknięcie rachunku albo potwierdzenie, że jest celowo utrzymywany (np. rachunek walutowy).",
+      dedupeKey: `banking:account-inactive:${account.id}`,
+    });
+  }
+  if (ctx.highConfidenceMatches.length > 0) {
+    const total = ctx.highConfidenceMatches.reduce(
+      (sum, m) => sum + Math.abs(m.amountMinor),
+      0,
+    );
+    findings.push({
+      agentId: "banking",
+      type: "banking-matches-ready",
+      severity: "info",
+      title: `Dopasowania o wysokiej pewności czekają: ${ctx.highConfidenceMatches.length}`,
+      description: `${ctx.highConfidenceMatches.length} propozycji dopasowania transakcja–faktura ma pewność co najmniej 85/100 (łącznie ${zl(total)}). Mogą zostać potwierdzone automatycznie wyłącznie w ramach mandatu właściciela (akcja confirm-bank-match) albo ręcznie w module Bankowość.`,
+      evidence: ctx.highConfidenceMatches.slice(0, 5).map((m) => ({
+        kind: "transaction" as const,
+        id: m.id,
+        label: m.label,
+      })),
+      recommendation:
+        "Potwierdź dopasowania w module Bankowość albo utwórz mandat confirm-bank-match z limitem i minimalną pewnością.",
+      dedupeKey: "banking:matches-ready",
+    });
+  }
+  return findings;
+}
+
 export function runAgentRules(
   agentId: AgentId,
   twin: DigitalTwin,
@@ -1690,6 +1874,8 @@ export function runAgentRules(
       return [...(extras.scout ? scoutFindings(extras.scout.signals) : []), ...crmFindings(extras).filter((f) => f.agentId === "scout"), ...salesFindings(extras)];
     case "payroll":
       return payrollFindings(twin, extras);
+    case "banking":
+      return bankingFindings(extras);
     case "legal":
       return extras.legal
         ? legalFindings({

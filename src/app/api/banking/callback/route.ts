@@ -27,10 +27,15 @@ export async function POST(request: Request) {
   );
   if (!guard.ok) return guard.response;
   try {
+    const callbackParams: Record<string, string> = {};
+    for (const key of ["redirectionId"]) {
+      if (typeof body[key] === "string") callbackParams[key] = body[key];
+    }
     const { connection, sync } = await completeConsent(pool, {
       organizationId: body.organizationId as string,
       actorUserId: guard.user.id,
       state: body.state,
+      callbackParams,
     });
     return NextResponse.json(await localizePayload({ connection: connectionView(connection), sync }));
   } catch (error) {

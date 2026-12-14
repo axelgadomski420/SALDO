@@ -34,6 +34,7 @@ export const AUTONOMY_ACTIONS = [
   "send-correction-ksef",
   "send-receivable-reminder",
   "prepare-payment-package",
+  "confirm-bank-match",
 ] as const;
 
 export type AutonomyAction = (typeof AUTONOMY_ACTIONS)[number];
@@ -45,6 +46,8 @@ export const AUTONOMY_ACTION_LABELS: Record<AutonomyAction, string> = {
   "send-receivable-reminder": "Przypomnienie o należności (e-mail)",
   "prepare-payment-package":
     "Przygotowanie pakietu płatności (bez wykonania przelewu)",
+  "confirm-bank-match":
+    "Potwierdzenie dopasowania transakcja–faktura o wysokiej pewności",
 };
 
 /** Actions that may execute autonomously inside a mandate. */
@@ -53,6 +56,7 @@ export const EXECUTABLE_ACTIONS: readonly AutonomyAction[] = [
   "send-invoice-ksef",
   "send-correction-ksef",
   "send-receivable-reminder",
+  "confirm-bank-match",
 ];
 
 /**
@@ -764,6 +768,11 @@ export function simulateImpact(input: {
     case "send-receivable-reminder":
       notes.push(
         "Przypomnienie nie zmienia sald; może przyspieszyć spływ należności (bez gwarancji).",
+      );
+      break;
+    case "confirm-bank-match":
+      notes.push(
+        "Potwierdzenie dopasowania nie porusza gotówki ani nie księguje; łączy istniejącą transakcję bankową z fakturą i aktualizuje rozrachunki. Odwracalne decyzją człowieka.",
       );
       break;
     case "prepare-payment-package":

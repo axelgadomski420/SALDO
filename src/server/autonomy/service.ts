@@ -756,6 +756,72 @@ async function planSubject(
     };
   }
 
+  if (action === "confirm-bank-match") {
+    const { rows } = await pool.query(
+      `select m.id, m.score, m.reasons, m.status, m.transaction_id,
+              t.amount_minor, t.currency, t.counterparty_name, t.title,
+              t.booking_date::text as booking_date,
+              i.number as invoice_number, i.buyer_name, i.buyer_nip,
+              d.evidence_id as document_evidence_id
+         from transaction_matches m
+         join bank_transactions t on t.id = m.transaction_id
+         left join sales_invoices i on i.id = m.sales_invoice_id
+         left join documents d on d.id = m.document_id
+        where m.organization_id = $1 and m.id = $2`,
+      [organizationId, subjectId],
+    );
+    const match = rows[0] as Record<string, unknown> | undefined;
+    if (!match) {
+      throw new AutonomyError(404, "Nie znaleziono propozycji dopasowania.");
+    }
+    const score = Number(match.score);
+    const amountMinor = Math.abs(Number(match.amount_minor));
+    return {
+      subjectType: "bank-match",
+      subjectId,
+      amountMinor,
+      signedAmountMinor: Number(match.amount_minor),
+      counterpartyNip: (match.buyer_nip as string | null) ?? null,
+      counterpartyLabel:
+        (match.buyer_name as string | null) ??
+        (match.counterparty_name as string | null) ??
+        null,
+      // Match score 0–100 is the confidence the mandate bar checks.
+      confidence: score / 100,
+      plan: {
+        matchId: subjectId,
+        transactionId: match.transaction_id,
+        score,
+        reasons: match.reasons,
+        amountMinor,
+        currency: match.currency,
+        bookingDate: match.booking_date,
+        title: match.title,
+        targetLabel: match.invoice_number
+          ? `Faktura ${match.invoice_number} (${match.buyer_name})`
+          : `Dokument zakupowy ${match.document_evidence_id}`,
+        execution:
+          "Potwierdzenie dopasowania łączy transakcję z fakturą i aktualizuje rozrachunki. Nie porusza gotówki, nie księguje, odwracalne decyzją człowieka.",
+      },
+      evidence: [
+        {
+          kind: "transaction",
+          id: match.transaction_id as string,
+          label: `Transakcja ${match.booking_date} ${zl(amountMinor)}`,
+        },
+        {
+          kind: "bank-match",
+          id: subjectId,
+          label: `Dopasowanie o pewności ${score}/100`,
+        },
+      ],
+      evidenceComplete: true,
+      subjectAlreadyDone: match.status !== "proposed",
+      integrationConfigured: null,
+      proposalSourceType: null,
+    };
+  }
+
   // prepare-payment-package: subject is the package itself; a purchase
   // document may be attached as evidence when subjectId names one.
   const validated = validatePaymentPackage(
@@ -850,7 +916,7 @@ export async function createOperation(
   if (!isAutonomyAction(input.action)) {
     throw new AutonomyError(
       422,
-      `Nieznana albo zakazana akcja autonomii „${String(input.action)}”. Dozwolone: post-proposal, send-invoice-ksef, send-correction-ksef, send-receivable-reminder, prepare-payment-package. Płatności bankowe nigdy nie są wykonywane przez SALDO.`,
+      `Nieznana albo zakazana akcja autonomii „${String(input.action)}”. Dozwolone: post-proposal, send-invoice-ksef, send-correction-ksef, send-receivable-reminder, prepare-payment-package, confirm-bank-match. Płatności bankowe nigdy nie są wykonywane przez SALDO.`,
     );
   }
   const action = input.action;
@@ -1654,6 +1720,43 @@ export async function executeOperation(
         verifyNote: verified
           ? "Zweryfikowano: SMTP przyjął przypomnienie o należności."
           : "Wysyłka przypomnienia niepotwierdzona — mandat wstrzymany.",
+      };
+    }
+
+    if (operation.action === "confirm-bank-match") {
+      const { decideMatch } = await import("@/server/banking/service");
+      await decideMatch(pool, {
+        organizationId: input.organizationId,
+        actorUserId,
+        matchId: operation.subjectId,
+        decision: "confirmed",
+      });
+      const { rows: matchRows } = await pool.query(
+        `select status from transaction_matches where id = $1`,
+        [operation.subjectId],
+      );
+      const matchStatus =
+        (matchRows[0] as { status: string } | undefined)?.status ?? "unknown";
+      const verified = matchStatus === "confirmed";
+      const done = await finishOperation(
+        pool,
+        operation,
+        verified ? "evaluated" : "failed",
+        { matchStatus },
+        {
+          verified,
+          source: "transaction_matches.status",
+          note: verified
+            ? "Dopasowanie potwierdzone w ramach mandatu; transakcja połączona z fakturą, gotówka bez zmian."
+            : "Dopasowanie nie ma statusu confirmed po wykonaniu.",
+        },
+        verified ? null : "Weryfikacja dopasowania nie powiodła się.",
+      );
+      return {
+        operation: done,
+        verifyNote: verified
+          ? "Zweryfikowano: dopasowanie transakcja–faktura potwierdzone mandatem."
+          : "Potwierdzenie dopasowania niepotwierdzone — mandat wstrzymany.",
       };
     }
 

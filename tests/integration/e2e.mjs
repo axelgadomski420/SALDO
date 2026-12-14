@@ -342,7 +342,7 @@ r = await alice.request("/api/agents/run", {
   json: { organizationId: orgId },
 });
 expectStatus(r, 200, "run agents");
-assert.equal(r.data.runs.length, 14); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING, PAYROLL
+assert.equal(r.data.runs.length, 15); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING, PAYROLL, BANKING
 assert.ok(r.data.runs.every((run) => run.status === "completed"), JSON.stringify(r.data.runs));
 const firstNew = r.data.runs.reduce((sum, run) => sum + run.newFindingsCount, 0);
 assert.ok(firstNew > 0, "agents must find the unconnected integrations");
@@ -727,7 +727,7 @@ ok("doświadczenia zapisane z ustaleń, dopasowania, korekty, podatku i prognozy
 
 r = await alice.request(`/api/agents/metrics?organizationId=${orgId}`);
 expectStatus(r, 200, "agent metrics");
-assert.equal(r.data.metrics.perAgent.length, 14); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING, PAYROLL
+assert.equal(r.data.metrics.perAgent.length, 15); // + NGO, CEO, STRATEGIST, RED TEAM, SCOUT, LEGAL, OPERATOR, LEARNING, PAYROLL, BANKING
 const guardianMetrics = r.data.metrics.perAgent.find((a) => a.agentId === "guardian");
 assert.ok(
   guardianMetrics.experiencesVerified >= 2,
@@ -1939,9 +1939,9 @@ if (process.env.SALDO_E2E_BACKUP === "1") {
 
 r = await alice.request(`/api/learning/scorecards?organizationId=${orgId}`);
 expectStatus(r, 200, "learning scorecards");
-assert.equal(r.data.scorecards.length, 14);
+assert.equal(r.data.scorecards.length, 15);
 assert.ok(Array.isArray(r.data.weeklyReport) && r.data.weeklyReport.length >= 1);
-ok("LEARNING: karty skuteczności 14 agentów i raport tygodniowy");
+ok("LEARNING: karty skuteczności 15 agentów i raport tygodniowy");
 
 // Create enough decided findings for one agent so LEARNING proposes tuning.
 r = await alice.request(`/api/agents/findings?organizationId=${orgId}&status=open`);
@@ -6294,6 +6294,193 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   expectStatus(r, 200, "app settings page");
   assert.match(r.text, /<main id="main"/);
   ok("WCAG HTML: lang, skip link, landmark main, zoom dozwolony, motyw kontrastu");
+}
+
+
+// 6zz. Banking providers + self-learning: explicit unconfigured providers,
+// webhook refusal without key, category correction → learned rule →
+// automatic classification, BANKING anomalies, rule proposal approval.
+{
+  r = await alice.request(`/api/banking/connections?organizationId=${orgId}`);
+  expectStatus(r, 200, "banking providers");
+  assert.equal(r.data.providers.length, 2, JSON.stringify(r.data.providers));
+  assert.ok(
+    r.data.providers.every((p) => p.configured === false),
+    "no banking provider may claim to be configured without keys",
+  );
+  assert.ok(r.data.providers.some((p) => p.id === "kontomatik"));
+  assert.ok(r.data.providers.some((p) => p.id === "saltedge"));
+  ok("dostawcy bankowi Salt Edge i Kontomatik jawnie nieskonfigurowani bez kluczy");
+
+  r = await alice.request("/api/banking/webhooks/saltedge/success", {
+    method: "POST",
+    json: { data: { connection_id: "e2e" } },
+  });
+  expectStatus(r, 503, "webhook without callback key");
+  ok("webhook Salt Edge bez klucza publicznego odmawia (503), podpis obowiązkowy");
+
+  const importCsv = async (rows, name) => {
+    const body = ["Data operacji;Kwota;Kontrahent;Tytuł", ...rows, ""].join("\n");
+    const res = await alice.request("/api/banking/import", {
+      method: "POST",
+      form: uploadForm(new Blob([body], { type: "text/csv" }), name),
+    });
+    expectStatus(res, 201, `csv import ${name}`);
+    return res.data.report;
+  };
+  const listTxs = async () => {
+    const res = await alice.request(
+      `/api/banking/transactions?organizationId=${orgId}&limit=500`,
+    );
+    expectStatus(res, 200, "list transactions (learning)");
+    return res.data.transactions;
+  };
+
+  const hostingCounterparty = `E2E Hosting ${runId}`;
+  let report = await importCsv(
+    [`2026-12-12;-200,00;${hostingCounterparty};Usługa hostingowa`],
+    "wyciag-uczenie-1.csv",
+  );
+  assert.equal(report.transactionsNew, 1, JSON.stringify(report));
+  let txsNow = await listTxs();
+  const hostingTx = txsNow.find(
+    (t) => t.counterpartyName === hostingCounterparty && t.amountMinor === -20000,
+  );
+  assert.ok(hostingTx, "hosting transaction imported");
+  assert.equal(hostingTx.category, "other");
+  r = await alice.request(`/api/banking/transactions/${hostingTx.id}/category`, {
+    method: "POST",
+    json: { organizationId: orgId, category: "bank_fees" },
+  });
+  expectStatus(r, 200, "correct category");
+  assert.ok(r.data.rule, "counterparty correction creates an explicit rule");
+  assert.equal(r.data.rule.status, "active");
+  ok("korekta kategorii tworzy jawną aktywną regułę kontrahenta");
+
+  report = await importCsv(
+    [`2026-12-13;-210,00;${hostingCounterparty};Usługa hostingowa grudzień`],
+    "wyciag-uczenie-2.csv",
+  );
+  assert.equal(report.transactionsNew, 1, JSON.stringify(report));
+  txsNow = await listTxs();
+  const autoTx = txsNow.find(
+    (t) => t.counterpartyName === hostingCounterparty && t.amountMinor === -21000,
+  );
+  assert.ok(autoTx, "second hosting transaction imported");
+  assert.equal(autoTx.category, "bank_fees", "learned rule classifies automatically");
+  assert.equal(autoTx.categorySource, "learned-rule");
+  ok("kolejna transakcja sklasyfikowana automatycznie regułą (categorySource=learned-rule)");
+
+  // Cross-source dedupe: re-importing the same statement adds nothing.
+  report = await importCsv(
+    [`2026-12-13;-210,00;${hostingCounterparty};Usługa hostingowa grudzień`],
+    "wyciag-uczenie-2b.csv",
+  );
+  assert.equal(report.transactionsNew, 0, JSON.stringify(report));
+  ok("deduplikacja: ponowny import tego samego wyciągu nie dubluje transakcji");
+
+  // BANKING anomalies: duplicate payment (different days) + new payee ≥5000 zł.
+  const dupCounterparty = `E2E Duplikat ${runId}`;
+  const newPayee = `E2E Nowy Odbiorca ${runId}`;
+  report = await importCsv(
+    [
+      `2026-12-10;-123,45;${dupCounterparty};Opłata za usługę`,
+      `2026-12-12;-123,45;${dupCounterparty};Opłata za usługę`,
+      `2026-12-13;-6 000,00;${newPayee};Pierwsza płatność`,
+    ],
+    "wyciag-anomalie.csv",
+  );
+  assert.equal(report.transactionsNew, 3, JSON.stringify(report));
+  r = await alice.request("/api/agents/run", {
+    method: "POST",
+    json: { organizationId: orgId },
+  });
+  expectStatus(r, 200, "run agents (banking)");
+  assert.equal(r.data.runs.length, 15);
+  r = await alice.request(
+    `/api/agents/findings?organizationId=${orgId}&status=open`,
+  );
+  expectStatus(r, 200, "banking findings");
+  const bankingTypes = r.data.findings
+    .filter((f) => f.agentId === "banking")
+    .map((f) => f.type);
+  assert.ok(
+    bankingTypes.includes("banking-anomaly-duplicate-payment"),
+    `duplicate anomaly expected: ${JSON.stringify(bankingTypes)}`,
+  );
+  assert.ok(
+    bankingTypes.includes("banking-anomaly-new-payee"),
+    `new-payee anomaly expected: ${JSON.stringify(bankingTypes)}`,
+  );
+  ok("agent BANKING (15.): anomalie duplikatu płatności i nowego odbiorcy");
+
+  // Title-only corrections ×3 → LEARNING proposal → approval → active rule.
+  const titleFragment = `Abonament E2E ${runId}`;
+  report = await importCsv(
+    [
+      `2026-12-10;-50,00;;${titleFragment}`,
+      `2026-12-11;-51,00;;${titleFragment}`,
+      `2026-12-12;-52,00;;${titleFragment}`,
+    ],
+    "wyciag-tytul.csv",
+  );
+  assert.equal(report.transactionsNew, 3, JSON.stringify(report));
+  txsNow = await listTxs();
+  const titleTxs = txsNow.filter((t) => t.title === titleFragment);
+  assert.equal(titleTxs.length, 3);
+  for (const tx of titleTxs) {
+    r = await alice.request(`/api/banking/transactions/${tx.id}/category`, {
+      method: "POST",
+      json: { organizationId: orgId, category: "bank_fees" },
+    });
+    expectStatus(r, 200, "correct title category");
+    assert.equal(r.data.rule, null, "title-only correction creates no rule directly");
+  }
+  r = await alice.request("/api/learning/rule-proposals", {
+    method: "POST",
+    json: { organizationId: orgId },
+  });
+  expectStatus(r, 200, "refresh rule proposals");
+  r = await alice.request(`/api/learning/rule-proposals?organizationId=${orgId}`);
+  expectStatus(r, 200, "list rule proposals");
+  const proposal = r.data.proposals.find(
+    (p) => p.loop === "categorization" && p.status === "proposed",
+  );
+  assert.ok(proposal, `title rule proposal expected: ${JSON.stringify(r.data.proposals)}`);
+  assert.ok(proposal.evidenceCount >= 3);
+  r = await alice.request(
+    `/api/learning/rule-proposals/${proposal.id}/decide`,
+    { method: "POST", json: { organizationId: orgId, decision: "approved" } },
+  );
+  expectStatus(r, 200, "approve rule proposal");
+  r = await alice.request(`/api/banking/category-rules?organizationId=${orgId}`);
+  expectStatus(r, 200, "list category rules");
+  assert.ok(
+    r.data.rules.some(
+      (rule) => rule.matchKind === "title_contains" && rule.status === "active",
+    ),
+    "approved proposal creates an active title rule",
+  );
+  ok("propozycja uczenia (próg 3 dowodów) zaakceptowana → aktywna reguła tytułowa");
+
+  report = await importCsv(
+    [`2026-12-13;-53,00;;${titleFragment}`],
+    "wyciag-tytul-2.csv",
+  );
+  assert.equal(report.transactionsNew, 1, JSON.stringify(report));
+  txsNow = await listTxs();
+  const titleAuto = txsNow.find(
+    (t) => t.title === titleFragment && t.amountMinor === -5300,
+  );
+  assert.ok(titleAuto);
+  assert.equal(titleAuto.category, "bank_fees");
+  assert.equal(titleAuto.categorySource, "learned-rule");
+  ok("transakcja tytułowa sklasyfikowana automatycznie po akceptacji propozycji");
+
+  r = await alice.request(`/api/learning/loops?organizationId=${orgId}`);
+  expectStatus(r, 200, "learning loops");
+  assert.equal(r.data.loops.length, 6, JSON.stringify(r.data.loops));
+  ok("pętle sprzężenia LEARNING: 6 pętli mierzonych z rzeczywistych wyników");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

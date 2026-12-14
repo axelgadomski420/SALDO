@@ -1,6 +1,9 @@
 # SALDO BANKING — bankowość w trybie odczytu
 
-Stan na **2026-12-12**. Moduł czyta rachunki, salda i transakcje. **Płatności
+Stan na **2026-12-12**. Rozbudowa 2026-12-14 (drugi dostawca Kontomatik,
+harmonogram synchronizacji, alerty zgody PSD2, webhooki, dedupe między
+źródłami, kategoryzacja ucząca się, agent BANKING, pętle samouczenia):
+[docs/BANKING_LEARNING.md](BANKING_LEARNING.md). Moduł czyta rachunki, salda i transakcje. **Płatności
 są poza zakresem** tego przyrostu (Etap IV, po mandatach i Guardianie).
 SALDO nigdy nie przechowuje danych logowania do bankowości internetowej —
 zgoda odbywa się w banku, przez dostawcę Open Banking.

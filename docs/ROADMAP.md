@@ -177,9 +177,20 @@
       regułami, dopasowania transakcji do faktur z potwierdzeniem
       użytkownika, ekran bankowości; wybór dostawcy i źródła w
       docs/BANKING.md
-- [ ] Bankowość: webhooki dostawcy z weryfikacją podpisu, harmonogram
-      synchronizacji, drugi dostawca (Kontomatik), AI-kategoryzacja;
-      płatności dopiero w Etapie IV
+- [x] Bankowość rozbudowana i samouczenie (migracja 0024,
+      docs/BANKING_LEARNING.md): drugi adapter Kontomatik AIS za wspólnym
+      interfejsem (SignIn Redirection, Multiple Access 180 dni, limit
+      4/dobę), wybór dostawcy per połączenie, harmonogram synchronizacji
+      OPERATORA, alerty zgody PSD2 (30/14/3 dni), webhooki Salt Edge
+      z obowiązkową weryfikacją podpisu, dedupe transakcji między
+      dostawcami i importem wyciągów, saldo z datą/źródłem i wykrywanie
+      rachunków walutowych, kategoryzacja regułami uczącymi się z korekt
+      (jawne, usuwalne, shadow), agent BANKING (15.) z anomaliami
+      deterministycznymi i akcją mandatową confirm-bank-match, sześć pętli
+      sprzężenia LEARNING z propozycjami reguł (próg dowodów, shadow,
+      akceptacja człowieka) i alertami dryfu, UI /banking i /learning
+      PL/EN; konta/umowy dostawców po stronie właściciela, płatności
+      nadal poza zakresem bez licencji
 - [x] AI Router: klient OpenAI-compatible (OpenRouter, Gemini, Groq,
       Mistral, Cerebras, Cloudflare), dynamiczny katalog modeli z cenami,
       deterministyczny wybór najtańszego modelu, polityka danych (poufne
@@ -276,8 +287,10 @@ poświadczeniami — w teście integracyjnym sprawdzane są ich uczciwe stany
       człowieka, wersjonowane parametry ±15 pkt z rollbackiem, raport
       tygodniowy w briefingu, ekrany /operator i /learning; szczegóły
       w docs/OPERATOR_LEARNING.md
-- [ ] API ARCHITECT i BANKING jako osobni agenci (BANKING wymaga
-      mandatów Etapu IV)
+- [x] BANKING jako osobny agent (15. w kolektywie, migracja 0024):
+      wygasające zgody, nieudane synchronizacje, anomalie transakcji,
+      rosnące opłaty, nieaktywne rachunki, dopasowania ≥85 do mandatu
+- [ ] API ARCHITECT jako osobny agent
 - [ ] Negocjacje między agentami LLM, embeddingi/Qdrant, API Composer
 
 ## Droga na produkcję

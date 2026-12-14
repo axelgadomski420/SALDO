@@ -1,4 +1,4 @@
-import { createSign } from "node:crypto";
+import { createSign, createVerify } from "node:crypto";
 import {
   isValidIban,
   normalizeIban,
@@ -70,6 +70,7 @@ function asId(value: unknown): string | null {
 
 export class SaltEdgeProvider implements BankingProvider {
   readonly id = "saltedge";
+  readonly consentShape = "redirect-list" as const;
   private readonly config: SaltEdgeConfig;
   private readonly fetchFn: FetchFn;
 
@@ -79,7 +80,7 @@ export class SaltEdgeProvider implements BankingProvider {
   }
 
   private async request<T>(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PUT",
     path: string,
     body?: Record<string, unknown>,
   ): Promise<SaltEdgeEnvelope<T>> {
@@ -334,6 +335,29 @@ export class SaltEdgeProvider implements BankingProvider {
     return transactions;
   }
 
+  /**
+   * Revoke the active consent (PUT /consents/{id}/revoke per v6 docs).
+   * Without an active consent there is nothing to revoke — that is a
+   * success, not an error.
+   */
+  async revokeConsent(externalConnectionId: string): Promise<void> {
+    const { data } = await this.request<unknown[]>(
+      "GET",
+      `/consents?connection_id=${encodeURIComponent(externalConnectionId)}`,
+    );
+    const consents = (Array.isArray(data) ? data : []).map(asRecord);
+    const active = consents.find(
+      (consent) => asString(consent.status) === "active",
+    );
+    const consentId = active ? asId(active.id) : null;
+    if (!consentId) return;
+    await this.request(
+      "PUT",
+      `/consents/${encodeURIComponent(consentId)}/revoke`,
+      {},
+    );
+  }
+
   async refresh(
     externalConnectionId: string,
     returnTo: string,
@@ -368,4 +392,34 @@ export function requireBankingProvider(): BankingProvider {
   const configured = getBankingProvider();
   if (!configured) throw providerNotConfigured();
   return configured;
+}
+
+/**
+ * Verify a Salt Edge callback signature: base64 RSA-SHA256 over
+ * "callback_url|post_body", signed with Salt Edge's private key
+ * (official v6 callback documentation). The public key is configured
+ * by the operator (SALT_EDGE_CALLBACK_PUBLIC_KEY, PEM) from the Salt
+ * Edge dashboard/docs for the signature-key version in use; without it
+ * callbacks are refused, never accepted unverified.
+ */
+export function verifySaltEdgeCallback(input: {
+  callbackUrl: string;
+  body: string;
+  signature: string | null;
+  publicKeyPem: string | null;
+}): boolean {
+  if (!input.signature || !input.publicKeyPem) return false;
+  try {
+    return createVerify("RSA-SHA256")
+      .update(`${input.callbackUrl}|${input.body}`)
+      .verify(input.publicKeyPem, input.signature, "base64");
+  } catch {
+    return false;
+  }
+}
+
+export function saltEdgeCallbackPublicKey(
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  return env.SALT_EDGE_CALLBACK_PUBLIC_KEY?.replace(/\\n/g, "\n") ?? null;
 }

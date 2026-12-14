@@ -50,6 +50,38 @@ interface Proposal {
   createdAt: string;
 }
 
+interface LoopStat {
+  loop: string;
+  sample: number;
+  successes: number;
+  rate: number | null;
+  priorRate: number | null;
+  deltaPp: number | null;
+  drift: boolean;
+  smallSample: boolean;
+  note: string;
+}
+
+interface RuleProposal {
+  id: string;
+  loop: string;
+  title: string;
+  rationale: string;
+  evidenceCount: number;
+  shadow: { verdict?: string; note?: string };
+  status: string;
+  createdAt: string;
+}
+
+const LOOP_LABELS: Record<string, string> = {
+  get categorization() { return ph("Kategoryzacja transakcji"); },
+  get matching() { return ph("Dopasowania transakcja–faktura"); },
+  get extraction() { return ph("Ekstrakcja dokumentów"); },
+  get forecast() { return ph("Prognozy płynności"); },
+  get collections() { return ph("Windykacja (skuteczność przypomnień)"); },
+  get offers() { return ph("Oferty (konwersja)"); },
+};
+
 interface Parameter {
   id: string;
   parameterKey: string;
@@ -77,6 +109,8 @@ export default function LearningPage() {
   const [organizationId, setOrganizationId] = useState("");
   const [scorecards, setScorecards] = useState<Scorecard[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [loops, setLoops] = useState<LoopStat[]>([]);
+  const [ruleProposals, setRuleProposals] = useState<RuleProposal[]>([]);
   const [parameters, setParameters] = useState<Parameter[]>([]);
   const [weeklyReport, setWeeklyReport] = useState<string[]>([]);
   const [boundary, setBoundary] = useState("");
@@ -86,7 +120,7 @@ export default function LearningPage() {
 
   const load = useCallback(async (orgId: string) => {
     const query = `organizationId=${encodeURIComponent(orgId)}`;
-    const [cards, proposalData] = await Promise.all([
+    const [cards, proposalData, loopData, ruleData] = await Promise.all([
       fetchJson<{
         scorecards: Scorecard[];
         parameters: Parameter[];
@@ -94,7 +128,13 @@ export default function LearningPage() {
         boundary: string;
       }>(`/api/learning/scorecards?${query}`),
       fetchJson<{ proposals: Proposal[] }>(`/api/learning/proposals?${query}`),
+      fetchJson<{ loops: LoopStat[] }>(`/api/learning/loops?${query}`),
+      fetchJson<{ proposals: RuleProposal[] }>(
+        `/api/learning/rule-proposals?${query}`,
+      ),
     ]);
+    setLoops(loopData.loops ?? []);
+    setRuleProposals(ruleData.proposals ?? []);
     setScorecards(cards.scorecards);
     setParameters(cards.parameters);
     setWeeklyReport(cards.weeklyReport);
@@ -226,6 +266,112 @@ export default function LearningPage() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="panel">
+        <h2>{ph("PĘTLE SPRZĘŻENIA (30 DNI VS POPRZEDNIE 30)")}</h2>
+        <p className="status-empty">
+          {ph("Każda pętla jest mierzona z rzeczywistych wyników: decyzji człowieka, wpłat i konwersji. Spadek skuteczności o co najmniej 20 pp przy wystarczającej próbie zgłasza alert dryfu.")}
+        </p>
+        <ul className="modules">
+          {loops.map((loop) => (
+            <li key={loop.loop} style={{ alignItems: "flex-start" }}>
+              <div style={{ display: "grid", gap: 4 }}>
+                <strong>
+                  {LOOP_LABELS[loop.loop] ?? loop.loop}
+                  {loop.drift ? ph("· ALERT DRYFU") : ""}
+                  {loop.smallSample ? ph("· mała próba") : ""}
+                </strong>
+                <span>
+                  {ph("Skuteczność:")} {percent(loop.rate)} ({loop.successes}/
+                  {loop.sample})
+                  {loop.deltaPp !== null
+                    ? ph("· zmiana {0} pp", loop.deltaPp)
+                    : ""}
+                </span>
+                <span>{loop.note}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="panel">
+        <h2>{ph("PROPOZYCJE REGUŁ DO AKCEPTACJI")}</h2>
+        <button
+          className="button"
+          disabled={busy || !organizationId}
+          onClick={() =>
+            void act(async () => {
+              const data = await post("/api/learning/rule-proposals", {});
+              const created = (data.created as unknown[] | undefined)?.length ?? 0;
+              return ph("Przegląd propozycji reguł zakończony: nowych propozycji {0}.", created);
+            })
+          }
+        >
+          {ph("Uruchom przegląd propozycji reguł")}
+        </button>
+        {ruleProposals.length === 0 ? (
+          <p className="status-empty" style={{ marginTop: 16 }}>
+            {ph("Brak propozycji reguł. LEARNING proponuje regułę dopiero po przekroczeniu progu dowodów i porównaniu shadow na historii — nigdy nie aktywuje jej samodzielnie.")}
+          </p>
+        ) : (
+          <ul className="modules" style={{ marginTop: 16 }}>
+            {ruleProposals.map((proposal) => (
+              <li key={proposal.id} style={{ alignItems: "flex-start" }}>
+                <div style={{ display: "grid", gap: 6 }}>
+                  <strong>
+                    {proposal.title} {ph("·")} {proposal.status}
+                  </strong>
+                  <span>{proposal.rationale}</span>
+                  <span>
+                    {ph("Dowody:")} {proposal.evidenceCount}
+                    {proposal.shadow?.note
+                      ? ` · ${proposal.shadow.note}`
+                      : ""}
+                    {proposal.shadow?.verdict
+                      ? ph(" Werdykt shadow: {0}.", proposal.shadow.verdict)
+                      : ""}
+                  </span>
+                </div>
+                {proposal.status === "proposed" ? (
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button
+                      className="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(async () => {
+                          await post(
+                            `/api/learning/rule-proposals/${proposal.id}/decide`,
+                            { decision: "approved" },
+                          );
+                          return ph("Propozycja zaakceptowana. Reguła kategoryzacji jest aktywna i usuwalna w module Bankowość; propozycje doradcze wymagają jeszcze Twojej decyzji wykonawczej.");
+                        })
+                      }
+                    >
+                      {ph("Zatwierdź")}
+                    </button>
+                    <button
+                      className="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(async () => {
+                          await post(
+                            `/api/learning/rule-proposals/${proposal.id}/decide`,
+                            { decision: "rejected" },
+                          );
+                          return ph("Propozycja odrzucona; nic się nie zmieniło.");
+                        })
+                      }
+                    >
+                      {ph("Odrzuć")}
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="panel">

@@ -745,3 +745,297 @@ export function parseCsvStatement(text: string): ParsedStatement {
 export function parseStatement(text: string): ParsedStatement {
   return looksLikeMt940(text) ? parseMt940(text) : parseCsvStatement(text);
 }
+
+/* ------------- Learned categorisation rules (explicit, deletable) ------------- */
+
+/**
+ * A user-visible categorisation rule learned from a human correction (or
+ * accepted from a LEARNING proposal). Rules are explicit data, never
+ * model weights: the owner can list, shadow-test and delete them.
+ * Statutory built-in categories (ZUS, tax office) always win over a
+ * learned rule — learning must never reclassify a statutory payment.
+ */
+export type CategoryRuleMatchKind =
+  | "counterparty_name"
+  | "title_contains"
+  | "counterparty_account";
+
+export interface CategoryRule {
+  readonly id: string;
+  readonly matchKind: CategoryRuleMatchKind;
+  /** Folded match value (name/title fragment) or normalized account. */
+  readonly matchValue: string;
+  readonly category: TransactionCategory;
+  readonly status: "active" | "shadow" | "disabled";
+}
+
+export function foldForMatch(text: string): string {
+  return fold(text).replace(/\s+/g, " ").trim();
+}
+
+export function categoryRuleMatches(
+  rule: CategoryRule,
+  tx: CategorizableTransaction,
+): boolean {
+  if (rule.matchKind === "counterparty_name") {
+    return (
+      tx.counterpartyName !== null &&
+      foldForMatch(tx.counterpartyName) === rule.matchValue
+    );
+  }
+  if (rule.matchKind === "title_contains") {
+    return rule.matchValue.length >= 3 && foldForMatch(tx.title).includes(rule.matchValue);
+  }
+  return (
+    tx.counterpartyAccount !== null &&
+    normalizeIban(tx.counterpartyAccount) === rule.matchValue
+  );
+}
+
+export interface CategorizationDecision {
+  readonly category: TransactionCategory;
+  readonly source: "builtin" | "learned-rule" | "user";
+  readonly ruleId: string | null;
+  /** Shadow rules that would have matched (counted, never applied). */
+  readonly shadowRuleIds: readonly string[];
+}
+
+/**
+ * Categorise with learned rules. Precedence: statutory built-ins
+ * (zus/tax_office) > active learned rule (first match wins, caller
+ * orders by specificity) > remaining built-ins. Shadow rules are only
+ * reported so their would-be effect can be compared before activation.
+ */
+export function categorizeWithRules(
+  tx: CategorizableTransaction,
+  ownAccountIbans: readonly string[],
+  rules: readonly CategoryRule[],
+): CategorizationDecision {
+  const builtin = categorizeTransaction(tx, ownAccountIbans);
+  const shadowRuleIds = rules
+    .filter((rule) => rule.status === "shadow" && categoryRuleMatches(rule, tx))
+    .map((rule) => rule.id);
+  if (builtin === "zus" || builtin === "tax_office") {
+    return { category: builtin, source: "builtin", ruleId: null, shadowRuleIds };
+  }
+  const active = rules.find(
+    (rule) => rule.status === "active" && categoryRuleMatches(rule, tx),
+  );
+  if (active) {
+    return {
+      category: active.category,
+      source: "learned-rule",
+      ruleId: active.id,
+      shadowRuleIds,
+    };
+  }
+  return { category: builtin, source: "builtin", ruleId: null, shadowRuleIds };
+}
+
+/**
+ * Cross-source identity: the same real transaction arriving via Salt
+ * Edge, Kontomatik and a statement import must deduplicate even though
+ * each source uses a different external id and slightly different title
+ * casing/diacritics. The canonical form therefore excludes externalId.
+ * Known limit (documented): two genuinely identical transactions on the
+ * same day/account/amount/title collapse into one — the same trade-off
+ * the original statement dedupe already made.
+ */
+export function crossSourceDedupeCanonical(
+  accountKey: string,
+  tx: ParsedTransaction,
+): string {
+  return [
+    accountKey,
+    tx.bookingDate,
+    tx.amountMinor,
+    tx.currency,
+    foldForMatch(tx.title),
+    foldForMatch(tx.counterpartyName ?? ""),
+  ].join("|");
+}
+
+/* ------------------------- Consent lifecycle ------------------------- */
+
+/** PSD2 SCA renewal ceiling for AIS access (RTS as amended 2022/2360). */
+export const PSD2_SCA_MAX_DAYS = 180;
+
+export type ConsentAlertLevel = "ok" | "notice" | "warning" | "critical" | "expired" | "unknown";
+
+/**
+ * Consent-expiry alert ladder: notice at 30 days, warning at 14,
+ * critical at 3, expired once past. Unknown expiry is surfaced as such,
+ * never silently treated as valid forever.
+ */
+export function consentAlertLevel(
+  consentExpiresAt: string | null,
+  now: Date,
+): { level: ConsentAlertLevel; daysLeft: number | null } {
+  if (!consentExpiresAt) return { level: "unknown", daysLeft: null };
+  const expiresMs = Date.parse(consentExpiresAt);
+  if (!Number.isFinite(expiresMs)) return { level: "unknown", daysLeft: null };
+  const daysLeft = Math.floor((expiresMs - now.getTime()) / 86_400_000);
+  if (daysLeft < 0) return { level: "expired", daysLeft };
+  if (daysLeft <= 3) return { level: "critical", daysLeft };
+  if (daysLeft <= 14) return { level: "warning", daysLeft };
+  if (daysLeft <= 30) return { level: "notice", daysLeft };
+  return { level: "ok", daysLeft };
+}
+
+/** Foreign-currency account detection (anything but the home PLN). */
+export function isForeignCurrencyAccount(currency: string): boolean {
+  return currency.toUpperCase() !== "PLN";
+}
+
+/* --------------------- Deterministic anomalies --------------------- */
+
+export interface AnomalyTransaction {
+  readonly id: string;
+  readonly accountId: string;
+  readonly bookingDate: string;
+  readonly amountMinor: number;
+  readonly currency: string;
+  readonly counterpartyName: string | null;
+  readonly title: string;
+  readonly category: TransactionCategory;
+}
+
+export type AnomalyKind =
+  | "amount-vs-history"
+  | "new-payee"
+  | "duplicate-payment";
+
+export interface TransactionAnomaly {
+  readonly kind: AnomalyKind;
+  readonly transactionId: string;
+  readonly counterpartyName: string | null;
+  readonly amountMinor: number;
+  readonly currency: string;
+  readonly bookingDate: string;
+  readonly detail: string;
+  readonly severity: "warning" | "critical";
+}
+
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? (sorted[mid - 1] + sorted[mid]) / 2
+    : sorted[mid];
+}
+
+/**
+ * Deterministic anomaly scan over recent transactions (pure):
+ * - amount-vs-history: an outflow at least 3× the counterparty's median
+ *   outflow (min. 3 historical payments, min. 1 000 zł) — a typo'd extra
+ *   zero is the classic case;
+ * - new-payee: first-ever outflow ≥ 5 000 zł to a counterparty with no
+ *   earlier transaction in the supplied history;
+ * - duplicate-payment: same counterparty + amount + currency paid again
+ *   within 7 days (possible double payment of one invoice).
+ * The caller supplies history (older) + recent window; anomalies are
+ * reported only for the recent window.
+ */
+export function detectTransactionAnomalies(input: {
+  recent: readonly AnomalyTransaction[];
+  history: readonly AnomalyTransaction[];
+}): TransactionAnomaly[] {
+  const anomalies: TransactionAnomaly[] = [];
+  const keyOf = (tx: AnomalyTransaction) =>
+    foldForMatch(tx.counterpartyName ?? tx.title);
+  const historyByKey = new Map<string, AnomalyTransaction[]>();
+  for (const tx of input.history) {
+    const key = keyOf(tx);
+    if (!key) continue;
+    const list = historyByKey.get(key) ?? [];
+    list.push(tx);
+    historyByKey.set(key, list);
+  }
+  const seenRecent: AnomalyTransaction[] = [];
+  for (const tx of [...input.recent].sort((a, b) =>
+    a.bookingDate.localeCompare(b.bookingDate),
+  )) {
+    if (tx.amountMinor >= 0) {
+      seenRecent.push(tx);
+      continue;
+    }
+    const key = keyOf(tx);
+    const prior = [...(historyByKey.get(key) ?? []), ...seenRecent.filter((s) => keyOf(s) === key)];
+    const priorOutflows = prior.filter(
+      (p) => p.amountMinor < 0 && p.currency === tx.currency,
+    );
+    const abs = Math.abs(tx.amountMinor);
+    if (priorOutflows.length >= 3 && abs >= 100_000) {
+      const med = median(priorOutflows.map((p) => Math.abs(p.amountMinor)));
+      if (med > 0 && abs >= 3 * med) {
+        anomalies.push({
+          kind: "amount-vs-history",
+          transactionId: tx.id,
+          counterpartyName: tx.counterpartyName,
+          amountMinor: tx.amountMinor,
+          currency: tx.currency,
+          bookingDate: tx.bookingDate,
+          detail: `Kwota ${(abs / 100).toFixed(2)} ${tx.currency} to co najmniej 3× mediana wcześniejszych płatności do tego kontrahenta (${(med / 100).toFixed(2)} ${tx.currency}, ${priorOutflows.length} płatności).`,
+          severity: abs >= 5 * med ? "critical" : "warning",
+        });
+      }
+    } else if (prior.length === 0 && abs >= 500_000) {
+      anomalies.push({
+        kind: "new-payee",
+        transactionId: tx.id,
+        counterpartyName: tx.counterpartyName,
+        amountMinor: tx.amountMinor,
+        currency: tx.currency,
+        bookingDate: tx.bookingDate,
+        detail: `Pierwsza płatność do tego odbiorcy w historii rachunku: ${(abs / 100).toFixed(2)} ${tx.currency}. Zweryfikuj odbiorcę i numer rachunku (ryzyko podmiany IBAN na fakturze).`,
+        severity: "warning",
+      });
+    }
+    const duplicate = priorOutflows.find(
+      (p) =>
+        p.amountMinor === tx.amountMinor &&
+        Math.abs(Date.parse(tx.bookingDate) - Date.parse(p.bookingDate)) <=
+          7 * 86_400_000 &&
+        p.id !== tx.id,
+    );
+    if (duplicate) {
+      anomalies.push({
+        kind: "duplicate-payment",
+        transactionId: tx.id,
+        counterpartyName: tx.counterpartyName,
+        amountMinor: tx.amountMinor,
+        currency: tx.currency,
+        bookingDate: tx.bookingDate,
+        detail: `Identyczna płatność ${(abs / 100).toFixed(2)} ${tx.currency} do tego kontrahenta wystąpiła już ${duplicate.bookingDate} (w ciągu 7 dni) — możliwe podwójne opłacenie tej samej faktury.`,
+        severity: "critical",
+      });
+    }
+    seenRecent.push(tx);
+  }
+  return anomalies;
+}
+
+/**
+ * Bank-fee trend: total bank_fees outflows in the last 30 days vs the
+ * previous 30. Rising = at least +50% and at least 50 zł more, so noise
+ * on tiny fees does not alarm.
+ */
+export function bankFeeTrend(input: {
+  transactions: readonly AnomalyTransaction[];
+  asOf: string;
+}): { last30Minor: number; prior30Minor: number; rising: boolean } {
+  const asOfMs = Date.parse(input.asOf);
+  let last30 = 0;
+  let prior30 = 0;
+  for (const tx of input.transactions) {
+    if (tx.category !== "bank_fees" || tx.amountMinor >= 0) continue;
+    const ageDays = (asOfMs - Date.parse(tx.bookingDate)) / 86_400_000;
+    if (ageDays >= 0 && ageDays <= 30) last30 += Math.abs(tx.amountMinor);
+    else if (ageDays > 30 && ageDays <= 60) prior30 += Math.abs(tx.amountMinor);
+  }
+  return {
+    last30Minor: last30,
+    prior30Minor: prior30,
+    rising: prior30 > 0 && last30 >= prior30 * 1.5 && last30 - prior30 >= 5_000,
+  };
+}

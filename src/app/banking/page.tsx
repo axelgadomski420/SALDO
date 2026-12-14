@@ -18,8 +18,42 @@ interface Connection {
   providerName: string | null;
   status: string;
   consentExpiresAt: string | null;
+  consentExpiresEstimated: boolean;
+  consentAlertLevel: string;
+  consentDaysLeft: number | null;
+  syncIntervalHours: number;
+  nextSyncAt: string | null;
+  syncFailures: number;
   lastSyncAt: string | null;
   lastError: string | null;
+}
+
+interface ProviderStatus {
+  id: string;
+  label: string;
+  configured: boolean;
+  minSyncIntervalHours: number;
+}
+
+interface CategoryRule {
+  id: string;
+  matchKind: string;
+  displayValue: string;
+  category: string;
+  status: string;
+  origin: string;
+  evidenceCount: number;
+  hitCount: number;
+  shadowHitCount: number;
+  shadowAgreeCount: number;
+}
+
+interface SyncRun {
+  id: string;
+  trigger: string;
+  status: string;
+  error: string | null;
+  startedAt: string;
 }
 
 interface Account {
@@ -29,6 +63,10 @@ interface Account {
   currency: string;
   balanceMinor: number | null;
   availableBalanceMinor: number | null;
+  balanceUpdatedAt: string | null;
+  balanceSource: string | null;
+  isForeignCurrency: boolean;
+  lastTransactionAt: string | null;
 }
 
 interface Transaction {
@@ -40,6 +78,7 @@ interface Transaction {
   counterpartyAccountMasked: string | null;
   title: string;
   category: string;
+  categorySource: string;
   matchStatus: string;
 }
 
@@ -71,6 +110,7 @@ const CONNECTION_LABELS: Record<string, string> = {
   get active() { return ph("Aktywne"); },
   get expired() { return ph("Zgoda wygasła"); },
   get error() { return ph("Błąd"); },
+  get revoked() { return ph("Zgoda odwołana"); },
 };
 
 function money(minor: number | null, currency: string): string {
@@ -96,6 +136,10 @@ export default function BankingPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [providerConfigured, setProviderConfigured] = useState(false);
+  const [providers, setProviders] = useState<ProviderStatus[]>([]);
+  const [providerId, setProviderId] = useState("");
+  const [rules, setRules] = useState<CategoryRule[]>([]);
+  const [syncRuns, setSyncRuns] = useState<SyncRun[]>([]);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -109,10 +153,15 @@ export default function BankingPage() {
   const loadAll = useCallback(async (orgId: string, categoryFilter = "") => {
     if (!orgId) return;
     const query = `organizationId=${encodeURIComponent(orgId)}`;
-    const [connectionsData, accountsData, transactionsData, matchesData] =
+    const [connectionsData, rulesData, accountsData, transactionsData, matchesData] =
       await Promise.all([
-        fetchJson<{ providerConfigured: boolean; connections: Connection[] }>(
-          `/api/banking/connections?${query}`,
+        fetchJson<{
+          providerConfigured: boolean;
+          providers: ProviderStatus[];
+          connections: Connection[];
+        }>(`/api/banking/connections?${query}`),
+        fetchJson<{ rules: CategoryRule[]; syncRuns: SyncRun[] }>(
+          `/api/banking/category-rules?${query}`,
         ),
         fetchJson<{ accounts: Account[] }>(`/api/banking/accounts?${query}`),
         fetchJson<{ transactions: Transaction[] }>(
@@ -123,6 +172,9 @@ export default function BankingPage() {
         fetchJson<{ matches: Match[] }>(`/api/banking/matches?${query}`),
       ]);
     setProviderConfigured(connectionsData.providerConfigured);
+    setProviders(connectionsData.providers ?? []);
+    setRules(rulesData.rules ?? []);
+    setSyncRuns(rulesData.syncRuns ?? []);
     setConnections(connectionsData.connections);
     setAccounts(accountsData.accounts);
     setTransactions(transactionsData.transactions);
@@ -142,6 +194,7 @@ export default function BankingPage() {
         const params = new URLSearchParams(window.location.search);
         const returnOrg = params.get("organizationId");
         const state = params.get("state");
+        const redirectionId = params.get("redirectionId");
         const orgId =
           returnOrg && orgs.some((org) => org.id === returnOrg)
             ? returnOrg
@@ -156,7 +209,11 @@ export default function BankingPage() {
             }>("/api/banking/callback", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ organizationId: orgId, state }),
+              body: JSON.stringify({
+                organizationId: orgId,
+                state,
+                ...(redirectionId ? { redirectionId } : {}),
+              }),
             });
             setNotice(
               result.connection.status === "active"
@@ -202,11 +259,77 @@ export default function BankingPage() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ organizationId }),
+          body: JSON.stringify({
+            organizationId,
+            ...(providerId ? { providerId } : {}),
+          }),
         },
       );
       window.location.href = result.connectUrl;
       return ph("Przekierowanie do zgody w banku…");
+    });
+  }
+
+  async function onRevoke(connectionId: string) {
+    await run(`revoke-${connectionId}`, async () => {
+      const result = await fetchJson<{
+        providerRevoked: boolean;
+        providerError: string | null;
+      }>(`/api/banking/connections/${connectionId}/revoke`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId }),
+      });
+      return result.providerRevoked
+        ? ph("Zgoda odwołana u dostawcy i w SALDO. Synchronizacja zatrzymana.")
+        : ph("Zgoda odwołana w SALDO; u dostawcy: {0}", result.providerError ?? ph("brak potwierdzenia"));
+    });
+  }
+
+  async function onSyncInterval(connectionId: string, hours: number) {
+    await run(`interval-${connectionId}`, async () => {
+      await fetchJson(`/api/banking/connections/${connectionId}/settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, syncIntervalHours: hours }),
+      });
+      return ph("Harmonogram synchronizacji OPERATORA zaktualizowany (co {0} h).", hours);
+    });
+  }
+
+  async function onCorrectCategory(txId: string, newCategory: string) {
+    await run(`category-${txId}`, async () => {
+      const result = await fetchJson<{
+        rule: CategoryRule | null;
+      }>(`/api/banking/transactions/${txId}/category`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, category: newCategory }),
+      });
+      return result.rule
+        ? ph("Kategoria poprawiona. Jawna reguła dla tego kontrahenta jest aktywna — kolejne transakcje sklasyfikują się automatycznie. Regułę możesz wyłączyć lub usunąć poniżej.")
+        : ph("Kategoria poprawiona. Korekta zapisana jako dowód uczenia (reguła tytułowa wymaga progu dowodów i akceptacji w module Uczenie).");
+    });
+  }
+
+  async function onRuleStatus(ruleId: string, status: string) {
+    await run(`rule-${ruleId}`, async () => {
+      await fetchJson(`/api/banking/category-rules/${ruleId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, status }),
+      });
+      return ph("Status reguły kategoryzacji zaktualizowany.");
+    });
+  }
+
+  async function onRuleDelete(ruleId: string) {
+    await run(`rule-delete-${ruleId}`, async () => {
+      await fetchJson(
+        `/api/banking/category-rules/${ruleId}?organizationId=${encodeURIComponent(organizationId)}`,
+        { method: "DELETE" },
+      );
+      return ph("Reguła kategoryzacji usunięta. Wcześniejsze kategoryzacje zachowują pochodzenie.");
     });
   }
 
@@ -343,6 +466,29 @@ export default function BankingPage() {
           <p className="status-empty">
             {ph("Dostawca bankowy nie jest skonfigurowany na serwerze. Import wyciągu poniżej działa bez dostawcy.")}</p>
         )}
+        {providers.length > 0 && (
+          <label className="field" style={{ maxWidth: 420, marginBottom: 16 }}>
+            <span>{ph("Dostawca Open Banking (wybór per połączenie)")}</span>
+            <select
+              value={providerId}
+              onChange={(event) => setProviderId(event.target.value)}
+            >
+              <option value="">{ph("Domyślny skonfigurowany")}</option>
+              {providers.map((provider) => (
+                <option
+                  key={provider.id}
+                  value={provider.id}
+                  disabled={!provider.configured}
+                >
+                  {provider.label}
+                  {provider.configured
+                    ? ""
+                    : ph(" — nieskonfigurowany na serwerze")}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {connections.length === 0 ? (
           <p className="status-empty">{ph("Brak połączeń bankowych.")}</p>
         ) : (
@@ -359,11 +505,59 @@ export default function BankingPage() {
                       ? ph("· ostatnia synchronizacja {0}", new Date(connection.lastSyncAt).toLocaleString(currentPhraseLocale()))
                       : ""}
                     {connection.consentExpiresAt
-                      ? ph("· zgoda do {0}", new Date(connection.consentExpiresAt).toLocaleDateString(currentPhraseLocale()))
+                      ? ph("· zgoda do {0}", new Date(connection.consentExpiresAt).toLocaleDateString(currentPhraseLocale())) +
+                        (connection.consentExpiresEstimated
+                          ? ph(" (maksimum PSD2 180 dni, bank może skrócić)")
+                          : "")
+                      : ""}
+                    {connection.consentDaysLeft !== null &&
+                    connection.status === "active"
+                      ? ph("· pozostało {0} dni zgody", connection.consentDaysLeft)
+                      : ""}
+                    {connection.syncFailures > 0
+                      ? ph("· nieudane synchronizacje z rzędu: {0}", connection.syncFailures)
                       : ""}
                     {connection.lastError ? ` · ${connection.lastError}` : ""}
                   </span>
+                  {(connection.consentAlertLevel === "warning" ||
+                    connection.consentAlertLevel === "critical" ||
+                    connection.consentAlertLevel === "expired") && (
+                    <span className="form-error">
+                      {ph("Zgoda PSD2 wymaga odnowienia w banku (SCA właściciela rachunku) — SALDO nie może odnowić jej samodzielnie.")}
+                    </span>
+                  )}
                 </div>
+                {connection.status === "active" && (
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <label className="field">
+                      <span>{ph("Synchronizacja OPERATORA co (h)")}</span>
+                      <select
+                        value={connection.syncIntervalHours}
+                        disabled={busy !== null}
+                        onChange={(event) =>
+                          void onSyncInterval(
+                            connection.id,
+                            Number(event.target.value),
+                          )
+                        }
+                      >
+                        {[6, 12, 24, 48, 168].map((hours) => (
+                          <option key={hours} value={hours}>
+                            {hours}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      className="button"
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => void onRevoke(connection.id)}
+                    >
+                      {ph("Odwołaj zgodę")}
+                    </button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -426,9 +620,117 @@ export default function BankingPage() {
                     {money(account.availableBalanceMinor, account.currency)}
                   </p>
                 )}
+                <p className="audience">
+                  {account.isForeignCurrency
+                    ? ph("Rachunek walutowy ({0}). ", account.currency)
+                    : ""}
+                  {account.balanceUpdatedAt
+                    ? ph("Saldo z {0}, źródło: {1}.", new Date(account.balanceUpdatedAt).toLocaleString(currentPhraseLocale()), account.balanceSource ?? "—")
+                    : ph("Brak daty salda.")}
+                  {account.lastTransactionAt
+                    ? ph(" Ostatnia transakcja: {0}.", account.lastTransactionAt)
+                    : ""}
+                </p>
               </article>
             ))}
           </div>
+        )}
+      </section>
+
+      <section aria-labelledby="rules-heading">
+        <h2 id="rules-heading" className="section-title">
+          {ph("Reguły kategoryzacji (samouczenie)")}
+        </h2>
+        <p className="status-empty">
+          {ph("Reguły są jawne i usuwalne. Korekta kategorii transakcji z kontrahentem tworzy regułę aktywną; tryb shadow tylko liczy trafienia bez stosowania. Kategorie ustawowe (ZUS, urząd skarbowy) zawsze mają pierwszeństwo.")}
+        </p>
+        {rules.length === 0 ? (
+          <p className="status-empty">{ph("Brak reguł kategoryzacji.")}</p>
+        ) : (
+          <ul className="modules">
+            {rules.map((rule) => (
+              <li key={rule.id}>
+                <div>
+                  <strong>
+                    {rule.displayValue} →{" "}
+                    {CATEGORY_LABELS[rule.category] ?? rule.category}
+                  </strong>
+                  <span>
+                    {rule.matchKind === "title_contains"
+                      ? ph("wg tytułu")
+                      : rule.matchKind === "counterparty_account"
+                        ? ph("wg rachunku kontrahenta")
+                        : ph("wg kontrahenta")}
+                    {" · "}
+                    {rule.status === "active"
+                      ? ph("aktywna")
+                      : rule.status === "shadow"
+                        ? ph("shadow (tylko liczenie)")
+                        : ph("wyłączona")}
+                    {ph("· dowody: {0}, trafienia: {1}", rule.evidenceCount, rule.hitCount)}
+                    {rule.shadowHitCount > 0
+                      ? ph(", shadow: {0} trafień, {1} zgodnych", rule.shadowHitCount, rule.shadowAgreeCount)
+                      : ""}
+                  </span>
+                </div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={busy !== null || rule.status === "active"}
+                    onClick={() => void onRuleStatus(rule.id, "active")}
+                  >
+                    {ph("Aktywuj")}
+                  </button>
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={busy !== null || rule.status === "shadow"}
+                    onClick={() => void onRuleStatus(rule.id, "shadow")}
+                  >
+                    {ph("Shadow")}
+                  </button>
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={busy !== null || rule.status === "disabled"}
+                    onClick={() => void onRuleStatus(rule.id, "disabled")}
+                  >
+                    {ph("Wyłącz")}
+                  </button>
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => void onRuleDelete(rule.id)}
+                  >
+                    {ph("Usuń regułę")}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {syncRuns.length > 0 && (
+          <>
+            <h3 className="section-title">{ph("Ostatnie synchronizacje")}</h3>
+            <ul className="modules">
+              {syncRuns.slice(0, 5).map((run) => (
+                <li key={run.id}>
+                  <div>
+                    <span>
+                      {new Date(run.startedAt).toLocaleString(
+                        currentPhraseLocale(),
+                      )}{" "}
+                      · {run.trigger} ·{" "}
+                      {run.status === "ok" ? ph("udana") : ph("błąd")}
+                      {run.error ? ` · ${run.error}` : ""}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </section>
 
@@ -530,8 +832,29 @@ export default function BankingPage() {
                       : tx.matchStatus === "proposed"
                         ? ph("· propozycja dopasowania")
                         : ""}
+                    {tx.categorySource === "learned-rule"
+                      ? ph("· kategoria z reguły")
+                      : tx.categorySource === "user"
+                        ? ph("· kategoria ręczna")
+                        : ""}
                   </span>
                 </div>
+                <label className="field">
+                  <span>{ph("Popraw kategorię (uczy SALDO)")}</span>
+                  <select
+                    value={tx.category}
+                    disabled={busy !== null}
+                    onChange={(event) =>
+                      void onCorrectCategory(tx.id, event.target.value)
+                    }
+                  >
+                    {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </li>
             ))}
           </ul>

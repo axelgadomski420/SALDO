@@ -33,6 +33,7 @@ export const OPERATOR_TASK_KINDS = [
   "ecommerce-sync",
   "ecommerce-stock-sync",
   "collections-run",
+  "banking-sync",
 ] as const;
 
 export type OperatorTaskKind = (typeof OPERATOR_TASK_KINDS)[number];
@@ -66,6 +67,8 @@ export const OPERATOR_TASK_LABELS: Record<OperatorTaskKind, string> = {
     "Synchronizacja stanów magazynowych do platform sklepowych z kolejki (idempotencja, konflikty jawne)",
   "collections-run":
     "Skan wymagalnych kroków sekwencji windykacyjnych — tworzy wyłącznie operacje PCAFE przypomnień (mandat albo człowiek), sam nie wysyła e-maili",
+  "banking-sync":
+    "Synchronizacja połączeń bankowych read-only (Salt Edge/Kontomatik) wg harmonogramu i limitów PSD2; wygasła zgoda jest zgłaszana, nigdy obchodzona",
 };
 
 /** Kinds that must never run without a Stage IV mandate. */

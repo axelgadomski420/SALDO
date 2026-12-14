@@ -26,7 +26,10 @@ export type ExperienceKind =
   | "strategy_outcome"
   | "operator_outcome"
   | "learning_outcome"
-  | "pcafe_outcome";
+  | "pcafe_outcome"
+  | "category_correction"
+  | "collection_outcome"
+  | "offer_outcome";
 
 export type ExperienceOutcome = "pending" | "confirmed" | "refuted" | "partial";
 export type VerificationStatus = "unverified" | "verified";
@@ -146,6 +149,18 @@ const COMPETENCE: Record<
     { kind: "finding_outcome" },
     { kind: "forecast_outcome" },
     { kind: "strategy_outcome" },
+    { kind: "category_correction" },
+    { kind: "collection_outcome" },
+    { kind: "offer_outcome" },
+    { kind: "match_outcome" },
+    { kind: "extraction_correction" },
+  ],
+  // BANKING learns from its own findings, match decisions and the
+  // categorisation corrections that become explicit rules.
+  banking: [
+    { kind: "finding_outcome", sourceAgents: ["banking"] },
+    { kind: "match_outcome" },
+    { kind: "category_correction" },
   ],
 };
 
@@ -506,6 +521,36 @@ export function pcafeOutcomeExperience(input: {
       { kind: "pcafe-operation", id: input.operationId, label: input.action },
     ],
     reliability: 1,
+    verificationStatus: "verified",
+    version: EXPERIENCE_VERSION,
+  };
+}
+
+export function categoryCorrectionExperience(input: {
+  transactionId: string;
+  counterpartyName: string | null;
+  fromCategory: string;
+  toCategory: string;
+}): ExperienceDraft {
+  return {
+    agentId: "banking",
+    kind: "category_correction",
+    subjectKey: `category:${input.transactionId}`,
+    problem: `Kategoryzacja transakcji${input.counterpartyName ? ` kontrahenta „${input.counterpartyName}”` : ""} wymagała korekty człowieka.`,
+    assumptions: {
+      fromCategory: input.fromCategory,
+      toCategory: input.toCategory,
+    },
+    action: "Użytkownik zmienił kategorię transakcji; korekta zasila jawną regułę kategoryzacji.",
+    predicted: { category: input.fromCategory },
+    actual: { category: input.toCategory },
+    outcome: "refuted",
+    effectiveness: 0,
+    costMicroUsd: 0,
+    sourceRefs: [
+      { kind: "transaction", id: input.transactionId, label: "Transakcja bankowa" },
+    ],
+    reliability: 0.95,
     verificationStatus: "verified",
     version: EXPERIENCE_VERSION,
   };

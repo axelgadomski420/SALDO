@@ -391,3 +391,272 @@ export function weeklyLearningLines(input: {
   }
   return lines;
 }
+
+/* ------------- Feedback loops and rule proposals (Stage III+) ------------- */
+
+/**
+ * The six feedback loops SALDO learns from. Every loop is measured from
+ * real outcomes already stored in the system (human decisions, payments,
+ * conversions) — never from model opinions. Learning may propose
+ * explicit, bounded, reversible rules; a human approves; tax rules,
+ * permissions and code are never touched.
+ */
+export type LearningLoop =
+  | "categorization"
+  | "matching"
+  | "extraction"
+  | "forecast"
+  | "collections"
+  | "offers";
+
+export const LEARNING_LOOPS: readonly LearningLoop[] = [
+  "categorization",
+  "matching",
+  "extraction",
+  "forecast",
+  "collections",
+  "offers",
+];
+
+export const LEARNING_LOOP_LABELS: Record<LearningLoop, string> = {
+  categorization: "Kategoryzacja transakcji",
+  matching: "Dopasowania transakcja–faktura",
+  extraction: "Ekstrakcja dokumentów",
+  forecast: "Prognozy płynności",
+  collections: "Windykacja (skuteczność przypomnień)",
+  offers: "Oferty (konwersja)",
+};
+
+export interface LoopStats {
+  readonly loop: LearningLoop;
+  /** Decided/measured outcomes in the window. */
+  readonly sample: number;
+  /** Successes (confirmed / paid / accepted / within tolerance). */
+  readonly successes: number;
+  readonly rate: number | null;
+  /** Previous equal-length window rate, for drift. */
+  readonly priorRate: number | null;
+  readonly priorSample: number;
+  readonly deltaPp: number | null;
+  readonly drift: boolean;
+  readonly smallSample: boolean;
+  readonly note: string;
+}
+
+export function loopStats(input: {
+  loop: LearningLoop;
+  current: { sample: number; successes: number };
+  prior: { sample: number; successes: number };
+  note: string;
+}): LoopStats {
+  const rate = (s: { sample: number; successes: number }) =>
+    s.sample === 0 ? null : s.successes / s.sample;
+  const currentRate = rate(input.current);
+  const priorRate = rate(input.prior);
+  const deltaPp =
+    currentRate === null || priorRate === null
+      ? null
+      : Math.round((currentRate - priorRate) * 1000) / 10;
+  const smallSample = input.current.sample < 5 || input.prior.sample < 5;
+  return {
+    loop: input.loop,
+    sample: input.current.sample,
+    successes: input.current.successes,
+    rate: currentRate,
+    priorRate,
+    priorSample: input.prior.sample,
+    deltaPp,
+    drift: !smallSample && deltaPp !== null && deltaPp <= -20,
+    smallSample,
+    note: input.note,
+  };
+}
+
+/** Minimum repeated evidence before LEARNING may propose a rule. */
+export const RULE_PROPOSAL_EVIDENCE_THRESHOLD = 3;
+
+export interface CategoryCorrectionEvidence {
+  readonly counterpartyName: string | null;
+  readonly title: string;
+  readonly fromCategory: string;
+  readonly toCategory: string;
+  readonly createdAt: string;
+}
+
+export interface CategoryRuleProposalDraft {
+  readonly dedupeKey: string;
+  readonly matchKind: "counterparty_name" | "title_contains";
+  readonly matchValue: string;
+  readonly displayValue: string;
+  readonly category: string;
+  readonly evidenceCount: number;
+  readonly rationale: string;
+  readonly shadow: ShadowComparison;
+}
+
+export interface ShadowComparison {
+  /** Historical transactions the rule would have matched. */
+  readonly wouldMatch: number;
+  /** Of those, already in the proposed category (agreement). */
+  readonly wouldAgree: number;
+  /** Of those, in a different category (the rule would change them). */
+  readonly wouldChange: number;
+  readonly verdict: "beneficial" | "neutral" | "risky" | "insufficient-data";
+  readonly note: string;
+}
+
+/**
+ * Shadow comparison for a candidate categorisation rule over historical
+ * transactions: how many it would match, agree with, or change. A rule
+ * that would mostly override categories humans already settled is
+ * risky; one that mostly agrees with past corrections is beneficial.
+ */
+export function shadowCompareCategoryRule(input: {
+  matchValue: string;
+  matchKind: "counterparty_name" | "title_contains";
+  category: string;
+  history: readonly {
+    counterpartyName: string | null;
+    title: string;
+    category: string;
+    categorySource: string;
+  }[];
+}): ShadowComparison {
+  const fold = (text: string) =>
+    text
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/ł/g, "l")
+      .replace(/\s+/g, " ")
+      .trim();
+  let wouldMatch = 0;
+  let wouldAgree = 0;
+  let wouldChange = 0;
+  let wouldOverrideUser = 0;
+  for (const tx of input.history) {
+    const matches =
+      input.matchKind === "counterparty_name"
+        ? tx.counterpartyName !== null &&
+          fold(tx.counterpartyName) === input.matchValue
+        : fold(tx.title).includes(input.matchValue);
+    if (!matches) continue;
+    wouldMatch += 1;
+    if (tx.category === input.category) wouldAgree += 1;
+    else {
+      wouldChange += 1;
+      if (tx.categorySource === "user") wouldOverrideUser += 1;
+    }
+  }
+  const verdict: ShadowComparison["verdict"] =
+    wouldMatch < 3
+      ? "insufficient-data"
+      : wouldOverrideUser > 0
+        ? "risky"
+        : wouldAgree >= wouldChange
+          ? "beneficial"
+          : "neutral";
+  const note =
+    wouldMatch < 3
+      ? `Tryb shadow: reguła pasowałaby tylko do ${wouldMatch} historycznych transakcji — za mało, by ocenić skutek.`
+      : `Tryb shadow na historii: reguła pasowałaby do ${wouldMatch} transakcji, z czego ${wouldAgree} już ma kategorię docelową, a ${wouldChange} zmieniłaby${wouldOverrideUser > 0 ? ` (w tym ${wouldOverrideUser} ustawionych ręcznie przez człowieka — ryzyko)` : ""}.`;
+  return { wouldMatch, wouldAgree, wouldChange, verdict, note };
+}
+
+/**
+ * Propose categorisation rules from repeated human corrections: the
+ * same counterparty corrected to the same category at least
+ * RULE_PROPOSAL_EVIDENCE_THRESHOLD times, with no contradictory
+ * correction to a different category. Below the threshold, or with
+ * contradictions, no proposal is made — noise never becomes a rule.
+ */
+export function proposeCategoryRules(input: {
+  corrections: readonly CategoryCorrectionEvidence[];
+  history: readonly {
+    counterpartyName: string | null;
+    title: string;
+    category: string;
+    categorySource: string;
+  }[];
+  existingRuleKeys: ReadonlySet<string>;
+}): CategoryRuleProposalDraft[] {
+  const fold = (text: string) =>
+    text
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/ł/g, "l")
+      .replace(/\s+/g, " ")
+      .trim();
+  const groups = new Map<
+    string,
+    { display: string; byCategory: Map<string, number>; total: number }
+  >();
+  for (const correction of input.corrections) {
+    if (!correction.counterpartyName) continue;
+    const key = fold(correction.counterpartyName);
+    if (!key) continue;
+    const group = groups.get(key) ?? {
+      display: correction.counterpartyName,
+      byCategory: new Map<string, number>(),
+      total: 0,
+    };
+    group.byCategory.set(
+      correction.toCategory,
+      (group.byCategory.get(correction.toCategory) ?? 0) + 1,
+    );
+    group.total += 1;
+    groups.set(key, group);
+  }
+  const drafts: CategoryRuleProposalDraft[] = [];
+  for (const [matchValue, group] of groups) {
+    const [category, count] = [...group.byCategory.entries()].sort(
+      (a, b) => b[1] - a[1],
+    )[0];
+    if (count < RULE_PROPOSAL_EVIDENCE_THRESHOLD) continue;
+    // Contradictory corrections to another category block the proposal.
+    if (group.total - count > 0) continue;
+    const dedupeKey = `categorization:counterparty_name:${matchValue}:${category}`;
+    if (input.existingRuleKeys.has(dedupeKey)) continue;
+    drafts.push({
+      dedupeKey,
+      matchKind: "counterparty_name",
+      matchValue,
+      displayValue: group.display,
+      category,
+      evidenceCount: count,
+      rationale: `LEARNING: transakcje kontrahenta „${group.display}” zostały ręcznie przekategoryzowane do „${category}” ${count} razy (próg dowodów: ${RULE_PROPOSAL_EVIDENCE_THRESHOLD}), bez sprzecznych korekt. Propozycja jawnej reguły kategoryzacji — aktywacja dopiero po akceptacji człowieka, reguła usuwalna, kategorie ustawowe (ZUS/urząd skarbowy) nadal mają pierwszeństwo.`,
+      shadow: shadowCompareCategoryRule({
+        matchValue,
+        matchKind: "counterparty_name",
+        category,
+        history: input.history,
+      }),
+    });
+  }
+  return drafts.sort((a, b) => b.evidenceCount - a.evidenceCount);
+}
+
+/**
+ * Weekly learning report extension: loop effectiveness + drift alerts.
+ * Small samples are labelled, never dressed up as conclusions.
+ */
+export function weeklyLoopLines(loops: readonly LoopStats[]): string[] {
+  const lines: string[] = [];
+  for (const loop of loops) {
+    const label = LEARNING_LOOP_LABELS[loop.loop];
+    if (loop.sample === 0) {
+      lines.push(`Pętla „${label}”: brak zmierzonych wyników z ostatnich 30 dni.`);
+      continue;
+    }
+    const pct = loop.rate === null ? "—" : `${Math.round(loop.rate * 100)}%`;
+    const delta =
+      loop.deltaPp === null
+        ? "brak tygodnia porównawczego"
+        : `zmiana ${loop.deltaPp >= 0 ? "+" : ""}${loop.deltaPp} pp wobec poprzedniego okna`;
+    lines.push(
+      `Pętla „${label}”: skuteczność ${pct} (${loop.successes}/${loop.sample}), ${delta}${loop.smallSample ? " — mała próba, wniosek ostrożny" : ""}.${loop.drift ? " ALERT DRYFU: skuteczność spadła o co najmniej 20 pp." : ""}`,
+    );
+  }
+  return lines;
+}

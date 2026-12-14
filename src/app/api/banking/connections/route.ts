@@ -7,8 +7,10 @@ import {
   bankingProviderConfigured,
   connectionView,
   listConnections,
+  providerStatuses,
   startConsent,
 } from "@/server/banking/service";
+import { isBankingProviderId } from "@/server/banking/provider";
 
 /**
  * Bank connections (read-only AIS). GET lists connections and whether a
@@ -25,6 +27,7 @@ export async function GET(request: Request) {
   const connections = await listConnections(pool, organizationId as string);
   return NextResponse.json(await localizePayload({
     providerConfigured: bankingProviderConfigured(),
+    providers: providerStatuses(),
     connections: connections.map(connectionView),
   }));
 }
@@ -41,10 +44,16 @@ export async function POST(request: Request) {
   );
   if (!guard.ok) return guard.response;
   try {
+    if (body.providerId !== undefined && !isBankingProviderId(body.providerId)) {
+      return await jsonError(400, "Nieznany dostawca bankowy. Dostępni: saltedge, kontomatik.");
+    }
     const result = await startConsent(pool, {
       organizationId: body.organizationId as string,
       actorUserId: guard.user.id,
       returnToBase: appBaseUrl(request),
+      providerId: isBankingProviderId(body.providerId)
+        ? body.providerId
+        : null,
     });
     return NextResponse.json(await localizePayload(result), { status: 201 });
   } catch (error) {

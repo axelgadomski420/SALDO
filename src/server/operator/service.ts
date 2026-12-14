@@ -23,7 +23,9 @@ import { appendAudit } from "@/server/audit";
 import { generateBriefing } from "@/server/briefing/service";
 import { KsefSyncError, syncKsefPurchases } from "@/server/ksef/sync";
 import {
+  loadLoopStats,
   loadScorecards,
+  refreshRuleProposals,
   refreshTuningProposals,
 } from "@/server/learning/service";
 import { generateAndSaveReport } from "@/server/reports/service";
@@ -416,6 +418,7 @@ const ANALYST_AGENTS: readonly AgentId[] = [
   "ngo",
   "scout",
   "legal",
+  "banking",
 ];
 
 async function resolveActor(
@@ -629,9 +632,11 @@ async function executeTask(
       break;
     }
     case "learning-review": {
-      const [scorecards, review] = await Promise.all([
+      const [scorecards, review, ruleReview, loops] = await Promise.all([
         loadScorecards(pool, organizationId),
         refreshTuningProposals(pool, { organizationId, actorUserId }),
+        refreshRuleProposals(pool, { organizationId, actorUserId }),
+        loadLoopStats(pool, organizationId),
       ]);
       outcome = {
         result: {
@@ -639,9 +644,12 @@ async function executeTask(
           driftAgents: scorecards.filter((s) => s.drift).map((s) => s.agentId),
           proposalsProposed: review.proposed,
           proposalsCreated: review.created.length,
+          ruleProposalsProposed: ruleReview.proposed,
+          ruleProposalsCreated: ruleReview.created.length,
+          loopDrift: loops.filter((l) => l.drift).map((l) => l.loop),
         },
         verifyNote:
-          "Zweryfikowano: karty skuteczności policzone, propozycje strojenia zapisane w trybie shadow — żaden parametr nie zmienił się bez decyzji człowieka.",
+          "Zweryfikowano: karty skuteczności i pętle sprzężenia policzone, propozycje strojenia i reguł zapisane w trybie shadow z progiem dowodów — żaden parametr ani reguła nie zmieniły się bez decyzji człowieka.",
       };
       break;
     }
@@ -837,6 +845,23 @@ async function executeTask(
         verifyNote: run.enabled
           ? `Windykacja: przeskanowano ${run.scanned} należności, utworzono ${run.operationsCreated} operacji PCAFE przypomnień, pominięto ${run.skipped}, zatrzymano ${run.stopped}. Wysyłka wyłącznie mandatem albo decyzją człowieka.`
           : "Windykacja wyłączona w ustawieniach — nic nie zakolejkowano ani nie wysłano.",
+      };
+      break;
+    }
+    case "banking-sync": {
+      const { syncDueConnections } = await import(
+        "@/server/banking/service"
+      );
+      const run = await syncDueConnections(pool, {
+        organizationId,
+        actorUserId,
+      });
+      outcome = {
+        result: { ...run },
+        verifyNote:
+          run.due === 0
+            ? "Brak połączeń bankowych do synchronizacji wg harmonogramu (next_sync_at) — nic nie pobrano."
+            : `Synchronizacja banków read-only: wymagalnych ${run.due}, udanych ${run.synced}, błędów ${run.failed}, pominiętych bez konfiguracji dostawcy ${run.skippedUnconfigured}. Wygasłe zgody zgłasza agent BANKING; SALDO nie obchodzi SCA.`,
       };
       break;
     }

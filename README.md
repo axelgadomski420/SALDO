@@ -70,14 +70,20 @@ Szczegóły i runbooki: [docs/OPERATIONS.md](docs/OPERATIONS.md).
 Szczegóły i źródła:
 [docs/KSEF.md](docs/KSEF.md).
 
-Działa też bankowość w trybie odczytu: adapter Salt Edge (Open Banking
-AIS, zgoda w banku przez redirect — bez przechowywania danych logowania),
-import wyciągów MT940/CSV z Evidence ID i idempotentnym zapisem
-transakcji, kategoryzacja regułami oraz propozycje dopasowań transakcji
-do faktur potwierdzane przez użytkownika (nic nie księguje się samo).
-Bez skonfigurowanego dostawcy import wyciągów działa, a połączenie z
-bankiem uczciwie zgłasza brak konfiguracji. Szczegóły i źródła:
-[docs/BANKING.md](docs/BANKING.md). Działa też AI Router: jeden klient OpenAI-compatible dla OpenRouter,
+Działa też bankowość w trybie odczytu: adaptery Salt Edge i Kontomatik
+(Open Banking AIS, zgoda w banku przez redirect — bez przechowywania danych
+logowania; wybór dostawcy per połączenie, harmonogram synchronizacji
+OPERATORA, alerty zgody PSD2 180 dni, webhooki z weryfikacją podpisu),
+import wyciągów MT940/CSV z Evidence ID, dedupe transakcji między źródłami,
+kategoryzacja regułami uczącymi się z korekt użytkownika (jawne, usuwalne)
+oraz propozycje dopasowań transakcji do faktur potwierdzane przez
+użytkownika (nic nie księguje się samo). Agent BANKING (15. w kolektywie)
+pilnuje zgód, synchronizacji i anomalii, a LEARNING mierzy sześć pętli
+sprzężenia i proponuje reguły z progiem dowodów i shadow porównaniem —
+zawsze do akceptacji człowieka. Bez skonfigurowanego dostawcy import
+wyciągów działa, a połączenie z bankiem uczciwie zgłasza brak konfiguracji.
+Szczegóły i źródła: [docs/BANKING.md](docs/BANKING.md),
+[docs/BANKING_LEARNING.md](docs/BANKING_LEARNING.md). Działa też AI Router: jeden klient OpenAI-compatible dla OpenRouter,
 Gemini, Groq, Mistral, Cerebras i Cloudflare, dynamiczny katalog modeli
 z cenami, deterministyczny wybór najtańszego modelu, twarda polityka
 danych (poufne finansowe nigdy do modeli darmowych ani dostawców bez
@@ -170,7 +176,7 @@ zmian prawnych wyłącznie ze zweryfikowanymi źródłami — informacyjnie,
 nie jako porada prawna. Ekran /scout-legal, szczegóły w
 [docs/SCOUT_LEGAL.md](docs/SCOUT_LEGAL.md).
 
-Kadry i płace prowadzi agent HR/PAYROLL (kolektyw 14 agentów): pracownicy
+Kadry i płace prowadzi agent HR/PAYROLL (kolektyw 15 agentów z BANKING): pracownicy
 z szyfrowanym PESEL/IBAN, umowy o pracę/zlecenia/o dzieło, listy płac
 ZUS/PIT, paski, dekretacja i dane do DRA/PIT-4R/PIT-11 (bez wysyłki
 deklaracji) — ekran /payroll, szczegóły w [docs/PAYROLL.md](docs/PAYROLL.md).
@@ -372,6 +378,7 @@ npm run typecheck
 - [Digital Twin, Future i agenci](docs/DIGITAL_TWIN.md)
 - [Tax Engine](docs/TAX_ENGINE.md)
 - [Bankowość](docs/BANKING.md)
+- [Bankowość i samouczenie](docs/BANKING_LEARNING.md)
 - [AI Router](docs/AI_ROUTER.md)
 - [Autonomia: mandaty i PCAFE](docs/AUTONOMY_PCAFE.md)
 - [i18n EN i wielowalutowość](docs/I18N_CURRENCIES.md)
