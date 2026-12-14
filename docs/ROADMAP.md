@@ -419,6 +419,13 @@ w docs/I18N_CURRENCIES.md).
       (PESEL szyfrowany/maskowany), reprezentacja z KRS, CEIDG za
       tokenem, pełnomocnictwa z blokadą wygasłych, mojeID/mObywatel
       ACCESS_REQUIRES_AGREEMENT, UI `/legal` i `/identity` PL/EN
+- [x] CONTRACT INTELLIGENCE (migracja 0033, `docs/CONTRACTS.md`):
+      rejestr umów 13 typów z cyklem życia i wersjonowaniem,
+      generator z szablonów szkicowych do weryfikacji prawnika,
+      analiza ryzyk z cytatem i paragrafem, terminy wypowiedzenia
+      i płatności cykliczne do prognozy twin, agent LEGAL,
+      SignProvider AutoSignly DOCUMENTED_NOT_IMPLEMENTED (podpis
+      tylko z dowodem), UI `/contracts` PL/EN
 - [ ] Etap D integracje: AutoSignly SIGN, JustSend SMS,
       e-Deklaracje/JPK bramka, e-Doręczenia/Poczta po umowach
 - [ ] Etap E autonomia i skalowanie: staging UE, CI, pilot, DR

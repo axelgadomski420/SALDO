@@ -510,6 +510,22 @@ export async function loadLegalContext(
       [organizationId],
     ),
   ]);
+  const contracts = await pool
+    .query(
+      `select c.id, c.title, c.status,
+              c.end_date::text as end_date,
+              c.notice_deadline::text as notice_deadline,
+              count(r.id) filter (where r.level = 'high') as high_risks
+         from contracts c
+         left join contract_risks r
+           on r.contract_id = c.id and r.contract_version = c.version
+        where c.organization_id = $1
+          and c.status not in ('terminated', 'archived')
+        group by c.id
+        order by c.end_date nulls last limit 100`,
+      [organizationId],
+    )
+    .catch(() => ({ rows: [] as Record<string, unknown>[] }));
   const acts = await import("@/server/legal-identity/service")
     .then((m) => m.upcomingLegalActs(pool, organizationId))
     .catch(() => []);
@@ -522,6 +538,14 @@ export async function loadLegalContext(
       entryIntoForceDate: act.entryIntoForceDate,
       sourceName: act.sourceName, sourceUrl: act.sourceUrl,
       displayAddress: act.displayAddress,
+    })),
+    contracts: contracts.rows.map((row) => ({
+      id: row.id as string,
+      title: row.title as string,
+      status: row.status as string,
+      endDate: (row.end_date as string | null) ?? null,
+      noticeDeadline: (row.notice_deadline as string | null) ?? null,
+      highRisks: Number(row.high_risks ?? 0),
     })),
     documentFlags: documentRiskFlags(
       documents.rows.map((row) => ({

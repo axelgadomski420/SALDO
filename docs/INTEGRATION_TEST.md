@@ -86,6 +86,11 @@ podgląd, wszystko-albo-nic z Evidence ID, import częściowy, deduplikacja
 wobec bazy, faktura `imported` z zablokowaną wysyłką do KSeF, saldo
 deklarowane w twinie, aktywacja z pierwszym briefingiem, granica tenanta).
 
+CONTRACT INTELLIGENCE (umowa najmu z szablonu, ryzyko kary umownej
+z cytatem i paragrafem, termin wypowiedzenia jako zobowiązanie,
+AutoSignly DOCUMENTED_NOT_IMPLEMENTED, podpis bez dowodu 422, aneks
+jako wersja 2 ze snapshotem, granica tenanta).
+
 Skrypt: `tests/integration/e2e.mjs`. Tworzy świeże dane testowe z unikalnymi
 emailami i NIP-em przy każdym uruchomieniu i nie zawiera sekretów.
 Jedyny zewnętrzny wywołanie to publiczne API kursów NBP (bez klucza)

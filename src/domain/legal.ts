@@ -629,6 +629,15 @@ export interface LegalActFindingInput {
   readonly displayAddress: string | null;
 }
 
+export interface ContractFindingInput {
+  readonly id: string;
+  readonly title: string;
+  readonly status: string;
+  readonly endDate: string | null;
+  readonly noticeDeadline: string | null;
+  readonly highRisks: number;
+}
+
 export function legalFindings(input: {
   asOf: string;
   kind: OrganizationKind;
@@ -637,6 +646,8 @@ export function legalFindings(input: {
   documentFlags: readonly DocumentRiskFlag[];
   /** LEGAL INTELLIGENCE acts affecting this profile (never drafts). */
   acts?: readonly LegalActFindingInput[];
+  /** CONTRACT INTELLIGENCE contracts with risks and notice deadlines. */
+  contracts?: readonly ContractFindingInput[];
 }): FindingDraft[] {
   const findings: FindingDraft[] = [];
   for (const obligation of input.obligations) {
@@ -722,6 +733,45 @@ export function legalFindings(input: {
         "Sprawdź zadania alertów 90/30/7/0 dni i przepisy przejściowe przed wejściem w życie.",
       dedupeKey: `legal:act:${act.id}:${act.entryIntoForceDate}`,
     });
+  }
+
+  for (const contract of input.contracts ?? []) {
+    if (contract.status === "terminated" || contract.status === "archived") {
+      continue;
+    }
+    if (contract.highRisks > 0) {
+      findings.push({
+        agentId: "legal",
+        type: "contract-high-risk",
+        severity: "warning",
+        title: `Umowa z ryzykiem wysokim: ${contract.title}`,
+        description: `Analiza CONTRACT INTELLIGENCE wykryła ${contract.highRisks} klauzul ryzyka wysokiego z cytatami z dokumentu. ${LEGAL_DISCLAIMER}`,
+        evidence: [
+          { kind: "document", id: contract.id, label: contract.title },
+        ],
+        recommendation:
+          "Przejrzyj cytaty ryzyk na ekranie Umowy i rozważ aneks albo konsultację prawnika przed podpisaniem.",
+        dedupeKey: `legal:contract-risk:${contract.id}`,
+      });
+    }
+    if (contract.noticeDeadline) {
+      const days = diffDays(input.asOf, contract.noticeDeadline);
+      if (days >= 0 && days <= 30) {
+        findings.push({
+          agentId: "legal",
+          type: "contract-notice-deadline",
+          severity: days <= 7 ? "warning" : "info",
+          title: `Termin wypowiedzenia umowy ${contract.noticeDeadline}: ${contract.title}`,
+          description: `Ostatni dzień na wypowiedzenie umowy ${contract.title} to ${contract.noticeDeadline} (za ${days} dni)${contract.endDate ? `, umowa kończy się ${contract.endDate}` : ""}. Po tym dniu umowa może przedłużyć się automatycznie, jeżeli zawiera taką klauzulę.`,
+          evidence: [
+            { kind: "document", id: contract.id, label: contract.title },
+          ],
+          recommendation:
+            "Zdecyduj o kontynuacji albo wypowiedzeniu przed terminem i zachowaj dowód nadania oświadczenia.",
+          dedupeKey: `legal:contract-notice:${contract.id}:${contract.noticeDeadline}`,
+        });
+      }
+    }
   }
 
   for (const flag of input.documentFlags) {

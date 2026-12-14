@@ -408,6 +408,7 @@ export interface LegalAgentContext {
   readonly changes: readonly LegalChange[];
   readonly documentFlags: readonly DocumentRiskFlag[];
   readonly acts?: readonly import("./legal.ts").LegalActFindingInput[];
+  readonly contracts?: readonly import("./legal.ts").ContractFindingInput[];
 }
 
 export interface CfoReportContext {
@@ -1943,6 +1944,7 @@ export function runAgentRules(
             changes: extras.legal.changes,
             documentFlags: extras.legal.documentFlags,
             acts: extras.legal.acts,
+            contracts: extras.legal.contracts,
           })
         : [];
     case "ceo":

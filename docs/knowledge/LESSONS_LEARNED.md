@@ -30,3 +30,8 @@ Wersja: 2026-12-14.
   kontekstu z bazy, kompetencji uczenia, tematu CEO i ograniczeń
   CHECK w migracji — pominięcie jednego miejsca daje agenta, który
   istnieje w UI, ale nie działa albo nie uczy się.
+- CONTRACT INTELLIGENCE: ryzyko bez cytatu z dokumentu jest
+  twierdzeniem bez dowodu — brak klauzuli to obserwacja, a podpis
+  bez dokumentu dowodowego blokuje constraint w bazie, nie tylko UI.
+  Nowe tabele muszą wejść jednocześnie do eksportu RODO i purge;
+  LEGAL/IDENTITY pominięto w poprzednim przyroście i naprawiono tu.

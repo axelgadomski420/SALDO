@@ -14,6 +14,7 @@ import {
   type TwinInput,
 } from "@/domain/twin";
 import type { AgentExtras } from "@/domain/agents";
+import { expandRecurringObligation } from "@/domain/contracts";
 import {
   loadTaxContext,
   organizationContext,
@@ -325,6 +326,36 @@ export async function loadTwinBundle(
     ),
   }));
 
+  // Contract recurring payments (CONTRACT INTELLIGENCE) are known
+  // scheduled outflows; PLN only, foreign currency stays explicit in
+  // the contracts module instead of an invented FX conversion.
+  const contractObligations = await pool
+    .query(
+      `select o.title, o.amount_minor, o.due_date::text as due_date,
+              o.recurrence, c.end_date::text as end_date
+         from contract_obligations o
+         join contracts c on c.id = o.contract_id
+        where o.organization_id = $1 and o.status = 'open'
+          and o.kind = 'payment' and o.currency = 'PLN'
+          and o.amount_minor is not null
+          and c.status in ('signed', 'active', 'expiring')`,
+      [organizationId],
+    )
+    .catch(() => ({ rows: [] as Record<string, unknown>[] }));
+  const contractOutflows = contractObligations.rows.flatMap((row) =>
+    expandRecurringObligation(
+      {
+        dueDate: row.due_date as string,
+        amountMinor: Number(row.amount_minor),
+        recurrence: row.recurrence as "monthly" | "quarterly" | "yearly" | null,
+        title: row.title as string,
+      },
+      asOf,
+      options.forecastDays ?? 90,
+      (row.end_date as string | null) ?? null,
+    ),
+  );
+
   const forecast = forecastCashflow({
     asOf,
     days: options.forecastDays ?? 90,
@@ -341,7 +372,9 @@ export async function loadTwinBundle(
             dueDate: twin.tax.vatDueDate,
           }
         : null,
-    scheduledOutflows: (payroll?.unpaidApproved ?? []).flatMap((run) => {
+    scheduledOutflows: [
+      ...contractOutflows,
+      ...(payroll?.unpaidApproved ?? []).flatMap((run) => {
       const zusDue = taxContext?.obligations.find(
         (o) => o.kind === "zus" && o.period === run.period,
       )?.dueDate ?? run.paymentDate;
@@ -353,7 +386,8 @@ export async function loadTwinBundle(
         { date: zusDue, label: `Składki ZUS ${run.period}`, amountMinor: run.zusTotalMinor },
         { date: pitDue, label: `Zaliczka PIT płatnika ${run.period}`, amountMinor: run.pitTotalMinor },
       ];
-    }),
+      }),
+    ],
   });
 
   const accountingContext = await loadAccountingAgentContext(

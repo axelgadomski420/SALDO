@@ -1005,6 +1005,63 @@ const ORG_AREAS: readonly {
            order by created_at`,
   },
   {
+    file: "data/contracts.json",
+    sql: `select id, contract_type, title, status, counterparty_id, case_id,
+                 parent_contract_id, party_a_name, party_b_name, value_minor,
+                 currency, start_date::text as start_date,
+                 end_date::text as end_date, notice_period_days,
+                 notice_deadline::text as notice_deadline,
+                 recurring_amount_minor, recurring_period, payment_day,
+                 template_id, template_version, template_data, body,
+                 document_id, evidence_id, signed_at, signature_method,
+                 version, created_at, updated_at
+            from contracts where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/contract-versions.json",
+    sql: `select id, contract_id, version, snapshot, body, change_note,
+                 created_at
+            from contract_versions where organization_id = $1
+           order by contract_id, version`,
+  },
+  {
+    file: "data/contract-risks.json",
+    sql: `select id, contract_id, contract_version, code, level, title,
+                 quote, paragraph, recommendation, legal_basis, created_at
+            from contract_risks where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/contract-obligations.json",
+    sql: `select id, contract_id, kind, title, amount_minor, currency,
+                 due_date::text as due_date, recurrence, status, created_at
+            from contract_obligations where organization_id = $1
+           order by due_date`,
+  },
+  {
+    file: "data/legal-acts.json",
+    sql: `select id, eli, display_address, title, act_type, status_text,
+                 stage, source, source_name, source_url,
+                 announcement_date::text as announcement_date,
+                 entry_into_force_date::text as entry_into_force_date,
+                 keywords, description, transitional_notes, created_at
+            from legal_acts where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/identity-profiles.json",
+    sql: `select id, subject_kind, full_name, pesel_masked, nip, regon, krs,
+                 addresses, source, verification_method, verified_at, notes
+            from identity_profiles where organization_id = $1`,
+  },
+  {
+    file: "data/powers-of-attorney.json",
+    sql: `select id, grantor, attorney_name, scope, scope_codes,
+                 valid_from::text as valid_from,
+                 valid_to::text as valid_to, status, evidence_id, created_at
+            from powers_of_attorney where organization_id = $1
+           order by created_at`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

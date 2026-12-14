@@ -13,11 +13,13 @@ PIT i ZUS obywatela, szablony spraw, pamięć i propozycje uczenia
 (Etap B 3.0), SALDO BRAIN 21 agentów z kontraktami
 (Etap C 3.0), LEGAL INTELLIGENCE (rejestr aktów ELI, wpływ na
 profile, alerty) i IDENTITY (profil, reprezentacja KRS, CEIDG za
-tokenem, pełnomocnictwa; migracja 0032), billing Stripe, RODO
+tokenem, pełnomocnictwa; migracja 0032), CONTRACT INTELLIGENCE
+(rejestr umów, szablony szkicowe, ryzyka z cytatami, terminy;
+migracja 0033), billing Stripe, RODO
 eksport/usuwanie, API publiczne i webhooki, autonomia mandatowa PCAFE.
 
 Planowane/niepełne: API ARCHITECT,
-CONTRACT INTELLIGENCE + SIGN (adapter AutoSignly),
+SIGN adapter AutoSignly (Etap D),
 IDENTITY usługi państwowe (mojeID/mObywatel/e-dowód po umowie),
 POST OFFICE i e-Doręczenia (umowy), GRANT INTELLIGENCE
 (wyszukiwanie konkursów), płatności PIS, SMS JustSend (adapter),

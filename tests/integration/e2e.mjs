@@ -7328,6 +7328,87 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   expectStatus(r, 404, "identity tenant boundary");
   ok("granica tenanta LEGAL INTELLIGENCE i IDENTITY: obcy użytkownik dostaje 404");
 
+  // CONTRACT INTELLIGENCE (migracja 0033): najem z szablonu, ryzyko
+  // kary z cytatem, termin wypowiedzenia, aneks wersja 2, podpis z dowodem.
+  const contractStart = new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
+  const contractEnd = new Date(Date.now() + 40 * 86400_000).toISOString().slice(0, 10);
+  r = await alice.request("/api/contracts", {
+    method: "POST",
+    json: {
+      organizationId: legalOrgId, action: "create", type: "lease",
+      title: `Najem biura E2E ${runId}`,
+      partyAName: "E2E Legal Identity Sp. z o.o.",
+      partyBName: "Wynajmujący Testowy",
+      startDate: contractStart, endDate: contractEnd, noticePeriodDays: 30,
+      recurringAmountMinor: 250000, recurringPeriod: "monthly", paymentDay: 10,
+      templateData: {
+        partyA: "E2E Legal Identity Sp. z o.o., ul. Testowa 1",
+        partyB: "Wynajmujący Testowy, ul. Polna 2",
+        subject: "lokal biurowy przy ul. Polnej 2",
+        value: "2500 zł miesięcznie",
+        startDate: contractStart, endDate: contractEnd, noticeDays: "30",
+        paymentTerms: "do 10. dnia miesiąca",
+        penalty: "5000 zł za każde naruszenie",
+      },
+    },
+  });
+  expectStatus(r, 201, "contract create from lease template");
+  const contractId = r.data.contract.id;
+  assert.equal(r.data.contract.version, 1);
+  assert.ok(r.data.contract.noticeDeadline);
+  const penaltyRisk = r.data.risks.find((risk) => risk.code === "contractual-penalty");
+  assert.ok(penaltyRisk, "penalty risk detected");
+  assert.equal(penaltyRisk.level, "high");
+  assert.match(penaltyRisk.quote, /karę umowną/);
+  assert.ok(penaltyRisk.paragraph, "risk carries paragraph");
+  ok("CONTRACTS: umowa najmu z szablonu, ryzyko kary umownej z cytatem i paragrafem");
+
+  r = await alice.request(`/api/contracts?organizationId=${legalOrgId}`);
+  expectStatus(r, 200, "contracts list");
+  assert.equal(r.data.signProvider.status, "DOCUMENTED_NOT_IMPLEMENTED");
+  const noticeObligation = r.data.obligations.find(
+    (o) => o.contractId === contractId && o.kind === "notice",
+  );
+  assert.ok(noticeObligation, "notice obligation exists");
+  assert.equal(noticeObligation.dueDate, r.data.contracts.find((c) => c.id === contractId).noticeDeadline);
+  ok("CONTRACTS: termin wypowiedzenia jako zobowiązanie, AutoSignly jawnie DOCUMENTED_NOT_IMPLEMENTED");
+
+  r = await alice.request("/api/contracts", {
+    method: "POST",
+    json: { organizationId: legalOrgId, action: "transition", contractId, to: "accepted" },
+  });
+  expectStatus(r, 200, "contract accept");
+  r = await alice.request("/api/contracts", {
+    method: "POST",
+    json: { organizationId: legalOrgId, action: "transition", contractId, to: "signed" },
+  });
+  expectStatus(r, 422, "signing without evidence refused");
+  ok("CONTRACTS: podpis bez dokumentu dowodowego odrzucony 422");
+
+  r = await alice.request(`/api/contracts?organizationId=${legalOrgId}`);
+  const contractBody = r.data.contracts.find((c) => c.id === contractId).body;
+  r = await alice.request("/api/contracts", {
+    method: "POST",
+    json: {
+      organizationId: legalOrgId, action: "amend", contractId,
+      changeNote: "aneks: czynsz waloryzowany wskaźnikiem CPI",
+      body: `${contractBody}\n§ 9. Waloryzacja\nCzynsz podlega waloryzacji wskaźnikiem cen towarów i usług konsumpcyjnych.`,
+    },
+  });
+  expectStatus(r, 200, "contract amend");
+  assert.equal(r.data.contract.version, 2);
+  assert.ok(r.data.risks.some((risk) => risk.code === "indexation"));
+  r = await alice.request(`/api/contracts?organizationId=${legalOrgId}`);
+  expectStatus(r, 200, "contracts list after amend");
+  const contractVersions = r.data.versions.filter((v) => v.contractId === contractId);
+  assert.equal(contractVersions.length, 2);
+  assert.match(contractVersions[1].changeNote, /waloryzowany/);
+  ok("CONTRACTS: aneks jako wersja 2 ze snapshotem i nową analizą ryzyk");
+
+  r = await bob.request(`/api/contracts?organizationId=${legalOrgId}`);
+  expectStatus(r, 404, "contracts tenant boundary");
+  ok("granica tenanta CONTRACTS: obcy użytkownik dostaje 404");
+
   r = await alice.request(`/api/cases?organizationId=${orgId}&caseId=${caseId}`);
   expectStatus(r, 404, "case tenant boundary");
   ok("granica tenanta sprawy: inna organizacja dostaje 404");
