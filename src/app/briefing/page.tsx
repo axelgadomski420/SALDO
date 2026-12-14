@@ -1,6 +1,7 @@
 "use client";
 
 import { ph } from "@/app/i18n-client";
+import AiBadge from "@/app/AiBadge";
 import HelpLink from "@/app/HelpLink";
 
 import Link from "next/link";
@@ -219,6 +220,7 @@ export default function BriefingPage() {
               <div>
                 <h3>{ph("Podsumowanie AI (niezweryfikowane)")}</h3>
                 <p className="status-empty">{shown.content.aiSummary.text}</p>
+                <AiBadge />
               </div>
             ) : null}
             {shown.content.sections.map((section) => (

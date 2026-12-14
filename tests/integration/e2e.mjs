@@ -9053,4 +9053,152 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("FR: stowarzyszenie po zmianie podtypu — składki członkowskie ewidencjonowane");
 }
 
+  // 5i. GRANTS MONITORING + AI LIABILITY: nabór (fixture/manual) ->
+  // dopasowanie -> komplet z brakami -> uzupełnienie -> pakiet ZIP ->
+  // status złożenia ręcznego. SALDO nie udaje wysyłki do grantodawcy.
+  {
+    const grantNip = randomNip();
+    r = await alice.request("/api/organizations", {
+      method: "POST",
+      json: {
+        kind: "ngo",
+        legalName: `E2E Fundacja Grantowa ${runId}`,
+        nip: grantNip,
+        taxRegime: "full-accounting",
+      },
+    });
+    expectStatus(r, 201, "create grants NGO organization");
+    const grantOrgId = r.data.organization.id;
+    await activateBillingIfFake(alice, grantOrgId);
+    const gQ = `organizationId=${grantOrgId}`;
+    ok("GRANTS: organizacja NGO do monitoringu dotacji utworzona");
+
+    r = await alice.request(`/api/grants/sources?${gQ}`);
+    expectStatus(r, 200, "grant sources directory");
+    assert.ok(r.data.sources.length >= 6, "source directory present");
+    assert.ok(
+      r.data.sources.every((s2) => s2.channel !== "portal" || s2.feedUrl === null),
+      "portal sources honestly have no feed",
+    );
+    ok("GRANTS: katalog źródeł — portale bez udawanych feedów RSS");
+
+    if (process.env.SALDO_E2E_GRANT_FIXTURE === "1") {
+      r = await alice.request(`/api/grants/sources?${gQ}`, { method: "POST" });
+      expectStatus(r, 200, "refresh grant fixture feed");
+      r = await alice.request(`/api/grants/sources?${gQ}`);
+      const candidate = r.data.candidates.find((c) => c.status === "new");
+      assert.ok(candidate, "fixture candidate present");
+      // Promocja bez terminu = 422 (SALDO nie zgaduje terminów z feeda).
+      r = await alice.request(`/api/grants/candidates?${gQ}`, {
+        method: "POST",
+        json: { candidateId: candidate.id, action: "promote", grantor: "NIW-CRSO" },
+      });
+      expectStatus(r, 422, "promotion without deadline blocked");
+      r = await alice.request(`/api/grants/candidates?${gQ}`, {
+        method: "POST",
+        json: {
+          candidateId: candidate.id,
+          action: "promote",
+          grantor: "NIW-CRSO",
+          deadline: isoDay(45),
+          regulationUrl: candidate.link,
+          targetGroups: ["ngo"],
+        },
+      });
+      expectStatus(r, 201, "promote fixture candidate with regulation deadline");
+      ok("GRANTS: kandydatura z feeda promowana dopiero z terminem z regulaminu");
+    }
+
+    // Nabór ręczny z regulaminem (istniejąca droga) + pola monitoringu.
+    r = await alice.request(`/api/ngo/calls?${gQ}`, {
+      method: "POST",
+      json: {
+        title: `E2E Konkurs grantowy ${runId}`,
+        grantor: "NIW-CRSO",
+        deadline: isoDay(10),
+        regulationUrl: "https://niw.gov.pl/regulamin-e2e",
+        maxAmountMinor: 5000000,
+      },
+    });
+    expectStatus(r, 201, "manual grant call with regulation");
+    const grantCallId = r.data.call.id;
+    ok("GRANTS: nabór ręczny z regulaminem dodany");
+
+    r = await alice.request(`/api/grants/preferences?${gQ}`, {
+      method: "PUT",
+      json: { region: "mazowieckie", industries: ["edukacja"] },
+    });
+    expectStatus(r, 200, "save grant preferences");
+    r = await alice.request(`/api/grants/matches?${gQ}`, { method: "POST" });
+    expectStatus(r, 200, "recompute grant matches");
+    assert.ok(r.data.matched >= 1, "at least one call matched");
+    r = await alice.request(`/api/grants/matches?${gQ}`);
+    const matchedCall = r.data.calls.find((c) => c.id === grantCallId);
+    assert.ok(matchedCall.score !== null && matchedCall.score >= 50, "deterministic score with reasons");
+    assert.ok(Array.isArray(matchedCall.reasons) && matchedCall.reasons.length >= 3, "match reasons present");
+    ok("GRANTS: dopasowanie deterministyczne z uzasadnieniem i alertem terminu");
+
+    r = await alice.request(`/api/grants/applications?${gQ}`, {
+      method: "POST",
+      json: { callId: grantCallId, requestedMinor: 4000000 },
+    });
+    expectStatus(r, 201, "create application package");
+    const appId = r.data.applicationId;
+    r = await alice.request(`/api/grants/applications?${gQ}`);
+    let app = r.data.applications.find((a) => a.id === appId);
+    assert.equal(app.completeness.ready, false, "package starts incomplete");
+    assert.ok(app.completeness.missingRequired.length > 0, "missing items listed");
+    ok("GRANTS: komplet wniosku z checklistą — braki blokują gotowość");
+
+    r = await alice.request(`/api/grants/applications/${appId}?${gQ}`, {
+      method: "POST",
+      json: { action: "ready" },
+    });
+    expectStatus(r, 422, "ready blocked while required items missing");
+    ok("GRANTS: status gotowy zablokowany przy brakach");
+
+    for (const item of app.items.filter((i) => i.required)) {
+      r = await alice.request(`/api/grants/applications/${appId}?${gQ}`, {
+        method: "PATCH",
+        json: { itemId: item.id, present: true },
+      });
+      expectStatus(r, 200, "mark checklist item present");
+    }
+    r = await alice.request(`/api/grants/applications/${appId}?${gQ}`, {
+      method: "POST",
+      json: { action: "ready" },
+    });
+    expectStatus(r, 200, "ready after completing checklist");
+    ok("GRANTS: komplet uzupełniony — status gotowy odblokowany");
+
+    const pkg = await alice.request(`/api/grants/applications/${appId}/package?${gQ}`);
+    assert.ok(pkg.text.includes("manifest.json"), "package ZIP contains manifest");
+    assert.ok(pkg.text.includes("pismo-przewodnie.txt"), "package ZIP contains cover letter");
+    ok("GRANTS: pakiet ZIP z manifestem i pismem przewodnim pobrany");
+
+    r = await alice.request(`/api/grants/applications/${appId}?${gQ}`, {
+      method: "POST",
+      json: { action: "submit-manual", note: "bez potwierdzenia" },
+    });
+    expectStatus(r, 422, "manual submission requires explicit human confirmation");
+    r = await alice.request(`/api/grants/applications/${appId}?${gQ}`, {
+      method: "POST",
+      json: { action: "submit-manual", confirm: true, note: "Złożono w systemie grantodawcy (SOD NIW)." },
+    });
+    expectStatus(r, 200, "manual submission marked after confirmation");
+    r = await alice.request(`/api/grants/applications?${gQ}`);
+    app = r.data.applications.find((a) => a.id === appId);
+    assert.equal(app.status, "submitted_manual", "honest manual submission status");
+    ok("GRANTS: status 'submitted_manual' — bez udawanej wysyłki integracyjnej");
+
+  // AI LIABILITY: regulamin zawiera klauzule AI, a stopka aplikacji
+  // niesie informację o odpowiedzialności (sprawdzane w testach
+  // jednostkowych ai-disclosure; tu: dokument prawny przez API).
+  r = await alice.request("/legal/regulamin");
+  expectStatus(r, 200, "terms page renders");
+  assert.match(r.text, /PCAFE/, "terms mention PCAFE trail");
+  assert.match(r.text, /niezweryfikowany/, "terms carry the AI verification duty");
+  ok("AI: klauzule odpowiedzialności AI obecne w regulaminie");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

@@ -534,6 +534,28 @@ w docs/I18N_CURRENCIES.md).
       w panelu admina), skaner demo/test w testach, wykrywanie
       oszczędności subskrypcji w budżecie domowym, „Co nowego”
       w centrum pomocy (instrukcja 1.2)
+- [x] Uzupełnienie braków kodowych z audytu produkcyjnego
+      (2026-12-14, migracja 0047, `docs/OPERATIONS_MODULES.md`,
+      `docs/TAX_RULES_2027.md`): F-03 rezerwacje budżetu AI,
+      F-05 egzekwowanie timeoutów/retry kontraktów agentów,
+      F-11C twardy limit ulgi na jedno dziecko (art. 27f),
+      F-15 ogłoszone parametry 2027 (reszta jawnie bez reguł),
+      SEC-06 skan AV uploadów z kwarantanną, F-18 reaper zadań,
+      job retencji z dry-run w panelu admina, rejestr naruszeń
+      RODO 72 h, month-close one-click, tygodniowy raport wartości,
+      aktywacja per profil, CSP nonce; XSD — decyzja z powodem,
+      RLS — krok przygotowawczy (SET LOCAL app.organization_id)
+- [x] Klauzule AI i monitoring grantów (2026-12-14, migracja 0049,
+      `docs/LIABILITY_AI.md`, `docs/GRANTS_MONITORING.md`):
+      oznaczenia „AI · niezweryfikowane” przy wynikach AI, stopka
+      globalna i stopki generowanych dokumentów, klauzule AI
+      w regulaminie pkt 6 (szkice dla prawnika, z granicami ochrony);
+      monitoring dotacji/grantów/konkursów: rejestr prawdziwych
+      źródeł (portale bez udawanych feedów, RSS operatora),
+      kandydatury promowane przez człowieka z terminem z regulaminu,
+      deterministyczne dopasowanie z alertami, komplety wniosków
+      z blokującą checklistą, pakiet ZIP z manifestem, złożenie
+      wyłącznie ręczne z potwierdzeniem człowieka
 - [x] TEST-01 testy serwisów (2026-12-14, `docs/TEST_COVERAGE.md`):
       tests/services-db.test.ts — 19 testów integracyjnych wywołujących
       serwisy DB bezpośrednio na prawdziwej bazie (household, projects,

@@ -1,5 +1,6 @@
 "use client";
 
+import GrantMonitor from "@/app/ngo/GrantMonitor";
 import HelpLink from "@/app/HelpLink";
 import { ph } from "@/app/i18n-client";
 
@@ -304,6 +305,8 @@ export default function NgoPage() {
           </select>
         </label>
       ) : null}
+
+      {organizationId ? <GrantMonitor organizationId={organizationId} /> : null}
 
       {selectedOrg && selectedOrg.kind !== "ngo" ? (
         <section className="panel">

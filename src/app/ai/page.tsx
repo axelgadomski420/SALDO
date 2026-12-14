@@ -1,5 +1,6 @@
 "use client";
 
+import AiBadge from "@/app/AiBadge";
 import { ph, currentPhraseLocale } from "@/app/i18n-client";
 
 import Link from "next/link";
@@ -428,6 +429,7 @@ export default function AiPage() {
                 </p>
                 <p>{result.content}</p>
                 <p>{result.warning}</p>
+                <AiBadge />
               </div>
             ) : null}
           </section>

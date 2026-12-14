@@ -26,6 +26,8 @@ Aktualny rejestr podprocesorów jest dostępny w ustawieniach prywatności (/set
 
 Dane poufne finansowe nie trafiają do dostawców AI bez zatwierdzonej umowy powierzenia i polityki danych; domyślnie żaden dostawca AI nie jest zatwierdzony dla takich danych.
 
+Dostawcy AI otrzymują wyłącznie dane niezbędne do zadania, zgodnie z polityką modelu zatwierdzoną przez operatora; zapytania i odpowiedzi AI nie zawierają sekretów ani danych uwierzytelniających, a dziennik użycia AI nie przechowuje treści zapytań. Wyniki AI są oznaczone jako niezweryfikowane i nie są podstawą automatycznych operacji finansowych bez akceptacji człowieka (PCAFE).
+
 Faktury trafiają do Krajowego Systemu e-Faktur na podstawie przepisów prawa.
 
 ## 4. Retencja i usuwanie

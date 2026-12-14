@@ -102,3 +102,16 @@ skan AV uploadów, retencja z jobem i panelem admina, rejestr
 naruszeń RODO 72 h, month-close, raport tygodniowy, aktywacja
 per profil; parametry podatkowe 2027 częściowo (ogłoszone),
 F-11C twardy limit ulgi na dziecko.
+
+Klauzule AI i monitoring grantów (migracja 0049, 2026-12-14):
+oznaczenia AI (AiBadge przy wynikach, stopka globalna, stopki
+dokumentów z appendDocumentFooter, klauzule regulaminu pkt 6 —
+szkice dla prawnika; docs/LIABILITY_AI.md z granicami ochrony
+i rekomendacją OC/prawnika) oraz GRANTS MONITORING: rejestr źródeł
+(portale bez udawanych feedów; RSS operatora SALDO_GRANT_FEEDS),
+kandydatury z feedów promowane przez człowieka z terminem
+z regulaminu, deterministyczne dopasowanie z alertami,
+komplety wniosków z blokującą checklistą, pakiet ZIP z manifestem,
+złożenie wyłącznie ręczne z potwierdzeniem (docs/GRANTS_MONITORING.md).
+GRANT INTELLIGENCE z listy braków: wyszukiwanie konkursów wdrożone
+w zakresie uczciwych kanałów — bez scrapingu portali.

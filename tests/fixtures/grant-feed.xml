@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fixture RSS dla testów monitoringu dotacji (dane testowe, nie prawdziwy nabór). -->
+<rss version="2.0">
+  <channel>
+    <title>Fixture — nabory testowe</title>
+    <link>https://niw.gov.pl</link>
+    <description>Kanał testowy SALDO e2e</description>
+    <item>
+      <title>E2E Fixture: Konkurs grantowy dla NGO</title>
+      <link>https://niw.gov.pl/e2e-fixture-konkurs</link>
+      <pubDate>Mon, 14 Dec 2026 10:00:00 GMT</pubDate>
+      <description>Testowa kandydatura naboru używana wyłącznie w testach integracyjnych SALDO.</description>
+    </item>
+  </channel>
+</rss>

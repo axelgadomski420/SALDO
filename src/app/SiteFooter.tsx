@@ -28,6 +28,10 @@ export default function SiteFooter() {
       <p className="status-empty">
         {ph("SALDO — dokumenty prawne w aplikacji są szkicami do weryfikacji prawnika.")}
       </p>
+      <p className="status-empty">
+        {ph("Wyniki AI w SALDO mają charakter wyłącznie informacyjny i nie są poradą podatkową, prawną ani księgową. AI może popełniać błędy; dane finansowe trafiają do dostawców AI wyłącznie według zatwierdzonych polityk przetwarzania. Wyniki weryfikujesz przed działaniem — operacje wymagające akceptacji nigdy nie są wykonywane przez AI bez decyzji człowieka (ślad akceptacji: PCAFE).")}{" "}
+        <Link href="/legal/regulamin">{ph("Klauzule AI w regulaminie")}</Link>
+      </p>
     </footer>
   );
 }

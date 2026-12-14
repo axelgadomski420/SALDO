@@ -531,6 +531,15 @@ h1, h2, h3, p, li, td, th { overflow-wrap: break-word; }
 .cookie-banner-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .cookie-categories { border: 1px solid var(--control-border); border-radius: 12px; padding: 12px 16px; margin: 12px 0; }
 .cookie-categories legend { padding: 0 6px; font-weight: 600; }
+.ai-disclosure {
+  border: 1px solid var(--border, #d4d4d8);
+  border-left: 4px solid var(--accent, #0a6e61);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  margin: 12px 0;
+}
 .site-footer {
   max-width: 1120px;
   margin: 0 auto;

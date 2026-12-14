@@ -1,6 +1,7 @@
 "use client";
 
 import { ph } from "@/app/i18n-client";
+import AiBadge from "@/app/AiBadge";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -305,6 +306,7 @@ export default function AgentsPage() {
                   {finding.aiExplanation ? (
                     <span>
                       {ph("Wyjaśnienie AI (niezweryfikowane):")}{" "}{finding.aiExplanation}
+                      <AiBadge />
                     </span>
                   ) : null}
                   <span>

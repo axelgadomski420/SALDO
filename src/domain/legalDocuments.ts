@@ -73,6 +73,19 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
           "Prawo właściwe: polskie. Sąd właściwy: [MIEJSCOWOŚĆ — prawnik].",
         ],
       },
+      {
+        heading: "6. Wyniki AI, weryfikacja i odpowiedzialność za AI",
+        body: [
+          "Wyniki generowane przez modele AI (podsumowania, wyjaśnienia, propozycje, szkice pism) mają charakter wyłącznie informacyjny i pomocniczy. Nie stanowią porady podatkowej, prawnej, księgowej ani doradztwa inwestycyjnego w rozumieniu przepisów prawa.",
+          "Model AI może popełniać błędy, pomijać istotne okoliczności albo opierać się na nieaktualnych danych. Każdy wynik AI jest oznaczony w aplikacji jako niezweryfikowany; Klient ma obowiązek zweryfikować wynik przed podjęciem na jego podstawie decyzji finansowej, podatkowej lub prawnej.",
+          "Obliczenia finansowe i podatkowe w SALDO wykonuje deterministyczny silnik reguł ze źródłami prawnymi, a nie model językowy. Wyniki silnika są szacunkami opartymi o dane Klienta; Klient weryfikuje deklaracje przed złożeniem do organu.",
+          "Operacje finansowe wymagające akceptacji nie są wykonywane na podstawie samego wyniku AI: wymagają decyzji człowieka zapisanej w protokole PCAFE (kto, kiedy, na podstawie jakich dowodów). SALDO nie odpowiada za decyzje podjęte przez Klienta z pominięciem wymaganej akceptacji albo wbrew oznaczeniu wyniku jako niezweryfikowanego.",
+          "Dane Klienta trafiają do dostawców AI wyłącznie w zakresie zatwierdzonych polityk przetwarzania (DPA) i reguł poufności SALDO; dane finansowe o wysokiej poufności nie są wysyłane do modeli darmowych ani dostawców bez zatwierdzonej polityki. Lista podprocesorów AI jest częścią polityki prywatności.",
+          "Odpowiedzialność SALDO za wyniki AI jest ograniczona w granicach dozwolonych prawem. Ograniczenie nie dotyczy szkód wyrządzonych umyślnie ani odpowiedzialności, której nie można wyłączyć lub ograniczyć na mocy bezwzględnie obowiązujących przepisów; wobec konsumentów postanowienia mniej korzystne niż przepisy prawa nie wiążą konsumenta.",
+          "Błąd w wyniku AI można zgłosić przez procedurę reklamacyjną z pkt 5; zgłoszenie powinno wskazywać wynik, datę i opis błędu. SALDO analizuje zgłoszenia i poprawia reguły oraz oznaczenia w ramach procesu ciągłego uczenia z nadzorem człowieka.",
+          "[PRAWNIK: zweryfikować klauzule AI względem ustawy o świadczeniu usług drogą elektroniczną, przepisów konsumenckich i AI Act.]",
+        ],
+      },
     ],
   },
   {
@@ -103,6 +116,7 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
         body: [
           "Aktualny rejestr podprocesorów jest dostępny w ustawieniach prywatności (/settings/privacy) z kategorią, celem, krajem i statusem DPA. Zmiana podprocesora jest komunikowana z wyprzedzeniem [TERMIN].",
           "Dane poufne finansowe nie trafiają do dostawców AI bez zatwierdzonej umowy powierzenia i polityki danych; domyślnie żaden dostawca AI nie jest zatwierdzony dla takich danych.",
+          "Dostawcy AI otrzymują wyłącznie dane niezbędne do zadania, zgodnie z polityką modelu zatwierdzoną przez operatora; zapytania i odpowiedzi AI nie zawierają sekretów ani danych uwierzytelniających, a dziennik użycia AI nie przechowuje treści zapytań. Wyniki AI są oznaczone jako niezweryfikowane i nie są podstawą automatycznych operacji finansowych bez akceptacji człowieka (PCAFE).",
           "Faktury trafiają do Krajowego Systemu e-Faktur na podstawie przepisów prawa.",
         ],
       },
