@@ -6,15 +6,16 @@ import { planById, type Plan, type PlanId } from "./pricing.ts";
  * Billing domain (P0-8): fixed PRO pricing, subscription access states,
  * trial/grace evaluation and Stripe webhook signature verification.
  *
- * Pricing is net and immutable here: JDG PRO 159 zł, SPÓŁKA PRO 699 zł,
- * NGO PRO 499 zł monthly. VAT is added on top (Stripe Tax, tax_behavior
- * exclusive); the Polish standard rate is used only to display an
- * indicative gross amount — the binding amounts come from the Stripe
- * invoice, because the applicable rate depends on the customer's tax
- * situation (e.g. EU reverse charge), which Stripe Tax determines.
+ * Pricing (owner decision 2026-12-14): osoba prywatna 149 zł BRUTTO,
+ * spółka z o.o. 499 zł BRUTTO monthly — charged tax-inclusive via
+ * Stripe Tax. JDG PRO 159 zł netto and NGO PRO 499 zł netto keep their
+ * previous basis pending an owner decision (tax-exclusive). The Polish
+ * standard 23% rate splits net/VAT for display; binding amounts come
+ * from the Stripe invoice.
  */
 
 export const PLAN_KIND_BY_ORGANIZATION: Record<OrganizationKind, PlanId> = {
+  personal: "personal-pro",
   jdg: "jdg-pro",
   company: "spolka-pro",
   ngo: "ngo-pro",
@@ -35,6 +36,15 @@ export function vatMinorForNet(netMinor: number, ratePercent = PL_VAT_RATE_PERCE
 
 export function grossMinorForNet(netMinor: number, ratePercent = PL_VAT_RATE_PERCENT): number {
   return netMinor + vatMinorForNet(netMinor, ratePercent);
+}
+
+/** Net inside a gross amount; VAT is the remainder, exact in grosze. */
+export function netMinorForGross(grossMinor: number, ratePercent = PL_VAT_RATE_PERCENT): number {
+  return Math.round((grossMinor * 100) / (100 + ratePercent));
+}
+
+export function vatMinorForGross(grossMinor: number, ratePercent = PL_VAT_RATE_PERCENT): number {
+  return grossMinor - netMinorForGross(grossMinor, ratePercent);
 }
 
 export type SubscriptionStatus =

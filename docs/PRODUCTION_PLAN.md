@@ -2,7 +2,7 @@
 
 Data audytu: 2026-12-12. Podstawa: kod i dokumentacja repozytorium na
 commicie `22a5b3d` (235 plików na GitHubie), nie deklaracje. Cennik PRO
-bez zmian: JDG 159 zł, SPÓŁKA 699 zł, NGO 499 zł netto miesięcznie.
+aktualny cennik: osoba prywatna 149 zł brutto, spółka z o.o. 499 zł brutto, JDG 159 zł netto, NGO 499 zł netto miesięcznie (decyzja 2026-12-14; dokument historyczny planu produkcyjnego).
 
 Wniosek w jednym zdaniu: **SALDO ma kompletny, przetestowany fundament
 produktowy (Etapy I–III), ale nie ma jeszcze warstwy operacyjnej

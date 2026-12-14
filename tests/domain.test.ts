@@ -10,16 +10,25 @@ import { PLANS, planById } from "../src/domain/pricing.ts";
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
-test("pricing is exactly the fixed PRO price list", () => {
+test("pricing is exactly the owner price list 2026-12-14", () => {
   assert.deepEqual(
-    PLANS.map((p) => [p.name, p.monthlyNet.minor, p.monthlyNet.currency]),
+    PLANS.map((p) => [
+      p.name,
+      p.priceBasis,
+      p.monthlyPrice.minor,
+      p.monthlyNet.minor,
+      p.monthlyVat.minor,
+      p.monthlyGross.minor,
+    ]),
     [
-      ["SALDO JDG PRO", 15900, "PLN"],
-      ["SALDO SPÓŁKA PRO", 69900, "PLN"],
-      ["SALDO NGO PRO", 49900, "PLN"],
+      ["SALDO PRO — osoba prywatna", "gross", 14900, 12114, 2786, 14900],
+      ["SALDO JDG PRO", "net", 15900, 15900, 3657, 19557],
+      ["SALDO PRO — spółka z o.o.", "gross", 49900, 40569, 9331, 49900],
+      ["SALDO NGO PRO", "net", 49900, 49900, 11477, 61377],
     ],
   );
-  assert.equal(planById("jdg-pro").monthlyNet.minor, 15900);
+  assert.equal(planById("personal-pro").monthlyGross.minor, 14900);
+  assert.equal(planById("spolka-pro").monthlyGross.minor, 49900);
 });
 
 test("money rejects floats and currency mixing", () => {

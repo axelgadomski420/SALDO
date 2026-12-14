@@ -6,32 +6,54 @@ płatności i bramkowanie zapisu. Brak kluczy Stripe to jawny status
 nieskonfigurowania (503 przy próbie checkoutu, komunikat w UI) — SALDO
 nigdy nie udaje płatności.
 
-## Cennik (nienaruszalny bez decyzji właściciela)
+## Cennik (decyzja właściciela 2026-12-14)
 
-Ceny netto miesięcznie, w groszach w kodzie (`src/domain/pricing.ts`):
+Ceny w groszach w kodzie (`src/domain/pricing.ts`, wersja cennika
+`2026-12-14`). Prezentacja dla klienta jest brutto tam, gdzie decyzja
+ustaliła cenę brutto; rozliczenie netto/VAT/brutto jest jawne:
 
-| Plan | Rodzaj organizacji | Netto | VAT 23% | Brutto (PL) |
-| --- | --- | ---: | ---: | ---: |
-| SALDO JDG PRO | `jdg` | 159,00 zł | 36,57 zł | 195,57 zł |
-| SALDO SPÓŁKA PRO | `company` | 699,00 zł | 160,77 zł | 859,77 zł |
-| SALDO NGO PRO | `ngo` | 499,00 zł | 114,77 zł | 613,77 zł |
+| Plan | Konto | Podstawa | Netto | VAT 23% | Brutto |
+| --- | --- | --- | ---: | ---: | ---: |
+| SALDO PRO — osoba prywatna | `personal` | **brutto** | 121,14 zł | 27,86 zł | **149,00 zł** |
+| SALDO PRO — spółka z o.o. | `company` | **brutto** | 405,69 zł | 93,31 zł | **499,00 zł** |
+| SALDO JDG PRO | `jdg` | netto (decyzja do potwierdzenia) | 159,00 zł | 36,57 zł | 195,57 zł |
+| SALDO NGO PRO | `ngo` | netto (decyzja do potwierdzenia) | 499,00 zł | 114,77 zł | 613,77 zł |
 
-Plan wynika z rodzaju organizacji; zmiana na plan innego rodzaju jest
-odrzucana (400). VAT jest doliczany na wierzch ceny netto
-(`tax_behavior=exclusive`) przez Stripe Tax (`automatic_tax`), więc
-wiążąca kwota VAT pochodzi z faktury Stripe i zależy od sytuacji
-podatkowej klienta (np. odwrotne obciążenie w UE). Kwoty brutto w UI
-przy stawce 23% są poglądowe dla Polski. Wyłączenie Stripe Tax
+Plan wynika z rodzaju konta; zmiana na plan innego rodzaju jest
+odrzucana. Plany brutto są obciążane kwotą brutto z
+`tax_behavior=inclusive` — Stripe Tax dzieli netto/VAT wewnątrz ceny
+brutto. Plany netto zachowują `tax_behavior=exclusive` (VAT na wierzch).
+Wiążąca kwota VAT pochodzi z faktury Stripe i zależy od sytuacji
+podatkowej klienta (np. odwrotne obciążenie w UE); podział 23% powyżej
+jest polską stawką standardową. Wyłączenie Stripe Tax
 (`STRIPE_AUTOMATIC_TAX=false`) jest możliwe technicznie, ale wtedy VAT
 nie jest naliczany — nie używać w produkcji bez decyzji podatkowej.
 
-Cena w Checkout pochodzi z `price_data` budowanego z cennika w kodzie,
-więc nie da się jej rozjechać z cennikiem w panelu Stripe. Opcjonalnie
-można wskazać gotowe ceny Stripe (`STRIPE_PRICE_JDG_PRO`,
+Cena w Checkout pochodzi z `price_data` budowanego z cennika w kodzie
+(`stripePriceForPlan`), więc nie da się jej rozjechać z cennikiem w
+panelu Stripe. Opcjonalnie można wskazać gotowe ceny Stripe
+(`STRIPE_PRICE_PERSONAL_PRO`, `STRIPE_PRICE_JDG_PRO`,
 `STRIPE_PRICE_SPOLKA_PRO`, `STRIPE_PRICE_NGO_PRO`); przed użyciem kod
-weryfikuje je przez `GET /v1/prices/:id` (kwota, waluta PLN, okres
-miesięczny, brak `tax_behavior=inclusive`) i odmawia checkoutu przy
-niezgodności z cennikiem.
+weryfikuje je przez `GET /v1/prices/:id` (kwota wg podstawy planu,
+waluta PLN, okres miesięczny, zgodny `tax_behavior`) i odmawia
+checkoutu przy niezgodności z cennikiem.
+
+### Migracja cen
+
+Historyczne płatności i aktywne subskrypcje nie są zmieniane cicho:
+`subscriptions` przechowuje snapshot ceny (`price_net_minor`,
+`price_gross_minor`, `price_basis`, `price_version`, `stripe_price_id`),
+a webhooki Stripe aktualizują snapshot wyłącznie kwotą zgłoszoną przez
+Stripe dla pozycji subskrypcji — nigdy bieżącym cennikiem z kodu.
+Przejście aktywnego klienta na nowy cennik wymaga jawnego procesu:
+1. nowa cena Stripe (Price) dla planu,
+2. poinformowanie klienta i zgoda/wymóg prawny zmiany ceny,
+3. zmiana pozycji subskrypcji w Stripe (proration wg decyzji),
+4. webhook zapisze nowy snapshot z ceną zgłoszoną przez Stripe.
+Do tego czasu klient płaci cenę ze swojego snapshotu. Trial, okres
+łaski, kupony/rabaty Stripe i odnowienia działają bez zmian mechaniki;
+rabat procentowy liczony jest od ceny pozycji subskrypcji, więc dla
+planów brutto obniża kwotę brutto.
 
 ## Przepływ
 

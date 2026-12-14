@@ -47,9 +47,13 @@ export function defaultTaxSettings(
 ): TaxSettings {
   return {
     incomeTaxForm:
-      kind !== "jdg" ? "cit" : taxRegime === "ryczalt" ? "ryczalt" : "pit-scale",
+      kind === "personal" || kind === "jdg"
+        ? taxRegime === "ryczalt"
+          ? "ryczalt"
+          : "pit-scale"
+        : "cit",
     ryczaltRateBps: null,
-    vatPayer: true,
+    vatPayer: kind !== "personal",
     vatPeriod: "monthly",
     incomeTaxPeriod: "monthly",
     citSmallTaxpayer: false,

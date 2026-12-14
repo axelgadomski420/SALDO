@@ -180,8 +180,15 @@ export function validateTaxSettings(
   if (context.kind === "jdg" && incomeTaxForm === "cit") {
     errors.incomeTaxForm = "JDG nie rozlicza CIT — wybierz skalę, podatek liniowy albo ryczałt.";
   }
-  if (context.kind !== "jdg" && incomeTaxForm !== "cit") {
+  if (
+    context.kind !== "jdg" &&
+    context.kind !== "personal" &&
+    incomeTaxForm !== "cit"
+  ) {
     errors.incomeTaxForm = "Spółka i NGO rozliczają CIT.";
+  }
+  if (context.kind === "personal" && incomeTaxForm === "cit") {
+    errors.incomeTaxForm = "Osoba prywatna rozlicza PIT, nie CIT.";
   }
   if (context.kind === "jdg" && context.taxRegime === "ryczalt" && incomeTaxForm !== "ryczalt") {
     errors.incomeTaxForm = "Organizacja ma reżim ryczałtu — forma opodatkowania musi być ryczałtem.";

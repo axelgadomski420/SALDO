@@ -33,6 +33,8 @@ interface Billing {
     netMinor: number;
     vatMinor: number;
     grossMinor: number;
+    priceBasis: string;
+    priceMinor: number;
     vatNote: string;
   };
   access: {
@@ -199,7 +201,13 @@ export default function BillingPage() {
 
             <h2>{billing.plan.name}</h2>
             <p>
-              <strong>{zl(billing.plan.netMinor)} {t("billing.netMonthly")}</strong>
+              <strong>
+                {zl(billing.plan.priceMinor)}{" "}
+                {billing.plan.priceBasis === "gross"
+                  ? ph("brutto / miesiąc")
+                  : t("billing.netMonthly")}
+              </strong>
+              {" · "}{ph("netto")} {zl(billing.plan.netMinor)}
               {ph("· VAT")}{zl(billing.plan.vatMinor)}
               {" · "}{t("billing.totalGross", { amount: zl(billing.plan.grossMinor) })}
             </p>

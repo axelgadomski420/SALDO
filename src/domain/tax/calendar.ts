@@ -311,7 +311,10 @@ export function generateObligations(input: CalendarInput): ObligationDraft[] {
   // Income-tax advances.
   const advancePeriods =
     settings.incomeTaxPeriod === "monthly" ? monthPeriods : quarterPeriods;
-  if (organizationKind === "jdg") {
+  if (organizationKind === "personal") {
+    // A private person has no monthly PIT/CIT advances in SALDO; the
+    // annual PIT obligation below is the standing deadline.
+  } else if (organizationKind === "jdg") {
     const label =
       settings.incomeTaxForm === "ryczalt" ? "ryczałtu" : "PIT";
     for (const period of advancePeriods) {
@@ -395,7 +398,18 @@ export function generateObligations(input: CalendarInput): ObligationDraft[] {
   // Annual obligations for the years around the window.
   const asOfYear = Number(asOf.slice(0, 4));
   for (const year of [asOfYear - 1, asOfYear, asOfYear + 1]) {
-    if (organizationKind === "jdg") {
+    if (organizationKind === "personal") {
+      push(
+        draft(
+          "pit-annual",
+          String(year),
+          `${year + 1}-04-30`,
+          `Zeznanie roczne PIT za ${year} r. (np. PIT-37)`,
+          standingRule("pl.annual-returns").id,
+          "Formularz zależy od źródeł przychodu; SALDO pomaga ustalić właściwy PIT i ulgi.",
+        ),
+      );
+    } else if (organizationKind === "jdg") {
       const form =
         settings.incomeTaxForm === "ryczalt"
           ? "PIT-28"

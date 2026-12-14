@@ -33,8 +33,10 @@ opcjonalne szyfrowanie) i odtwarzanie z bramkami bezpieczeństwa opisuje
 [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md). Działają też płatności
 i subskrypcje PRO przez Stripe Billing (Checkout, portal klienta,
 webhooki z weryfikacją podpisu, okres próbny i łaski, bramkowanie zapisu
-402 z dostępem read-only i eksportem; cennik netto JDG 159 zł, SPÓŁKA
-699 zł, NGO 499 zł, VAT doliczany przez Stripe Tax; bez kluczy Stripe
+402 z dostępem read-only i eksportem; cennik: osoba prywatna 149 zł
+brutto, spółka z o.o. 499 zł brutto, JDG 159 zł netto i NGO 499 zł
+netto (decyzja do potwierdzenia), rozliczenie VAT przez Stripe Tax;
+bez kluczy Stripe
 jawny status nieskonfigurowania). Szczegóły i źródła:
 [docs/BILLING.md](docs/BILLING.md).
 Działa też warstwa RODO: eksport danych organizacji i konta (ZIP/CSV
@@ -328,13 +330,23 @@ ma: deklaracje roczne
 pojawią się jako rzeczywiste moduły, a nie atrapy. Żadne fikcyjne dane nie są prezentowane
 jako rzeczywiste; prognozy są oznaczone jako projekcje z założeniami.
 
-## Cennik PRO (netto / miesiąc)
+## MASTER AUDIT & TRANSFORMATION (2026-12-14)
+
+Audyt kodu i macierz integracji: `docs/MASTER_AUDIT.md`. Plan etapów:
+`docs/TRANSFORMATION_PLAN.md`. Fundament obywatelski (konto osoby
+prywatnej, sprawy z terminami typowanymi, SALDO MAILBOX z rejestrem
+wysyłki, ALERT ENGINE): `docs/CASES_MAILBOX.md`, UI `/cases` i `/mailbox`.
+e-Doręczenia i Poczta Polska są jawnie zablokowane do czasu umów —
+pismo jest przygotowane, nadanie ręczne wymaga dowodu.
+
+## Cennik PRO (miesięcznie)
 
 | Pakiet | Cena |
 | --- | --- |
-| SALDO JDG PRO | 159 zł |
-| SALDO SPÓŁKA PRO | 699 zł |
-| SALDO NGO PRO | 499 zł |
+| SALDO PRO — osoba prywatna | **149 zł brutto** (121,14 netto + 27,86 VAT) |
+| SALDO PRO — spółka z o.o. | **499 zł brutto** (405,69 netto + 93,31 VAT) |
+| SALDO JDG PRO | 159 zł netto (decyzja do potwierdzenia) |
+| SALDO NGO PRO | 499 zł netto (decyzja do potwierdzenia) |
 
 Wszystkie pakiety korzystają z tego samego rdzenia inteligencji. Różnice
 wynikają z rodzaju organizacji, zakresu obsługi, limitów operacyjnych

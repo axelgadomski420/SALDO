@@ -1193,6 +1193,16 @@ async function purgeOrganization(
       "price_list_items",
       "price_lists",
       "sales_settings",
+      // Cases/mailbox/alerts are personal correspondence data and
+      // never survive purge (documents follow legal hold below).
+      "case_alerts",
+      "send_operations",
+      "mailbox_messages",
+      "case_documents",
+      "case_events",
+      "case_steps",
+      "case_deadlines",
+      "cases",
       "counterparty_verifications",
       "counterparty_contacts",
       "counterparty_bank_accounts",

@@ -5,15 +5,17 @@ import {
   billingConfig,
   evaluateBillingAccess,
   grossMinorForNet,
+  netMinorForGross,
   permissionRequiresBilling,
   planForOrganizationKind,
   signStripeWebhookForTest,
+  vatMinorForGross,
   vatMinorForNet,
   verifyStripeWebhookSignature,
   type SubscriptionSnapshot,
 } from "../src/domain/billing.ts";
 import { can } from "../src/domain/organizations.ts";
-import { PLANS } from "../src/domain/pricing.ts";
+import { PLANS, stripePriceForPlan } from "../src/domain/pricing.ts";
 import {
   createStripeClient,
   encodeStripeParams,
@@ -26,22 +28,39 @@ import { createFakeStripe } from "./helpers/fake-stripe.mjs";
 
 const DAY = 24 * 3600_000;
 
-test("fixed PRO pricing net and Polish VAT gross amounts in grosze", () => {
+test("PRO pricing 2026-12-14: gross personal/company, net JDG/NGO pending", () => {
   assert.deepEqual(
-    PLANS.map((p) => [p.id, p.monthlyNet.minor]),
+    PLANS.map((p) => [p.id, p.priceBasis, p.monthlyNet.minor, p.monthlyGross.minor]),
     [
-      ["jdg-pro", 15900],
-      ["spolka-pro", 69900],
-      ["ngo-pro", 49900],
+      ["personal-pro", "gross", 12114, 14900],
+      ["jdg-pro", "net", 15900, 19557],
+      ["spolka-pro", "gross", 40569, 49900],
+      ["ngo-pro", "net", 49900, 61377],
     ],
   );
+  assert.equal(planForOrganizationKind("personal").id, "personal-pro");
   assert.equal(planForOrganizationKind("jdg").id, "jdg-pro");
   assert.equal(planForOrganizationKind("company").id, "spolka-pro");
   assert.equal(planForOrganizationKind("ngo").id, "ngo-pro");
   assert.equal(vatMinorForNet(15900), 3657);
   assert.equal(grossMinorForNet(15900), 19557);
-  assert.equal(grossMinorForNet(69900), 85977);
-  assert.equal(grossMinorForNet(49900), 61377);
+  assert.equal(netMinorForGross(14900), 12114);
+  assert.equal(vatMinorForGross(14900), 2786);
+  assert.equal(netMinorForGross(49900), 40569);
+  assert.equal(vatMinorForGross(49900), 9331);
+  // Stripe charging: gross plans inclusive, net plans exclusive.
+  assert.deepEqual(stripePriceForPlan(planForOrganizationKind("personal")), {
+    unitAmountMinor: 14900,
+    taxBehavior: "inclusive",
+  });
+  assert.deepEqual(stripePriceForPlan(planForOrganizationKind("company")), {
+    unitAmountMinor: 49900,
+    taxBehavior: "inclusive",
+  });
+  assert.deepEqual(stripePriceForPlan(planForOrganizationKind("jdg")), {
+    unitAmountMinor: 15900,
+    taxBehavior: "exclusive",
+  });
 });
 
 test("billing config: defaults marked, bypass only outside production", () => {

@@ -116,6 +116,26 @@ export function legalObligations(input: {
   asOf: string;
   profile?: LegalProfile;
 }): LegalObligation[] {
+  if (input.kind === "personal") {
+    // Private person: annual PIT is the standing statutory deadline;
+    // case-specific deadlines live in the cases system with typed kinds.
+    const year = Number(input.asOf.slice(0, 4));
+    return [year - 1, year].map((taxYear) =>
+      dated(
+        {
+          kind: "pit-annual",
+          title: "Zeznanie roczne PIT",
+          legalBasis: "art. 45 ust. 1 ustawy o PIT (do 30 kwietnia roku następnego)",
+          appliesTo: "osoba prywatna (podatnik PIT)",
+          fiscalYearLabel: `${taxYear}`,
+          statutoryDate: `${taxYear + 1}-04-30`,
+          note: "Formularz zależy od źródeł przychodu (np. PIT-37, PIT-36, PIT-38, PIT-39). SALDO pomaga ustalić właściwy formularz i ulgi; wysyłka oficjalnym kanałem po zatwierdzeniu.",
+          sourceUrl: "https://www.podatki.gov.pl/pit/",
+        },
+        input.asOf,
+      ),
+    );
+  }
   const profile = input.profile ?? DEFAULT_LEGAL_PROFILE;
   const endMonth = Math.min(12, Math.max(1, profile.fiscalYearEndMonth));
   const asOfYear = Number(input.asOf.slice(0, 4));

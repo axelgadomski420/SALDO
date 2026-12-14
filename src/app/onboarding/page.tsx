@@ -148,11 +148,13 @@ interface ImportPreview {
 }
 
 const KIND_LABELS: Record<string, string> = {
+  get personal() { return ph("Osoba prywatna — SALDO PRO 149 zł brutto/mies."); },
   get jdg() { return ph("JDG — jednoosobowa działalność"); },
   get company() { return ph("Spółka"); },
   get ngo() { return ph("NGO — fundacja lub stowarzyszenie"); },
 };
 const REGIME_LABELS: Record<string, string> = {
+  get none() { return ph("Brak działalności — osoba prywatna"); },
   kpir: "KPiR",
   get ryczalt() { return ph("Ryczałt"); },
   get "full-accounting"() { return ph("Pełna księgowość"); },
@@ -511,9 +513,10 @@ export default function OnboardingPage() {
               value={newKind}
               onChange={(e) => {
                 setNewKind(e.target.value);
-                setNewRegime(e.target.value === "jdg" ? "kpir" : "full-accounting");
+                setNewRegime(e.target.value === "personal" ? "none" : e.target.value === "jdg" ? "kpir" : "full-accounting");
               }}
             >
+              <option value="personal">{KIND_LABELS.personal}</option>
               <option value="jdg">{KIND_LABELS.jdg}</option>
               <option value="company">{KIND_LABELS.company}</option>
               <option value="ngo">{KIND_LABELS.ngo}</option>
@@ -524,7 +527,7 @@ export default function OnboardingPage() {
             <input required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={ph("np. Jan Kowalski Usługi IT")} />
           </label>
           <label className="field">
-            <span>NIP{newKind === "jdg" ? ph("(opcjonalny na tym etapie)") : " (wymagany)"}</span>
+            <span>NIP{newKind === "jdg" || newKind === "personal" ? ph("(opcjonalny na tym etapie)") : " (wymagany)"}</span>
             <input inputMode="numeric" value={newNip} onChange={(e) => setNewNip(e.target.value)} placeholder={ph("np. 526-104-08-28")} />
           </label>
           <label className="field">
@@ -536,6 +539,8 @@ export default function OnboardingPage() {
                   <option value="ryczalt">{REGIME_LABELS.ryczalt}</option>
                   <option value="full-accounting">{REGIME_LABELS["full-accounting"]}</option>
                 </>
+              ) : newKind === "personal" ? (
+                <option value="none">{REGIME_LABELS.none}</option>
               ) : (
                 <option value="full-accounting">{REGIME_LABELS["full-accounting"]}</option>
               )}
@@ -659,6 +664,8 @@ export default function OnboardingPage() {
                           <option value="ryczalt">{REGIME_LABELS.ryczalt}</option>
                           <option value="full-accounting">{REGIME_LABELS["full-accounting"]}</option>
                         </>
+                      ) : state.organization.kind === "personal" ? (
+                        <option value="none">{REGIME_LABELS.none}</option>
                       ) : (
                         <option value="full-accounting">{REGIME_LABELS["full-accounting"]}</option>
                       )}

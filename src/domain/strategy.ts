@@ -36,7 +36,7 @@ export interface StrategyGrantProject {
 
 export interface StrategyContext {
   readonly asOf: string;
-  readonly organizationKind: "jdg" | "company" | "ngo";
+  readonly organizationKind: "personal" | "jdg" | "company" | "ngo";
   /** Revenue base for 90 days (report month × 3 or inflow proxy, labelled). */
   readonly revenue90Minor: number | null;
   readonly revenueSource: string;

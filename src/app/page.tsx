@@ -26,6 +26,8 @@ export default async function HomePage() {
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label={tr("nav.account")}>
           <span className="stage">{tr("home.stage")}</span>
+          <a href="/cases">{translatePhrase(languageOf(locale), "Moje sprawy")}</a>
+          <a href="/mailbox">{translatePhrase(languageOf(locale), "Skrzynka korespondencji")}</a>
           <a href="/invoices">{tr("nav.invoices")}</a>
           <a href="/documents">{tr("nav.documents")}</a>
           <a href="/integrations/ksef">KSeF</a>
@@ -90,8 +92,20 @@ export default async function HomePage() {
               <h3>{plan.name}</h3>
               <p className="audience">{translatePhrase(languageOf(locale), plan.audience)}</p>
               <p className="price">
-                {formatMoney(plan.monthlyNet, locale)}
-                <span> {tr("home.netMonthly")}</span>
+                {formatMoney(plan.monthlyPrice, locale)}
+                <span>
+                  {" "}
+                  {plan.priceBasis === "gross"
+                    ? translatePhrase(languageOf(locale), "brutto / miesiąc")
+                    : tr("home.netMonthly")}
+                </span>
+              </p>
+              <p className="audience">
+                {translatePhrase(languageOf(locale), "netto")}{" "}
+                {formatMoney(plan.monthlyNet, locale)} · VAT{" "}
+                {formatMoney(plan.monthlyVat, locale)} ·{" "}
+                {translatePhrase(languageOf(locale), "brutto")}{" "}
+                {formatMoney(plan.monthlyGross, locale)}
               </p>
             </article>
           ))}

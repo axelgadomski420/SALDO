@@ -360,3 +360,20 @@ w docs/I18N_CURRENCIES.md).
       wobec XSD/KSeF test, różnice kursowe płatności PLN, raport
       w całości w walucie bazowej innej niż PLN, kolejne państwa UE
       i lokalne systemy podatkowe
+
+
+## MASTER AUDIT & TRANSFORMATION (2026-12-14)
+
+- [x] Etap A: audyt kodu i macierz integracji (`docs/MASTER_AUDIT.md`)
+- [x] Etap B: plan transformacji P0/P1/P2 (`docs/TRANSFORMATION_PLAN.md`)
+- [x] Etap D: cennik brutto — osoba prywatna 149 zł brutto, spółka z o.o.
+      499 zł brutto; JDG/NGO netto bez zmian, decyzja do potwierdzenia;
+      snapshot cen subskrypcji chroni historię
+- [x] Etap C1 fundament (migracja 0025, `docs/CASES_MAILBOX.md`): konto
+      osoby prywatnej, sprawy z terminami typowanymi i planem działań,
+      klasyfikacja dokumentu, SALDO MAILBOX z rejestrem operacji wysyłki,
+      ALERT ENGINE in-app/e-mail/push, UI `/cases` i `/mailbox` PL/EN
+- [ ] C2 PIT osoby prywatnej, C3 ZUS obywatela, C4 szablony spraw
+      administracja/konsument/rodzina/mieszkanie, C5 dashboard obywatela
+- [ ] e-Doręczenia i Poczta Polska po umowach, IDENTITY, LEGAL
+      INTELLIGENCE, CONTRACT+SIGN (AutoSignly), autonomia spraw

@@ -13,6 +13,7 @@ import {
   type SubscriptionStatus,
 } from "../../domain/billing.ts";
 import type { OrganizationKind } from "../../domain/organizations.ts";
+import { stripePriceForPlan, type Plan } from "../../domain/pricing.ts";
 import { appendAudit } from "../audit.ts";
 import { sendAuthEmail } from "../auth/email.ts";
 import { logEvent } from "../logger.ts";
@@ -26,9 +27,12 @@ import {
 /**
  * Billing service (P0-8): subscription state, Checkout/Portal sessions,
  * cancellation and Stripe webhook application. Amounts always come from
- * the fixed price list in code; a configured Stripe Price ID is verified
- * against it before use, and price_data carries the net amount with
- * tax_behavior=exclusive so VAT is added on top by Stripe Tax.
+ * the price list in code (src/domain/pricing.ts): gross-priced plans
+ * (osoba prywatna 149 zł, spółka z o.o. 499 zł brutto) charge the gross
+ * amount with tax_behavior=inclusive; net-priced plans (JDG, NGO —
+ * owner decision pending) charge net with tax_behavior=exclusive.
+ * Historical subscriptions keep their stored price snapshot: webhook
+ * upserts never overwrite it with the current price list.
  */
 
 export class BillingError extends Error {
@@ -151,11 +155,16 @@ export async function getBillingStatus(pool: Pool, organizationId: string) {
       name: plan.name,
       kind: organization.kind,
       netMinor,
-      vatMinor: vatMinorForNet(netMinor),
-      grossMinor: grossMinorForNet(netMinor),
+      vatMinor: plan.monthlyVat.minor,
+      grossMinor: plan.monthlyGross.minor,
+      priceBasis: plan.priceBasis,
+      priceMinor: plan.monthlyPrice.minor,
+      priceVersion: plan.priceVersion,
       currency: "PLN",
       vatNote:
-        "Cena netto; VAT doliczany przy płatności (stawka wg sytuacji podatkowej klienta, dla Polski standardowo 23%).",
+        plan.priceBasis === "gross"
+          ? "Cena brutto miesięcznie, z VAT. Rozliczenie: netto i VAT wg stawki 23% wliczone w cenę brutto."
+          : "Cena netto; VAT doliczany przy płatności (stawka wg sytuacji podatkowej klienta, dla Polski standardowo 23%).",
     },
     access: {
       state: access.state,
@@ -200,11 +209,13 @@ export async function getBillingStatus(pool: Pool, organizationId: string) {
 
 function priceIdEnv(kind: OrganizationKind, env: NodeJS.ProcessEnv): string | null {
   const key =
-    kind === "jdg"
-      ? "STRIPE_PRICE_JDG_PRO"
-      : kind === "company"
-        ? "STRIPE_PRICE_SPOLKA_PRO"
-        : "STRIPE_PRICE_NGO_PRO";
+    kind === "personal"
+      ? "STRIPE_PRICE_PERSONAL_PRO"
+      : kind === "jdg"
+        ? "STRIPE_PRICE_JDG_PRO"
+        : kind === "company"
+          ? "STRIPE_PRICE_SPOLKA_PRO"
+          : "STRIPE_PRICE_NGO_PRO";
   return env[key]?.trim() || null;
 }
 
@@ -261,10 +272,17 @@ async function verifiedPriceId(
   );
   const recurring = (price.recurring ?? {}) as Record<string, unknown>;
   const problems: string[] = [];
-  if (price.unit_amount !== plan.monthlyNet.minor) problems.push("kwota");
+  const expected = stripePriceForPlan(plan);
+  if (price.unit_amount !== expected.unitAmountMinor) problems.push("kwota");
   if (price.currency !== "pln") problems.push("waluta");
   if (recurring.interval !== "month") problems.push("okres");
-  if (price.tax_behavior === "inclusive") problems.push("tax_behavior");
+  if (
+    typeof price.tax_behavior === "string" &&
+    price.tax_behavior !== "unspecified" &&
+    price.tax_behavior !== expected.taxBehavior
+  ) {
+    problems.push("tax_behavior");
+  }
   if (problems.length > 0) {
     throw new BillingError(
       500,
@@ -309,8 +327,8 @@ export async function createCheckoutSession(
         quantity: 1,
         price_data: {
           currency: "pln",
-          unit_amount: plan.monthlyNet.minor,
-          tax_behavior: "exclusive",
+          unit_amount: stripePriceForPlan(plan).unitAmountMinor,
+          tax_behavior: stripePriceForPlan(plan).taxBehavior,
           recurring: { interval: "month" },
           product_data: {
             name: plan.name,
@@ -395,7 +413,13 @@ export async function createCheckoutSession(
       action: "billing.checkout_started",
       subject: session.id,
       occurredAt: new Date().toISOString(),
-      details: { planId: plan.id, netMinor: String(plan.monthlyNet.minor) },
+      details: {
+        planId: plan.id,
+        priceBasis: plan.priceBasis,
+        priceVersion: plan.priceVersion,
+        netMinor: String(plan.monthlyNet.minor),
+        grossMinor: String(plan.monthlyGross.minor),
+      },
     });
     await client.query("commit");
   } catch (error) {
@@ -617,6 +641,57 @@ async function organizationIdForStripeRefs(
   return null;
 }
 
+
+interface PriceSnapshot {
+  netMinor: number;
+  grossMinor: number;
+  basis: "gross" | "net";
+  version: string;
+  stripePriceId: string | null;
+  /** True when amounts came from the Stripe object itself. */
+  fromStripe: boolean;
+}
+
+function planPriceSnapshot(plan: Plan): PriceSnapshot {
+  return {
+    netMinor: plan.monthlyNet.minor,
+    grossMinor: plan.monthlyGross.minor,
+    basis: plan.priceBasis,
+    version: plan.priceVersion,
+    stripePriceId: null,
+    fromStripe: false,
+  };
+}
+
+/**
+ * Price snapshot from a Stripe subscription object. Historical
+ * subscriptions keep the price they were created with: when Stripe
+ * reports the item price, that is the snapshot; the current price list
+ * is only a fallback for a brand-new record. Webhook upserts therefore
+ * never silently migrate an active subscription to new pricing —
+ * migration is an explicit process (docs/BILLING.md).
+ */
+function stripePriceSnapshot(sub: StripeObject, plan: Plan): PriceSnapshot {
+  const items = asObject(sub.items).data;
+  const first = Array.isArray(items) ? asObject(items[0]) : {};
+  const price = asObject(first.price);
+  const unitAmount = typeof price.unit_amount === "number" ? price.unit_amount : null;
+  if (unitAmount === null) return planPriceSnapshot(plan);
+  const inclusive = price.tax_behavior === "inclusive";
+  const netMinor = inclusive
+    ? Math.round((unitAmount * 100) / 123)
+    : unitAmount;
+  const grossMinor = inclusive ? unitAmount : grossMinorForNet(unitAmount);
+  return {
+    netMinor,
+    grossMinor,
+    basis: inclusive ? "gross" : "net",
+    version: plan.priceVersion,
+    stripePriceId: typeof price.id === "string" ? price.id : null,
+    fromStripe: true,
+  };
+}
+
 async function upsertSubscriptionFromStripe(
   client: PoolClient,
   organizationId: string,
@@ -638,13 +713,15 @@ async function upsertSubscriptionFromStripe(
       [organizationId, customerId],
     );
   }
+  const snapshot = stripePriceSnapshot(sub, plan);
   await client.query(
     `insert into subscriptions (
        organization_id, plan_kind, plan_id, status, stripe_subscription_id,
-       price_net_minor, price_gross_minor, current_period_start,
+       price_net_minor, price_gross_minor, price_basis, price_version,
+       stripe_price_id, current_period_start,
        current_period_end, trial_end, cancel_at_period_end, canceled_at,
        past_due_since)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+     values ($1, $2, $3, $4, $5, $6, $7, $14, $15, $16, $8, $9, $10, $11, $12,
              case when $4 = 'past_due' then $13::timestamptz else null end)
      on conflict (organization_id) do update set
        plan_kind = excluded.plan_kind,
@@ -652,8 +729,18 @@ async function upsertSubscriptionFromStripe(
        status = excluded.status,
        stripe_subscription_id = coalesce(
          excluded.stripe_subscription_id, subscriptions.stripe_subscription_id),
-       price_net_minor = excluded.price_net_minor,
-       price_gross_minor = excluded.price_gross_minor,
+       -- Historical price snapshot is preserved unless Stripe itself
+       -- reports the subscription item price (explicit migration).
+       price_net_minor = case when $17::boolean
+         then excluded.price_net_minor else subscriptions.price_net_minor end,
+       price_gross_minor = case when $17::boolean
+         then excluded.price_gross_minor else subscriptions.price_gross_minor end,
+       price_basis = case when $17::boolean
+         then excluded.price_basis else subscriptions.price_basis end,
+       price_version = case when $17::boolean
+         then excluded.price_version else subscriptions.price_version end,
+       stripe_price_id = coalesce(
+         excluded.stripe_price_id, subscriptions.stripe_price_id),
        current_period_start = excluded.current_period_start,
        current_period_end = excluded.current_period_end,
        trial_end = excluded.trial_end,
@@ -671,14 +758,18 @@ async function upsertSubscriptionFromStripe(
       plan.id,
       status,
       stripeSubscriptionId,
-      plan.monthlyNet.minor,
-      grossMinorForNet(plan.monthlyNet.minor),
+      snapshot.netMinor,
+      snapshot.grossMinor,
       subscriptionPeriodStart(sub),
       subscriptionPeriodEnd(sub),
       unixToDate(sub.trial_end),
       sub.cancel_at_period_end === true,
       unixToDate(sub.canceled_at),
       eventCreated,
+      snapshot.basis,
+      snapshot.version,
+      snapshot.stripePriceId,
+      snapshot.fromStripe,
     ],
   );
 }
@@ -892,8 +983,9 @@ export async function applyStripeWebhookEvent(
             await client.query(
               `insert into subscriptions (
                  organization_id, plan_kind, plan_id, status,
-                 stripe_subscription_id, price_net_minor, price_gross_minor)
-               values ($1, $2, $3, 'incomplete', $4, $5, $6)
+                 stripe_subscription_id, price_net_minor, price_gross_minor,
+                 price_basis, price_version)
+               values ($1, $2, $3, 'incomplete', $4, $5, $6, $7, $8)
                on conflict (organization_id) do update set
                  stripe_subscription_id = excluded.stripe_subscription_id,
                  updated_at = now()`,
@@ -903,7 +995,9 @@ export async function applyStripeWebhookEvent(
                 plan.id,
                 object.subscription,
                 plan.monthlyNet.minor,
-                grossMinorForNet(plan.monthlyNet.minor),
+                plan.monthlyGross.minor,
+                plan.priceBasis,
+                plan.priceVersion,
               ],
             );
           }

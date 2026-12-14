@@ -2,9 +2,10 @@
  * Organization kinds drive which accounting engine, tax obligations and
  * reporting apply. There is no single universal posting scheme for everyone.
  */
-export type OrganizationKind = "jdg" | "company" | "ngo";
+export type OrganizationKind = "personal" | "jdg" | "company" | "ngo";
 
 export type TaxRegime =
+  | "none" // osoba prywatna: brak ewidencji działalności
   | "kpir" // podatkowa księga przychodów i rozchodów
   | "ryczalt" // ryczałt od przychodów ewidencjonowanych
   | "full-accounting"; // księgi rachunkowe
@@ -66,7 +67,11 @@ export type Permission =
   | "collections:read"
   | "collections:manage"
   | "sales:read"
-  | "sales:manage";
+  | "sales:manage"
+  | "cases:read"
+  | "cases:manage"
+  | "mailbox:read"
+  | "mailbox:manage";
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
@@ -121,6 +126,10 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "collections:manage",
     "sales:read",
     "sales:manage",
+    "cases:read",
+    "cases:manage",
+    "mailbox:read",
+    "mailbox:manage",
     "hr:read",
     "hr:manage",
     "payroll:run",
@@ -172,6 +181,10 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "collections:manage",
     "sales:read",
     "sales:manage",
+    "cases:read",
+    "cases:manage",
+    "mailbox:read",
+    "mailbox:manage",
     "hr:read",
     "hr:manage",
     "payroll:run",
@@ -219,13 +232,17 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "collections:manage",
     "sales:read",
     "sales:manage",
+    "cases:read",
+    "cases:manage",
+    "mailbox:read",
+    "mailbox:manage",
     "hr:read",
     "payroll:run",
   ],
-  viewer: ["sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "onboarding:read", "autonomy:read"],
+  viewer: ["cases:read", "mailbox:read", "sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "onboarding:read", "autonomy:read"],
   // Agents never hold standing payment or autonomy rights. Execution requires
   // a short-lived, scoped mandate token issued after Guardian verification.
-  agent: ["sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read", "tax:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "autonomy:read"],
+  agent: ["cases:read", "mailbox:read", "sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read", "tax:read", "ngo:read", "reports:read", "legal:read", "operator:read", "learning:read", "autonomy:read"],
 };
 
 export function can(role: Role, permission: Permission): boolean {
@@ -234,6 +251,8 @@ export function can(role: Role, permission: Permission): boolean {
 
 export function defaultTaxRegime(kind: OrganizationKind): TaxRegime {
   switch (kind) {
+    case "personal":
+      return "none";
     case "jdg":
       return "kpir";
     case "company":
@@ -246,6 +265,7 @@ export function defaultTaxRegime(kind: OrganizationKind): TaxRegime {
 export function allowedTaxRegimes(kind: OrganizationKind): readonly TaxRegime[] {
   // A sole trader may choose KPiR, ryczałt or voluntarily full accounting.
   // Companies and NGOs in SALDO run full accounting (księgi rachunkowe).
+  if (kind === "personal") return ["none"];
   return kind === "jdg"
     ? ["kpir", "ryczalt", "full-accounting"]
     : ["full-accounting"];
@@ -280,8 +300,8 @@ export type OrganizationValidation =
   | { readonly ok: true; readonly value: OrganizationInput }
   | { readonly ok: false; readonly errors: Readonly<Record<string, string>> };
 
-const KINDS: readonly string[] = ["jdg", "company", "ngo"];
-const REGIMES: readonly string[] = ["kpir", "ryczalt", "full-accounting"];
+const KINDS: readonly string[] = ["personal", "jdg", "company", "ngo"];
+const REGIMES: readonly string[] = ["none", "kpir", "ryczalt", "full-accounting"];
 
 export function validateOrganizationInput(input: {
   kind?: unknown;
@@ -293,7 +313,7 @@ export function validateOrganizationInput(input: {
 
   const kind = typeof input.kind === "string" ? input.kind : "";
   if (!KINDS.includes(kind)) {
-    errors.kind = "Wybierz rodzaj organizacji: JDG, spółka albo NGO.";
+    errors.kind = "Wybierz rodzaj konta: osoba prywatna, JDG, spółka albo NGO.";
   }
 
   const legalName = typeof input.legalName === "string" ? input.legalName.trim() : "";

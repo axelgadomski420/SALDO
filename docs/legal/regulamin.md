@@ -22,7 +22,7 @@ Klient może w każdej chwili wyeksportować dane organizacji i zażądać usuni
 
 ## 3. Pakiety i płatności
 
-Pakiety PRO (ceny netto miesięcznie, VAT doliczany zgodnie z prawem): SALDO JDG PRO 159 zł, SALDO SPÓŁKA PRO 699 zł, SALDO NGO PRO 499 zł. Plan wynika z rodzaju organizacji.
+Pakiety PRO miesięcznie: SALDO PRO osoba prywatna 149 zł brutto (z VAT), SALDO PRO spółka z o.o. 499 zł brutto (z VAT), SALDO JDG PRO 159 zł netto i SALDO NGO PRO 499 zł netto (VAT doliczany zgodnie z prawem). Plan wynika z rodzaju konta.
 
 Płatności obsługuje Stripe. Okres próbny: [LICZBA DNI / BRAK — decyzja właściciela]. Po nieudanej płatności obowiązuje okres łaski [LICZBA DNI], potem dostęp tylko do odczytu i eksportu; dane nie są kasowane za brak płatności.
 

@@ -6483,4 +6483,163 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("pętle sprzężenia LEARNING: 6 pętli mierzonych z rzeczywistych wyników");
 }
 
+
+// MASTER AUDIT & TRANSFORMATION C1: osoba prywatna, sprawy, mailbox, cennik brutto.
+{
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: { kind: "personal", legalName: `E2E Osoba Prywatna ${runId}` },
+  });
+  expectStatus(r, 201, "create personal account");
+  const personalOrgId = r.data.organization.id;
+  assert.equal(r.data.organization.kind, "personal");
+  assert.equal(r.data.organization.taxRegime, "none");
+  await activateBillingIfFake(alice, personalOrgId);
+  r = await alice.request(`/api/billing?organizationId=${personalOrgId}`);
+  expectStatus(r, 200, "personal billing");
+  assert.equal(r.data.billing.plan.id, "personal-pro");
+  assert.equal(r.data.billing.plan.priceBasis, "gross");
+  assert.equal(r.data.billing.plan.priceMinor, 14900);
+  assert.equal(r.data.billing.plan.netMinor, 12114);
+  assert.equal(r.data.billing.plan.vatMinor, 2786);
+  assert.equal(r.data.billing.plan.grossMinor, 14900);
+  ok("osoba prywatna: konto personal, SALDO PRO 149 zł brutto (121,14 + 27,86 VAT)");
+
+  const future = new Date(Date.now() + 10 * 24 * 3600_000)
+    .toISOString().slice(0, 10);
+  const letterXml = new Blob(
+    [`<?xml version="1.0" encoding="UTF-8"?><pismo><nadawca>Zakład Ubezpieczeń Społecznych</nadawca><tresc>Decyzja: zasiłek chorobowy. Odwołanie do ${future}. Znak ${runId}</tresc></pismo>`],
+    { type: "application/xml" },
+  );
+  const form = new FormData();
+  form.set("organizationId", personalOrgId);
+  form.set("file", letterXml, "pismo-zus.xml");
+  r = await alice.request("/api/documents", { method: "POST", form });
+  expectStatus(r, 201, "upload ZUS letter");
+  const zusDocumentId = r.data.document.id;
+  ok("dokument ZUS przyjęty z Evidence ID");
+
+  r = await alice.request("/api/cases", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "from-document", documentId: zusDocumentId },
+  });
+  expectStatus(r, 201, "case from document");
+  const caseId = r.data.case.id;
+  assert.equal(r.data.case.classification.category, "zus", JSON.stringify(r.data.case));
+  assert.ok(r.data.case.predictedDeadlines.includes(future), JSON.stringify(r.data.case));
+  ok("sprawa z dokumentu: klasyfikacja ZUS z dowodami, termin przewidywany do potwierdzenia");
+
+  r = await alice.request(`/api/cases?organizationId=${personalOrgId}&caseId=${caseId}`);
+  expectStatus(r, 200, "case detail");
+  assert.ok(r.data.steps.length >= 5, "action plan steps");
+  const predicted = r.data.deadlines.find((d) => d.kind === "predicted");
+  assert.ok(predicted, "predicted deadline exists");
+  assert.equal(predicted.confirmed, false);
+  assert.equal(r.data.documents[0].role, "source");
+  ok("sprawa ma plan działań, dokument źródłowy i niepotwierdzony termin przewidywany");
+
+  r = await alice.request("/api/cases", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "alerts-run" },
+  });
+  expectStatus(r, 200, "case alerts");
+  assert.ok(
+    r.data.alerts.some((a) => a.channel === "in_app" && a.status === "sent"),
+    JSON.stringify(r.data.alerts),
+  );
+  assert.ok(
+    r.data.alerts.every((a) => ["sent", "failed", "skipped_not_configured"].includes(a.status)),
+    "alert channels honest",
+  );
+  ok("ALERT ENGINE: alert in-app utworzony, kanały e-mail/push ze statusem rzeczywistym");
+
+  r = await alice.request("/api/cases", {
+    method: "POST",
+    json: {
+      organizationId: personalOrgId, action: "deadline-decide",
+      deadlineId: predicted.id, decision: "confirm",
+    },
+  });
+  expectStatus(r, 200, "confirm deadline");
+  r = await alice.request(`/api/cases?organizationId=${personalOrgId}&caseId=${caseId}`);
+  const confirmed = r.data.deadlines.find((d) => d.id === predicted.id);
+  assert.equal(confirmed.confirmed, true);
+  assert.equal(confirmed.kind, "internal", "confirmed predicted never becomes statutory");
+  ok("potwierdzony termin przewidywany staje się wewnętrznym, nigdy ustawowym");
+
+  r = await alice.request("/api/mailbox", {
+    method: "POST",
+    json: {
+      organizationId: personalOrgId, action: "draft", caseId,
+      channel: "manual", recipient: "Zakład Ubezpieczeń Społecznych, Oddział Testowy",
+      subject: "Odwołanie od decyzji w sprawie zasiłku chorobowego",
+      body: "Szanowni Państwo, wnoszę odwołanie od decyzji i proszę o ponowne rozpatrzenie sprawy. Z poważaniem.",
+    },
+  });
+  expectStatus(r, 201, "draft manual letter");
+  const manualMessageId = r.data.message.id;
+  assert.equal(r.data.operation.status, "prepared");
+  assert.ok(r.data.message.document_hash, "document hash in registry");
+  r = await alice.request("/api/mailbox", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "dispatch", messageId: manualMessageId },
+  });
+  expectStatus(r, 400, "manual dispatch without evidence rejected");
+  r = await alice.request("/api/mailbox", {
+    method: "POST",
+    json: {
+      organizationId: personalOrgId, action: "dispatch", messageId: manualMessageId,
+      manualEvidenceNote: `przesyłka polecona nr RR${runId}, nadano dziś`,
+    },
+  });
+  expectStatus(r, 200, "manual dispatch with evidence");
+  assert.equal(r.data.operation.status, "manual_confirmed");
+  ok("pismo przygotowane; nadanie ręczne tylko z dowodem, rejestr wysyłki z hashem");
+
+  r = await alice.request("/api/mailbox", {
+    method: "POST",
+    json: {
+      organizationId: personalOrgId, action: "draft", caseId,
+      channel: "e-delivery", recipient: "AE:PL-00000-00000-00000-00",
+      subject: "Pismo przez e-Doręczenia",
+      body: "Szanowni Państwo, przesyłam pismo w sprawie zasiłku chorobowego. Z poważaniem.",
+    },
+  });
+  expectStatus(r, 201, "draft e-delivery letter");
+  const edeliveryMessageId = r.data.message.id;
+  r = await alice.request("/api/mailbox", {
+    method: "POST",
+    json: { organizationId: personalOrgId, action: "dispatch", messageId: edeliveryMessageId },
+  });
+  expectStatus(r, 200, "e-delivery dispatch blocked honestly");
+  assert.equal(r.data.operation.status, "blocked_no_integration");
+  r = await alice.request(`/api/mailbox?organizationId=${personalOrgId}`);
+  expectStatus(r, 200, "mailbox registry");
+  assert.equal(r.data.channels.eDelivery, "access_requires_agreement");
+  assert.ok(r.data.operations.length >= 2);
+  ok("e-Doręczenia bez umowy: blocked_no_integration, pismo przygotowane, zero udawanego nadania");
+
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company", legalName: `E2E Spółka Testowa ${runId}`,
+      nip: randomNip(), taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create company");
+  const companyOrgId = r.data.organization.id;
+  r = await alice.request(`/api/billing?organizationId=${companyOrgId}`);
+  expectStatus(r, 200, "company billing");
+  assert.equal(r.data.billing.plan.id, "spolka-pro");
+  assert.equal(r.data.billing.plan.priceBasis, "gross");
+  assert.equal(r.data.billing.plan.priceMinor, 49900);
+  assert.equal(r.data.billing.plan.netMinor, 40569);
+  assert.equal(r.data.billing.plan.vatMinor, 9331);
+  ok("spółka z o.o.: SALDO PRO 499 zł brutto (405,69 + 93,31 VAT)");
+
+  r = await alice.request(`/api/cases?organizationId=${orgId}&caseId=${caseId}`);
+  expectStatus(r, 404, "case tenant boundary");
+  ok("granica tenanta sprawy: inna organizacja dostaje 404");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

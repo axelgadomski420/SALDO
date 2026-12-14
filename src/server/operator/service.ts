@@ -865,6 +865,15 @@ async function executeTask(
       };
       break;
     }
+    case "case-alerts": {
+      const { runCaseAlerts } = await import("@/server/cases/service");
+      const run = await runCaseAlerts(pool, organizationId);
+      outcome = {
+        result: { today: run.today, alertsCreated: run.alerts.length },
+        verifyNote: `Alerty terminów spraw na ${run.today}: utworzono ${run.alerts.length} alertów (in-app/e-mail/push wg konfiguracji; nieskonfigurowane kanały oznaczone jawnie).`,
+      };
+      break;
+    }
     case "depreciation-monthly": {
       const { runDepreciation } = await import("@/server/assets/service");
       const period =

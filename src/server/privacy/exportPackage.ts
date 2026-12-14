@@ -843,6 +843,49 @@ const ORG_AREAS: readonly {
             from sales_settings where organization_id = $1`,
   },
   {
+    file: "data/cases.json",
+    sql: `select id, number, title, category, institution,
+                 institution_kind, status, priority, summary,
+                 classification, automation_paused, created_at, updated_at,
+                 closed_at
+            from cases where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/case-deadlines.json",
+    sql: `select id, case_id, title, due_date::text as due_date, kind,
+                 confirmed, source, status, created_at
+            from case_deadlines where organization_id = $1
+           order by due_date`,
+  },
+  {
+    file: "data/case-steps.json",
+    sql: `select id, case_id, title, detail, status, sort_order,
+                 due_date::text as due_date, created_at, completed_at
+            from case_steps where organization_id = $1
+           order by case_id, sort_order`,
+  },
+  {
+    file: "data/case-events.json",
+    sql: `select id, case_id, actor, kind, title, detail, created_at
+            from case_events where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/mailbox-messages.json",
+    sql: `select id, case_id, direction, channel, sender, recipient,
+                 subject, body, status, external_id, document_hash,
+                 evidence_note, created_at, sent_at, received_at
+            from mailbox_messages where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/send-operations.json",
+    sql: `select id, mailbox_message_id, case_id, recipient, document_hash,
+                 channel, status, external_id, confirmation, error,
+                 created_at, completed_at
+            from send_operations where organization_id = $1
+           order by created_at`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

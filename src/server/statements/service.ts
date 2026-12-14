@@ -334,12 +334,17 @@ export async function previewStatement(
       legalBasis: o.legalBasis,
     }));
   const saved = await listStatements(pool, organizationId).catch(() => []);
-  if (org.kind === "jdg" && org.tax_regime !== "full-accounting") {
+  if (
+    org.kind === "personal" ||
+    (org.kind === "jdg" && org.tax_regime !== "full-accounting")
+  ) {
     return {
       applicable: false,
       managementReportOnly: true,
       message:
-        "JDG na KPiR/ryczałcie nie sporządza pełnego sprawozdania finansowego wg ustawy o rachunkowości. SALDO pokazuje raport zarządczy w module Raporty zamiast atrapy sprawozdania. Obowiązek sprawozdania pojawiłby się przy dobrowolnych księgach rachunkowych (wtedy przekazanie Szefowi KAS) albo po przekroczeniu limitu przychodów.",
+        org.kind === "personal"
+          ? "Osoba prywatna nie sporządza sprawozdania finansowego wg ustawy o rachunkowości. SALDO prowadzi sprawy, terminy i rozliczenie PIT zamiast atrapy sprawozdania."
+          : "JDG na KPiR/ryczałcie nie sporządza pełnego sprawozdania finansowego wg ustawy o rachunkowości. SALDO pokazuje raport zarządczy w module Raporty zamiast atrapy sprawozdania. Obowiązek sprawozdania pojawiłby się przy dobrowolnych księgach rachunkowych (wtedy przekazanie Szefowi KAS) albo po przekroczeniu limitu przychodów.",
       year: input.year,
       periodFrom,
       periodTo,
@@ -407,7 +412,7 @@ export async function previewStatement(
   const priorAssets =
     provisional.balance.find((p) => p.code === "AKTYWA")?.priorMinor ?? 0;
   const classification = classifySize({
-    kind: org.kind,
+    kind: org.kind as "jdg" | "company" | "ngo",
     oppStatus,
     current: {
       assetsMinor: provisional.totalAssetsMinor,

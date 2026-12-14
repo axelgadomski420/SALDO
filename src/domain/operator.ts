@@ -34,6 +34,7 @@ export const OPERATOR_TASK_KINDS = [
   "ecommerce-stock-sync",
   "collections-run",
   "banking-sync",
+  "case-alerts",
 ] as const;
 
 export type OperatorTaskKind = (typeof OPERATOR_TASK_KINDS)[number];
@@ -69,6 +70,8 @@ export const OPERATOR_TASK_LABELS: Record<OperatorTaskKind, string> = {
     "Skan wymagalnych kroków sekwencji windykacyjnych — tworzy wyłącznie operacje PCAFE przypomnień (mandat albo człowiek), sam nie wysyła e-maili",
   "banking-sync":
     "Synchronizacja połączeń bankowych read-only (Salt Edge/Kontomatik) wg harmonogramu i limitów PSD2; wygasła zgoda jest zgłaszana, nigdy obchodzona",
+  "case-alerts":
+    "Alerty terminów spraw (ALERT ENGINE): in-app zawsze, e-mail SMTP i push PWA gdy skonfigurowane; termin przewidywany nigdy jako ustawowy, zatrzymana automatyzacja respektowana",
 };
 
 /** Kinds that must never run without a Stage IV mandate. */
