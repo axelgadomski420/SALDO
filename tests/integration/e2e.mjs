@@ -8692,6 +8692,7 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   });
   expectStatus(r, 201, "panel org create");
   const panelOrgId = r.data.organization.id;
+  await activateBillingIfFake(panelUser, panelOrgId);
   r = await panelUser.request("/api/command", {
     method: "POST",
     json: {

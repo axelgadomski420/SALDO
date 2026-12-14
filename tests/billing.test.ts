@@ -306,6 +306,111 @@ test("rate limits cover billing and webhook probing", () => {
   assert.equal(rateLimitRulesFor("/api/billing", "GET").length, 0);
 });
 
+test("BILL-02 refined: invoice-driven transitions follow state, not event date", async () => {
+  const { subscriptionStatusAfterInvoiceEvent } = await import(
+    "../src/domain/billing.ts"
+  );
+  const failed = "invoice.payment_failed" as const;
+  const paid = "invoice.paid" as const;
+  // Delayed payment_failed (created 8 days before a newer subscription
+  // snapshot was applied): the failure is still an unresolved fact, so
+  // it must land — this is the fake-Stripe e2e regression.
+  assert.equal(
+    subscriptionStatusAfterInvoiceEvent({
+      currentStatus: "active", eventType: failed,
+      invoiceEventApplied: true, invoiceStatus: "payment_failed",
+    }),
+    "past_due",
+  );
+  assert.equal(
+    subscriptionStatusAfterInvoiceEvent({
+      currentStatus: "trialing", eventType: failed,
+      invoiceEventApplied: true, invoiceStatus: "open",
+    }),
+    "past_due",
+  );
+  // Duplicate failure while already past_due: stays past_due.
+  assert.equal(
+    subscriptionStatusAfterInvoiceEvent({
+      currentStatus: "past_due", eventType: failed,
+      invoiceEventApplied: true, invoiceStatus: "payment_failed",
+    }),
+    "past_due",
+  );
+  // Stale failure for an invoice that was later paid: invoice snapshot
+  // guard rejected it, so nothing changes.
+  assert.equal(
+    subscriptionStatusAfterInvoiceEvent({
+      currentStatus: "active", eventType: failed,
+      invoiceEventApplied: false, invoiceStatus: "paid",
+    }),
+    null,
+  );
+  // Applied failure event but the invoice is in fact paid: no move.
+  assert.equal(
+    subscriptionStatusAfterInvoiceEvent({
+      currentStatus: "active", eventType: failed,
+      invoiceEventApplied: true, invoiceStatus: "paid",
+    }),
+    null,
+  );
+  // Terminal / not-yet-live statuses are never moved by invoice events.
+  for (const status of ["canceled", "incomplete_expired", "unpaid", "incomplete", "paused"] as const) {
+    assert.equal(
+      subscriptionStatusAfterInvoiceEvent({
+        currentStatus: status, eventType: failed,
+        invoiceEventApplied: true, invoiceStatus: "payment_failed",
+      }),
+      null,
+      `payment_failed must not move ${status}`,
+    );
+  }
+  // Paid invoice restores past_due -> active.
+  assert.equal(
+    subscriptionStatusAfterInvoiceEvent({
+      currentStatus: "past_due", eventType: paid,
+      invoiceEventApplied: true, invoiceStatus: "paid",
+      hasUnresolvedNewerFailure: false,
+    }),
+    "active",
+  );
+  // A delayed payment for an old invoice must not clear a newer failure.
+  assert.equal(
+    subscriptionStatusAfterInvoiceEvent({
+      currentStatus: "past_due", eventType: paid,
+      invoiceEventApplied: true, invoiceStatus: "paid",
+      hasUnresolvedNewerFailure: true,
+    }),
+    null,
+  );
+  // Stale paid event (invoice stored as payment_failed): no restore.
+  assert.equal(
+    subscriptionStatusAfterInvoiceEvent({
+      currentStatus: "past_due", eventType: paid,
+      invoiceEventApplied: false, invoiceStatus: "payment_failed",
+      hasUnresolvedNewerFailure: false,
+    }),
+    null,
+  );
+  // Paid never resurrects a canceled subscription.
+  assert.equal(
+    subscriptionStatusAfterInvoiceEvent({
+      currentStatus: "canceled", eventType: paid,
+      invoiceEventApplied: true, invoiceStatus: "paid",
+      hasUnresolvedNewerFailure: false,
+    }),
+    null,
+  );
+  // No subscription row: nothing to transition.
+  assert.equal(
+    subscriptionStatusAfterInvoiceEvent({
+      currentStatus: null, eventType: failed,
+      invoiceEventApplied: true, invoiceStatus: "payment_failed",
+    }),
+    null,
+  );
+});
+
 test("audit BILL-01: checkout idempotency key is deterministic per org/plan/day", async () => {
   const { checkoutIdempotencyKey } = await import("../src/domain/billing.ts");
   const a = checkoutIdempotencyKey("org-1", "jdg-pro", "2026-12-14-v3", new Date("2026-12-14T10:00:00Z"));

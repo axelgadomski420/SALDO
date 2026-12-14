@@ -305,7 +305,18 @@ kontekst organizacji per transakcja), SEC-04 SSRF e-commerce/webhooki
 SEC-05 rate limiting w PostgreSQL + domyślny sufit zapisów API +
 nieznane IP bez wspólnego kubełka, IDEM-01 claim-first (faktury,
 public API, koperty, SMS), IDEM-02 atomowy claim wysyłki mailbox,
-BILL-02 watermarki zdarzeń Stripe.
+BILL-02 watermarki zdarzeń Stripe. **Doprecyzowane 2026-12-14:**
+pierwotna reguła BILL-02 blokowała też przejścia statusu sterowane
+fakturami — opóźnione `invoice.payment_failed` (utworzone 8 dni przed
+watermarkiem subskrypcji) było odrzucane i subskrypcja zostawała
+`active` zamiast `past_due` (wykryte w e2e z fake Stripe przy
+przyroście GUS 0046). Reguła rozdzielona: watermark chroni snapshoty
+obiektów, a przejścia past_due/active zapadają na podstawie stanu
+faktury i grafu przejść (`subscriptionStatusAfterInvoiceEvent`,
+docs/BILLING.md). Testy: jednostkowe reguły przejść
+(tests/billing.test.ts), integracyjny scenariusz kolejności zdarzeń
+na bazie (tests/services-db.test.ts) i pełne e2e z fake Stripe —
+krok past_due przechodzi, cały wariant fake PASS.
 Pozostałe znaleziska obszarowe (backlog, dowody w raportach audytów):
 SEC-07 limity ciała omijane chunked w webhookach/multipart (P3),
 AUTH-01 sesje 30 dni bez idle timeout domyślnie, scrypt N=16384 (P3),

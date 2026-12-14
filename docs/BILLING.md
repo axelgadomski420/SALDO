@@ -76,7 +76,35 @@ planów brutto obniża kwotę brutto.
    i potwierdzane bez akcji). Stan subskrypcji i faktury abonamentowe
    (netto/VAT/brutto, link do faktury i PDF) lądują w bazie w jednej
    transakcji z audytem.
-5. Zarządzanie: portal klienta Stripe (`POST /v1/billing_portal/sessions`),
+5. Kolejność zdarzeń (BILL-02, reguła doprecyzowana 2026-12-14):
+   Stripe nie gwarantuje kolejności doręczeń, a zdarzenia potrafią
+   dotrzeć z wielodniowym opóźnieniem. Watermark `last_stripe_event_at`
+   chroni wyłącznie *snapshoty obiektów*: starsze zdarzenie nie cofa
+   zapisanego stanu tego samego obiektu (subskrypcji ani faktury),
+   a status terminalny (`canceled`, faktura `paid`) nie jest
+   wskrzeszany zdarzeniem, które nie jest ściśle nowsze dla tego
+   obiektu. Natomiast *przejścia statusu subskrypcji sterowane
+   fakturami* zapadają na podstawie aktualnego stanu faktury
+   i subskrypcji oraz grafu przejść — nigdy przez porównanie daty
+   zdarzenia z watermarkiem subskrypcji
+   (`subscriptionStatusAfterInvoiceEvent` w `src/domain/billing.ts`):
+   - `invoice.payment_failed` ustawia `past_due` z każdego stanu
+     aktywnego (active/trialing/past_due), gdy niepowodzenie jest
+     nadal nierozwiązanym faktem: zdarzenie zostało zastosowane do
+     faktury (nie jest dla niej nieaktualne) i faktura nie jest
+     opłacona. Niepowodzenie sprzed 8 dni ląduje więc mimo nowszego
+     snapshota subskrypcji; `past_due_since` = czas faktycznego
+     niepowodzenia, więc okres łaski biegnie od niepowodzenia, nie
+     od doręczenia webhooka. Powiadomienie o nieudanej płatności
+     wysyłane jest tylko, gdy przejście faktycznie zapadło.
+   - `invoice.paid` przywraca `past_due → active` tylko, gdy opłacona
+     faktura jest zapisanym stanem i żadna inna faktura subskrypcji
+     nie pozostaje nierozwiązanym niepowodzeniem wystawionym nie
+     wcześniej niż opłacona — opóźniona płatność za starą fakturę nie
+     kasuje po cichu nowszego niepowodzenia.
+   - Statusy terminalne subskrypcji (canceled, incomplete_expired,
+     unpaid) nigdy nie są ruszane przez zdarzenia faktur.
+6. Zarządzanie: portal klienta Stripe (`POST /v1/billing_portal/sessions`),
    anulowanie na koniec okresu (`POST /v1/subscriptions/:id` z
    `cancel_at_period_end=true`) i cofnięcie anulowania.
 

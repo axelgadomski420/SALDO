@@ -33,7 +33,10 @@ Wersja: 2026-12-14.
   odroczone z planem, docs/SECURITY.md), SEC-04 safeFetchHttps
   fail-closed z pinowaniem IP, SEC-05 rate limiting w PostgreSQL,
   IDEM-01 claim-first, IDEM-02 claim wysyłki mailbox, BILL-02
-  watermarki Stripe. Naprawione: SEC-01 push SSRF,
+  watermarki Stripe (2026-12-14 doprecyzowane: watermark chroni
+  snapshoty obiektów, przejścia past_due/active z faktur zapadają
+  wg stanu i grafu przejść — opóźniony payment_failed ląduje;
+  e2e fake Stripe PASS w całości). Naprawione: SEC-01 push SSRF,
   BILL-01 checkout idempotency, SEC-03 APP_BASE_URL, SEC-09 CSV
   injection oraz (przyrost P1 2026-12-14) F-02 polityka AI per
   model z rejestrem decyzji, API-01 wrapper błędów na 268

@@ -7,6 +7,7 @@ import {
   grossMinorForNet,
   isSubscriptionStatus,
   planForOrganizationKind,
+  subscriptionStatusAfterInvoiceEvent,
   vatMinorForNet,
   type BillingAccess,
   type BillingConfig,
@@ -757,9 +758,12 @@ async function upsertSubscriptionFromStripe(
                   excluded.last_stripe_event_at),
          excluded.last_stripe_event_at),
        updated_at = now()
-     -- BILL-02: an out-of-order older event never regresses state;
-     -- a canceled subscription is not resurrected by an event that
-     -- is not strictly newer than the last applied one.
+     -- BILL-02 (snapshot layer): an out-of-order older event never
+     -- regresses this object's snapshot; a canceled subscription is
+     -- not resurrected by an event that is not strictly newer than
+     -- the last applied one. Invoice-driven status transitions do
+     -- NOT use this watermark — see subscriptionStatusAfterInvoiceEvent
+     -- in src/domain/billing.ts.
      where subscriptions.last_stripe_event_at is null
         or subscriptions.last_stripe_event_at < excluded.last_stripe_event_at
         or (subscriptions.last_stripe_event_at = excluded.last_stripe_event_at
@@ -787,15 +791,23 @@ async function upsertSubscriptionFromStripe(
   );
 }
 
+interface BillingInvoiceApplyResult {
+  /** False when the per-invoice watermark rejected the event as stale. */
+  readonly applied: boolean;
+  /** Stored invoice status after processing (null when unknown). */
+  readonly status: string | null;
+  readonly issuedAt: Date | null;
+}
+
 async function upsertBillingInvoice(
   client: PoolClient,
   organizationId: string,
   invoice: StripeObject,
   eventType: string,
   eventCreated: Date,
-): Promise<void> {
+): Promise<BillingInvoiceApplyResult> {
   const stripeInvoiceId = typeof invoice.id === "string" ? invoice.id : null;
-  if (!stripeInvoiceId) return;
+  if (!stripeInvoiceId) return { applied: false, status: null, issuedAt: null };
   const parentSub = asObject(asObject(invoice.parent).subscription_details)
     .subscription;
   const subscriptionId =
@@ -833,7 +845,7 @@ async function upsertBillingInvoice(
         : typeof invoice.status === "string"
           ? invoice.status
           : "open";
-  await client.query(
+  const upserted = await client.query(
     `insert into billing_invoices (
        organization_id, stripe_invoice_id, stripe_subscription_id, number,
        status, currency, net_minor, vat_minor, gross_minor,
@@ -864,7 +876,8 @@ async function upsertBillingInvoice(
         or billing_invoices.last_stripe_event_at < excluded.last_stripe_event_at
         or (billing_invoices.last_stripe_event_at = excluded.last_stripe_event_at
             and not (billing_invoices.status = 'paid'
-                     and excluded.status <> 'paid'))`,
+                     and excluded.status <> 'paid'))
+     returning status, issued_at`,
     [
       organizationId,
       stripeInvoiceId,
@@ -887,6 +900,31 @@ async function upsertBillingInvoice(
       eventCreated,
     ],
   );
+  const appliedRow = upserted.rows[0] as
+    | { status: string; issued_at: Date | string | null }
+    | undefined;
+  if (appliedRow) {
+    return {
+      applied: true,
+      status: appliedRow.status,
+      issuedAt: appliedRow.issued_at ? new Date(appliedRow.issued_at) : null,
+    };
+  }
+  // The per-invoice watermark rejected the event as stale: report the
+  // stored state so callers can decide from facts, not from the event.
+  const { rows } = await client.query(
+    `select status, issued_at from billing_invoices
+      where stripe_invoice_id = $1`,
+    [stripeInvoiceId],
+  );
+  const stored = rows[0] as
+    | { status: string; issued_at: Date | string | null }
+    | undefined;
+  return {
+    applied: false,
+    status: stored?.status ?? null,
+    issuedAt: stored?.issued_at ? new Date(stored.issued_at) : null,
+  };
 }
 
 async function notifyPaymentFailed(
@@ -950,6 +988,7 @@ export async function applyStripeWebhookEvent(
   const client = await pool.connect();
   let organizationId: string | null = null;
   let duplicate = false;
+  let paymentFailedApplied = false;
   try {
     await client.query("begin");
     const inserted = await client.query(
@@ -1038,33 +1077,71 @@ export async function applyStripeWebhookEvent(
       } else if (type.startsWith("customer.subscription.")) {
         await upsertSubscriptionFromStripe(client, organizationId, object, eventCreated);
       } else if (type.startsWith("invoice.")) {
-        await upsertBillingInvoice(client, organizationId, object, type, eventCreated);
-        if (type === "invoice.payment_failed") {
-          await client.query(
-            `update subscriptions
-                set status = 'past_due',
-                    past_due_since = coalesce(past_due_since, $2),
-                    last_stripe_event_at = greatest(
-                      coalesce(last_stripe_event_at, $2), $2),
-                    updated_at = now()
-              where organization_id = $1
-                and status in ('active', 'trialing', 'past_due')
-                and (last_stripe_event_at is null
-                     or last_stripe_event_at <= $2)`,
-            [organizationId, eventCreated],
-          );
-        } else if (type === "invoice.paid") {
-          await client.query(
-            `update subscriptions
-                set status = 'active', past_due_since = null,
-                    last_stripe_event_at = greatest(
-                      coalesce(last_stripe_event_at, $2), $2),
-                    updated_at = now()
-              where organization_id = $1 and status = 'past_due'
-                and (last_stripe_event_at is null
-                     or last_stripe_event_at <= $2)`,
-            [organizationId, eventCreated],
-          );
+        // BILL-02 refined: invoice-driven subscription transitions are
+        // decided by subscriptionStatusAfterInvoiceEvent from the
+        // stored invoice/subscription state and the transition graph,
+        // never by comparing the event date with the subscription
+        // watermark (a payment failure from 8 days ago must still land
+        // even if a subscription snapshot was applied in the meantime).
+        const invoiceResult = await upsertBillingInvoice(
+          client, organizationId, object, type, eventCreated,
+        );
+        if (
+          type === "invoice.payment_failed" ||
+          type === "invoice.paid"
+        ) {
+          const current = await loadSubscription(client, organizationId);
+          let hasUnresolvedNewerFailure = false;
+          if (type === "invoice.paid") {
+            const failedInvoiceId =
+              typeof object.id === "string" ? object.id : null;
+            const { rows } = await client.query(
+              `select 1 from billing_invoices
+                where organization_id = $1
+                  and status = 'payment_failed'
+                  and stripe_invoice_id <> $2
+                  and issued_at >= coalesce($3::timestamptz, $4::timestamptz)
+                limit 1`,
+              [
+                organizationId,
+                failedInvoiceId ?? "",
+                invoiceResult.issuedAt,
+                eventCreated,
+              ],
+            );
+            hasUnresolvedNewerFailure = rows.length > 0;
+          }
+          const target = subscriptionStatusAfterInvoiceEvent({
+            currentStatus: current?.status ?? null,
+            eventType: type,
+            invoiceEventApplied: invoiceResult.applied,
+            invoiceStatus: invoiceResult.status,
+            hasUnresolvedNewerFailure,
+          });
+          if (target === "past_due") {
+            paymentFailedApplied = true;
+            await client.query(
+              `update subscriptions
+                  set status = 'past_due',
+                      past_due_since = coalesce(past_due_since, $2),
+                      last_stripe_event_at = greatest(
+                        coalesce(last_stripe_event_at, $2), $2),
+                      updated_at = now()
+                where organization_id = $1
+                  and status in ('active', 'trialing', 'past_due')`,
+              [organizationId, eventCreated],
+            );
+          } else if (target === "active") {
+            await client.query(
+              `update subscriptions
+                  set status = 'active', past_due_since = null,
+                      last_stripe_event_at = greatest(
+                        coalesce(last_stripe_event_at, $2), $2),
+                      updated_at = now()
+                where organization_id = $1 and status = 'past_due'`,
+              [organizationId, eventCreated],
+            );
+          }
         }
       }
       await appendAudit(client, {
@@ -1084,7 +1161,12 @@ export async function applyStripeWebhookEvent(
     client.release();
   }
 
-  if (!duplicate && organizationId && type === "invoice.payment_failed") {
+  if (
+    !duplicate &&
+    organizationId &&
+    type === "invoice.payment_failed" &&
+    paymentFailedApplied
+  ) {
     await notifyPaymentFailed(pool, organizationId, billingConfig().graceDays).catch(
       () => {
         logEvent("warn", "billing_dunning_email_failed", { organizationId });

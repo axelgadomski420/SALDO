@@ -83,8 +83,14 @@ bramką pozostają reguły per konto/sesja/organizacja.
   powtórka odtwarza wynik, inny payload pod kluczem to 409, równoległa
   powtórka to 409 do ponowienia. Wysyłka mailbox zajmuje status
   `sending` atomowym UPDATE (IDEM-02). Webhooki Stripe mają watermark
-  zdarzeń per obiekt (BILL-02): starsze zdarzenie nie cofa stanu,
-  status terminalny nie jest wskrzeszany bez ściśle nowszego zdarzenia.
+  zdarzeń per obiekt (BILL-02): starsze zdarzenie nie cofa snapshota
+  tego samego obiektu, status terminalny nie jest wskrzeszany bez
+  ściśle nowszego zdarzenia dla tego obiektu. Przejścia statusu
+  subskrypcji sterowane fakturami (past_due/active) zapadają jednak
+  na podstawie stanu faktury i grafu przejść, nie daty zdarzenia —
+  opóźnione `invoice.payment_failed` musi wylądować mimo nowszego
+  snapshota subskrypcji (reguła doprecyzowana 2026-12-14,
+  docs/BILLING.md).
 
 ## Sekrety w spoczynku
 

@@ -394,3 +394,72 @@ export function stripeEventIsStale(input: {
   }
   return false;
 }
+
+/**
+ * BILL-02 refined rule (2026-12-14): the watermark guards *snapshots*,
+ * not *facts*.
+ *
+ * Stripe does not guarantee delivery order and events can arrive hours
+ * or days late (retries, endpoint downtime). The original watermark
+ * rule compared the invoice-event timestamp against the *subscription*
+ * watermark, so a payment failure that happened 8 days ago was dropped
+ * just because a subscription snapshot had been applied in the
+ * meantime — the subscription wrongly stayed `active`.
+ *
+ * The rule now has two layers:
+ *
+ * 1. Snapshot objects (subscription upserts, invoice upserts) keep the
+ *    per-object watermark above: an older event never regresses the
+ *    stored snapshot of *that same object*, and a terminal status
+ *    (`canceled`, invoice `paid`) is never resurrected by an event
+ *    that is not strictly newer for that object.
+ * 2. Subscription status transitions driven by invoice events are
+ *    decided from the *current state of the invoice and the
+ *    subscription* plus the transition graph — never from a date
+ *    comparison against the subscription watermark:
+ *    - `invoice.payment_failed` moves active/trialing/past_due →
+ *      past_due whenever the failure is still an unresolved fact:
+ *      the invoice event itself was applied (not stale for the
+ *      invoice) and the invoice is not paid. A failure event for an
+ *      invoice that was later paid is stale for the invoice (layer 1)
+ *      and changes nothing. Terminal subscription statuses
+ *      (canceled, incomplete_expired, unpaid, incomplete, paused)
+ *      are never moved by an invoice event.
+ *    - `invoice.paid` moves past_due → active only when the paid
+ *      invoice is the stored state and no *other* invoice for the
+ *      subscription remains an unresolved failure issued at or after
+ *      the paid one — a delayed payment for an old invoice must not
+ *      silently clear a newer failure.
+ *
+ * `past_due_since` keeps the failure event's own timestamp: the grace
+ * period runs from when the payment actually failed, not from when
+ * the webhook finally arrived. Watermarks only ever move forward
+ * (greatest), so a late event never rewinds them.
+ */
+export function subscriptionStatusAfterInvoiceEvent(input: {
+  readonly currentStatus: SubscriptionStatus | null;
+  readonly eventType: "invoice.payment_failed" | "invoice.paid";
+  /** False when the invoice snapshot guard rejected the event as stale. */
+  readonly invoiceEventApplied: boolean;
+  /** Stored invoice status after the event was processed. */
+  readonly invoiceStatus: string | null;
+  /** Only for invoice.paid: another invoice still failed, issued >= paid. */
+  readonly hasUnresolvedNewerFailure?: boolean;
+}): SubscriptionStatus | null {
+  if (input.currentStatus === null) return null;
+  if (input.eventType === "invoice.payment_failed") {
+    if (!input.invoiceEventApplied) return null;
+    if (input.invoiceStatus === null || input.invoiceStatus === "paid") {
+      return null;
+    }
+    return input.currentStatus === "active" ||
+      input.currentStatus === "trialing" ||
+      input.currentStatus === "past_due"
+      ? "past_due"
+      : null;
+  }
+  // invoice.paid
+  if (input.invoiceStatus !== "paid") return null;
+  if (input.hasUnresolvedNewerFailure) return null;
+  return input.currentStatus === "past_due" ? "active" : null;
+}

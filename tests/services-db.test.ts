@@ -507,6 +507,114 @@ test("services/billing: status planu z cennika, nieznana organizacja 404, duplik
   );
 });
 
+test("services/billing BILL-02 refined: opóźniony payment_failed, kolejność zdarzeń, duplikaty", opts, async () => {
+  const orgId = await makeOrg("jdg", "kpir", `TEST-01 Watermark ${runId}`);
+  const now = Math.floor(Date.now() / 1000);
+  const tSub = now - 86_400; // subscription snapshot applied "yesterday"
+  const tFailed = tSub - 8 * 86_400; // payment failed 8 days before that
+  const customer = `cus_wm_${runId}`;
+  const subId = `sub_wm_${runId}`;
+  const inv1 = `in_wm1_${runId}`;
+  const inv2 = `in_wm2_${runId}`;
+  let seq = 0;
+  const evt = (type: string, object: unknown, created: number) => ({
+    id: `evt_wm_${runId}_${seq++}`,
+    type,
+    created,
+    data: { object },
+  });
+  const subObject = (status: string) => ({
+    id: subId,
+    customer,
+    status,
+    current_period_start: tSub,
+    current_period_end: tSub + 30 * 86_400,
+    metadata: { saldo_organization_id: orgId },
+  });
+  const invoiceObject = (id: string, status: string) => ({
+    id,
+    customer,
+    subscription: subId,
+    status,
+    currency: "pln",
+    subtotal: 14_900,
+    subtotal_excluding_tax: 12_114,
+    tax: 2_786,
+    total: 14_900,
+    amount_paid: status === "paid" ? 14_900 : 0,
+    created: tFailed,
+  });
+  const subStatus = async () => {
+    const { rows } = await pool.query(
+      "select status, past_due_since from subscriptions where organization_id = $1",
+      [orgId],
+    );
+    return rows[0] as { status: string; past_due_since: Date | null };
+  };
+
+  await billing.applyStripeWebhookEvent(pool, evt("checkout.session.completed", {
+    customer,
+    subscription: subId,
+    client_reference_id: orgId,
+    metadata: { saldo_organization_id: orgId },
+  }, tSub));
+  await billing.applyStripeWebhookEvent(pool, evt(
+    "customer.subscription.created", subObject("active"), tSub,
+  ));
+  assert.equal((await subStatus()).status, "active");
+  await billing.applyStripeWebhookEvent(pool, evt(
+    "invoice.paid", invoiceObject(inv1, "paid"), tSub,
+  ));
+  assert.equal((await subStatus()).status, "active");
+
+  // Regression: payment_failed created 8 days BEFORE the subscription
+  // watermark must still move the subscription to past_due, with
+  // past_due_since at the failure time (grace runs from the failure).
+  const failedEvent = evt(
+    "invoice.payment_failed", invoiceObject(inv2, "open"), tFailed,
+  );
+  await billing.applyStripeWebhookEvent(pool, failedEvent);
+  const afterFail = await subStatus();
+  assert.equal(afterFail.status, "past_due");
+  assert.equal(
+    new Date(afterFail.past_due_since as Date).getTime(),
+    tFailed * 1000,
+  );
+  // Duplicate delivery of the same event id changes nothing.
+  const dup = await billing.applyStripeWebhookEvent(pool, failedEvent);
+  assert.equal(dup.duplicate, true);
+  assert.equal((await subStatus()).status, "past_due");
+
+  // Paying the failed invoice restores active.
+  await billing.applyStripeWebhookEvent(pool, evt(
+    "invoice.paid", invoiceObject(inv2, "paid"), tSub + 3_600,
+  ));
+  assert.equal((await subStatus()).status, "active");
+
+  // A second, late copy of the old failure (new event id, same old
+  // timestamp) is stale for the now-paid invoice: no regression.
+  await billing.applyStripeWebhookEvent(pool, evt(
+    "invoice.payment_failed", invoiceObject(inv2, "open"), tFailed,
+  ));
+  assert.equal((await subStatus()).status, "active");
+
+  // Out-of-order subscription snapshots: a newer cancellation applies,
+  // an older "active" snapshot must not resurrect it.
+  await billing.applyStripeWebhookEvent(pool, evt(
+    "customer.subscription.updated", subObject("canceled"), tSub + 7_200,
+  ));
+  assert.equal((await subStatus()).status, "canceled");
+  await billing.applyStripeWebhookEvent(pool, evt(
+    "customer.subscription.updated", subObject("active"), tSub,
+  ));
+  assert.equal((await subStatus()).status, "canceled");
+  // And a stale paid event never resurrects a canceled subscription.
+  await billing.applyStripeWebhookEvent(pool, evt(
+    "invoice.paid", invoiceObject(inv1, "paid"), tSub,
+  ));
+  assert.equal((await subStatus()).status, "canceled");
+});
+
 /* ------------------------------- PRIVACY ------------------------------- */
 
 test("services/privacy: zgody, eksport organizacji end-to-end, błędny token 404", opts, async () => {
