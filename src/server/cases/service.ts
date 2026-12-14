@@ -624,6 +624,24 @@ export async function updateStep(
   return row;
 }
 
+/** SEC-02: linked document must belong to the same organization. */
+async function requireOwnDocument(
+  db: Pool | PoolClient,
+  organizationId: string,
+  documentId: string,
+): Promise<void> {
+  if (!UUID.test(documentId)) {
+    throw new CasesError(404, "Nie znaleziono dokumentu w tej organizacji.");
+  }
+  const { rows } = await db.query(
+    `select id from documents where id = $1 and organization_id = $2`,
+    [documentId, organizationId],
+  );
+  if (rows.length === 0) {
+    throw new CasesError(404, "Nie znaleziono dokumentu w tej organizacji.");
+  }
+}
+
 /* ---------------- MAILBOX + send registry ---------------- */
 
 export interface DraftMessageInput {
@@ -661,6 +679,9 @@ export async function createDraftMessage(
   try {
     await client.query("begin");
     if (input.caseId) await requireCase(client, organizationId, input.caseId);
+    if (input.documentId) {
+      await requireOwnDocument(client, organizationId, input.documentId);
+    }
     const { rows } = await client.query(
       `insert into mailbox_messages (organization_id, case_id, direction,
          channel, recipient, subject, body, status, document_id,
@@ -728,11 +749,38 @@ export async function dispatchMessage(
   input: { manualEvidenceNote?: string | null } = {},
 ) {
   if (!UUID.test(messageId)) throw new CasesError(404, "Nie znaleziono wiadomości.");
-  const { rows } = await pool.query(
-    `select id, case_id, channel, recipient, subject, body, status,
-            document_hash
-       from mailbox_messages
+  // Validate the manual-evidence requirement BEFORE claiming, so a
+  // rejected dispatch does not leave the message stuck in 'sending'.
+  const { rows: preRows } = await pool.query(
+    `select channel from mailbox_messages
       where id = $1 and organization_id = $2 and direction = 'out'`,
+    [messageId, organizationId],
+  );
+  if (preRows.length === 0) {
+    throw new CasesError(404, "Nie znaleziono wiadomości.");
+  }
+  if (
+    (preRows[0] as { channel: string }).channel === "manual" &&
+    (input.manualEvidenceNote?.trim() ?? "").length < 5
+  ) {
+    throw new CasesError(
+      400,
+      "Potwierdź ręczne nadanie, podając dowód (np. numer przesyłki poleconej i datę nadania).",
+    );
+  }
+  // IDEM-02: atomic claim. One UPDATE moves prepared/draft (or a
+  // stale 'sending' claim from a crashed process) to 'sending';
+  // a concurrent dispatch updates zero rows and is refused, so the
+  // letter can never be sent twice.
+  const { rows } = await pool.query(
+    `update mailbox_messages
+        set status = 'sending', claimed_at = now(), updated_at = now()
+      where id = $1 and organization_id = $2 and direction = 'out'
+        and (status in ('prepared', 'draft', 'failed')
+             or (status = 'sending'
+                 and claimed_at < now() - interval '10 minutes'))
+      returning id, case_id, channel, recipient, subject, body, status,
+                document_hash`,
     [messageId, organizationId],
   );
   const message = rows[0] as
@@ -747,9 +795,21 @@ export async function dispatchMessage(
         document_hash: string | null;
       }
     | undefined;
-  if (!message) throw new CasesError(404, "Nie znaleziono wiadomości.");
-  if (["sent", "delivered", "manual_sent"].includes(message.status)) {
-    throw new CasesError(409, "Ta wiadomość została już wysłana.");
+  if (!message) {
+    const { rows: existing } = await pool.query(
+      `select status from mailbox_messages
+        where id = $1 and organization_id = $2 and direction = 'out'`,
+      [messageId, organizationId],
+    );
+    if (existing.length === 0) {
+      throw new CasesError(404, "Nie znaleziono wiadomości.");
+    }
+    throw new CasesError(
+      409,
+      (existing[0] as { status: string }).status === "sending"
+        ? "Wysyłka tej wiadomości jest już w trakcie."
+        : "Ta wiadomość została już wysłana.",
+    );
   }
 
   const finish = async (
@@ -768,7 +828,7 @@ export async function dispatchMessage(
                 sent_at = case when $3 in ('sent','manual_sent')
                                then now() else sent_at end,
                 updated_at = now()
-          where id = $1 and organization_id = $2`,
+          where id = $1 and organization_id = $2 and status = 'sending'`,
         [messageId, organizationId, messageStatus, externalId, confirmation],
       );
       const { rows: opRows } = await client.query(
@@ -776,7 +836,7 @@ export async function dispatchMessage(
             set status = $3, external_id = $4, confirmation = $5,
                 error = $6, completed_at = now()
           where mailbox_message_id = $1 and organization_id = $2
-            and status = 'prepared'
+            and status in ('prepared', 'sending')
           returning id, status, channel, external_id, confirmation, error`,
         [messageId, organizationId, opStatus, externalId, confirmation, error],
       );
@@ -887,6 +947,17 @@ export async function registerIncomingMessage(
   const subject = input.subject?.trim() ?? "";
   if (!sender || subject.length < 3) {
     throw new CasesError(400, "Uzupełnij nadawcę i temat pisma.");
+  }
+  if (input.caseId) {
+    const client = await pool.connect();
+    try {
+      await requireCase(client, organizationId, input.caseId);
+    } finally {
+      client.release();
+    }
+  }
+  if (input.documentId) {
+    await requireOwnDocument(pool, organizationId, input.documentId);
   }
   const { rows } = await pool.query(
     `insert into mailbox_messages (organization_id, case_id, direction,

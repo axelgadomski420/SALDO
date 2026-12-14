@@ -382,6 +382,17 @@ export async function createContract(pool: Pool, input: CreateContractInput) {
         throw new ContractsError(404, "Nie znaleziono sprawy w tej organizacji.");
       }
     }
+    if (input.parentContractId) {
+      // SEC-02: parent contract must belong to the same organization
+      // (composite FK in migration 0039 enforces this in the DB too).
+      const parent = await client.query(
+        `select id from contracts where id = $1 and organization_id = $2`,
+        [input.parentContractId, input.organizationId],
+      );
+      if (parent.rowCount === 0) {
+        throw new ContractsError(404, "Nie znaleziono umowy nadrzędnej w tej organizacji.");
+      }
+    }
     const deadline = noticeDeadline(input.endDate ?? null, input.noticePeriodDays ?? null);
     const inserted = await client.query(
       `insert into contracts

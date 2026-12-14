@@ -45,5 +45,9 @@ P3 optymalizacja (embeddingi, Redis, wydajność).
    2026-12-14 (migracja 0038, docs/GOVERNANCE.md): organy/kadencje,
    wspólnicy/udziały, zgromadzenia/uchwały z kworum, zadania
    KRS/CRBR, statut, rozdzielenie działalności, sprawozdanie
-   ministra/OPP, wolontariat. Kolejność dalej: budżetowanie
-   i kontroling, projekty i czas pracy, staging.
+   ministra/OPP, wolontariat. Naprawy P2 bezpieczeństwa
+   i idempotencji ZROBIONE 2026-12-14 (migracja 0039): SEC-02/DB-01
+   composite FK, SEC-04 safeFetch, SEC-05 limiter w bazie, IDEM-01/02
+   claim-first, BILL-02 watermarki; RLS wg planu w docs/SECURITY.md.
+   Kolejność dalej: budżetowanie i kontroling, projekty i czas
+   pracy, staging.

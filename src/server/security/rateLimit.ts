@@ -1,13 +1,15 @@
 /**
- * Rate limiting (P0 hardening).
+ * Rate limiting (P0 hardening, audit SEC-05).
  *
- * The store interface is async so a Redis-backed implementation can
- * replace the in-memory one without touching callers. The in-memory
- * store is correct for a single application instance only: counters are
- * per-process and reset on restart. Before scaling to multiple
- * instances, implement RateLimitStore on Redis (INCR + PEXPIRE in a Lua
- * script or MULTI) and inject it in middleware — see docs/SECURITY.md.
+ * Production uses PostgresRateLimitStore: counters live in
+ * rate_limit_windows (migration 0039), shared by every application
+ * instance and surviving restarts. Keys are SHA-256 hashed before
+ * storage, so the table holds no IPs or e-mails. The in-memory store
+ * remains the fallback when no database is configured (honest 503
+ * elsewhere) or the database is unreachable — limiting degrades to
+ * per-process instead of disappearing.
  */
+import { createHash } from "node:crypto";
 
 export interface RateLimitVerdict {
   readonly allowed: boolean;
@@ -80,6 +82,72 @@ export class InMemoryRateLimitStore implements RateLimitStore {
 
   get size(): number {
     return this.windows.size;
+  }
+}
+
+export interface RateLimitQueryable {
+  query(
+    text: string,
+    params?: unknown[],
+  ): Promise<{ rows: Record<string, unknown>[] }>;
+}
+
+/**
+ * Fixed-window counter in PostgreSQL. One atomic upsert per hit:
+ * concurrent instances serialize on the row, an expired window
+ * resets in the same statement. Window boundaries are aligned to
+ * the epoch so every instance agrees on the current window.
+ */
+export class PostgresRateLimitStore implements RateLimitStore {
+  private readonly db: RateLimitQueryable;
+  constructor(db: RateLimitQueryable) {
+    this.db = db;
+  }
+
+  async hit(
+    key: string,
+    limit: number,
+    windowMs: number,
+    now = Date.now(),
+  ): Promise<RateLimitVerdict> {
+    const keyHash = createHash("sha256").update(key).digest("hex");
+    const windowStartMs = Math.floor(now / windowMs) * windowMs;
+    const windowStart = new Date(windowStartMs);
+    const expiresAt = new Date(windowStartMs + windowMs);
+    const { rows } = await this.db.query(
+      `insert into rate_limit_windows
+         (key_hash, window_start, hit_count, expires_at)
+       values ($1, $2, 1, $3)
+       on conflict (key_hash) do update set
+         hit_count = case
+           when rate_limit_windows.window_start < excluded.window_start
+             then 1
+           else rate_limit_windows.hit_count + 1 end,
+         window_start = greatest(
+           rate_limit_windows.window_start, excluded.window_start),
+         expires_at = greatest(
+           rate_limit_windows.expires_at, excluded.expires_at)
+       returning hit_count, window_start`,
+      [keyHash, windowStart, expiresAt],
+    );
+    const count = Number(rows[0]?.hit_count ?? 1);
+    const resetAt =
+      new Date(rows[0]?.window_start as string).getTime() + windowMs;
+    // Opportunistic cleanup of long-expired windows (indexed).
+    if (count === 1) {
+      void this.db
+        .query(
+          `delete from rate_limit_windows
+            where expires_at < now() - interval '1 day'`,
+        )
+        .catch(() => undefined);
+    }
+    return {
+      allowed: count <= limit,
+      limit,
+      remaining: Math.max(0, limit - count),
+      retryAfterSeconds: Math.max(1, Math.ceil((resetAt - now) / 1000)),
+    };
   }
 }
 
@@ -224,6 +292,15 @@ export function rateLimitRulesFor(
     return [
       { name: "extract-session", keyKind: "session", limit: 30, windowMs: MINUTE },
       { name: "extract-ip", keyKind: "ip", limit: 60, windowMs: MINUTE },
+    ];
+  }
+  // SEC-05: every other API write gets a generous default ceiling so
+  // no mutation endpoint is unlimited. Session is the primary key;
+  // the IP rule only caps unauthenticated probing.
+  if (pathname.startsWith("/api/")) {
+    return [
+      { name: "api-write-session", keyKind: "session", limit: 600, windowMs: MINUTE },
+      { name: "api-write-ip", keyKind: "ip", limit: 1200, windowMs: MINUTE },
     ];
   }
   return [];

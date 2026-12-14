@@ -252,7 +252,7 @@ test("rate limit rules cover auth, cron and expensive endpoints only", () => {
     ),
   );
   assert.deepEqual(rateLimitRulesFor("/api/auth/login", "GET"), []);
-  assert.deepEqual(rateLimitRulesFor("/api/organizations", "POST"), []);
+  assert.ok(rateLimitRulesFor("/api/organizations", "POST").length > 0); // SEC-05 default ceiling
 });
 
 /* ---------------- body reading ---------------- */

@@ -8101,6 +8101,79 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   r = await bob.request(`/api/governance?organizationId=${companyOrgId}`);
   expectStatus(r, 404, "governance tenant boundary");
   ok("granica tenanta GOVERNANCE: obcy użytkownik dostaje 404");
+
+  // P2 BEZPIECZENSTWO I IDEMPOTENCJA (migracja 0039): SEC-02
+  // cross-tenant FK, IDEM-01 claim-first, IDEM-02 claim wysylki.
+  r = await alice.request("/api/contracts", {
+    method: "POST",
+    json: {
+      organizationId: companyOrgId, action: "create", type: "annex",
+      title: `Aneks cross-tenant E2E ${runId}`,
+      partyAName: "Spółka E2E", partyBName: "Kontrahent E2E",
+      parentContractId: contractId,
+      body: "Aneks do umowy z innej organizacji — musi zostać odrzucony.",
+    },
+  });
+  expectStatus(r, 404, "SEC-02 parent contract from another organization refused");
+  ok("SEC-02: umowa nadrzędna z innej organizacji odrzucona 404 (composite FK w bazie)");
+
+  const idemInvoicePayload = {
+    organizationId: orgId,
+    sellerName: `E2E Firma Testowa ${runId}`,
+    sellerNip: nip,
+    sellerAddressLine1: "ul. Testowa 1, 00-001 Warszawa",
+    buyerName: "E2E Nabywca Idempotencja Sp. z o.o.",
+    buyerNip: "1234567883",
+    issueDate: "2026-12-14",
+    paymentDueDate: "2026-12-28",
+    lines: [
+      { name: "Usługa idempotencji", unit: "szt", quantityMilli: 1000, unitNetMinor: 12300, vatRate: "23" },
+    ],
+  };
+  const idemHeaders = { "idempotency-key": `e2e-invoice-${runId}` };
+  r = await alice.request("/api/invoices", {
+    method: "POST", json: idemInvoicePayload, headers: idemHeaders,
+  });
+  expectStatus(r, 201, "IDEM-01 invoice create with key");
+  const idemInvoiceId = r.data.invoice.id;
+  r = await alice.request("/api/invoices", {
+    method: "POST", json: idemInvoicePayload, headers: idemHeaders,
+  });
+  expectStatus(r, 201, "IDEM-01 invoice replay");
+  assert.equal(r.data.invoice.id, idemInvoiceId,
+    "replay returns the same invoice, no second issue");
+  r = await alice.request("/api/invoices", {
+    method: "POST",
+    json: { ...idemInvoicePayload, buyerName: "Inny Nabywca Sp. z o.o." },
+    headers: idemHeaders,
+  });
+  expectStatus(r, 409, "IDEM-01 same key different payload conflict");
+  ok("IDEM-01: faktura z kluczem odtwarzana bez duplikatu, inny payload pod kluczem to 409");
+
+  r = await alice.request("/api/mailbox", {
+    method: "POST",
+    json: {
+      organizationId: personalOrgId, action: "draft",
+      channel: "manual", recipient: "Urząd Testowy",
+      subject: `Pismo claim E2E ${runId}`,
+      body: "Szanowni Państwo, treść pisma testowego claim wysyłki. Z poważaniem.",
+    },
+  });
+  expectStatus(r, 201, "IDEM-02 draft for claim dispatch");
+  const claimMessageId = r.data.message.id;
+  const dispatchOnce = () => alice.request("/api/mailbox", {
+    method: "POST",
+    json: {
+      organizationId: personalOrgId, action: "dispatch",
+      messageId: claimMessageId,
+      manualEvidenceNote: `przesyłka polecona nr RR${runId}-claim, nadano dziś`,
+    },
+  });
+  const [dispatchA, dispatchB] = await Promise.all([dispatchOnce(), dispatchOnce()]);
+  const dispatchStatuses = [dispatchA.status, dispatchB.status].sort();
+  assert.deepEqual(dispatchStatuses, [200, 409],
+    `concurrent dispatch: one wins, one refused (${dispatchStatuses})`);
+  ok("IDEM-02: równoległy dispatch mailbox — jedna wysyłka, druga odrzucona 409");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

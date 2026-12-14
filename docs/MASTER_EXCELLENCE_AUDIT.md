@@ -295,14 +295,18 @@ najważniejsze naprawiono w drugiej partii tego przyrostu:
   eksporterach CSV (prefix `'` dla `= + - @`).
 - **SEC-06 CSRF** potwierdzone niezależnie — naprawione w partii 1.
 
+Naprawione 2026-12-14 (migracja 0039, testy regresji
+tests/security-p2.test.ts + e2e): SEC-02 cross-tenant FK (composite
+FK dla wszystkich powiązań tenanta + walidacja parentContractId,
+mailbox documentId/caseId, SMS notificationId), DB-01 composite FK
+(RLS odroczone z planem w docs/SECURITY.md — rola aplikacji +
+kontekst organizacji per transakcja), SEC-04 SSRF e-commerce/webhooki
+(safeFetchHttps: DNS fail-closed, pinowanie IP, bez redirectów),
+SEC-05 rate limiting w PostgreSQL + domyślny sufit zapisów API +
+nieznane IP bez wspólnego kubełka, IDEM-01 claim-first (faktury,
+public API, koperty, SMS), IDEM-02 atomowy claim wysyłki mailbox,
+BILL-02 watermarki zdarzeń Stripe.
 Pozostałe znaleziska obszarowe (backlog, dowody w raportach audytów):
-SEC-02 cross-tenant FK bez sprawdzenia organizacji (parentContractId,
-mailbox documentId/caseId, SMS notificationId; P2), DB-01 brak RLS i
-composite FK — izolacja tylko aplikacyjna (P2), SEC-04 SSRF e-commerce
-fail-open DNS + rebinding (P2), SEC-05 rate limiting wąski zakres i
-pułapka wspólnego IP bez TRUST_PROXY (P2), IDEM-01 idempotencja
-public API check→execute→insert (P2), IDEM-02 podwójna wysyłka
-mailbox bez claim (P2), BILL-02 webhooki Stripe out-of-order (P2),
 SEC-07 limity ciała omijane chunked w webhookach/multipart (P3),
 AUTH-01 sesje 30 dni bez idle timeout domyślnie, scrypt N=16384 (P3),
 WH-01/02 replay webhooków Salt Edge/sklepów i współbieżne duplikaty

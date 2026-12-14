@@ -388,7 +388,9 @@ export async function sendContractForSigning(
       .digest("hex");
 
   const existing = await envelopeByIdempotency(pool, organizationId, idempotencyKey);
-  if (existing) return { envelope: existing, duplicate: true, fixture: false };
+  if (existing && existing.status !== "prepared" && existing.status !== "error") {
+    return { envelope: existing, duplicate: true, fixture: false };
+  }
 
   const { rows: contractRows } = await pool.query(
     `select id, title, status, document_id, case_id, signed_at
@@ -446,6 +448,72 @@ export async function sendContractForSigning(
     signers.length *
     signatureCostMinor(level, monthlyCount, level === "SES_SMS" ? true : undefined);
 
+  // IDEM-01 claim-first: the envelope row exists in 'prepared'
+  // BEFORE the provider call, so a concurrent repeat cannot create
+  // a second envelope at the provider. An 'error' claim (or a stale
+  // 'prepared' from a crashed process) may be reclaimed; the
+  // provider still receives the same Idempotency-Key.
+  const maskedSigners = JSON.stringify(
+    signers.map((signer) => ({
+      name: signer.name,
+      email: signer.email,
+      phoneMasked: signer.phone ? maskMsisdn(signer.phone) : null,
+    })),
+  );
+  let claimId: string | null = null;
+  const claimInsert = await pool.query(
+    `insert into sign_envelopes
+       (organization_id, contract_id, case_id, provider, level, status,
+        signers, cost_minor, currency, idempotency_key, created_by)
+     values ($1,$2,$3,'autosignly',$4,'prepared',$5::jsonb,$6,'PLN',$7,$8)
+     on conflict (organization_id, idempotency_key) do nothing
+     returning id`,
+    [
+      organizationId, contractId,
+      (contract.case_id as string | null) ?? null,
+      level, maskedSigners, costMinor, idempotencyKey, userId,
+    ],
+  );
+  if (claimInsert.rows[0]) {
+    claimId = claimInsert.rows[0].id as string;
+  } else {
+    const existingClaim = await envelopeByIdempotency(
+      pool, organizationId, idempotencyKey,
+    );
+    if (!existingClaim) {
+      throw new SignSmsError(409, "envelope_in_progress",
+        "Wysyłka koperty o tym kluczu idempotencji jest w trakcie.");
+    }
+    if (existingClaim.status === "prepared") {
+      const stale = await pool.query(
+        `update sign_envelopes set updated_at = now()
+          where id = $1 and status = 'prepared'
+            and updated_at < now() - interval '10 minutes'
+          returning id`,
+        [existingClaim.id],
+      );
+      if (stale.rows.length === 0) {
+        throw new SignSmsError(409, "envelope_in_progress",
+          "Wysyłka koperty o tym kluczu idempotencji jest w trakcie.");
+      }
+      claimId = existingClaim.id;
+    } else if (existingClaim.status === "error") {
+      const reclaimed = await pool.query(
+        `update sign_envelopes
+            set status = 'prepared', error = null, updated_at = now()
+          where id = $1 and status = 'error'
+          returning id`,
+        [existingClaim.id],
+      );
+      if (reclaimed.rows.length === 0) {
+        return { envelope: existingClaim, duplicate: true, fixture: false };
+      }
+      claimId = existingClaim.id;
+    } else {
+      return { envelope: existingClaim, duplicate: true, fixture: false };
+    }
+  }
+
   let providerDocumentId: string;
   let providerStatus: string;
   try {
@@ -477,6 +545,12 @@ export async function sendContractForSigning(
       providerStatus = result.status;
     }
   } catch (error) {
+    await pool.query(
+      `update sign_envelopes
+          set status = 'error', error = $2, updated_at = now()
+        where id = $1 and status = 'prepared'`,
+      [claimId, error instanceof Error ? error.message.slice(0, 500) : "provider error"],
+    ).catch(() => undefined);
     if (error instanceof SignSmsError) throw error;
     throw new SignSmsError(
       502,
@@ -485,55 +559,26 @@ export async function sendContractForSigning(
     );
   }
   const status = providerStatus === "unknown" ? "sent" : providerStatus;
-
-  try {
-    const envelope = await withTx(pool, async (client) => {
-      const inserted = await client.query(
-        `insert into sign_envelopes
-           (organization_id, contract_id, case_id, provider,
-            provider_document_id, level, status, signers, cost_minor,
-            currency, idempotency_key, created_by)
-         values ($1,$2,$3,'autosignly',$4,$5,$6,$7::jsonb,$8,'PLN',$9,$10)
-         returning *`,
-        [
-          organizationId,
-          contractId,
-          (contract.case_id as string | null) ?? null,
-          providerDocumentId,
-          level,
-          status,
-          // Signer phone goes to the provider only; at rest we keep
-          // just the mask, never the plaintext number.
-          JSON.stringify(
-            signers.map((s) => ({
-              name: s.name,
-              email: s.email,
-              phoneMasked: s.phone ? maskMsisdn(s.phone) : null,
-            })),
-          ),
-          costMinor,
-          idempotencyKey,
-          userId,
-        ],
-      );
-      const mapped = mapEnvelope(inserted.rows[0] as Row);
-      await audit(client, organizationId, userId, "sign.envelope_sent", mapped.id, {
-        contractId,
-        level,
-        signers: String(signers.length),
-        costMinor: String(costMinor),
-        providerDocumentId,
-        fixture: fixture ? "true" : "false",
-      });
-      return mapped;
+  const envelope = await withTx(pool, async (client) => {
+    const updated = await client.query(
+      `update sign_envelopes
+          set provider_document_id = $2, status = $3, updated_at = now()
+        where id = $1
+        returning *`,
+      [claimId, providerDocumentId, status],
+    );
+    const mapped = mapEnvelope(updated.rows[0] as Row);
+    await audit(client, organizationId, userId, "sign.envelope_sent", mapped.id, {
+      contractId,
+      level,
+      signers: String(signers.length),
+      costMinor: String(costMinor),
+      providerDocumentId,
+      fixture: fixture ? "true" : "false",
     });
-    return { envelope, duplicate: false, fixture: Boolean(fixture) };
-  } catch (error) {
-    // Idempotency race: another request created the envelope first.
-    const raced = await envelopeByIdempotency(pool, organizationId, idempotencyKey);
-    if (raced) return { envelope: raced, duplicate: true, fixture: Boolean(fixture) };
-    throw error;
-  }
+    return mapped;
+  });
+  return { envelope, duplicate: false, fixture: Boolean(fixture) };
 }
 
 const MANUAL_PANEL_INSTRUCTION_PL =
@@ -1020,7 +1065,8 @@ export type SmsSendResult =
   | { status: "skipped_no_consent"; message: null }
   | { status: "not_configured"; message: SmsMessage }
   | { status: "limit_exceeded"; message: SmsMessage }
-  | { status: "failed"; message: SmsMessage };
+  | { status: "failed"; message: SmsMessage }
+  | { status: string; message: SmsMessage; duplicate: true };
 
 /**
  * Send one notification SMS to a user who consented. No consent =
@@ -1079,31 +1125,103 @@ export async function sendSmsNotification(
   const masked = consent.phone_masked as string;
   const hash = msisdnHash(msisdn);
 
+  // SEC-02: linked notification must belong to this organization/user.
+  if (input.notificationId) {
+    const { rows: notif } = await pool.query(
+      `select id from notifications
+        where id = $1 and organization_id = $2 and user_id = $3`,
+      [input.notificationId, organizationId, userId],
+    );
+    if (notif.length === 0) {
+      throw new SignSmsError(404, "notification_not_found",
+        "Nie znaleziono powiadomienia w tej organizacji.");
+    }
+  }
+
+  // IDEM-01 claim-first: the queued row (unique per organization +
+  // idempotency key) exists BEFORE the provider call and the monthly
+  // limit check runs under an advisory lock with the claim, so
+  // concurrent sends can neither duplicate the SMS nor overshoot
+  // the limit. Key: the notification when linked, else a content
+  // hash scoped to the minute (double-click protection).
+  const smsIdempotencyKey = input.notificationId
+    ? `notification:${input.notificationId}`
+    : `sms:${createHash("sha256")
+        .update(`${organizationId}:${userId}:${content}:${new Date().toISOString().slice(0, 16)}`)
+        .digest("hex")}`;
+  let claimId: string | null = null;
+  let limitExceeded = false;
+  const claimClient = await pool.connect();
+  try {
+    await claimClient.query("begin");
+    await claimClient.query(
+      `select pg_advisory_xact_lock(hashtext($1))`,
+      [`sms-limit:${organizationId}`],
+    );
+    const { rows: countRows } = await claimClient.query(
+      `select count(*)::int as n from sms_messages
+        where organization_id = $1
+          and status in ('queued', 'sent', 'delivered')
+          and created_at >= date_trunc('month', now())`,
+      [organizationId],
+    );
+    limitExceeded =
+      Number(countRows[0]?.n ?? 0) >= smsMonthlyLimit();
+    const inserted = await claimClient.query(
+      `insert into sms_messages
+         (organization_id, user_id, notification_id, msisdn_masked,
+          msisdn_hash, content, variant, segments, cost_minor, status,
+          idempotency_key)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,0,'queued',$9)
+       on conflict (organization_id, idempotency_key)
+         where idempotency_key is not null
+         do nothing
+       returning id`,
+      [
+        organizationId, userId, input.notificationId ?? null, masked,
+        hash, content, variant, segments, smsIdempotencyKey,
+      ],
+    );
+    claimId = (inserted.rows[0]?.id as string | undefined) ?? null;
+    await claimClient.query("commit");
+  } catch (error) {
+    await claimClient.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    claimClient.release();
+  }
+  if (!claimId) {
+    const { rows: existingRows } = await pool.query(
+      `select * from sms_messages
+        where organization_id = $1 and idempotency_key = $2`,
+      [organizationId, smsIdempotencyKey],
+    );
+    const existing = existingRows[0] as Row | undefined;
+    if (existing) {
+      return {
+        status: existing.status === "queued" ? "sent" : (existing.status as string),
+        message: mapSmsMessage(existing),
+        duplicate: true,
+      } as SmsSendResult;
+    }
+    throw new SignSmsError(409, "sms_in_progress",
+      "Wysyłka SMS o tym kluczu idempotencji jest w trakcie.");
+  }
+
   const record = async (
     status: string,
     providerMessageId: string | null,
     error: string | null,
   ): Promise<SmsMessage> => {
     const { rows } = await pool.query(
-      `insert into sms_messages
-         (organization_id, user_id, notification_id, msisdn_masked,
-          msisdn_hash, content, variant, segments, cost_minor, status,
-          provider_message_id, error)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-       returning *`,
+      `update sms_messages
+          set status = $2, provider_message_id = $3, error = $4,
+              cost_minor = $5, updated_at = now()
+        where id = $1
+        returning *`,
       [
-        organizationId,
-        userId,
-        input.notificationId ?? null,
-        masked,
-        hash,
-        content,
-        variant,
-        segments,
+        claimId, status, providerMessageId, error,
         status === "sent" ? costMinor : 0,
-        status,
-        providerMessageId,
-        error,
       ],
     );
     return mapSmsMessage(rows[0] as Row);
@@ -1117,14 +1235,7 @@ export async function sendSmsNotification(
     );
     return { status: "not_configured", message };
   }
-
-  const { rows: countRows } = await pool.query(
-    `select count(*)::int as n from sms_messages
-      where organization_id = $1 and status in ('sent','delivered')
-        and created_at >= date_trunc('month', now())`,
-    [organizationId],
-  );
-  if (Number(countRows[0]?.n ?? 0) >= smsMonthlyLimit()) {
+  if (limitExceeded) {
     const message = await record(
       "failed",
       null,

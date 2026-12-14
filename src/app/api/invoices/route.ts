@@ -12,6 +12,12 @@ import {
 import { localeFromRequest } from "@/server/i18n";
 import { guardOrganization } from "@/server/ksef/guard";
 import { withApiErrors } from "@/server/apiErrors";
+import { validateIdempotencyKey } from "@/domain/publicApi";
+import {
+  IdempotencyConflictError,
+  stableRequestHash,
+  withIdempotentMutation,
+} from "@/server/security/idempotency";
 
 /**
  * Sales invoices. Creating a draft requires documents:write; sending to
@@ -46,15 +52,40 @@ export const POST = withApiErrors(async function POST(request: Request) {
       fields: validation.errors,
     });
   }
+  const idempotencyKey = validateIdempotencyKey(
+    request.headers.get("idempotency-key"),
+  );
+  if (request.headers.get("idempotency-key") && !idempotencyKey) {
+    return await jsonError(400, "Nieprawidłowy Idempotency-Key.");
+  }
   try {
-    const row = await createInvoice(pool, {
+    // IDEM-01: claim-first idempotency; a repeat with the same key
+    // replays the created invoice instead of issuing a second one.
+    const result = await withIdempotentMutation(pool, {
       organizationId: body.organizationId as string,
-      actorUserId: guard.user.id,
-      invoice: validation.value,
-      totals: validation.totals,
+      userId: guard.user.id,
+      scope: "invoices:create",
+      idempotencyKey,
+      requestHash: stableRequestHash(body),
+      execute: async () => {
+        const row = await createInvoice(pool, {
+          organizationId: body.organizationId as string,
+          actorUserId: guard.user.id,
+          invoice: validation.value,
+          totals: validation.totals,
+        });
+        return { status: 201, body: { invoice: invoiceView(row) } };
+      },
     });
-    return NextResponse.json(await localizePayload({ invoice: invoiceView(row) }), { status: 201 });
+    return NextResponse.json(await localizePayload(result.body), {
+      status: result.status,
+    });
   } catch (error) {
+    if (error instanceof IdempotencyConflictError) {
+      return await jsonError(error.status, error.message, {
+        code: error.code,
+      });
+    }
     if (error instanceof InvoiceError) {
       const locale = localeFromRequest(request, guard.user.preferredLocale);
       const bodyError =

@@ -7,8 +7,10 @@ import {
   securityHeaders,
 } from "./server/security/headers.ts";
 import { recordHttpRequest } from "./server/monitoring/registry.ts";
+import { getPool } from "./server/db.ts";
 import {
   InMemoryRateLimitStore,
+  PostgresRateLimitStore,
   MAX_JSON_BODY_BYTES,
   MAX_MULTIPART_BODY_BYTES,
   MULTIPART_PATHS,
@@ -24,12 +26,33 @@ import {
  *   - body size caps and Content-Type validation for API writes;
  *   - rate limiting for auth, cron and expensive endpoints.
  *
- * The rate-limit store is in-memory: correct for one instance, reset on
- * restart. Multi-instance production needs the Redis store behind the
- * same interface (docs/SECURITY.md). Set TRUST_PROXY=true only when a
- * trusted proxy/load balancer sets X-Forwarded-For/-Proto.
+ * Rate-limit counters live in PostgreSQL (SEC-05, migration 0039),
+ * shared across instances; without a database or on a database error
+ * they degrade to the per-process in-memory store instead of
+ * disappearing. Set TRUST_PROXY=true only when a trusted proxy/load
+ * balancer sets X-Forwarded-For/-Proto; without it the client IP is
+ * unknown and IP rules key on a user-agent hash so one shared
+ * "direct" bucket cannot lock out every user (account/session rules
+ * remain the primary gate).
  */
-const store: RateLimitStore = new InMemoryRateLimitStore();
+const memoryStore = new InMemoryRateLimitStore();
+let dbStore: PostgresRateLimitStore | null = null;
+async function hitRateLimit(
+  key: string,
+  limit: number,
+  windowMs: number,
+) {
+  const pool = getPool();
+  if (pool) {
+    dbStore ??= new PostgresRateLimitStore(pool);
+    try {
+      return await dbStore.hit(key, limit, windowMs);
+    } catch {
+      // Database unreachable: fall through to per-process limiting.
+    }
+  }
+  return memoryStore.hit(key, limit, windowMs);
+}
 const SESSION_COOKIE = "saldo_session";
 
 /** Edge-safe EN for the few middleware messages (no dictionary import). */
@@ -126,8 +149,15 @@ async function keyForRule(
   body: Record<string, unknown> | null,
 ): Promise<string | null> {
   switch (rule.keyKind) {
-    case "ip":
-      return `${rule.name}:${ip}`;
+    case "ip": {
+      if (ip !== "direct") return `${rule.name}:${ip}`;
+      // Unknown client IP (no trusted proxy): a single shared bucket
+      // would let one attacker lock out everyone. Key on a
+      // user-agent hash instead — spoofable, but only a secondary
+      // cap next to the account/session rules.
+      const ua = request.headers.get("user-agent") ?? "";
+      return `${rule.name}:unknown:${(await sha256Hex(ua)).slice(0, 16)}`;
+    }
     case "account": {
       const email =
         typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -253,7 +283,7 @@ export async function middleware(request: NextRequest) {
     for (const rule of rules) {
       const key = await keyForRule(rule, request, ip, body);
       if (!key) continue;
-      const verdict = await store.hit(key, rule.limit, rule.windowMs);
+      const verdict = await hitRateLimit(key, rule.limit, rule.windowMs);
       if (!verdict.allowed) {
         logEvent("warn", "rate_limit_exceeded", {
           requestId,

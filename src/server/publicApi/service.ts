@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { lookup } from "node:dns/promises";
 import type { Pool } from "pg";
 import {
   WEBHOOK_MAX_ATTEMPTS,
@@ -7,8 +6,6 @@ import {
   generateApiKey,
   generateWebhookSecret,
   hasScope,
-  isIpAddress,
-  isPrivateIp,
   parseApiKey,
   signWebhook,
   validateIpAllowlist,
@@ -23,7 +20,8 @@ import { appendAudit } from "@/server/audit";
 import { verifySecondFactor } from "@/server/auth/account";
 import { requestMetadata } from "@/server/auth/audit";
 import { clientIp } from "@/server/security/headers";
-import { InMemoryRateLimitStore } from "@/server/security/rateLimit";
+import { PostgresRateLimitStore } from "@/server/security/rateLimit";
+import { safeFetchHttps } from "@/server/security/safeFetch";
 import { decryptSecret, encryptSecret, secretBoxKey } from "@/server/secretBox";
 
 export class PublicApiError extends Error {
@@ -190,7 +188,6 @@ export interface ApiKeyAuth {
   createdBy: string | null;
 }
 
-const keyRateStore = new InMemoryRateLimitStore();
 export const API_KEY_RATE_LIMIT = { limit: 600, windowMs: 60_000 } as const;
 
 /**
@@ -237,7 +234,8 @@ export async function authenticateApiKey(
   if (!hasScope(scopes, requiredScope)) {
     throw new PublicApiError(403, `Klucz API nie ma zakresu ${requiredScope}.`, "error.apiKeyScope");
   }
-  const verdict = await keyRateStore.hit(
+  // SEC-05: per-key limit in PostgreSQL, shared across instances.
+  const verdict = await new PostgresRateLimitStore(pool).hit(
     `api-key:${row.id as string}`,
     API_KEY_RATE_LIMIT.limit,
     API_KEY_RATE_LIMIT.windowMs,
@@ -294,8 +292,11 @@ export interface IdempotentResult {
 }
 
 /**
- * Idempotency-Key handling for v1 writes: same key + same request hash
- * replays the stored response; same key + different payload is a 409.
+ * Idempotency-Key handling for v1 writes (audit IDEM-01, claim-first):
+ * the claim row is inserted BEFORE execution, so concurrent repeats
+ * cannot both execute. Same key + same hash replays the stored
+ * response; same key + different payload is a 409; a repeat while
+ * the first request is still running is a 409 to retry.
  */
 export async function withIdempotency(
   pool: Pool,
@@ -312,41 +313,95 @@ export async function withIdempotency(
     const result = await input.execute();
     return { ...result, replayed: false };
   }
-  const { rows } = await pool.query(
-    `select request_hash, response_status, response_body from api_idempotency
-      where organization_id = $1 and api_key_id = $2 and idempotency_key = $3
-        and method = $4 and path = $5`,
-    [input.auth.organizationId, input.auth.keyId, input.idempotencyKey, input.method, input.path],
+  const claim = await pool.query(
+    `insert into api_idempotency
+       (organization_id, api_key_id, idempotency_key, method, path,
+        request_hash, status)
+     values ($1,$2,$3,$4,$5,$6,'in_progress')
+     on conflict (organization_id, api_key_id, idempotency_key, method, path)
+       do nothing
+     returning id`,
+    [
+      input.auth.organizationId, input.auth.keyId, input.idempotencyKey,
+      input.method, input.path, input.requestHash,
+    ],
   );
-  const existing = rows[0] as
-    | { request_hash: string; response_status: number; response_body: Record<string, unknown> }
-    | undefined;
-  if (existing) {
-    if (existing.request_hash !== input.requestHash) {
+  if (claim.rows.length === 0) {
+    const { rows } = await pool.query(
+      `select id, request_hash, status, response_status, response_body,
+              claimed_at
+         from api_idempotency
+        where organization_id = $1 and api_key_id = $2
+          and idempotency_key = $3 and method = $4 and path = $5`,
+      [input.auth.organizationId, input.auth.keyId, input.idempotencyKey, input.method, input.path],
+    );
+    const existing = rows[0] as Record<string, unknown> | undefined;
+    if (existing && existing.request_hash !== input.requestHash) {
       throw new PublicApiError(
         409,
         "Idempotency-Key został już użyty z inną treścią żądania.",
         "error.idempotencyConflict",
       );
     }
-    return { status: existing.response_status, body: existing.response_body, replayed: true };
+    if (existing?.status === "completed") {
+      return {
+        status: Number(existing.response_status),
+        body: existing.response_body as Record<string, unknown>,
+        replayed: true,
+      };
+    }
+    const claimedAt = existing
+      ? new Date(existing.claimed_at as string).getTime()
+      : 0;
+    if (!existing || Date.now() - claimedAt < 10 * 60_000) {
+      throw new PublicApiError(
+        409,
+        "Żądanie o tym kluczu idempotencji jest w trakcie przetwarzania. Spróbuj ponownie za chwilę.",
+        "error.idempotencyInProgress",
+      );
+    }
+    const reclaimed = await pool.query(
+      `update api_idempotency set claimed_at = now()
+        where id = $1 and status = 'in_progress'
+          and claimed_at < now() - interval '10 minutes'
+        returning id`,
+      [existing.id],
+    );
+    if (reclaimed.rows.length === 0) {
+      throw new PublicApiError(
+        409,
+        "Żądanie o tym kluczu idempotencji jest w trakcie przetwarzania. Spróbuj ponownie za chwilę.",
+        "error.idempotencyInProgress",
+      );
+    }
   }
-  const result = await input.execute();
-  await pool
-    .query(
-      `insert into api_idempotency
-         (organization_id, api_key_id, idempotency_key, method, path,
-          request_hash, response_status, response_body)
-       values ($1,$2,$3,$4,$5,$6,$7,$8)
-       on conflict do nothing`,
+  try {
+    const result = await input.execute();
+    await pool.query(
+      `update api_idempotency
+          set status = 'completed', response_status = $6,
+              response_body = $7::jsonb
+        where organization_id = $1 and api_key_id = $2
+          and idempotency_key = $3 and method = $4 and path = $5`,
       [
         input.auth.organizationId, input.auth.keyId, input.idempotencyKey,
-        input.method, input.path, input.requestHash, result.status,
+        input.method, input.path, result.status,
         JSON.stringify(result.body),
       ],
-    )
-    .catch(() => undefined);
-  return { ...result, replayed: false };
+    );
+    return { ...result, replayed: false };
+  } catch (error) {
+    await pool
+      .query(
+        `delete from api_idempotency
+          where organization_id = $1 and api_key_id = $2
+            and idempotency_key = $3 and method = $4 and path = $5
+            and status = 'in_progress'`,
+        [input.auth.organizationId, input.auth.keyId, input.idempotencyKey, input.method, input.path],
+      )
+      .catch(() => undefined);
+    throw error;
+  }
 }
 
 /* ---------------- Webhooks ---------------- */
@@ -505,25 +560,6 @@ export async function emitWebhookEvent(
   }
 }
 
-/** Resolve host and refuse private answers (DNS-rebinding guard). */
-async function assertPublicHost(url: URL): Promise<void> {
-  const host = url.hostname.toLowerCase();
-  if (process.env.SALDO_WEBHOOK_ALLOW_LOOPBACK_TEST === "true" && host === "127.0.0.1") return;
-  if (isIpAddress(host)) {
-    if (isPrivateIp(host)) throw new Error("Webhook host is a private IP (SSRF guard).");
-    return;
-  }
-  // Test capture servers run on loopback via explicit opt-in env only.
-  if (process.env.SALDO_WEBHOOK_ALLOW_LOOPBACK_TEST === "true" && host === "127.0.0.1") return;
-  const answers = await lookup(host, { all: true });
-  if (answers.length === 0) throw new Error("Webhook host did not resolve.");
-  for (const answer of answers) {
-    if (isPrivateIp(answer.address)) {
-      throw new Error("Webhook host resolves to a private IP (SSRF guard).");
-    }
-  }
-}
-
 export async function deliverWebhook(pool: Pool, deliveryId: string): Promise<string> {
   const { rows } = await pool.query(
     `select d.*, e.url, e.secret_encrypted, e.enabled
@@ -548,17 +584,18 @@ export async function deliverWebhook(pool: Pool, deliveryId: string): Promise<st
         : row.url,
     );
     if (!verdict.ok) throw new Error(verdict.error);
-    await assertPublicHost(url);
     const secret = decryptSecret(
       row.secret_encrypted as string,
       webhookSecretKey(),
       "Nie udało się odszyfrować sekretu webhooka. Sprawdź AUTH_SECRET_KEY.",
     );
     const timestamp = Math.floor(Date.now() / 1000);
-    const response = await fetch(url, {
+    const response = await safeFetchHttps(url, {
       method: "POST",
-      redirect: "manual",
-      signal: AbortSignal.timeout(10_000),
+      timeoutMs: 10_000,
+      maxResponseBytes: 64 * 1024,
+      allowLoopbackTest:
+        process.env.SALDO_WEBHOOK_ALLOW_LOOPBACK_TEST === "true",
       headers: {
         "content-type": "application/json",
         "saldo-event-id": row.event_id as string,

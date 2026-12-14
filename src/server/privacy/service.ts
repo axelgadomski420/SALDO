@@ -1183,6 +1183,7 @@ async function purgeOrganization(
       // API credentials and webhook secrets never survive purge.
       "webhook_deliveries",
       "api_idempotency",
+      "mutation_idempotency",
       "webhook_endpoints",
       "api_keys",
       // CRM operational data (contacts, notes, pipeline, registry

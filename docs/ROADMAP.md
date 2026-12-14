@@ -471,3 +471,11 @@ w docs/I18N_CURRENCIES.md).
       (termin oficjalny, nie ustawowy) i OPP do 15 lipca, wolontariat
       z porozumieniem pisemnym >30 dni, konflikty interesów, pożyczki
       wspólników, ustalenia LEGAL/GOVERNMENT, UI `/governance` PL/EN
+- [x] Naprawy P2 bezpieczeństwa i idempotencji (2026-12-14,
+      migracja 0039): SEC-02/DB-01 composite FK między tabelami
+      tenanta (RLS odroczone z planem), SEC-04 safeFetchHttps
+      fail-closed z pinowaniem IP dla e-commerce i webhooków,
+      SEC-05 rate limiting w PostgreSQL z domyślnym sufitem zapisów
+      API, IDEM-01 claim-first (faktury, public API, koperty, SMS),
+      IDEM-02 atomowy claim wysyłki mailbox, BILL-02 watermarki
+      zdarzeń Stripe przeciw out-of-order

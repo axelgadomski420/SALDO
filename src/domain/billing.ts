@@ -363,3 +363,34 @@ export function checkoutIdempotencyKey(
   const day = now.toISOString().slice(0, 10);
   return `saldo-checkout-${organizationId}-${planId}-${priceVersion}-${day}`;
 }
+
+/**
+ * BILL-02 out-of-order webhook guard. Stripe does not guarantee
+ * delivery order, so an event older than the last applied event for
+ * the same object must not regress its state. Equal timestamps are
+ * allowed (second granularity) except that a terminal status is
+ * never resurrected by an event that is not strictly newer.
+ */
+export function stripeEventIsStale(input: {
+  lastAppliedAt: Date | null;
+  eventCreated: Date;
+  currentStatus?: string | null;
+  incomingStatus?: string | null;
+  terminalStatuses?: readonly string[];
+}): boolean {
+  if (!input.lastAppliedAt) return false;
+  if (input.eventCreated.getTime() < input.lastAppliedAt.getTime()) {
+    return true;
+  }
+  const terminal = input.terminalStatuses ?? ["canceled", "paid"];
+  if (
+    input.eventCreated.getTime() === input.lastAppliedAt.getTime() &&
+    input.currentStatus &&
+    terminal.includes(input.currentStatus) &&
+    input.incomingStatus &&
+    input.incomingStatus !== input.currentStatus
+  ) {
+    return true;
+  }
+  return false;
+}

@@ -35,14 +35,15 @@ Middleware (`src/middleware.ts`) dokłada do każdej odpowiedzi:
   zapisy API z treścią inną niż `application/json` (poza uploadami)
   dostają 415. `readJsonBody` egzekwuje limit także dla chunked body
   bez `Content-Length`.
-- **Rate limiting** (429 + `Retry-After`): logowanie per IP i per konto,
-  rejestracja per IP i per konto, reset hasła (endpointy przyszłe),
-  cron per IP, AI per organizacja, ekstrakcja dokumentów per sesja,
-  odświeżanie zewnętrzne (NBP/katalog AI) per sesja. Magazyn liczników
-  jest **w pamięci procesu** — poprawny dla jednej instancji, zeruje
-  się przy restarcie. Przed skalowaniem na wiele instancji zaimplementuj
-  `RateLimitStore` na Redis i wstrzyknij w middleware; interfejs jest
-  asynchroniczny właśnie po to.
+- **Rate limiting** (429 + `Retry-After`, SEC-05, migracja 0039):
+  logowanie per IP i per konto, rejestracja per IP i per konto, reset
+  hasła, cron per IP, AI per organizacja, ekstrakcja dokumentów per
+  sesja, odświeżanie zewnętrzne per sesja, klucz API per klucz oraz
+  domyślny sufit dla każdego zapisu API (sesja + IP), więc żaden
+  endpoint mutujący nie jest nielimitowany. Liczniki żyją w
+  PostgreSQL (`rate_limit_windows`, klucze hashowane SHA-256) —
+  wspólne dla wszystkich instancji i odporne na restart; przy braku
+  bazy degradują do liczników w pamięci procesu zamiast znikać.
 - **Request id**: przyjmowany z nagłówka (po walidacji formatu) albo
   generowany; zwracany w `X-Request-Id` i logowany.
 - Cookie sesji: `HttpOnly`, `SameSite=Lax`, `Secure` zawsze
@@ -51,8 +52,39 @@ Middleware (`src/middleware.ts`) dokłada do każdej odpowiedzi:
 
 `TRUST_PROXY=true` ustawiaj **tylko** za zaufanym proxy/load balancerem,
 który nadpisuje `X-Forwarded-For`/`X-Forwarded-Proto`. Bez niego IP
-klienta do rate limitingu to wspólny kubełek `direct` — bezpieczny
-(niepodrabialny), ale gruboziarnisty.
+klienta jest nieznane: reguły IP kluczują wtedy na hash user-agenta
+(podrabialny, ale tylko wtórny sufit), żeby jeden wspólny kubełek nie
+pozwalał atakującemu zablokować wszystkich użytkowników; główną
+bramką pozostają reguły per konto/sesja/organizacja.
+
+## Izolacja tenantów i SSRF (SEC-02/DB-01/SEC-04, migracja 0039)
+
+- Każdy jednokolumnowy FK między tabelami tenanta jest composite FK
+  `(kolumna, organization_id) -> (id, organization_id)`: powiązanie
+  rekordu innej organizacji jest niemożliwe na poziomie bazy, także
+  przy błędzie warstwy aplikacji (parentContractId, mailbox
+  documentId/caseId, SMS notificationId walidowane też w serwisach).
+- RLS świadomie nie jest włączone: aplikacja łączy się jedną rolą
+  właściciela i nie ustawia kontekstu organizacji per transakcja,
+  więc polityki byłyby pozorne albo blokowałyby cały ruch. Plan:
+  osobna rola aplikacji bez własności tabel, `set local
+  app.organization_id` w każdej transakcji tenanta, polityki
+  `using (organization_id = current_setting(...))`, testy izolacji
+  na poziomie SQL. Do tego czasu composite FK jest drugą linią obrony.
+- Wychodzące żądania do adresów użytkownika (sklepy e-commerce,
+  webhooki public API) idą przez `safeFetchHttps`: DNS fail-closed
+  (błąd/pusta odpowiedź/prywatny adres = odmowa, także odpowiedź
+  mieszana), połączenie pinowane do zwalidowanego IP przy zachowanym
+  SNI/walidacji certyfikatu hosta (koniec TOCTOU rebindingu), bez
+  redirectów, z timeoutem i limitem rozmiaru odpowiedzi.
+- Idempotencja mutacji krytycznych jest claim-first (IDEM-01):
+  faktury (`Idempotency-Key`), public API, koperty podpisu i SMS
+  zajmują wiersz claim przed wykonaniem/wywołaniem dostawcy;
+  powtórka odtwarza wynik, inny payload pod kluczem to 409, równoległa
+  powtórka to 409 do ponowienia. Wysyłka mailbox zajmuje status
+  `sending` atomowym UPDATE (IDEM-02). Webhooki Stripe mają watermark
+  zdarzeń per obiekt (BILL-02): starsze zdarzenie nie cofa stanu,
+  status terminalny nie jest wskrzeszany bez ściśle nowszego zdarzenia.
 
 ## Sekrety w spoczynku
 

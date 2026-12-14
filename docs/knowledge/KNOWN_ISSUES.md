@@ -24,9 +24,12 @@ Wersja: 2026-12-14.
   boundaries, brak testów obciążeniowych. Naprawione w audycie:
   F-01 floor poufności AI, CSRF Origin, F-11A/B PIT, F-06
   harmonogram agentów, F-07 AI poza transakcją, F-17 blocked→planned.
-- Audyt obszarowy: SEC-02 cross-tenant FK, DB-01 brak RLS/composite
-  FK, SEC-04/05 SSRF e-commerce i rate limiting, IDEM-01/02, BILL-02,
-  TEST-01 serwisy bez unit testów. Naprawione: SEC-01 push SSRF,
+- Audyt obszarowy: TEST-01 serwisy bez unit testów. Naprawione
+  2026-12-14 (migracja 0039): SEC-02/DB-01 composite FK (RLS
+  odroczone z planem, docs/SECURITY.md), SEC-04 safeFetchHttps
+  fail-closed z pinowaniem IP, SEC-05 rate limiting w PostgreSQL,
+  IDEM-01 claim-first, IDEM-02 claim wysyłki mailbox, BILL-02
+  watermarki Stripe. Naprawione: SEC-01 push SSRF,
   BILL-01 checkout idempotency, SEC-03 APP_BASE_URL, SEC-09 CSV
   injection oraz (przyrost P1 2026-12-14) F-02 polityka AI per
   model z rejestrem decyzji, API-01 wrapper błędów na 268

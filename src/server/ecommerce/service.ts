@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { lookup } from "node:dns/promises";
 import type { Pool } from "pg";
 import {
   decideVatTreatment,
@@ -19,7 +18,7 @@ import {
   type InvoiceLineInput,
   type InvoiceTotals,
 } from "@/domain/invoices";
-import { isPrivateIp } from "@/domain/publicApi";
+import { safeFetchHttps } from "@/server/security/safeFetch";
 import { appendAudit } from "@/server/audit";
 import { storeXmlDocument } from "@/server/documents/ingest";
 import { latestFxRate } from "@/server/fx";
@@ -1284,22 +1283,6 @@ export async function enqueueStockSync(
   return { queued, skipped };
 }
 
-async function assertPublicHttps(url: URL): Promise<void> {
-  if (url.protocol !== "https:") {
-    throw new EcommerceError("Adres platformy musi używać HTTPS.", 422);
-  }
-  const host = url.hostname.toLowerCase();
-  if (host === "localhost" || host.endsWith(".local") || isPrivateIp(host)) {
-    throw new EcommerceError("Adres platformy wskazuje na host wewnętrzny (blokada SSRF).", 422);
-  }
-  const answers = await lookup(host, { all: true }).catch(() => []);
-  for (const answer of answers) {
-    if (isPrivateIp(answer.address)) {
-      throw new EcommerceError("Adres platformy rozwiązuje się na prywatny adres IP (blokada SSRF).", 422);
-    }
-  }
-}
-
 function platformBaseUrl(
   platform: ShopPlatform,
   connection: Record<string, unknown>,
@@ -1409,13 +1392,11 @@ export async function processStockSync(
     try {
       const base = platformBaseUrl(row.platform as ShopPlatform, row, credentials);
       const url = new URL(`${base}${request.path}`);
-      await assertPublicHttps(url);
-      const response = await fetch(url, {
+      const response = await safeFetchHttps(url, {
         method: request.method,
         headers: platformHeaders(row.platform as ShopPlatform, credentials),
         body: JSON.stringify(request.body),
-        signal: AbortSignal.timeout(15_000),
-        redirect: "error",
+        timeoutMs: 15_000,
       });
       if (response.ok) {
         await mark("sent", null);
@@ -1461,12 +1442,11 @@ export async function pollShopOrders(
   const headers = platformHeaders(platform, credentials);
   const fetchJson = async (path: string, init?: RequestInit) => {
     const url = new URL(`${base}${path}`);
-    await assertPublicHttps(url);
-    const response = await fetch(url, {
-      ...init,
-      headers: { ...headers, ...(init?.headers ?? {}) },
-      signal: AbortSignal.timeout(20_000),
-      redirect: "error",
+    const response = await safeFetchHttps(url, {
+      method: init?.method ?? "GET",
+      headers: { ...headers, ...((init?.headers as Record<string,string> | undefined) ?? {}) },
+      body: typeof init?.body === "string" ? init.body : undefined,
+      timeoutMs: 20_000,
     });
     if (!response.ok) {
       throw new EcommerceError(
@@ -1474,7 +1454,7 @@ export async function pollShopOrders(
         502,
       );
     }
-    return response.json() as Promise<Record<string, unknown>>;
+    return response.json() as Record<string, unknown>;
   };
   const payloads: unknown[] = [];
   if (platform === "allegro") {

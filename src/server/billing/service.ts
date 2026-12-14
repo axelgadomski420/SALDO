@@ -720,9 +720,10 @@ async function upsertSubscriptionFromStripe(
        price_net_minor, price_gross_minor, price_basis, price_version,
        stripe_price_id, current_period_start,
        current_period_end, trial_end, cancel_at_period_end, canceled_at,
-       past_due_since)
+       past_due_since, last_stripe_event_at)
      values ($1, $2, $3, $4, $5, $6, $7, $14, $15, $16, $8, $9, $10, $11, $12,
-             case when $4 = 'past_due' then $13::timestamptz else null end)
+             case when $4 = 'past_due' then $13::timestamptz else null end,
+             $13::timestamptz)
      on conflict (organization_id) do update set
        plan_kind = excluded.plan_kind,
        plan_id = excluded.plan_id,
@@ -751,7 +752,19 @@ async function upsertSubscriptionFromStripe(
            then coalesce(subscriptions.past_due_since, excluded.past_due_since)
          when excluded.status in ('active', 'trialing') then null
          else subscriptions.past_due_since end,
-       updated_at = now()`,
+       last_stripe_event_at = greatest(
+         coalesce(subscriptions.last_stripe_event_at,
+                  excluded.last_stripe_event_at),
+         excluded.last_stripe_event_at),
+       updated_at = now()
+     -- BILL-02: an out-of-order older event never regresses state;
+     -- a canceled subscription is not resurrected by an event that
+     -- is not strictly newer than the last applied one.
+     where subscriptions.last_stripe_event_at is null
+        or subscriptions.last_stripe_event_at < excluded.last_stripe_event_at
+        or (subscriptions.last_stripe_event_at = excluded.last_stripe_event_at
+            and not (subscriptions.status = 'canceled'
+                     and excluded.status <> 'canceled'))`,
     [
       organizationId,
       organization.kind,
@@ -825,9 +838,10 @@ async function upsertBillingInvoice(
        organization_id, stripe_invoice_id, stripe_subscription_id, number,
        status, currency, net_minor, vat_minor, gross_minor,
        amount_paid_minor, hosted_invoice_url, invoice_pdf_url,
-       period_start, period_end, issued_at, paid_at)
+       period_start, period_end, issued_at, paid_at,
+       last_stripe_event_at)
      values ($1, $2, $3, $4, $5, upper(coalesce($6, 'pln')), $7, $8, $9,
-             $10, $11, $12, $13, $14, $15, $16)
+             $10, $11, $12, $13, $14, $15, $16, $17)
      on conflict (stripe_invoice_id) do update set
        status = excluded.status,
        number = coalesce(excluded.number, billing_invoices.number),
@@ -841,7 +855,16 @@ async function upsertBillingInvoice(
        invoice_pdf_url = coalesce(
          excluded.invoice_pdf_url, billing_invoices.invoice_pdf_url),
        paid_at = coalesce(excluded.paid_at, billing_invoices.paid_at),
-       updated_at = now()`,
+       last_stripe_event_at = greatest(
+         coalesce(billing_invoices.last_stripe_event_at,
+                  excluded.last_stripe_event_at),
+         excluded.last_stripe_event_at),
+       updated_at = now()
+     where billing_invoices.last_stripe_event_at is null
+        or billing_invoices.last_stripe_event_at < excluded.last_stripe_event_at
+        or (billing_invoices.last_stripe_event_at = excluded.last_stripe_event_at
+            and not (billing_invoices.status = 'paid'
+                     and excluded.status <> 'paid'))`,
     [
       organizationId,
       stripeInvoiceId,
@@ -861,6 +884,7 @@ async function upsertBillingInvoice(
       unixToDate(invoice.period_end),
       unixToDate(invoice.created) ?? eventCreated,
       eventType === "invoice.paid" ? eventCreated : null,
+      eventCreated,
     ],
   );
 }
@@ -994,7 +1018,9 @@ export async function applyStripeWebhookEvent(
                values ($1, $2, $3, 'incomplete', $4, $5, $6, $7, $8)
                on conflict (organization_id) do update set
                  stripe_subscription_id = excluded.stripe_subscription_id,
-                 updated_at = now()`,
+                 updated_at = now()
+               where subscriptions.last_stripe_event_at is null
+                  or subscriptions.last_stripe_event_at <= $9::timestamptz`,
               [
                 organizationId,
                 organization.kind,
@@ -1004,6 +1030,7 @@ export async function applyStripeWebhookEvent(
                 plan.monthlyGross.minor,
                 plan.priceBasis,
                 plan.priceVersion,
+                eventCreated,
               ],
             );
           }
@@ -1017,17 +1044,26 @@ export async function applyStripeWebhookEvent(
             `update subscriptions
                 set status = 'past_due',
                     past_due_since = coalesce(past_due_since, $2),
+                    last_stripe_event_at = greatest(
+                      coalesce(last_stripe_event_at, $2), $2),
                     updated_at = now()
               where organization_id = $1
-                and status in ('active', 'trialing', 'past_due')`,
+                and status in ('active', 'trialing', 'past_due')
+                and (last_stripe_event_at is null
+                     or last_stripe_event_at <= $2)`,
             [organizationId, eventCreated],
           );
         } else if (type === "invoice.paid") {
           await client.query(
             `update subscriptions
-                set status = 'active', past_due_since = null, updated_at = now()
-              where organization_id = $1 and status = 'past_due'`,
-            [organizationId],
+                set status = 'active', past_due_since = null,
+                    last_stripe_event_at = greatest(
+                      coalesce(last_stripe_event_at, $2), $2),
+                    updated_at = now()
+              where organization_id = $1 and status = 'past_due'
+                and (last_stripe_event_at is null
+                     or last_stripe_event_at <= $2)`,
+            [organizationId, eventCreated],
           );
         }
       }

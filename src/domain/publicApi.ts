@@ -122,26 +122,49 @@ export function isIpAddress(value: string): boolean {
   return /^[0-9a-fA-F:]+$/.test(value) && value.includes(":") && !value.includes(":::");
 }
 
-/** True for loopback / private / link-local / metadata addresses. */
+/**
+ * True for every non-public address: loopback, private, link-local,
+ * CGNAT, documentation/benchmark/reserved ranges and metadata.
+ * SSRF guards must fail closed, so anything not clearly public
+ * unicast is treated as private (audit SEC-04).
+ */
 export function isPrivateIp(ip: string): boolean {
-  const value = ip.toLowerCase().replace(/^\[|\]$/g, "");
-  if (value === "::1" || value === "::" || value.startsWith("fe80:") || value.startsWith("fc") || value.startsWith("fd")) {
-    // fc/fd unique-local; guard against hostnames handled by caller.
-    if (value.includes(":")) return true;
-  }
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(value);
-  if (v4) {
-    const [a, b] = [Number(v4[1]), Number(v4[2])];
-    if (a === 10 || a === 127 || a === 0) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 169 && b === 254) return true; // link-local incl. cloud metadata
-    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+  const value = ip.toLowerCase().replace(/^\[|\]$/g, "").split("%")[0];
+  if (value.includes(":")) {
+    if (value === "::1" || value === "::") return true;
+    // IPv4-mapped / compatible IPv6, dotted and hex spellings.
+    const mapped = /::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(value);
+    if (mapped) return isPrivateIp(mapped[1]);
+    const mappedHex = /::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(value);
+    if (mappedHex) {
+      const hi = parseInt(mappedHex[1], 16);
+      const lo = parseInt(mappedHex[2], 16);
+      return isPrivateIp(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+    }
+    const first = value.startsWith("::") ? 0 : parseInt(value.split(":")[0], 16);
+    if (Number.isNaN(first)) return true;
+    if ((first & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+    if ((first & 0xfe00) === 0xfc00) return true; // fc00::/7 unique-local
+    if ((first & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+    if (first === 0x2001 && value.startsWith("2001:db8")) return true; // docs
+    if (first === 0x0100) return true; // 100::/64 discard-only (approx.)
     return false;
   }
-  // IPv4-mapped IPv6.
-  const mapped = /::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(value);
-  if (mapped) return isPrivateIp(mapped[1]);
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(value);
+  if (!v4) return true; // not an IP literal: fail closed for SSRF use
+  const [a, b, c] = [Number(v4[1]), Number(v4[2]), Number(v4[3])];
+  if ([a, b, c, Number(v4[4])].some((part) => part > 255)) return true;
+  if (a === 10 || a === 127 || a === 0) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 169 && b === 254) return true; // link-local incl. cloud metadata
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+  if (a === 192 && b === 0 && c === 0) return true; // 192.0.0.0/24 special
+  if (a === 192 && b === 0 && c === 2) return true; // TEST-NET-1
+  if (a === 198 && b === 51 && c === 100) return true; // TEST-NET-2
+  if (a === 203 && b === 0 && c === 113) return true; // TEST-NET-3
+  if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking
+  if (a >= 224) return true; // multicast + reserved + broadcast
   return false;
 }
 
