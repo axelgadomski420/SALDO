@@ -1,7 +1,7 @@
 # MODULE_STATUS — SALDO
 
 Wersja: 2026-12-14. Źródło: `src/modules/registry.ts` (status
-foundation tylko przy rzeczywistym kodzie) i `docs/MASTER_AUDIT.md`.
+foundation tylko przy rzeczywistym kodzie) i `docs/MASTER_AUDIT.md` oraz `docs/MASTER_EXCELLENCE_AUDIT.md` (audyt forensic 2026-12-14, oceny modułów i backlog P0–P4).
 
 Działa w kodzie i testach lokalnych (fundament): księgowość i
 dekretacja, VAT/JPK_V7, KSeF FA(3)/KOR/ZAL/ROZ, Tax Engine,

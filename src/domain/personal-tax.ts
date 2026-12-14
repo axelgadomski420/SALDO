@@ -29,6 +29,10 @@ export interface PersonalPitParams {
   readonly rehabGuideCapMinor: number;
   readonly donationIncomeCapBps: number;
   readonly capitalRateBps: number;
+  /** Rental ryczałt: 8.5% up to this revenue, 12.5% above (art. 12 ust. 1 pkt 4 ustawy o ryczałcie). */
+  readonly rentalRyczaltThresholdMinor: number;
+  readonly rentalRyczaltLowerBps: number;
+  readonly rentalRyczaltUpperBps: number;
   readonly source: string;
 }
 
@@ -51,6 +55,9 @@ const BASE = {
   rehabGuideCapMinor: 228_000,
   donationIncomeCapBps: 600,
   capitalRateBps: 1900,
+  rentalRyczaltThresholdMinor: 10_000_000,
+  rentalRyczaltLowerBps: 850,
+  rentalRyczaltUpperBps: 1250,
   source:
     "Ustawa o PIT art. 22, 26, 27, 27f, 30b, 30e; podatki.gov.pl, weryfikacja 2026-12-14",
 } as const;
@@ -329,7 +336,14 @@ export function calculatePersonalPit(input: PersonalPitInput): PersonalPitResult
   let advances = main.part.advances;
   let comparison: PersonalPitResult["comparison"];
 
-  if ((mode === "joint" || mode === "single_parent") && input.spouse) {
+  if (mode === "single_parent") {
+    // Art. 6 ust. 4c: tax is double the tax on half the base. A spouse
+    // object must never divert this into the joint branch (audit F-11A).
+    if (input.spouse) {
+      warnings.push("Tryb samotnego rodzica: dane współmałżonka pominięto — wspólne rozliczenie małżonków jest odrębnym trybem (art. 6 ust. 4c ustawy o PIT).");
+    }
+    taxBeforeChild = scaleTaxMinor(Math.floor(main.base / 2), p) * 2;
+  } else if (mode === "joint" && input.spouse) {
     const spouse = computeOne(input.spouse.sources, input.spouse.reliefs ?? [], p, warnings);
     const jointBase = main.base + spouse.base;
     const jointTax = scaleTaxMinor(Math.floor(jointBase / 2), p) * 2;
@@ -348,9 +362,6 @@ export function calculatePersonalPit(input: PersonalPitInput): PersonalPitResult
       health += spouse.part.health;
       advances += spouse.part.advances;
     }
-  } else if (mode === "single_parent") {
-    // Art. 6 ust. 4c: tax is double the tax on half the base.
-    taxBeforeChild = scaleTaxMinor(Math.floor(main.base / 2), p) * 2;
   }
 
   // Child relief income limit only with exactly one child.
@@ -370,9 +381,24 @@ export function calculatePersonalPit(input: PersonalPitInput): PersonalPitResult
   const childRefund = Math.min(child - childUsed, social + health);
   const tax = taxBeforeChild - childUsed;
 
-  const ryczalt = input.sources
-    .filter((s) => s.kind === "rental_ryczalt")
-    .reduce((a, s) => a + roundZl(bps(s.revenueMinor, s.ryczaltRateBps ?? 850)), 0);
+  // Rental ryczałt (audit F-11B): statutory split 8.5% up to
+  // 100 000 zł revenue, 12.5% on the excess — aggregated across
+  // sources. An explicitly declared rate is respected as-is.
+  const rentalSources = input.sources.filter((s) => s.kind === "rental_ryczalt");
+  const rentalDefaultRevenue = rentalSources
+    .filter((s) => s.ryczaltRateBps === undefined)
+    .reduce((a, s) => a + s.revenueMinor, 0);
+  const rentalLower = Math.min(rentalDefaultRevenue, p.rentalRyczaltThresholdMinor);
+  const rentalUpper = Math.max(0, rentalDefaultRevenue - p.rentalRyczaltThresholdMinor);
+  if (rentalUpper > 0) {
+    warnings.push("Przychód z najmu przekracza 100 000 zł — nadwyżkę opodatkowano stawką 12,5% (art. 12 ust. 1 pkt 4 ustawy o ryczałcie).");
+  }
+  const ryczalt =
+    roundZl(bps(rentalLower, p.rentalRyczaltLowerBps)) +
+    roundZl(bps(rentalUpper, p.rentalRyczaltUpperBps)) +
+    rentalSources
+      .filter((s) => s.ryczaltRateBps !== undefined)
+      .reduce((a, s) => a + roundZl(bps(s.revenueMinor, s.ryczaltRateBps as number)), 0);
   const capital = capitalTax(input.sources, p);
   const realEstate = realEstateTax(input.sources, p);
   warnings.push(...realEstate.warnings);

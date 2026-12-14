@@ -18,6 +18,7 @@ import { formatLogLine, resolveRequestId } from "../src/server/logger.ts";
 import { SecretBoxError } from "../src/server/secretBox.ts";
 import {
   clientIp,
+  csrfOriginAllowed,
   requestIsHttps,
   securityHeaders,
 } from "../src/server/security/headers.ts";
@@ -393,4 +394,18 @@ test("log lines are JSON and scrub credential-looking fields", () => {
   assert.ok(!line.includes("nie-loguj-mnie"));
   assert.equal(resolveRequestId("dobry-id_123"), "dobry-id_123");
   assert.notEqual(resolveRequestId("zły id!"), "zły id!");
+});
+
+test("audit CSRF: cross-origin cookie writes rejected, same-origin allowed", () => {
+  const base = { secFetchSite: null, requestHost: "saldo.example", forwardedHost: null, trustProxy: false };
+  assert.equal(csrfOriginAllowed({ ...base, origin: "https://saldo.example" }), true);
+  assert.equal(csrfOriginAllowed({ ...base, origin: "https://evil.example" }), false);
+  assert.equal(csrfOriginAllowed({ ...base, origin: "https://sub.saldo.example" }), false);
+  assert.equal(csrfOriginAllowed({ ...base, origin: null }), true);
+  assert.equal(csrfOriginAllowed({ ...base, origin: "not a url" }), false);
+  assert.equal(csrfOriginAllowed({ ...base, origin: null, secFetchSite: "cross-site" }), false);
+  assert.equal(csrfOriginAllowed({ ...base, origin: "https://saldo.example", secFetchSite: "same-origin" }), true);
+  // Forwarded host honoured only behind a trusted proxy.
+  assert.equal(csrfOriginAllowed({ ...base, origin: "https://app.example", forwardedHost: "app.example" }), false);
+  assert.equal(csrfOriginAllowed({ ...base, origin: "https://app.example", forwardedHost: "app.example", trustProxy: true }), true);
 });

@@ -419,6 +419,16 @@ const ANALYST_AGENTS: readonly AgentId[] = [
   "scout",
   "legal",
   "banking",
+  // BRAIN agents (Etap C) also produce findings; without them the
+  // scheduled refresh never surfaces case deadlines, payment
+  // duplicates or memory conflicts (audit F-06).
+  "payroll",
+  "memory",
+  "government",
+  "document",
+  "payment",
+  "supplier",
+  "grant",
 ];
 
 async function resolveActor(

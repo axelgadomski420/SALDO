@@ -435,3 +435,7 @@ w docs/I18N_CURRENCIES.md).
 - [ ] Etap D pozostałe integracje: e-Deklaracje/JPK bramka,
       e-Doręczenia/Poczta po umowach
 - [ ] Etap E autonomia i skalowanie: staging UE, CI, pilot, DR
+- [x] MASTER AUDIT & EXCELLENCE (2026-12-14,
+      `docs/MASTER_EXCELLENCE_AUDIT.md`): forensic audit A–N, naprawy
+      F-01 floor poufności AI, CSRF Origin, PIT F-11A/B, harmonogram
+      agentów, AI poza transakcją, PCAFE blocked→planned, skaner cen

@@ -1,6 +1,6 @@
 # SALDO NGO PRO i projekty grantowe
 
-Pakiet **SALDO NGO PRO — 499 zł netto/mies.** dla fundacji i stowarzyszeń.
+Pakiet **SALDO FOUNDATION PRO — 499 zł brutto/mies.** dla fundacji i stowarzyszeń.
 Funkcje działają wyłącznie dla organizacji `kind=ngo`; organizacja innego
 rodzaju dostaje jawny komunikat (HTTP 422), nigdy atrapę modułu. Dane
 projektów pochodzą wyłącznie z danych wprowadzonych przez użytkownika

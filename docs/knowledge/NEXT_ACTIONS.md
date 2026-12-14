@@ -33,3 +33,9 @@ Plan P0–P3: P0 bezpieczeństwo/dane/błędy finansowe (staging, CI,
 KSeF test, prawnik); P1 kluczowe funkcje profili i COMMAND
 CENTER; P2 kompletność operacyjna (SIGN, SMS, rejestry);
 P3 optymalizacja (embeddingi, Redis, wydajność).
+
+7. MASTER AUDIT & EXCELLENCE 2026-12-14 ZROBIONY
+   (docs/MASTER_EXCELLENCE_AUDIT.md): naprawione F-01/CSRF/F-11A/B/
+   F-06/F-07/F-17/F-16. Kolejność dalej: F-02 polityka AI per model,
+   F-13 zobowiązania w prognozie, F-04 RED TEAM w obliczeniach,
+   budżet domowy PRIVATE, governance COMPANY/FOUNDATION, staging.

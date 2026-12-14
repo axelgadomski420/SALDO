@@ -264,7 +264,7 @@ async function maybeAiSummary(
       organizationId,
       actorUserId,
       taskClass: "classification",
-      sensitivity: "internal",
+      sensitivity: "confidential-financial",
       messages: [
         {
           role: "system",

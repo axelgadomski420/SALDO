@@ -479,7 +479,10 @@ export const PCAFE_TRANSITIONS: Record<PcafeStatus, readonly PcafeStatus[]> =
     executing: ["evaluated", "failed", "needs_reconciliation"],
     evaluated: [],
     failed: [],
-    blocked: ["cancelled"],
+    // Blocked (e.g. integration unconfigured) may return to planned for
+    // full re-validation once the cause is fixed — never straight to
+    // approved/executing (audit F-17).
+    blocked: ["planned", "cancelled"],
     rejected: [],
     needs_reconciliation: ["evaluated", "failed"],
     cancelled: [],

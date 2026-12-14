@@ -17,3 +17,11 @@ Wersja: 2026-12-14.
   wymagać korekty człowieka.
 - Szablony pism i dokumenty prawne wymagają weryfikacji prawnika
   przed produkcją; pisma nie są poradą prawną ani reprezentacją.
+- Audyt 2026-12-14 (docs/MASTER_EXCELLENCE_AUDIT.md): F-02 polityka
+  AI per dostawca (nie per model), F-03 budżet AI bez rezerwacji,
+  F-04 RED TEAM weryfikacja obliczeń martwa poza testami, F-13
+  prognoza bez zobowiązań zakupowych i zaliczek PIT/CIT/ZUS, F-11C
+  limit ulgi na jedno dziecko tylko ostrzega, brak loading/error
+  boundaries, brak testów obciążeniowych. Naprawione w audycie:
+  F-01 floor poufności AI, CSRF Origin, F-11A/B PIT, F-06
+  harmonogram agentów, F-07 AI poza transakcją, F-17 blocked→planned.

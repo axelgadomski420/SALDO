@@ -318,6 +318,9 @@ test("PCAFE state transitions and usage period", () => {
   assert.equal(canTransition("executing", "needs_reconciliation"), true);
   assert.equal(canTransition("evaluated", "executing"), false);
   assert.equal(canTransition("rejected", "approved"), false);
+  assert.equal(canTransition("blocked", "planned"), true);
+  assert.equal(canTransition("blocked", "approved"), false);
+  assert.equal(canTransition("blocked", "executing"), false);
   assert.equal(usagePeriod(new Date("2026-12-31T23:30:00Z")), "2027-01");
 });
 

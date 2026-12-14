@@ -24,7 +24,7 @@ import { buildAgentContracts, contractForAgent } from "@/domain/brain";
 /**
  * Agent runner: executes the deterministic rule agents over the twin,
  * persists runs and deduplicated findings, and optionally attaches an AI
- * explanation (aggregates only, sensitivity "internal", verified:false)
+ * explanation (aggregates only, sensitivity "confidential-financial", verified:false)
  * when a provider is configured. AI failure never fails the run.
  */
 
@@ -49,7 +49,7 @@ async function maybeExplain(
       organizationId,
       actorUserId,
       taskClass: "classification",
-      sensitivity: "internal",
+      sensitivity: "confidential-financial",
       messages: [
         {
           role: "system",
@@ -148,22 +148,28 @@ export async function runAgents(
         new Set(existing.map((r) => r.dedupe_key as string)),
       );
 
+      // AI explanations run BEFORE the findings transaction opens:
+      // up to maxFindings sequential provider calls must not hold a
+      // DB connection/transaction (audit F-07).
       let costMicroUsd = 0;
+      const explanations = new Map<string, string | null>();
+      if (input.explainWithAi) {
+        for (const draft of fresh) {
+          const explained = await maybeExplain(
+            pool,
+            input.organizationId,
+            input.actorUserId,
+            draft,
+          );
+          explanations.set(draft.dedupeKey, explained.explanation);
+          costMicroUsd += explained.costMicroUsd;
+        }
+      }
       const client = await pool.connect();
       try {
         await client.query("begin");
         for (const draft of fresh) {
-          let explanation: string | null = null;
-          if (input.explainWithAi) {
-            const explained = await maybeExplain(
-              pool,
-              input.organizationId,
-              input.actorUserId,
-              draft,
-            );
-            explanation = explained.explanation;
-            costMicroUsd += explained.costMicroUsd;
-          }
+          const explanation = explanations.get(draft.dedupeKey) ?? null;
           await client.query(
             `insert into agent_findings
                (organization_id, run_id, agent_id, type, severity, title,

@@ -124,7 +124,7 @@ zapisują się jako zweryfikowane doświadczenia, które w jawnych granicach
 wpływają na priorytet kolejnych rekomendacji — nigdy na reguły podatkowe,
 uprawnienia ani kod. Szczegóły: [docs/COLLECTIVE_LEARNING.md](docs/COLLECTIVE_LEARNING.md).
 
-Działa też NGO PRO (499 zł netto/mies.) dla fundacji i stowarzyszeń:
+Działa też FOUNDATION PRO (499 zł brutto/mies.) dla fundacji i stowarzyszeń:
 projekty grantowe z budżetem, transzami i alokacjami kosztów o
 deterministycznej kwalifikowalności, wkład własny (środki własne,
 darowizny, wolontariat), Grant Firewall oddzielający gotówkę zastrzeżoną
@@ -332,7 +332,7 @@ jako rzeczywiste; prognozy są oznaczone jako projekcje z założeniami.
 
 ## MASTER AUDIT & TRANSFORMATION (2026-12-14)
 
-Audyt kodu i macierz integracji: `docs/MASTER_AUDIT.md`. Plan etapów:
+Audyt kodu i macierz integracji: `docs/MASTER_AUDIT.md`. Audyt forensic i naprawy P1: `docs/MASTER_EXCELLENCE_AUDIT.md`. Plan etapów:
 `docs/TRANSFORMATION_PLAN.md`. Fundament obywatelski (konto osoby
 prywatnej, sprawy z terminami typowanymi, SALDO MAILBOX z rejestrem
 wysyłki, ALERT ENGINE): `docs/CASES_MAILBOX.md`, UI `/cases` i `/mailbox`.

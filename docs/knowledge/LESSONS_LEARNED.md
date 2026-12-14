@@ -35,3 +35,7 @@ Wersja: 2026-12-14.
   bez dokumentu dowodowego blokuje constraint w bazie, nie tylko UI.
   Nowe tabele muszą wejść jednocześnie do eksportu RODO i purge;
   LEGAL/IDENTITY pominięto w poprzednim przyroście i naprawiono tu.
+- Audyt forensic: polityka routera AI była poprawna, ale klasyfikacja
+  w miejscach wywołania ją omijała — bezpieczeństwo egzekwować floor
+  po stronie serwera, nie etykietą klienta. Skaner cen musi obejmować
+  wszystkie stare warianty (netto), nie tylko jedną kwotę.

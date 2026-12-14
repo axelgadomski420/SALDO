@@ -1,6 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { logEvent, resolveRequestId } from "./server/logger.ts";
-import { clientIp, requestIsHttps, securityHeaders } from "./server/security/headers.ts";
+import {
+  clientIp,
+  csrfOriginAllowed,
+  requestIsHttps,
+  securityHeaders,
+} from "./server/security/headers.ts";
 import { recordHttpRequest } from "./server/monitoring/registry.ts";
 import {
   InMemoryRateLimitStore,
@@ -39,6 +44,8 @@ const MIDDLEWARE_EN: Record<string, string> = {
     "Expected an application/json body.",
   "Zbyt wiele prób. Spróbuj ponownie za chwilę.":
     "Too many attempts. Try again in a moment.",
+  "Żądanie odrzucone: nieprawidłowe pochodzenie (CSRF).":
+    "Request rejected: invalid origin (CSRF).",
 };
 
 function middlewareLanguage(request: NextRequest): "pl" | "en" {
@@ -155,7 +162,11 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const method = request.method;
   const isApi = pathname.startsWith("/api/");
-  const isWrite = method === "POST" || method === "PUT" || method === "PATCH";
+  const isWrite =
+    method === "POST" ||
+    method === "PUT" ||
+    method === "PATCH" ||
+    method === "DELETE";
 
   const fail = (
     status: number,
@@ -180,6 +191,22 @@ export async function middleware(request: NextRequest) {
         : error;
     return jsonFailure(status, localized, requestId, headers, extraHeaders);
   };
+
+  // CSRF: cookie-authenticated API writes must be same-origin.
+  if (
+    isApi &&
+    isWrite &&
+    request.cookies.get(SESSION_COOKIE)?.value &&
+    !csrfOriginAllowed({
+      origin: request.headers.get("origin"),
+      secFetchSite: request.headers.get("sec-fetch-site"),
+      requestHost: request.nextUrl.host,
+      forwardedHost: request.headers.get("x-forwarded-host"),
+      trustProxy,
+    })
+  ) {
+    return fail(403, "Żądanie odrzucone: nieprawidłowe pochodzenie (CSRF).");
+  }
 
   if (isApi && isWrite) {
     const contentLengthHeader = request.headers.get("content-length");

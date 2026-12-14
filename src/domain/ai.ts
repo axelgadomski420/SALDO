@@ -43,6 +43,28 @@ export const SENSITIVITIES: readonly Sensitivity[] = [
   "confidential-financial",
 ];
 
+const SENSITIVITY_RANK: Record<Sensitivity, number> = {
+  public: 0,
+  internal: 1,
+  "confidential-financial": 2,
+};
+
+/**
+ * Sensitivity floor: a caller may raise the classification of content
+ * whose provenance SALDO cannot verify, never lower it below the floor
+ * the server assigns to that content class (audit F-01: free-form user
+ * text and agent findings carry amounts/counterparties, so they are
+ * confidential-financial regardless of a client-declared label).
+ */
+export function effectiveSensitivity(
+  declared: Sensitivity,
+  floor: Sensitivity,
+): Sensitivity {
+  return SENSITIVITY_RANK[declared] >= SENSITIVITY_RANK[floor]
+    ? declared
+    : floor;
+}
+
 export interface TaskRequirements {
   readonly minContextTokens: number;
   readonly inputModalities: readonly string[];

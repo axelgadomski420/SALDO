@@ -143,3 +143,34 @@ test("PIT-11 parser, pismo i XML", () => {
   assert.match(xml, /<CelZlozenia>2<\/CelZlozenia>/);
   assert.match(xml, /Nadplata/);
 });
+
+test("audit F-11A: samotny rodzic ze współmałżonkiem nadal podwójna połowa podstawy", () => {
+  const result = calculatePersonalPit({
+    year: 2026,
+    filingMode: "single_parent",
+    sources: [{ kind: "employment", revenueMinor: zl(200_000), costsMinor: zl(3_000) }],
+    spouse: { sources: [{ kind: "employment", revenueMinor: zl(50_000), costsMinor: zl(3_000) }] },
+    reliefs: [{ kind: "children", childrenMonths: [12, 12] }],
+  });
+  const p = PERSONAL_PIT_PARAMS[2026]!;
+  assert.equal(result.taxBeforeChildMinor, scaleTaxMinor(zl(98_500), p) * 2);
+  assert.equal(result.comparison, undefined);
+  assert.ok(result.warnings.some((w) => w.includes("samotnego rodzica")));
+});
+
+test("audit F-11B: ryczałt najmu 8,5% do 100 tys. i 12,5% od nadwyżki", () => {
+  const result = calculatePersonalPit({
+    year: 2026,
+    sources: [
+      { kind: "rental_ryczalt", revenueMinor: zl(80_000) },
+      { kind: "rental_ryczalt", revenueMinor: zl(60_000) },
+    ],
+  });
+  // 100 000*8,5% + 40 000*12,5% = 8 500 + 5 000
+  assert.equal(result.ryczaltTaxMinor, zl(13_500));
+  const below = calculatePersonalPit({
+    year: 2026,
+    sources: [{ kind: "rental_ryczalt", revenueMinor: zl(60_000) }],
+  });
+  assert.equal(below.ryczaltTaxMinor, zl(5_100));
+});

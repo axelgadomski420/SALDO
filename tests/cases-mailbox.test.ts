@@ -139,14 +139,16 @@ test("no old company price remains in UI, API, docs or config", () => {
     if (
       path === "src/domain/memory.ts" ||
       path === "docs/knowledge/DECISION_LOG.md" ||
-      path === "docs/MASTER_AUDIT.md"
+      path === "docs/MASTER_AUDIT.md" ||
+      path === "docs/PRODUCTION_PLAN.md" ||
+      path === "docs/MASTER_EXCELLENCE_AUDIT.md"
     ) {
       return;
     }
     const text = readFileSync(path, "utf8");
     // The old net company price and its gross must not survive anywhere
     // customer-facing; historical migrations are excluded by root choice.
-    if (/699\s*zł|699,00|859,77|SPÓŁKA PRO 699|SPOLKA PRO 699/.test(text)) {
+    if (/699\s*zł|699,00|859,77|SPÓŁKA PRO 699|SPOLKA PRO 699|159\s*zł netto|499\s*zł netto|149\s*zł netto/.test(text)) {
       offenders.push(path);
     }
   };

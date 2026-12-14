@@ -6,6 +6,7 @@ import {
   cacheKeyMaterial,
   checkBudget,
   costMicroUsd,
+  effectiveSensitivity,
   executeWithFallback,
   isCacheable,
   parsePricePerTokenToMicroPerMillion,
@@ -329,4 +330,11 @@ test("client: client errors are not retried", async () => {
     /400/,
   );
   assert.equal(calls, 1);
+});
+
+test("audit F-01: sensitivity floor cannot be lowered by a client label", () => {
+  assert.equal(effectiveSensitivity("public", "confidential-financial"), "confidential-financial");
+  assert.equal(effectiveSensitivity("internal", "confidential-financial"), "confidential-financial");
+  assert.equal(effectiveSensitivity("confidential-financial", "internal"), "confidential-financial");
+  assert.equal(effectiveSensitivity("internal", "public"), "internal");
 });

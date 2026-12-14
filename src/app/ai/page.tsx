@@ -94,7 +94,7 @@ export default function AiPage() {
   const [organizationId, setOrganizationId] = useState("");
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [taskClass, setTaskClass] = useState("classification");
-  const [sensitivity, setSensitivity] = useState("internal");
+  const [sensitivity, setSensitivity] = useState("confidential-financial");
   const [prompt, setPrompt] = useState("");
   const [result, setResult] = useState<CompleteResult | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -84,3 +84,35 @@ export function clientIp(
   if (realIp?.trim()) return realIp.trim();
   return "direct";
 }
+
+/**
+ * CSRF defence in depth (audit): SameSite=Lax alone does not stop
+ * same-site (subdomain) attacks. For cookie-authenticated API writes
+ * the middleware additionally requires a same-origin Origin (when the
+ * browser sends one) and rejects Sec-Fetch-Site: cross-site. Requests
+ * without a session cookie (webhooks, cron, public API keys) are not
+ * cookie-authenticated and are unaffected.
+ */
+export function csrfOriginAllowed(input: {
+  readonly origin: string | null;
+  readonly secFetchSite: string | null;
+  readonly requestHost: string;
+  readonly forwardedHost: string | null;
+  readonly trustProxy: boolean;
+}): boolean {
+  if (input.secFetchSite?.trim().toLowerCase() === "cross-site") {
+    return false;
+  }
+  if (!input.origin) return true;
+  let originHost: string;
+  try {
+    originHost = new URL(input.origin).host;
+  } catch {
+    return false;
+  }
+  const hosts = new Set([input.requestHost]);
+  if (input.trustProxy && input.forwardedHost) {
+    hosts.add(input.forwardedHost.split(",")[0]?.trim() ?? "");
+  }
+  return hosts.has(originHost);
+}

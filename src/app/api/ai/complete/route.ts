@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   SENSITIVITIES,
+  effectiveSensitivity,
   TASK_CLASSES,
   type ChatMessage,
   type Sensitivity,
@@ -87,10 +88,14 @@ export async function POST(request: Request) {
       taskClasses: TASK_CLASSES,
     });
   }
-  const sensitivity = body.sensitivity ?? "internal";
+  // Free-form content cannot be verified server-side, so the floor is
+  // confidential-financial: a client label may raise, never lower it
+  // (audit F-01 — otherwise pasted payroll/PESEL data could be routed
+  // to a free model by declaring it "internal").
+  const declaredSensitivity = body.sensitivity ?? "confidential-financial";
   if (
-    typeof sensitivity !== "string" ||
-    !SENSITIVITIES.includes(sensitivity as Sensitivity)
+    typeof declaredSensitivity !== "string" ||
+    !SENSITIVITIES.includes(declaredSensitivity as Sensitivity)
   ) {
     return await jsonError(400, "Nieznana klasyfikacja wrażliwości danych.", {
       sensitivities: SENSITIVITIES,
@@ -122,7 +127,10 @@ export async function POST(request: Request) {
       organizationId: body.organizationId as string,
       actorUserId: guard.user.id,
       taskClass: taskClass as TaskClass,
-      sensitivity: sensitivity as Sensitivity,
+      sensitivity: effectiveSensitivity(
+        declaredSensitivity as Sensitivity,
+        "confidential-financial",
+      ),
       messages,
       maxCompletionTokens,
     });
