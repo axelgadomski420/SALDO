@@ -7049,6 +7049,108 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   assert.equal(r.data.billing.plan.vatMinor, 9331);
   ok("spółka z o.o.: SALDO COMPANY 499 zł brutto (405,69 + 93,31 VAT)");
 
+
+  // MASTER BUILD PROMPT 3.0 Etap B: COMMAND CENTER i dashboardy profili.
+  r = await pitUser.request(`/api/command?organizationId=${pitOrgId}`);
+  expectStatus(r, 200, "command center personal");
+  assert.equal(r.data.organization.profile, "PRIVATE");
+  assert.ok(r.data.dashboard.sections.some((s) => s.id === "pit"));
+  assert.equal(r.data.smsStatus, "not_configured");
+  ok("COMMAND CENTER: dashboard PRIVATE, SMS jawnie nieskonfigurowany");
+
+  r = await pitUser.request("/api/command", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "propose", kind: "case",
+      text: "Dostałem pismo z ZUS o zasiłku chorobowym, termin 2027-02-15, nie wiem co robić",
+    },
+  });
+  expectStatus(r, 201, "command propose");
+  assert.equal(r.data.recognition.intent, "zus");
+  assert.equal(r.data.state, "awaiting_consent");
+  const commandProposalId = r.data.id;
+  r = await pitUser.request(`/api/command?organizationId=${pitOrgId}`);
+  expectStatus(r, 200, "command queue");
+  assert.ok(r.data.approvals.items.some((i) => i.id === commandProposalId));
+  ok("rozmowa z SALDO: intencja ZUS z dowodami, sugestia czeka na zgodę, nic nie wykonano");
+
+  r = await pitUser.request("/api/command", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "decide", id: commandProposalId, decision: "approve" },
+  });
+  expectStatus(r, 200, "command approve");
+  assert.ok(r.data.createdCaseId, "case created after approval");
+  r = await pitUser.request(`/api/cases?organizationId=${pitOrgId}&caseId=${r.data.createdCaseId}`);
+  expectStatus(r, 200, "command case detail");
+  ok("zatwierdzenie sugestii tworzy sprawę ZUS z terminem przewidywanym do potwierdzenia");
+
+  r = await pitUser.request("/api/command", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "kill-switch", enabled: false },
+  });
+  expectStatus(r, 200, "kill switch on");
+  assert.equal(r.data.killSwitch, true);
+  assert.equal(r.data.gates.delegatedExecute.allowed, false);
+  assert.equal(r.data.gates.prepare.allowed, false);
+  r = await pitUser.request("/api/command", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "autonomy-level", level: 0 },
+  });
+  expectStatus(r, 200, "autonomy level 0");
+  r = await pitUser.request("/api/command", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "propose", text: "Reklamacja uszkodzonego towaru" },
+  });
+  expectStatus(r, 403, "level 0 blocks prepare");
+  r = await pitUser.request("/api/command", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "autonomy-level", level: 2 },
+  });
+  expectStatus(r, 200, "autonomy level restore");
+  r = await pitUser.request("/api/command", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "kill-switch", enabled: true },
+  });
+  expectStatus(r, 200, "kill switch off");
+  ok("kill switch zatrzymuje autonomię, LEVEL 0 blokuje przygotowanie propozycji");
+
+  r = await pitUser.request("/api/command", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "notification-preferences", sms: true, email: true },
+  });
+  expectStatus(r, 200, "notification preferences");
+  assert.equal(r.data.smsStatus, "not_configured");
+  r = await pitUser.request("/api/command", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "refresh-notifications" },
+  });
+  expectStatus(r, 200, "refresh notifications");
+  assert.ok(r.data.created + r.data.suppressed >= 1);
+  const smsChannel = r.data.notifications
+    .flatMap((n) => n.channels)
+    .find((c) => c.channel === "sms");
+  if (smsChannel) assert.equal(smsChannel.status, "not_configured");
+  ok("centrum powiadomień: deduplikacja/cooldown, SMS not_configured, kanały uczciwe");
+
+  r = await alice.request("/api/command", {
+    method: "POST",
+    json: {
+      organizationId: companyOrgId, action: "switch-profile",
+      targetOrganizationId: companyOrgId,
+    },
+  });
+  expectStatus(r, 200, "switch profile company");
+  r = await alice.request(`/api/command?organizationId=${companyOrgId}`);
+  expectStatus(r, 200, "command center company");
+  assert.equal(r.data.organization.profile, "COMPANY");
+  assert.ok(r.data.dashboard.sections.some((s) => s.id === "board"));
+  assert.ok(r.data.profiles.some((p) => p.id === companyOrgId && p.active));
+  ok("przełącznik profili: dashboard COMPANY, aktywny profil zapisany");
+
+  r = await alice.request(`/api/command?organizationId=${pitOrgId}`);
+  expectStatus(r, 404, "command tenant boundary");
+  ok("granica tenanta COMMAND CENTER: cudzy profil dostaje 404, dane izolowane");
+
   r = await alice.request(`/api/cases?organizationId=${orgId}&caseId=${caseId}`);
   expectStatus(r, 404, "case tenant boundary");
   ok("granica tenanta sprawy: inna organizacja dostaje 404");

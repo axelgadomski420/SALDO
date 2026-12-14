@@ -1195,6 +1195,11 @@ async function purgeOrganization(
       "sales_settings",
       // Cases/mailbox/alerts are personal correspondence data and
       // never survive purge (documents follow legal hold below).
+      "user_active_organization",
+      "notifications",
+      "notification_preferences",
+      "command_proposals",
+      "command_tasks",
       "learning_proposals",
       "memory_records",
       "zus_decisions",
@@ -1614,6 +1619,21 @@ async function purgeUser(
     deleted.push_subscriptions = await deleteCount(
       client,
       "delete from push_subscriptions where user_id = $1",
+      [userId],
+    );
+    deleted.user_active_organization = await deleteCount(
+      client,
+      "delete from user_active_organization where user_id = $1",
+      [userId],
+    );
+    deleted.notifications = await deleteCount(
+      client,
+      "delete from notifications where user_id = $1",
+      [userId],
+    );
+    deleted.notification_preferences = await deleteCount(
+      client,
+      "delete from notification_preferences where user_id = $1",
       [userId],
     );
     deleted.offline_queue_items = await deleteCount(

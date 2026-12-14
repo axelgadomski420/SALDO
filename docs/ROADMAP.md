@@ -398,7 +398,14 @@ w docs/I18N_CURRENCIES.md).
       ENGINE z rejestrem decyzji i wykrywaniem konfliktów,
       propozycje uczenia PROPOSE→ROLLBACK, Learning Quality
       Score, UI `/memory` PL/EN, rejestr własności/IP
-- [ ] Etap B produkt: dashboardy profili, COMMAND CENTER
+- [x] Etap B produkt (migracja 0030, `docs/COMMAND_CENTER.md`):
+      COMMAND CENTER głównym ekranem po zalogowaniu, rozmowa z
+      rozpoznaniem intencji z dowodami i sugestią do zatwierdzenia,
+      kolejka zatwierdzeń PCAFE/dekretacji/dopasowań/uczenia,
+      dashboardy PRIVATE/JDG/COMPANY/FOUNDATION z przełącznikiem
+      profili i izolacją, poziomy autonomii LEVEL 0–5 z kill
+      switchem i odwoływaniem mandatów, centrum powiadomień
+      (deduplikacja/cooldown/cisza nocna, SMS nieskonfigurowany)
 - [ ] Etap C inteligencja: agenci MEMORY/EXPERIENCE/GOVERNMENT,
       RED TEAM, Future obywatela
 - [ ] Etap D integracje: AutoSignly SIGN, JustSend SMS, CEIDG/KRS,

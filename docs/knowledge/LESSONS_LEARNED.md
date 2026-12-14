@@ -18,3 +18,10 @@ Wersja: 2026-12-14.
   w testach pilnuje, by stare ceny nie wróciły do UI/docs.
 - Fikstury i fake protokoły tylko w testach; produkcja pokazuje
   jawny status nieskonfigurowania zamiast atrapy sukcesu.
+- Słowniki fraz i18n zamyka `} as const;` (PL) i `};` (EN):
+  wstawianie nowych fraz musi celować w zamknięcie linii, nie
+  pierwszy `};` — frazy zawierają `{0};` w treści.
+- Rozmowa z SALDO tworzy wyłącznie sugestię do zatwierdzenia;
+  rozpoznanie intencji jest deterministyczne z dowodami, a kill
+  switch i poziom autonomii bramkują przygotowanie i wykonanie
+  niezależnie od siebie.

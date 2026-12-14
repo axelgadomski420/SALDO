@@ -2,8 +2,10 @@
 
 Wersja: 2026-12-14. Kolejność wg promptu 3.0 Część XIV.
 
-1. Etap B (produkt): dashboardy profili PRIVATE/JDG/COMPANY/
-   FOUNDATION, onboarding per profil, COMMAND CENTER.
+1. Etap B (produkt) ZROBIONY 2026-12-14: COMMAND CENTER głównym
+   ekranem po zalogowaniu, dashboardy czterech profili z
+   przełącznikiem i izolacją, poziomy autonomii LEVEL 0–5 z kill
+   switchem, centrum powiadomień (docs/COMMAND_CENTER.md).
 2. Etap C (inteligencja): agenci MEMORY/EXPERIENCE/GOVERNMENT/
    DOCUMENT/PAYMENT/SUPPLIER/GRANT wg kontraktów, RED TEAM
    niezależna weryfikacja, Future 4 scenariusze dla obywatela.

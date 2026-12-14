@@ -344,6 +344,11 @@ Pamięć i uczenie (MASTER BUILD PROMPT 3.0, Etap A): dokumentacja
 projektu `docs/knowledge/`, rejestr decyzji i propozycje uczenia
 w UI `/memory`; cennik czterech profili PRIVATE/JDG/COMPANY/
 FOUNDATION brutto, snapshot chroni historyczne subskrypcje.
+COMMAND CENTER (Etap B): główny ekran po zalogowaniu `/command` —
+rozmowa z deterministycznym rozpoznaniem intencji, kolejka
+zatwierdzeń, dashboardy czterech profili, poziomy autonomii
+LEVEL 0–5 z kill switchem, centrum powiadomień; dokumentacja
+`docs/COMMAND_CENTER.md`.
 e-Doręczenia i Poczta Polska są jawnie zablokowane do czasu umów —
 pismo jest przygotowane, nadanie ręczne wymaga dowodu.
 

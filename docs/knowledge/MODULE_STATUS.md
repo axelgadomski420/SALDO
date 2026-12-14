@@ -9,7 +9,8 @@ CIT-8/PIT roczny, kadry i płace, środki trwałe, sprawozdania,
 magazyn, e-commerce OSS, CRM, windykacja, oferty, PWA/WCAG,
 banki AIS + agent BANKING, samouczenie agentów, sprawy/MAILBOX,
 PIT i ZUS obywatela, szablony spraw, pamięć i propozycje uczenia
-(Etap A 3.0), billing Stripe, RODO eksport/usuwanie, API publiczne
+(Etap A 3.0), COMMAND CENTER z dashboardami profili i poziomami autonomii
+(Etap B 3.0), billing Stripe, RODO eksport/usuwanie, API publiczne
 i webhooki, autonomia mandatowa PCAFE.
 
 Planowane/niepełne: SALDO BRAIN (koordynacja), API ARCHITECT,

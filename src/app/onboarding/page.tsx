@@ -149,9 +149,9 @@ interface ImportPreview {
 
 const KIND_LABELS: Record<string, string> = {
   get personal() { return ph("Osoba prywatna — SALDO PRIVATE 99 zł brutto/mies."); },
-  get jdg() { return ph("JDG — jednoosobowa działalność"); },
-  get company() { return ph("Spółka"); },
-  get ngo() { return ph("NGO — fundacja lub stowarzyszenie"); },
+  get jdg() { return ph("JDG — SALDO JDG 149 zł brutto/mies."); },
+  get company() { return ph("Spółka z o.o. — SALDO COMPANY 499 zł brutto/mies."); },
+  get ngo() { return ph("Fundacja — SALDO FOUNDATION 499 zł brutto/mies."); },
 };
 const REGIME_LABELS: Record<string, string> = {
   get none() { return ph("Brak działalności — osoba prywatna"); },
@@ -478,6 +478,7 @@ export default function OnboardingPage() {
           SALDO
         </Link>
         <nav className="nav-links" aria-label={ph("Nawigacja")}>
+          <Link href="/command">{ph("Centrum dowodzenia")}</Link>
           <Link href="/">{t("nav.dashboard")}</Link>
           <Link href="/documents">{t("nav.documents")}</Link>
           <Link href="/billing">{t("nav.billing")}</Link>

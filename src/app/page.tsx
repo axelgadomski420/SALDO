@@ -7,6 +7,8 @@ import LanguageSwitcher from "./LanguageSwitcher";
 import { PLANS } from "@/domain/pricing";
 import { MODULES } from "@/modules/registry";
 import ActivationChecklist from "./ActivationChecklist";
+import { redirect } from "next/navigation";
+import { currentUser } from "@/server/currentUser";
 import IntelligenceStatus from "./IntelligenceStatus";
 
 /**
@@ -15,6 +17,19 @@ import IntelligenceStatus from "./IntelligenceStatus";
  * empty state — never invented balances or forecasts.
  */
 export default async function HomePage() {
+  // COMMAND CENTER is the main screen after login (Etap B, prompt 3.0);
+  // the public landing stays for anonymous visitors.
+  const pool = getPool();
+  if (pool) {
+    const user = await currentUser(pool).catch(() => null);
+    if (user) {
+      const { rows } = await pool.query(
+        "select 1 from memberships where user_id = $1 limit 1",
+        [user.id],
+      ).catch(() => ({ rows: [] as unknown[] }));
+      if (rows.length > 0) redirect("/command");
+    }
+  }
   const locale = await requestLocale(getPool() ?? undefined).catch(
     () => "pl-PL" as const,
   );
@@ -26,6 +41,7 @@ export default async function HomePage() {
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label={tr("nav.account")}>
           <span className="stage">{tr("home.stage")}</span>
+          <a href="/command">{translatePhrase(languageOf(locale), "Centrum dowodzenia")}</a>
           <a href="/cases">{translatePhrase(languageOf(locale), "Moje sprawy")}</a>
           <a href="/cases/templates">{translatePhrase(languageOf(locale), "Szablony spraw i pism")}</a>
           <a href="/personal/tax">{translatePhrase(languageOf(locale), "PIT osoby prywatnej")}</a>

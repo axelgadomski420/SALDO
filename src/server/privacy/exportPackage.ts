@@ -977,6 +977,28 @@ const ORG_AREAS: readonly {
            order by created_at`,
   },
   {
+    file: "data/command-proposals.json",
+    sql: `select id, kind, input_text, intent, category, institution,
+                 confidence, evidence, detected_dates, suggested_title,
+                 status, created_case_id, created_task_id, created_at
+            from command_proposals where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/command-tasks.json",
+    sql: `select id, title, detail, due_date::text as due_date, status,
+                 source, case_id, created_at, completed_at
+            from command_tasks where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/notifications.json",
+    sql: `select id, dedupe_key, priority, title, body, href, status,
+                 suppressed_reason, channels, created_at, read_at
+            from notifications where organization_id = $1
+           order by created_at`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at
