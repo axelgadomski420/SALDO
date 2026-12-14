@@ -225,6 +225,11 @@ export default function OnboardingPage() {
   // Profile form.
   const [legalName, setLegalName] = useState("");
   const [nip, setNip] = useState("");
+  const [gusPreview, setGusPreview] = useState<{
+    name: string | null; regon: string | null; legalForm: string | null;
+    address: string | null; postalCode: string | null; city: string | null;
+    pkd: string | null; environment: string;
+  } | null>(null);
   const [taxRegime, setTaxRegime] = useState("kpir");
   const [addressLine1, setAddressLine1] = useState("");
   const [addressLine2, setAddressLine2] = useState("");
@@ -650,6 +655,68 @@ export default function OnboardingPage() {
                     <span>{ph("NIP (suma kontrolna weryfikowana)")}</span>
                     <input inputMode="numeric" value={nip} onChange={(e) => setNip(e.target.value)} placeholder={ph("np. 5261040828")} />
                   </label>
+                  <div>
+                    <button type="button" onClick={() => void run(async () => {
+                      const data = await fetchJson<{
+                        fetch: {
+                          status: string; error: string | null;
+                          environment: string;
+                          profile: {
+                            name: string | null; regon: string | null;
+                            legalForm: string | null; address: string | null;
+                            postalCode: string | null; city: string | null;
+                            pkdPrimary: { code: string; name: string } | null;
+                          } | null;
+                        };
+                      }>("/api/crm", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({
+                          organizationId, action: "gus-fetch", nip,
+                        }),
+                      });
+                      if (data.fetch.status !== "found" || !data.fetch.profile) {
+                        setGusPreview(null);
+                        return data.fetch.error
+                          ?? ph("GUS BIR nie znalazł podmiotu dla tego NIP.");
+                      }
+                      const p = data.fetch.profile;
+                      setGusPreview({
+                        name: p.name, regon: p.regon, legalForm: p.legalForm,
+                        address: p.address, postalCode: p.postalCode,
+                        city: p.city,
+                        pkd: p.pkdPrimary
+                          ? `${p.pkdPrimary.code} ${p.pkdPrimary.name}` : null,
+                        environment: data.fetch.environment,
+                      });
+                      return ph("Pobrano dane z GUS REGON — sprawdź podgląd i wypełnij formularz.");
+                    })}>
+                      {ph("Pobierz dane z GUS po NIP")}
+                    </button>
+                    {gusPreview && (
+                      <div>
+                        <p>
+                          {ph("Dane z rejestru GUS REGON")}
+                          {gusPreview.environment === "test" &&
+                            ` · ${ph("środowisko testowe GUS (dane archiwalne)")}`}
+                          {`: ${gusPreview.name ?? "—"}`}
+                          {gusPreview.regon ? ` · REGON ${gusPreview.regon}` : ""}
+                          {gusPreview.legalForm ? ` · ${gusPreview.legalForm}` : ""}
+                          {gusPreview.pkd ? ` · PKD ${gusPreview.pkd}` : ""}
+                        </p>
+                        <button type="button" onClick={() => {
+                          if (gusPreview.name) setLegalName(gusPreview.name);
+                          if (gusPreview.address) setAddressLine1(gusPreview.address);
+                          const line2 = [gusPreview.postalCode, gusPreview.city]
+                            .filter(Boolean).join(" ");
+                          if (line2) setAddressLine2(line2);
+                          setGusPreview(null);
+                        }}>
+                          {ph("Wypełnij formularz danymi z GUS")}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                   <label className="field">
                     <span>{ph("Adres — linia 1")}</span>
                     <input value={addressLine1} onChange={(e) => setAddressLine1(e.target.value)} placeholder={ph("ul. Przykładowa 1")} />

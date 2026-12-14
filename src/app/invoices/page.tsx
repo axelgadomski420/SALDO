@@ -152,6 +152,54 @@ export default function InvoicesPage() {
   const [buyerNip, setBuyerNip] = useState("");
   const [buyerAddressLine1, setBuyerAddressLine1] = useState("");
   const [buyerAddressLine2, setBuyerAddressLine2] = useState("");
+  const [buyerGus, setBuyerGus] = useState<{
+    name: string | null; address: string | null;
+    postalCode: string | null; city: string | null;
+    environment: string;
+  } | null>(null);
+
+  async function fetchBuyerFromGus() {
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/crm", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          organizationId, action: "gus-fetch", nip: buyerNip,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        fetch?: {
+          status: string; error: string | null; environment: string;
+          profile: {
+            name: string | null; address: string | null;
+            postalCode: string | null; city: string | null;
+          } | null;
+        };
+      };
+      if (!response.ok || !data.fetch) {
+        throw new Error(data.error ?? ph("Pobranie z GUS nieudane."));
+      }
+      if (data.fetch.status !== "found" || !data.fetch.profile) {
+        setBuyerGus(null);
+        setError(
+          data.fetch.error ?? ph("GUS BIR nie znalazł podmiotu dla tego NIP."),
+        );
+        return;
+      }
+      setBuyerGus({
+        name: data.fetch.profile.name,
+        address: data.fetch.profile.address,
+        postalCode: data.fetch.profile.postalCode,
+        city: data.fetch.profile.city,
+        environment: data.fetch.environment,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
   const [issueDate, setIssueDate] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
@@ -663,6 +711,37 @@ export default function InvoicesPage() {
               inputMode="numeric"
             />
           </label>
+          <div>
+            <button
+              type="button"
+              disabled={!buyerNip || !organizationId}
+              onClick={() => void fetchBuyerFromGus()}
+            >
+              {ph("Pobierz nabywcę z GUS po NIP")}
+            </button>
+            {buyerGus && (
+              <p>
+                {ph("Dane z rejestru GUS REGON")}
+                {buyerGus.environment === "test" &&
+                  ` · ${ph("środowisko testowe GUS (dane archiwalne)")}`}
+                {`: ${buyerGus.name ?? "—"}`}
+                {buyerGus.address ? `, ${buyerGus.address}` : ""}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (buyerGus.name) setBuyerName(buyerGus.name);
+                    if (buyerGus.address) setBuyerAddressLine1(buyerGus.address);
+                    const line2 = [buyerGus.postalCode, buyerGus.city]
+                      .filter(Boolean).join(" ");
+                    if (line2) setBuyerAddressLine2(line2);
+                    setBuyerGus(null);
+                  }}
+                >
+                  {ph("Wypełnij formularz danymi z GUS")}
+                </button>
+              </p>
+            )}
+          </div>
           <label className="field">
             <span>{ph("Adres nabywcy (opcjonalnie)")}</span>
             <input

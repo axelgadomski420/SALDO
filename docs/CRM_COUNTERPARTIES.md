@@ -153,8 +153,20 @@ usuwa się po fakturach/zamówieniach.
   oznacza się `fixture: true`. Żywe wywołania białej listy/VIES/KRS
   nie są wykonywane w e2e (limity MF, brak zależności od sieci);
   opcjonalny live check wykonuje operator ręcznie z ekranu /crm.
-- Ograniczenia: brak pliku płaskiego MF (masowa weryfikacja), brak
-  pełnego raportu BIR (tylko wyszukiwanie), KRS tylko rejestr
-  przedsiębiorców (P), scoring tylko PLN i dopasowania potwierdzone,
-  limit kredytowy bez blokady współbieżnych faktur tego samego
-  kontrahenta poza transakcją numeracji, kampanie poza zakresem.
+- Ograniczenia: brak pliku płaskiego MF (masowa weryfikacja),
+  KRS tylko rejestr przedsiębiorców (P), scoring tylko PLN
+  i dopasowania potwierdzone, limit kredytowy bez blokady
+  współbieżnych faktur tego samego kontrahenta poza transakcją
+  numeracji, kampanie poza zakresem.
+
+## Rozbudowa 0046: pobieranie po NIP i weryfikacja łączona
+
+Od migracji 0046 adapter GUS pobiera pełny raport BIR (nie tylko
+wyszukiwanie), a kontrahent ma pola rejestrowe (PKD, data
+rejestracji, status działalności, źródło i data pobrania) oraz
+historię pobrań. Pobieranie po NIP z podglądem różnic działa
+w CRM, onboardingu, ustawieniach organizacji i fakturze;
+weryfikacja łączona agreguje REGON + białą listę VAT + VIES +
+KRS + CEIDG z kompletnością, rozbieżnościami między rejestrami
+i alertami GUARDIAN. Pełna dokumentacja:
+docs/NIP_GUS_VERIFICATION.md.

@@ -11,11 +11,14 @@ import {
   CrmError,
   addBankAccount,
   addContact,
+  applyRegistryFetch,
   checkBankAccountWhitelist,
   createActivity,
   createCounterparty,
   createOpportunity,
+  fetchRegistryByNip,
   getCounterparty360,
+  gusConfig,
   importCounterpartiesCsv,
   listActivities,
   listCounterparties,
@@ -26,6 +29,7 @@ import {
   updateCounterparty,
   updateOpportunity,
   verifyCounterparty,
+  verifyCounterpartyCombined,
   type CounterpartyInput,
   type VerificationSource,
 } from "@/server/crm/service";
@@ -70,7 +74,8 @@ export const GET = withApiErrors(async function GET(request: Request) {
     await localizePayload({
       counterparties, activities,
       opportunities: pipeline.opportunities, pipeline: pipeline.summary,
-      gusConfigured: Boolean(process.env.GUS_BIR_KEY),
+      gusConfigured: gusConfig().configured,
+      gusEnvironment: gusConfig().environment,
     }),
   );
 });
@@ -191,6 +196,37 @@ export const POST = withApiErrors(async function POST(request: Request) {
           { force: body.force === true },
         );
         return NextResponse.json(await localizePayload({ result }));
+      }
+      case "gus-fetch": {
+        const fetch = await fetchRegistryByNip(
+          pool, organizationId, actorUserId,
+          {
+            nip: str(body, "nip"),
+            counterpartyId: optStr(body, "counterpartyId"),
+          },
+        );
+        return NextResponse.json(await localizePayload({ fetch }));
+      }
+      case "gus-apply": {
+        const result = await applyRegistryFetch(
+          pool, organizationId, actorUserId,
+          {
+            fetchId: str(body, "fetchId"),
+            counterpartyId: optStr(body, "counterpartyId"),
+            createCounterparty: body.createCounterparty === true,
+            forOrganization: body.forOrganization === true,
+            kind: (optStr(body, "kind") as CounterpartyInput["kind"]) ??
+              undefined,
+          },
+        );
+        return NextResponse.json(await localizePayload({ result }));
+      }
+      case "verify-combined": {
+        const combined = await verifyCounterpartyCombined(
+          pool, organizationId, actorUserId, str(body, "counterpartyId"),
+          { force: body.force === true },
+        );
+        return NextResponse.json(await localizePayload({ combined }));
       }
       case "account-check": {
         const result = await checkBankAccountWhitelist(

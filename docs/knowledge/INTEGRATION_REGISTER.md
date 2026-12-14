@@ -5,7 +5,10 @@ kosztami, limitami i wymaganiami: `docs/MASTER_AUDIT.md`.
 Statusy wyłącznie ze słownika audytu.
 
 - IMPLEMENTED_AND_VERIFIED: biała lista VAT, NBP API.
-- IMPLEMENTED_BUT_UNVERIFIED: KSeF, REGON/GUS BIR, VIES,
+- IMPLEMENTED_BUT_UNVERIFIED: KSeF, REGON/GUS BIR (od migracji
+  0046 pełne pobieranie po NIP + weryfikacja łączona rejestrów;
+  środowisko testowe zweryfikowane na żywo 2026-12-14, produkcja
+  czeka na klucz właściciela; docs/NIP_GUS_VERIFICATION.md), VIES,
   Salt Edge, Kontomatik, Stripe, Allegro, Shopify, WooCommerce,
   AI providers, SMTP, S3, Sentry, ELI API Sejmu (ISAP), KRS otwarte
   API (reprezentacja), CEIDG API v3 (za tokenem; bez tokenu jawny

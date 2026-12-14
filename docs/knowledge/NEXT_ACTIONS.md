@@ -38,6 +38,16 @@ KSeF test, prawnik); P1 kluczowe funkcje profili i COMMAND
 CENTER; P2 kompletność operacyjna (SIGN, SMS, rejestry);
 P3 optymalizacja (embeddingi, Redis, wydajność).
 
+NIP/GUS ZROBIONE 2026-12-14 (migracja 0046,
+docs/NIP_GUS_VERIFICATION.md): pobieranie po NIP z GUS REGON
+w CRM, onboardingu, ustawieniach organizacji i fakturze
+(podgląd różnic, zapis po akceptacji, historia pobrań) oraz
+weryfikacja łączona rejestrów z alertami GUARDIAN. Środowisko
+testowe GUS zweryfikowane na żywo; pozostaje właścicielskie:
+bezpłatny klucz produkcyjny BIR (wniosek na regon_bir@stat.gov.pl)
+i token CEIDG — po ich podaniu weryfikacja produkcyjna GUS/CEIDG
+przechodzi z IMPLEMENTED_BUT_UNVERIFIED do żywego sprawdzenia.
+
 Przegląd kompletności pomocy/RODO/cookies ZROBIONY 2026-12-14
 (migracja 0044, docs/HELP_PRIVACY_COOKIES.md sekcja przeglądu):
 zrzuty /help osadzone jako WebP data URI (kanał tekstowy),

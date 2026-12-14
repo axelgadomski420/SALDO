@@ -197,6 +197,11 @@ export interface GusResult {
   readonly nip: string | null;
   readonly krs: string | null;
   readonly type: string | null;
+  /** BIR SilosID: 6 = osoba prawna, 1 = fizyczna CEIDG, 2 = rolnicza,
+   * 3 = fizyczna pozostała, 4 = fizyczna skreślona przed 2014-11-08. */
+  readonly silosId: string | null;
+  /** StatusNip from the search row (e.g. "Uchylony" for a revoked NIP). */
+  readonly statusNip: string | null;
   readonly address: string | null;
   readonly postalCode: string | null;
   readonly city: string | null;
@@ -222,7 +227,8 @@ export function parseGusSearch(soapXml: string): GusResult {
   if (!regon && !name) {
     return {
       found: false, name: null, regon: null, nip: null, krs: null,
-      type: null, address: null, postalCode: null, city: null,
+      type: null, silosId: null, statusNip: null, address: null,
+      postalCode: null, city: null,
     };
   }
   const street = field("Ulica");
@@ -237,10 +243,412 @@ export function parseGusSearch(soapXml: string): GusResult {
     nip: field("Nip"),
     krs: field("Krs"),
     type: field("Typ"),
+    silosId: field("SilosID"),
+    statusNip: field("StatusNip"),
     address,
     postalCode: field("KodPocztowy"),
     city: field("Miejscowosc"),
   };
+}
+
+/* --------------------- GUS BIR full reports (BIR 1.1) ---------------- */
+
+export interface GusPkdEntry {
+  readonly code: string;
+  readonly name: string | null;
+  readonly primary: boolean;
+}
+
+export type GusActivityStatus = "active" | "suspended" | "ended" | "unknown";
+
+/**
+ * Full REGON profile assembled from DaneSzukajPodmioty plus the full
+ * report (DanePobierzPelnyRaport) and the PKD report. Field names come
+ * from the official BIR 1.1 technical instruction and were verified
+ * against the GUS test environment on 2026-12-14 (reports
+ * BIR11OsPrawna and BIR11OsFizycznaDzialalnoscCeidg, prefixes praw_
+ * and fiz_/fizC_). Missing fields stay null — never invented.
+ */
+export interface GusProfile {
+  readonly found: boolean;
+  readonly name: string | null;
+  readonly shortName: string | null;
+  readonly nip: string | null;
+  readonly regon: string | null;
+  readonly krs: string | null;
+  readonly type: string | null;
+  readonly silosId: string | null;
+  readonly legalForm: string | null;
+  readonly registrationDate: string | null;
+  readonly startDate: string | null;
+  readonly suspensionDate: string | null;
+  readonly endDate: string | null;
+  readonly activityStatus: GusActivityStatus;
+  readonly address: string | null;
+  readonly postalCode: string | null;
+  readonly city: string | null;
+  readonly email: string | null;
+  readonly phone: string | null;
+  readonly website: string | null;
+  readonly statusNip: string | null;
+  readonly pkd: readonly GusPkdEntry[];
+  readonly pkdPrimary: GusPkdEntry | null;
+  readonly reportType: string | null;
+}
+
+/**
+ * Error row embedded in a BIR result (`<dane><ErrorCode>4</ErrorCode>
+ * <ErrorMessagePl>…`). Code 4 = no entity for the criteria. An expired
+ * session instead returns an empty result element — the service treats
+ * that as a session failure and re-logs in once.
+ */
+export function parseGusError(soapXml: string): {
+  code: string;
+  messagePl: string | null;
+} | null {
+  const xml = unescapeXml(soapXml);
+  const code = xmlField(xml, "ErrorCode");
+  if (!code) return null;
+  return { code, messagePl: xmlField(xml, "ErrorMessagePl") };
+}
+
+/** True when the named result element is present but empty (session lost). */
+export function gusResultIsEmpty(soapXml: string, resultTag: string): boolean {
+  return new RegExp(`<${resultTag}\\s*/>`).test(soapXml);
+}
+
+/** Report names for a search hit, per the BIR 1.1 instruction. */
+export function gusReportNames(
+  type: string | null,
+  silosId: string | null,
+): { main: string; pkd: string } {
+  if (type === "P") return { main: "BIR11OsPrawna", pkd: "BIR11OsPrawnaPkd" };
+  switch (silosId) {
+    case "1":
+      return { main: "BIR11OsFizycznaDzialalnoscCeidg", pkd: "BIR11OsFizycznaPkd" };
+    case "2":
+      return { main: "BIR11OsFizycznaDzialalnoscRolnicza", pkd: "BIR11OsFizycznaPkd" };
+    case "4":
+      return { main: "BIR11OsFizycznaDzialalnoscSkreslonaDo20141108", pkd: "BIR11OsFizycznaPkd" };
+    default:
+      return { main: "BIR11OsFizycznaDzialalnoscPozostala", pkd: "BIR11OsFizycznaPkd" };
+  }
+}
+
+/** Legal-form label for a natural person, derived from the BIR silo. */
+export function gusNaturalPersonLegalForm(silosId: string | null): string {
+  switch (silosId) {
+    case "1":
+      return "Osoba fizyczna prowadząca działalność gospodarczą (CEIDG)";
+    case "2":
+      return "Osoba fizyczna — działalność rolnicza";
+    case "4":
+      return "Osoba fizyczna — działalność skreślona z ewidencji";
+    default:
+      return "Osoba fizyczna prowadząca działalność gospodarczą";
+  }
+}
+
+function unescapeXml(xml: string): string {
+  return xml
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&#xD;/g, "").replace(/&#13;/g, "")
+    .replace(/&amp;/g, "&");
+}
+
+function xmlField(xml: string, tag: string): string | null {
+  const match = new RegExp(`<${tag}>([^<]*)</${tag}>`, "i").exec(xml);
+  return match && match[1].trim() ? match[1].trim() : null;
+}
+
+/** REGON reports carry postal codes without the dash (00925). */
+export function normalizePostalCode(raw: string | null): string | null {
+  if (!raw) return null;
+  const digits = raw.replace(/\D/g, "");
+  if (/^\d{5}$/.test(digits)) return `${digits.slice(0, 2)}-${digits.slice(2)}`;
+  return raw.trim() || null;
+}
+
+function gusDate(raw: string | null): string | null {
+  if (!raw) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw.trim());
+  return match ? match[0] : null;
+}
+
+/**
+ * Parse a DanePobierzPelnyRaport response for BIR11OsPrawna (praw_*)
+ * or the natural-person reports (fiz_* / fizC_*). `search` supplies the
+ * identifiers the report itself may omit (the CEIDG report has no NIP).
+ */
+export function parseGusFullReport(
+  soapXml: string,
+  reportType: string,
+  search?: GusResult | null,
+): GusProfile {
+  const xml = unescapeXml(soapXml);
+  const prefix = reportType.startsWith("BIR11OsPrawna") ? "praw" : "fiz";
+  const f = (suffix: string): string | null =>
+    xmlField(xml, `${prefix}_${suffix}`);
+  const regon = f("regon9") ?? search?.regon ?? null;
+  const name = f("nazwa") ?? search?.name ?? null;
+  const endDate = gusDate(f("dataZakonczeniaDzialalnosci"));
+  const suspensionDate = gusDate(f("dataZawieszeniaDzialalnosci"));
+  const resumptionDate = gusDate(f("dataWznowieniaDzialalnosci"));
+  const activityStatus: GusActivityStatus = endDate
+    ? "ended"
+    : suspensionDate && !resumptionDate
+      ? "suspended"
+      : name || regon
+        ? "active"
+        : "unknown";
+  const street = f("adSiedzUlica_Nazwa");
+  const building = f("adSiedzNumerNieruchomosci");
+  const flat = f("adSiedzNumerLokalu");
+  const address = [street, building, flat ? `/${flat}` : null]
+    .filter(Boolean).join(" ").replace(" /", "/") || null;
+  const registrationDate =
+    gusDate(f("dataWpisuDoRejestruEwidencji")) ??
+    (prefix === "fiz"
+      ? gusDate(xmlField(xml, "fizC_dataWpisuDoRejestruEwidencji"))
+      : null) ??
+    gusDate(f("dataPowstania"));
+  return {
+    found: Boolean(name || regon),
+    name,
+    shortName: f("nazwaSkrocona"),
+    nip: f("nip") ?? search?.nip ?? null,
+    regon,
+    krs: search?.krs ?? null,
+    type: search?.type ?? (prefix === "praw" ? "P" : "F"),
+    silosId: search?.silosId ?? null,
+    legalForm:
+      f("podstawowaFormaPrawna_Nazwa") ??
+      (prefix === "fiz" ? gusNaturalPersonLegalForm(search?.silosId ?? null) : null),
+    registrationDate,
+    startDate: gusDate(f("dataRozpoczeciaDzialalnosci")),
+    suspensionDate,
+    endDate,
+    activityStatus,
+    address,
+    postalCode: normalizePostalCode(f("adSiedzKodPocztowy")),
+    city: f("adSiedzMiejscowosc_Nazwa") ?? search?.city ?? null,
+    email: f("adresEmail"),
+    phone: f("numerTelefonu"),
+    website: f("adresStronyinternetowej"),
+    statusNip: f("statusNip") ?? search?.statusNip ?? null,
+    pkd: [],
+    pkdPrimary: null,
+    reportType,
+  };
+}
+
+/** Parse a PKD report (BIR11OsPrawnaPkd / BIR11OsFizycznaPkd). */
+export function parseGusPkdReport(soapXml: string): GusPkdEntry[] {
+  const xml = unescapeXml(soapXml);
+  const rows = xml.split(/<dane>/i).slice(1);
+  const entries: GusPkdEntry[] = [];
+  for (const row of rows) {
+    const code =
+      xmlField(row, "praw_pkdKod") ?? xmlField(row, "fiz_pkdKod");
+    if (!code) continue;
+    const name =
+      xmlField(row, "praw_pkdNazwa") ?? xmlField(row, "fiz_pkdNazwa");
+    const primaryRaw =
+      xmlField(row, "praw_pkdPrzewazajace") ??
+      xmlField(row, "fiz_pkdPrzewazajace");
+    entries.push({ code, name, primary: primaryRaw === "1" });
+  }
+  return entries;
+}
+
+export function withGusPkd(
+  profile: GusProfile,
+  pkd: readonly GusPkdEntry[],
+): GusProfile {
+  return {
+    ...profile,
+    pkd,
+    pkdPrimary: pkd.find((entry) => entry.primary) ?? pkd[0] ?? null,
+  };
+}
+
+/* ----------------- combined registry verification ------------------- */
+
+/* Applied AFTER diacritics folding, so tokens are ASCII-only. */
+const LEGAL_FORM_TOKENS =
+  /\b(SPOLKA Z OGRANICZONA ODPOWIEDZIALNOSCIA|SP\.?\s*Z\s*O\.?\s*O\.?|SPOLKA AKCYJNA|S\.?\s*A\.?|SPOLKA KOMANDYTOWA|SPOLKA JAWNA|SPOLKA CYWILNA|S\.?\s*C\.?|FUNDACJA|STOWARZYSZENIE|SPOLDZIELNIA)\b/g;
+
+const PL_DIACRITICS: Record<string, string> = {
+  Ą: "A", Ć: "C", Ę: "E", Ł: "L", Ń: "N", Ó: "O", Ś: "S", Ź: "Z", Ż: "Z",
+  ą: "a", ć: "c", ę: "e", ł: "l", ń: "n", ó: "o", ś: "s", ź: "z", ż: "z",
+};
+
+/** Name comparison key: case/diacritics/punctuation/legal-form free. */
+export function normalizeNameForCompare(name: string | null): string {
+  if (!name) return "";
+  return name
+    .replace(/[ĄĆĘŁŃÓŚŹŻąćęłńóśźż]/g, (ch) => PL_DIACRITICS[ch] ?? ch)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(LEGAL_FORM_TOKENS, " ")
+    .replace(/[^A-Z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export interface RegistryDiscrepancy {
+  readonly field: "name" | "regon" | "city" | "postalCode" | "bankAccount";
+  readonly local: string | null;
+  readonly registry: string | null;
+  readonly source: string;
+  readonly message: string;
+}
+
+export interface RegistryNamedSource {
+  readonly source: string;
+  readonly name: string | null;
+  readonly regon?: string | null;
+  readonly city?: string | null;
+  readonly postalCode?: string | null;
+}
+
+/**
+ * Cross-registry consistency: names and identifiers from independent
+ * registries must agree with each other and with the local card. Every
+ * discrepancy carries both values as evidence — a mismatch is flagged,
+ * never silently overwritten.
+ */
+export function compareRegistryProfiles(input: {
+  localName: string | null;
+  localRegon: string | null;
+  localCity: string | null;
+  localPostalCode: string | null;
+  sources: readonly RegistryNamedSource[];
+}): RegistryDiscrepancy[] {
+  const discrepancies: RegistryDiscrepancy[] = [];
+  const localNameKey = normalizeNameForCompare(input.localName);
+  for (const source of input.sources) {
+    const sourceNameKey = normalizeNameForCompare(source.name);
+    if (localNameKey && sourceNameKey && localNameKey !== sourceNameKey) {
+      discrepancies.push({
+        field: "name",
+        local: input.localName,
+        registry: source.name,
+        source: source.source,
+        message:
+          `Nazwa w rejestrze ${source.source} („${source.name}”) różni się od nazwy na karcie („${input.localName}”).`,
+      });
+    }
+    if (input.localRegon && source.regon && input.localRegon !== source.regon) {
+      discrepancies.push({
+        field: "regon",
+        local: input.localRegon,
+        registry: source.regon,
+        source: source.source,
+        message:
+          `REGON w rejestrze ${source.source} (${source.regon}) różni się od REGON na karcie (${input.localRegon}).`,
+      });
+    }
+    if (
+      input.localCity && source.city &&
+      normalizeNameForCompare(input.localCity) !==
+        normalizeNameForCompare(source.city)
+    ) {
+      discrepancies.push({
+        field: "city",
+        local: input.localCity,
+        registry: source.city,
+        source: source.source,
+        message:
+          `Miejscowość siedziby w rejestrze ${source.source} (${source.city}) różni się od karty (${input.localCity}).`,
+      });
+    }
+    const localPostal = normalizePostalCode(input.localPostalCode);
+    const sourcePostal = normalizePostalCode(source.postalCode ?? null);
+    if (localPostal && sourcePostal && localPostal !== sourcePostal) {
+      discrepancies.push({
+        field: "postalCode",
+        local: localPostal,
+        registry: sourcePostal,
+        source: source.source,
+        message:
+          `Kod pocztowy w rejestrze ${source.source} (${sourcePostal}) różni się od karty (${localPostal}).`,
+      });
+    }
+  }
+  // Cross-source name disagreement (registry vs registry).
+  const named = input.sources.filter((s) => s.name);
+  for (let i = 1; i < named.length; i += 1) {
+    if (
+      normalizeNameForCompare(named[i].name) !==
+      normalizeNameForCompare(named[0].name)
+    ) {
+      discrepancies.push({
+        field: "name",
+        local: named[0].name,
+        registry: named[i].name,
+        source: `${named[0].source}/${named[i].source}`,
+        message:
+          `Rejestry ${named[0].source} i ${named[i].source} podają różne nazwy podmiotu.`,
+      });
+    }
+  }
+  return discrepancies;
+}
+
+/** Share of attempted registries that returned a conclusive answer. */
+export function registryCompleteness(
+  results: readonly { status: string }[],
+): number | null {
+  if (results.length === 0) return null;
+  const conclusive = results.filter(
+    (r) => !["error", "not_configured", "skipped"].includes(r.status),
+  ).length;
+  return Math.round((conclusive / results.length) * 100);
+}
+
+export interface RegistryDiffEntry {
+  readonly field: string;
+  readonly label: string;
+  readonly current: string | null;
+  readonly proposed: string | null;
+  readonly changed: boolean;
+}
+
+/**
+ * Preview diff for a GUS fetch: what would change on the card if the
+ * user accepts. Nothing is written before acceptance.
+ */
+export function buildRegistryDiff(
+  current: {
+    name?: string | null; regon?: string | null; krs?: string | null;
+    legalForm?: string | null; addressLine1?: string | null;
+    postalCode?: string | null; city?: string | null;
+    email?: string | null; phone?: string | null; website?: string | null;
+  },
+  profile: GusProfile,
+): RegistryDiffEntry[] {
+  const entries: [string, string, string | null, string | null][] = [
+    ["name", "Nazwa", current.name ?? null, profile.name],
+    ["regon", "REGON", current.regon ?? null, profile.regon],
+    ["krs", "KRS", current.krs ?? null, profile.krs],
+    ["legalForm", "Forma prawna", current.legalForm ?? null, profile.legalForm],
+    ["addressLine1", "Adres siedziby", current.addressLine1 ?? null, profile.address],
+    ["postalCode", "Kod pocztowy", current.postalCode ?? null, profile.postalCode],
+    ["city", "Miejscowość", current.city ?? null, profile.city],
+    ["email", "E-mail", current.email ?? null, profile.email],
+    ["phone", "Telefon", current.phone ?? null, profile.phone],
+    ["website", "Strona www", current.website ?? null, profile.website],
+  ];
+  return entries.map(([field, label, currentValue, proposed]) => ({
+    field,
+    label,
+    current: currentValue,
+    proposed,
+    changed: proposed !== null && proposed !== currentValue,
+  }));
 }
 
 /* -------------------------------- KRS ------------------------------- */

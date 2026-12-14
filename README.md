@@ -229,6 +229,14 @@ płatniczy z jawnymi składnikami, limity kredytowe warn/block przy
 fakturze, notatki/zadania/przypomnienia, oś czasu i pipeline ofert —
 ekran /crm, szczegóły w
 [docs/CRM_COUNTERPARTIES.md](docs/CRM_COUNTERPARTIES.md).
+Pobieranie danych po NIP z GUS REGON (pełny raport z PKD, formą
+prawną i statusem działalności; podgląd różnic i zapis dopiero po
+akceptacji; historia pobrań) działa w CRM, kreatorze profilu,
+ustawieniach organizacji i formularzu faktury, a weryfikacja łączona
+jednym przyciskiem agreguje REGON, białą listę VAT, VIES, KRS
+i CEIDG z oceną kompletności, rozbieżnościami między rejestrami
+i alertami GUARDIAN — szczegóły w
+[docs/NIP_GUS_VERIFICATION.md](docs/NIP_GUS_VERIFICATION.md).
 Windykacja i przypomnienia: sekwencje per organizacja/kontrahent
 z eskalacją tonu i szablonami PL/EN, automatyczna wysyłka wyłącznie
 mandatem PCAFE (skan OPERATOR tworzy operacje, nie e-maile), odsetki

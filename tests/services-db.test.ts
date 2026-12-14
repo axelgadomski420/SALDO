@@ -686,3 +686,220 @@ test("services/cases: sprawa — walidacja tytułu, numeracja, tenant", opts, as
     404,
   );
 });
+
+/* ------------------------- NIP / GUS REGON ---------------------------- */
+
+const escXml = (inner: string): string =>
+  inner.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const soapFixture = (tag: string, inner: string): string =>
+  `<s:Envelope><s:Body><${tag}Response><${tag}Result>${escXml(inner)}` +
+  `</${tag}Result></${tag}Response></s:Body></s:Envelope>`;
+
+const GUS_SEARCH_FIXTURE = soapFixture(
+  "DaneSzukajPodmioty",
+  "<root><dane><Regon>000331501</Regon><Nip>5261040828</Nip>" +
+    "<Nazwa>GŁÓWNY URZĄD STATYSTYCZNY</Nazwa>" +
+    "<Miejscowosc>Warszawa</Miejscowosc><KodPocztowy>00-925</KodPocztowy>" +
+    "<Ulica>ul. Test-Krucza</Ulica><NrNieruchomosci>208</NrNieruchomosci>" +
+    "<Typ>P</Typ><SilosID>6</SilosID></dane></root>",
+);
+const GUS_REPORT_FIXTURE = soapFixture(
+  "DanePobierzPelnyRaport",
+  "<root><dane><praw_regon9>000331501</praw_regon9>" +
+    "<praw_nip>5261040828</praw_nip>" +
+    "<praw_nazwa>GŁÓWNY URZĄD STATYSTYCZNY</praw_nazwa>" +
+    "<praw_dataWpisuDoRejestruEwidencji>1975-12-15</praw_dataWpisuDoRejestruEwidencji>" +
+    "<praw_adSiedzKodPocztowy>00925</praw_adSiedzKodPocztowy>" +
+    "<praw_adSiedzMiejscowosc_Nazwa>Warszawa</praw_adSiedzMiejscowosc_Nazwa>" +
+    "<praw_adSiedzUlica_Nazwa>ul. Test-Krucza</praw_adSiedzUlica_Nazwa>" +
+    "<praw_adSiedzNumerNieruchomosci>208</praw_adSiedzNumerNieruchomosci>" +
+    "<praw_podstawowaFormaPrawna_Nazwa>JEDNOSTKA ORGANIZACYJNA NIEMAJĄCA OSOBOWOŚCI PRAWNEJ</praw_podstawowaFormaPrawna_Nazwa>" +
+    "</dane></root>",
+);
+const GUS_PKD_FIXTURE = soapFixture(
+  "DanePobierzPelnyRaport",
+  "<root><dane><praw_pkdKod>8411Z</praw_pkdKod>" +
+    "<praw_pkdNazwa>KIEROWANIE PODSTAWOWYMI RODZAJAMI DZIAŁALNOŚCI PUBLICZNEJ</praw_pkdNazwa>" +
+    "<praw_pkdPrzewazajace>1</praw_pkdPrzewazajace></dane></root>",
+);
+
+async function withCrmFixture<T>(
+  fixture: Record<string, unknown>,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const { writeFile, unlink } = await import("node:fs/promises");
+  const path = `/tmp/saldo-crm-fixture-${runId}-${Math.random().toString(36).slice(2)}.json`;
+  await writeFile(path, JSON.stringify(fixture), "utf8");
+  const previous = process.env.SALDO_CRM_FIXTURE_FILE;
+  process.env.SALDO_CRM_FIXTURE_FILE = path;
+  try {
+    return await fn();
+  } finally {
+    if (previous === undefined) delete process.env.SALDO_CRM_FIXTURE_FILE;
+    else process.env.SALDO_CRM_FIXTURE_FILE = previous;
+    await unlink(path).catch(() => undefined);
+  }
+}
+
+const gusFixtureBase = {
+  gusSearch: GUS_SEARCH_FIXTURE,
+  gusReport: GUS_REPORT_FIXTURE,
+  gusPkd: GUS_PKD_FIXTURE,
+};
+
+test("services/crm-gus: pobranie po NIP daje podgląd różnic, zapis dopiero po akceptacji", opts, async () => {
+  const card = await crm.createCounterparty(pool, companyOrg, userId, {
+    kind: "customer", name: "Stara Nazwa Sp. z o.o.", nip: "5261040828",
+  });
+  const fetched = await withCrmFixture(gusFixtureBase, () =>
+    crm.fetchRegistryByNip(pool, companyOrg, userId, {
+      nip: "5261040828", counterpartyId: card.id,
+    }));
+  assert.equal(fetched.status, "found");
+  assert.equal(fetched.profile.regon, "000331501");
+  assert.equal(fetched.profile.pkdPrimary.code, "8411Z");
+  assert.equal(fetched.existingCounterpartyId, card.id);
+  const nameDiff = fetched.diff.find((d: AnyService) => d.field === "name");
+  assert.equal(nameDiff.changed, true);
+  // Historia pobrania zapisana, karta jeszcze bez zmian.
+  const { rows: fetchRows } = await pool.query(
+    `select status, environment from counterparty_registry_fetches
+      where organization_id = $1 and id = $2`,
+    [companyOrg, fetched.fetchId],
+  );
+  assert.equal(fetchRows[0].status, "found");
+  let view = await crm.getCounterparty360(pool, companyOrg, card.id);
+  assert.equal(view.counterparty.name, "Stara Nazwa Sp. z o.o.");
+  assert.equal(view.counterparty.registrySource, null);
+  // Akceptacja podglądu zapisuje dane z rejestru wraz ze źródłem.
+  await withCrmFixture(gusFixtureBase, () =>
+    crm.applyRegistryFetch(pool, companyOrg, userId, {
+      fetchId: fetched.fetchId, counterpartyId: card.id,
+    }));
+  view = await crm.getCounterparty360(pool, companyOrg, card.id);
+  assert.equal(view.counterparty.name, "GŁÓWNY URZĄD STATYSTYCZNY");
+  assert.equal(view.counterparty.regon, "000331501");
+  assert.equal(view.counterparty.pkdCode, "8411Z");
+  assert.equal(view.counterparty.registrationDate, "1975-12-15");
+  assert.equal(view.counterparty.activityStatus, "active");
+  assert.equal(view.counterparty.registrySource, "gus-bir");
+  assert.ok(view.counterparty.registryFetchedAt);
+  assert.equal(view.registryFetches.length >= 1, true);
+});
+
+test("services/crm-gus: błędny NIP odrzucany, brak podmiotu jawny w historii", opts, async () => {
+  await rejectsWithStatus(
+    crm.fetchRegistryByNip(pool, companyOrg, userId, { nip: "1234567890" }),
+    400,
+  );
+  const notFound = await withCrmFixture(
+    {
+      gusSearch: soapFixture(
+        "DaneSzukajPodmioty",
+        "<root><dane><ErrorCode>4</ErrorCode>" +
+          "<ErrorMessagePl>Nie znaleziono podmiotu dla podanych kryteriów wyszukiwania.</ErrorMessagePl>" +
+          "</dane></root>",
+      ),
+    },
+    () => crm.fetchRegistryByNip(pool, companyOrg, userId, { nip: "5261040828" }),
+  );
+  assert.equal(notFound.status, "not_found");
+  assert.match(notFound.error, /Nie znaleziono/);
+});
+
+test("services/crm-gus: weryfikacja łączona — rozbieżność nazwy i rachunku, alert GUARDIAN", opts, async () => {
+  const card = await crm.createCounterparty(pool, otherOrg, userId, {
+    kind: "supplier", name: "Inna Nazwa Sp. z o.o.", nip: "5261040828",
+  });
+  await crm.addBankAccount(pool, otherOrg, card.id, {
+    iban: "PL50102055581111148812345678",
+  });
+  const combined = await withCrmFixture(
+    {
+      ...gusFixtureBase,
+      whiteList: {
+        result: {
+          subject: {
+            name: "GŁÓWNY URZĄD STATYSTYCZNY", nip: "5261040828",
+            regon: "000331501", statusVat: "Czynny",
+            workingAddress: "ul. Test-Krucza 208, 00-925 Warszawa",
+            accountNumbers: ["61109010140000071219812874"],
+          },
+          requestId: "svc-test-wl-1", requestDateTime: "2026-12-14T10:00:00",
+        },
+      },
+    },
+    () => crm.verifyCounterpartyCombined(pool, otherOrg, userId, card.id, { force: true }),
+  );
+  const bySource = new Map(
+    combined.results.map((r: AnyService) => [r.source, r.status]),
+  );
+  assert.equal(bySource.get("gus-bir"), "found");
+  assert.equal(bySource.get("mf-white-list"), "active");
+  assert.equal(bySource.get("krs"), "skipped");
+  assert.ok(combined.discrepancies.some((d: AnyService) => d.field === "name"));
+  assert.ok(combined.discrepancies.some((d: AnyService) => d.field === "bankAccount"));
+  assert.ok(combined.guardianAlerts.includes("bank-account-mismatch"));
+  assert.equal(combined.completenessPct, 40);
+  const { rows: findings } = await pool.query(
+    `select type, severity from agent_findings
+      where organization_id = $1 and dedupe_key = $2`,
+    [otherOrg, `guardian:crm-account-mismatch:${card.id}`],
+  );
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].type, "counterparty-account-mismatch");
+  const view = await crm.getCounterparty360(pool, otherOrg, card.id);
+  assert.ok(view.combinedVerification, "combined evidence on the 360 card");
+  assert.equal(view.combinedVerification.detail.completenessPct, 40);
+});
+
+test("services/crm-gus: wykreślenie z VAT w weryfikacji łączonej budzi GUARDIAN (critical)", opts, async () => {
+  const card = await crm.createCounterparty(pool, personalOrg, userId, {
+    kind: "customer", name: "GŁÓWNY URZĄD STATYSTYCZNY", nip: "5261040828",
+  });
+  const combined = await withCrmFixture(
+    {
+      ...gusFixtureBase,
+      whiteList: {
+        result: {
+          subject: {
+            name: "GŁÓWNY URZĄD STATYSTYCZNY", nip: "5261040828",
+            regon: "000331501", statusVat: "Czynny",
+            removalDate: "2026-11-30", removalBasis: "art. 96 ust. 9 pkt 5",
+            accountNumbers: [],
+          },
+          requestId: "svc-test-wl-2", requestDateTime: "2026-12-14T10:00:00",
+        },
+      },
+    },
+    () => crm.verifyCounterpartyCombined(pool, personalOrg, userId, card.id, { force: true }),
+  );
+  assert.ok(combined.guardianAlerts.includes("vat-removed"));
+  const { rows: findings } = await pool.query(
+    `select severity from agent_findings
+      where organization_id = $1 and dedupe_key = $2`,
+    [personalOrg, `guardian:crm-vat-removed:${card.id}`],
+  );
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].severity, "critical");
+});
+
+test("services/crm-gus: bez klucza BIR i bez fixture status jawnie nieskonfigurowany", opts, async () => {
+  const card = await crm.createCounterparty(pool, otherOrg, userId, {
+    kind: "customer", name: "TEST Brak Klucza", nip: "9511012345",
+  });
+  const previousKey = process.env.GUS_BIR_KEY;
+  const previousEnv = process.env.GUS_BIR_ENV;
+  delete process.env.GUS_BIR_KEY;
+  delete process.env.GUS_BIR_ENV;
+  try {
+    const outcome = await crm.verifyCounterparty(
+      pool, otherOrg, userId, card.id, "gus-bir", { force: true },
+    );
+    assert.equal(outcome.verification.status, "not_configured");
+    assert.match(outcome.verification.detail.error, /regon_bir@stat\.gov\.pl/);
+  } finally {
+    if (previousKey !== undefined) process.env.GUS_BIR_KEY = previousKey;
+    if (previousEnv !== undefined) process.env.GUS_BIR_ENV = previousEnv;
+  }
+});

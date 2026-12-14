@@ -18,12 +18,16 @@ Naprawa: `tests/helpers/ts-path-alias.mjs` (hook resolve ESM: alias
 `@/` + importy względne bez rozszerzenia) oraz uruchamianie zestawu
 serwisowego z `--experimental-transform-types`.
 
-## Nowy zestaw: tests/services-db.test.ts (19 testów)
+## Nowy zestaw: tests/services-db.test.ts (24 testy)
 
 Wywołuje funkcje serwisów bezpośrednio na prawdziwym PostgreSQL po
 migracjach od zera. Bez `SALDO_SERVICE_TEST_DATABASE_URL` zestaw jest
 **pomijany** (skip), więc domyślny `npm test` pozostaje zielony i
-uczciwie raportuje 19 pominiętych testów zamiast udawać ich wykonanie.
+uczciwie raportuje 24 pominięte testy zamiast udawać ich wykonanie.
+Rozbudowa 0046 dodała 5 testów CRM/GUS: pobranie po NIP z podglądem
+różnic i zapisem po akceptacji, historia pobrań, jawny brak podmiotu,
+status nieskonfigurowany bez klucza BIR oraz weryfikacja łączona
+z alertami GUARDIAN (rozbieżność rachunku, wykreślenie z VAT).
 
 ```bash
 # dowolny PostgreSQL po migracjach (npm run db:migrate przy DATABASE_URL)
@@ -51,9 +55,10 @@ uprawnień/tenant, duplikaty, konflikty, ponowne wykonanie):
 | ksef/sync | brak połączenia = 409 z uczciwym komunikatem, bez udawania synchronizacji |
 | cases | tytuł za krótki 400; numeracja sprawy; lista i szczegóły per tenant (cudza sprawa 404) |
 | crm | kontrahent z NIP o poprawnej sumie kontrolnej jako fixture projektów |
+| crm (GUS 0046) | pobranie po NIP → podgląd różnic → zapis po akceptacji; brak podmiotu; brak klucza; weryfikacja łączona + alerty GUARDIAN |
 
-Wynik na embedded PostgreSQL (migracje 0001–0042 od zera):
-**19/19 PASS**.
+Wynik na embedded PostgreSQL (migracje 0001–0046 od zera):
+**24/24 PASS**.
 
 ## Mapa pokrycia src/server (115 plików) — metoda i liczby
 

@@ -1,10 +1,17 @@
 import { readFile } from "node:fs/promises";
 import type { Pool, PoolClient } from "pg";
 import {
+  buildRegistryDiff,
   checkCreditLimit,
+  compareRegistryProfiles,
   counterpartyDedupeKey,
+  gusReportNames,
+  gusResultIsEmpty,
   normalizeVatEu,
   parseCounterpartyCsv,
+  parseGusError,
+  parseGusFullReport,
+  parseGusPkdReport,
   parseGusSearch,
   parseKrs,
   parseVies,
@@ -12,10 +19,16 @@ import {
   parseWhiteListSearch,
   paymentScore,
   pipelineSummary,
+  registryCompleteness,
   splitVatEu,
+  withGusPkd,
   type CounterpartyKind,
+  type GusProfile,
   type PaymentObservation,
   type PaymentScore,
+  type RegistryDiffEntry,
+  type RegistryDiscrepancy,
+  type RegistryNamedSource,
 } from "@/domain/crm";
 import { isValidNip, normalizeNip } from "@/domain/organizations";
 import { parseCeidg, parseKrsRepresentation } from "@/domain/legal-intelligence";
@@ -49,9 +62,36 @@ const WHITE_LIST_BASE =
 const VIES_URL =
   process.env.SALDO_VIES_API_URL ??
   "https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number";
-const GUS_URL =
-  process.env.SALDO_GUS_BIR_URL ??
+const GUS_PROD_URL =
   "https://wyszukiwarkaregon.stat.gov.pl/wsBIR/UslugaBIRzewnPubl.svc";
+const GUS_TEST_URL =
+  "https://wyszukiwarkaregontest.stat.gov.pl/wsBIR/UslugaBIRzewnPubl.svc";
+/** Public test key published in the official BIR 1.1 instruction. */
+const GUS_TEST_KEY = "abcde12345abcde12345";
+export const GUS_KEY_INSTRUCTION =
+  "Klucz produkcyjny GUS BIR jest bezpłatny: wyślij wniosek na " +
+  "regon_bir@stat.gov.pl (pełna nazwa podmiotu, REGON, osoba do kontaktu, " +
+  "adresy IP serwerów) i ustaw GUS_BIR_KEY. Do testów integracji ustaw " +
+  "GUS_BIR_ENV=test — środowisko testowe GUS działa z publicznym kluczem " +
+  "z instrukcji technicznej (dane z 2014 r., częściowo zanonimizowane).";
+
+export interface GusConfig {
+  readonly environment: "production" | "test";
+  readonly url: string;
+  readonly key: string | null;
+  readonly configured: boolean;
+}
+
+export function gusConfig(env: NodeJS.ProcessEnv = process.env): GusConfig {
+  const environment = env.GUS_BIR_ENV?.trim().toLowerCase() === "test"
+    ? "test"
+    : "production";
+  const url = env.SALDO_GUS_BIR_URL ??
+    (environment === "test" ? GUS_TEST_URL : GUS_PROD_URL);
+  const key = env.GUS_BIR_KEY?.trim() ||
+    (environment === "test" ? GUS_TEST_KEY : null);
+  return { environment, url, key, configured: Boolean(key) };
+}
 const KRS_BASE =
   process.env.SALDO_KRS_API_URL ?? "https://api-krs.ms.gov.pl/api/krs";
 
@@ -115,7 +155,15 @@ const COLUMNS = `id, organization_id, kind, name, nip, vat_eu, regon, krs,
   email, phone, website, tags, segment, payment_terms_days,
   credit_limit_minor, credit_limit_mode, vat_status,
   vat_status_checked_at, source, merged_into_id, notes,
+  pkd_code, pkd_name, registration_date, activity_status,
+  activity_end_date, registry_source, registry_fetched_at,
   created_at, updated_at`;
+
+function dateOnly(value: unknown): string | null {
+  if (!value) return null;
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
+}
 
 export function counterpartyView(row: Record<string, unknown>) {
   return {
@@ -149,6 +197,15 @@ export function counterpartyView(row: Record<string, unknown>) {
     source: row.source as string,
     mergedIntoId: (row.merged_into_id as string | null) ?? null,
     notes: (row.notes as string | null) ?? null,
+    pkdCode: (row.pkd_code as string | null) ?? null,
+    pkdName: (row.pkd_name as string | null) ?? null,
+    registrationDate: dateOnly(row.registration_date),
+    activityStatus: (row.activity_status as string | null) ?? null,
+    activityEndDate: dateOnly(row.activity_end_date),
+    registrySource: (row.registry_source as string | null) ?? null,
+    registryFetchedAt: row.registry_fetched_at
+      ? new Date(row.registry_fetched_at as string).toISOString()
+      : null,
     createdAt: new Date(row.created_at as string).toISOString(),
     updatedAt: new Date(row.updated_at as string).toISOString(),
   };
@@ -632,7 +689,7 @@ export async function getCounterparty360(
   if (!row) return null;
   const asOf = new Date().toISOString().slice(0, 10);
   const [contacts, accounts, verifications, activities, opportunities,
-    sales, purchase, shop, score] = await Promise.all([
+    sales, purchase, shop, registryFetches, score] = await Promise.all([
     pool.query(
       `select id, name, role, email, phone, is_primary
          from counterparty_contacts
@@ -699,6 +756,14 @@ export async function getCounterparty360(
         order by ordered_at desc nulls last limit 50`,
       [organizationId, id],
     ),
+    pool.query(
+      `select id, nip, environment, status, report_type, profile, error,
+              applied_at, created_at
+         from counterparty_registry_fetches
+        where organization_id = $1 and counterparty_id = $2
+        order by created_at desc limit 10`,
+      [organizationId, id],
+    ),
     counterpartyScore(pool, organizationId, row, asOf),
   ]);
   const credit = checkCreditLimit({
@@ -749,7 +814,27 @@ export async function getCounterparty360(
     })),
     score,
     credit,
-    gusConfigured: Boolean(process.env.GUS_BIR_KEY),
+    gusConfigured: gusConfig().configured,
+    gusEnvironment: gusConfig().environment,
+    registryFetches: registryFetches.rows.map((f) => ({
+      id: f.id, nip: f.nip, environment: f.environment,
+      status: f.status, reportType: f.report_type,
+      profile: f.profile ?? null, error: f.error,
+      appliedAt: f.applied_at
+        ? new Date(f.applied_at as string).toISOString() : null,
+      createdAt: new Date(f.created_at as string).toISOString(),
+    })),
+    combinedVerification: (() => {
+      const combined = verifications.rows.find((v) => v.source === "combined");
+      return combined
+        ? {
+            id: combined.id, status: combined.status,
+            queryDate: combined.query_date,
+            detail: combined.detail,
+            createdAt: new Date(combined.created_at as string).toISOString(),
+          }
+        : null;
+    })(),
   };
 }
 
@@ -844,6 +929,9 @@ interface FixtureFile {
   whiteListCheck?: unknown;
   vies?: unknown;
   gus?: string;
+  gusSearch?: string;
+  gusReport?: string;
+  gusPkd?: string;
   krs?: unknown;
   ceidg?: unknown;
 }
@@ -875,51 +963,234 @@ async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
   return response.json();
 }
 
-function gusSoapEnvelope(action: string, body: string): string {
+function gusSoapEnvelope(url: string, action: string, body: string): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"
   xmlns:wsa="http://www.w3.org/2005/08/addressing"
   xmlns:ns="http://CIS/BIR/PUBL/2014/07"
   xmlns:dat="http://CIS/BIR/PUBL/2014/07/DataContract">
   <soap:Header>
-    <wsa:To>${GUS_URL}</wsa:To>
+    <wsa:To>${url}</wsa:To>
     <wsa:Action>http://CIS/BIR/PUBL/2014/07/IUslugaBIRzewnPubl/${action}</wsa:Action>
   </soap:Header>
   <soap:Body>${body}</soap:Body>
 </soap:Envelope>`;
 }
 
-async function gusSearchByNip(nip: string, key: string): Promise<string> {
-  const post = async (action: string, body: string, sid?: string) => {
-    const response = await fetch(GUS_URL, {
-      method: "POST",
-      signal: AbortSignal.timeout(20_000),
-      headers: {
-        "content-type": "application/soap+xml;charset=UTF-8",
-        ...(sid ? { sid } : {}),
-      },
-      body: gusSoapEnvelope(action, body),
-    });
-    if (!response.ok) throw new Error(`GUS BIR zwrócił HTTP ${response.status}.`);
-    return response.text();
-  };
-  const loginXml = await post(
+/*
+ * GUS BIR client: one session per service URL, reused until it is
+ * close to the documented 60-minute lifetime (login calls count
+ * towards the GUS limits, so logging in per query would halve the
+ * budget). All calls are serialised through a queue spaced at least
+ * 400 ms apart — far below the published limits (max 3/s, 120/min in
+ * office hours) and polite for a shared public registry. An empty
+ * result element means the session is gone (verified against the test
+ * environment): the client re-logs in ONCE and retries, never loops.
+ */
+const gusSessions = new Map<string, { sid: string; expiresAt: number }>();
+let gusQueue: Promise<unknown> = Promise.resolve();
+let gusLastCallAt = 0;
+
+function gusEnqueue<T>(fn: () => Promise<T>): Promise<T> {
+  const run = gusQueue.then(async () => {
+    const wait = Math.max(0, 400 - (Date.now() - gusLastCallAt));
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    try {
+      return await fn();
+    } finally {
+      gusLastCallAt = Date.now();
+    }
+  });
+  gusQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function gusPost(
+  config: GusConfig, action: string, body: string, sid?: string,
+): Promise<string> {
+  const response = await fetch(config.url, {
+    method: "POST",
+    signal: AbortSignal.timeout(20_000),
+    headers: {
+      "content-type": "application/soap+xml;charset=UTF-8",
+      ...(sid ? { sid } : {}),
+    },
+    body: gusSoapEnvelope(config.url, action, body),
+  });
+  if (!response.ok) {
+    throw new Error(`GUS BIR zwrócił HTTP ${response.status}.`);
+  }
+  return response.text();
+}
+
+async function gusSession(config: GusConfig, force = false): Promise<string> {
+  const cached = gusSessions.get(config.url);
+  if (!force && cached && cached.expiresAt > Date.now()) return cached.sid;
+  const loginXml = await gusPost(
+    config,
     "Zaloguj",
-    `<ns:Zaloguj><ns:pKluczUzytkownika>${key}</ns:pKluczUzytkownika></ns:Zaloguj>`,
+    `<ns:Zaloguj><ns:pKluczUzytkownika>${config.key}</ns:pKluczUzytkownika></ns:Zaloguj>`,
   );
   const sid = /<ZalogujResult>([^<]+)<\/ZalogujResult>/.exec(loginXml)?.[1]?.trim();
-  if (!sid) throw new Error("GUS BIR odrzucił klucz użytkownika (brak sesji).");
-  try {
-    return await post(
-      "DaneSzukajPodmioty",
-      `<ns:DaneSzukajPodmioty><ns:pParametryWyszukiwania>` +
-        `<dat:Nip>${nip}</dat:Nip></ns:pParametryWyszukiwania></ns:DaneSzukajPodmioty>`,
-      sid,
+  if (!sid) {
+    throw new Error(
+      "GUS BIR odrzucił klucz użytkownika (pusty identyfikator sesji).",
     );
-  } finally {
-    await post("Wyloguj", `<ns:Wyloguj><ns:pIdentyfikatorSesji>${sid}</ns:pIdentyfikatorSesji></ns:Wyloguj>`, sid)
-      .catch(() => undefined);
   }
+  gusSessions.set(config.url, {
+    sid,
+    expiresAt: Date.now() + 55 * 60_000,
+  });
+  return sid;
+}
+
+async function gusCall(
+  config: GusConfig, action: string, body: string, resultTag: string,
+): Promise<string> {
+  return gusEnqueue(async () => {
+    let sid = await gusSession(config);
+    let xml = await gusPost(config, action, body, sid);
+    if (gusResultIsEmpty(xml, resultTag)) {
+      // Session expired or was dropped server-side: re-login once.
+      sid = await gusSession(config, true);
+      xml = await gusPost(config, action, body, sid);
+      if (gusResultIsEmpty(xml, resultTag)) {
+        throw new Error(
+          "GUS BIR nie utrzymał sesji (pusty wynik po ponownym logowaniu).",
+        );
+      }
+    }
+    return xml;
+  });
+}
+
+async function gusSearchByNip(
+  config: GusConfig, nip: string,
+): Promise<string> {
+  return gusCall(
+    config,
+    "DaneSzukajPodmioty",
+    `<ns:DaneSzukajPodmioty><ns:pParametryWyszukiwania>` +
+      `<dat:Nip>${nip}</dat:Nip></ns:pParametryWyszukiwania></ns:DaneSzukajPodmioty>`,
+    "DaneSzukajPodmiotyResult",
+  );
+}
+
+async function gusFullReportByRegon(
+  config: GusConfig, regon: string, reportName: string,
+): Promise<string> {
+  return gusCall(
+    config,
+    "DanePobierzPelnyRaport",
+    `<ns:DanePobierzPelnyRaport><ns:pRegon>${regon}</ns:pRegon>` +
+      `<ns:pNazwaRaportu>${reportName}</ns:pNazwaRaportu></ns:DanePobierzPelnyRaport>`,
+    "DanePobierzPelnyRaportResult",
+  );
+}
+
+/**
+ * Assemble the full REGON profile for a NIP: search, then the full
+ * report and the PKD report chosen by Typ/SilosID. Fixture payloads
+ * (tests only) bypass the network with the documented shapes.
+ */
+async function gusFetchProfile(
+  nip: string,
+  fixture: FixtureFile | null,
+): Promise<
+  | { status: "found"; profile: GusProfile }
+  | { status: "not_found"; error: string }
+  | { status: "not_configured"; error: string }
+  | { status: "error"; error: string }
+> {
+  const searchFixture = fixture?.gusSearch ?? fixture?.gus;
+  if (fixture && searchFixture) {
+    const search = parseGusSearch(searchFixture);
+    if (!search.found) {
+      return {
+        status: "not_found",
+        error: parseGusError(searchFixture)?.messagePl ??
+          "GUS BIR nie znalazł podmiotu dla tego NIP.",
+      };
+    }
+    const names = gusReportNames(search.type, search.silosId);
+    let profile = fixture.gusReport
+      ? parseGusFullReport(fixture.gusReport, names.main, search)
+      : parseGusFullReport(searchFixture, names.main, search);
+    if (fixture.gusPkd) {
+      profile = withGusPkd(profile, parseGusPkdReport(fixture.gusPkd));
+    }
+    return { status: "found", profile };
+  }
+  const config = gusConfig();
+  if (!config.configured || !config.key) {
+    return { status: "not_configured", error: GUS_KEY_INSTRUCTION };
+  }
+  try {
+    const searchXml = await gusSearchByNip(
+      { ...config, key: config.key }, nip,
+    );
+    const gusError = parseGusError(searchXml);
+    const search = parseGusSearch(searchXml);
+    if (!search.found) {
+      return {
+        status: "not_found",
+        error: gusError?.messagePl ??
+          "GUS BIR nie znalazł podmiotu dla tego NIP.",
+      };
+    }
+    const names = gusReportNames(search.type, search.silosId);
+    let profile: GusProfile = { ...parseGusSearchProfile(search), reportType: names.main };
+    if (search.regon) {
+      const reportXml = await gusFullReportByRegon(
+        { ...config, key: config.key }, search.regon, names.main,
+      );
+      profile = parseGusFullReport(reportXml, names.main, search);
+      const pkdXml = await gusFullReportByRegon(
+        { ...config, key: config.key }, search.regon, names.pkd,
+      ).catch(() => null);
+      if (pkdXml) {
+        profile = withGusPkd(profile, parseGusPkdReport(pkdXml));
+      }
+    }
+    return { status: "found", profile };
+  } catch (error) {
+    return {
+      status: "error",
+      error: error instanceof Error ? error.message : "Błąd połączenia z GUS BIR.",
+    };
+  }
+}
+
+/** Profile fallback from the search row alone (report unavailable). */
+function parseGusSearchProfile(
+  search: ReturnType<typeof parseGusSearch>,
+): GusProfile {
+  return {
+    found: search.found,
+    name: search.name,
+    shortName: null,
+    nip: search.nip,
+    regon: search.regon,
+    krs: search.krs,
+    type: search.type,
+    silosId: search.silosId,
+    legalForm: null,
+    registrationDate: null,
+    startDate: null,
+    suspensionDate: null,
+    endDate: null,
+    activityStatus: search.found ? "active" : "unknown",
+    address: search.address,
+    postalCode: search.postalCode,
+    city: search.city,
+    email: null,
+    phone: null,
+    website: null,
+    statusNip: search.statusNip,
+    pkd: [],
+    pkdPrimary: null,
+    reportType: null,
+  };
 }
 
 export async function verifyCounterparty(
@@ -1029,29 +1300,25 @@ export async function verifyCounterparty(
       }
       requestId = parsed.requestIdentifier;
     } else if (source === "gus-bir") {
-      const key = process.env.GUS_BIR_KEY?.trim();
-      if (!key && !fixture?.gus) {
+      if (!nip) throw new CrmError("GUS BIR wymaga NIP kontrahenta.");
+      const fetched = await gusFetchProfile(nip, fixture);
+      if (fetched.status === "not_configured") {
         status = "not_configured";
-        detail = { ...detail,
-          error: "Brak klucza GUS BIR (GUS_BIR_KEY). Klucz produkcyjny zamawia się bezpłatnie: regon_bir@stat.gov.pl." };
+        detail = { ...detail, error: fetched.error };
+      } else if (fetched.status === "error") {
+        status = "error";
+        detail = { ...detail, error: fetched.error };
+      } else if (fetched.status === "not_found") {
+        status = "not_found";
+        detail = { ...detail, error: fetched.error };
       } else {
-        if (!nip) throw new CrmError("GUS BIR wymaga NIP kontrahenta.");
-        const xml = fixture?.gus ?? await gusSearchByNip(nip, key as string);
-        const parsed = parseGusSearch(xml);
-        status = parsed.found ? "found" : "not_found";
-        detail = { ...detail, ...parsed };
-        if (parsed.found) {
-          await pool.query(
-            `update counterparties set
-               regon = coalesce(regon, $3), krs = coalesce(krs, $4),
-               address_line1 = coalesce(address_line1, $5),
-               postal_code = coalesce(postal_code, $6),
-               city = coalesce(city, $7), updated_at = now()
-             where organization_id = $1 and id = $2`,
-            [organizationId, counterpartyId, parsed.regon, parsed.krs,
-             parsed.address, parsed.postalCode, parsed.city],
-          );
-        }
+        const profile = fetched.profile;
+        status = "found";
+        detail = {
+          ...detail, ...profile,
+          environment: gusConfig().environment,
+        };
+        await applyGusProfileToCard(pool, organizationId, counterpartyId, profile);
       }
     } else if (source === "ceidg") {
       const token = process.env.CEIDG_API_TOKEN?.trim();
@@ -1160,6 +1427,505 @@ export async function verifyCounterparty(
   } finally {
     client.release();
   }
+}
+
+/* --------------------- NIP fetch from GUS REGON --------------------- */
+
+/**
+ * Write a GUS profile onto a counterparty card. mode "fill" only fills
+ * empty fields (automatic enrichment during verification); mode "apply"
+ * overwrites the registry-sourced fields because the user reviewed the
+ * diff preview and accepted it. Registry provenance is always stored.
+ */
+async function applyGusProfileToCard(
+  db: Queryable,
+  organizationId: string,
+  counterpartyId: string,
+  profile: GusProfile,
+  mode: "fill" | "apply" = "fill",
+) {
+  const pkd = profile.pkdPrimary;
+  if (mode === "apply") {
+    await db.query(
+      `update counterparties set
+         name = coalesce($3, name),
+         regon = coalesce($4, regon), krs = coalesce($5, krs),
+         legal_form = coalesce($6, legal_form),
+         address_line1 = coalesce($7, address_line1),
+         postal_code = coalesce($8, postal_code),
+         city = coalesce($9, city),
+         email = coalesce($10, email), phone = coalesce($11, phone),
+         website = coalesce($12, website),
+         pkd_code = $13, pkd_name = $14,
+         registration_date = coalesce($15, registration_date),
+         activity_status = $16, activity_end_date = $17,
+         registry_source = 'gus-bir', registry_fetched_at = now(),
+         updated_at = now()
+       where organization_id = $1 and id = $2`,
+      [organizationId, counterpartyId, profile.name, profile.regon,
+       profile.krs, profile.legalForm, profile.address, profile.postalCode,
+       profile.city, profile.email, profile.phone, profile.website,
+       pkd?.code ?? null, pkd?.name ?? null, profile.registrationDate,
+       profile.activityStatus, profile.endDate],
+    );
+  } else {
+    await db.query(
+      `update counterparties set
+         regon = coalesce(regon, $3), krs = coalesce(krs, $4),
+         legal_form = coalesce(legal_form, $5),
+         address_line1 = coalesce(address_line1, $6),
+         postal_code = coalesce(postal_code, $7),
+         city = coalesce(city, $8),
+         pkd_code = coalesce(pkd_code, $9),
+         pkd_name = coalesce(pkd_name, $10),
+         registration_date = coalesce(registration_date, $11),
+         activity_status = coalesce(activity_status, $12),
+         activity_end_date = coalesce(activity_end_date, $13),
+         registry_source = 'gus-bir', registry_fetched_at = now(),
+         updated_at = now()
+       where organization_id = $1 and id = $2`,
+      [organizationId, counterpartyId, profile.regon, profile.krs,
+       profile.legalForm, profile.address, profile.postalCode, profile.city,
+       pkd?.code ?? null, pkd?.name ?? null, profile.registrationDate,
+       profile.activityStatus, profile.endDate],
+    );
+  }
+}
+
+export interface RegistryFetchResult {
+  readonly status: "found" | "not_found" | "not_configured" | "error";
+  readonly fetchId: string;
+  readonly environment: "production" | "test";
+  readonly profile: GusProfile | null;
+  readonly diff: RegistryDiffEntry[];
+  readonly error: string | null;
+  readonly existingCounterpartyId: string | null;
+}
+
+/**
+ * Fetch company data by NIP from GUS REGON (search + full report +
+ * PKD). The fetch is recorded in the fetch history with source and
+ * date; NOTHING is written to a counterparty card here — applying the
+ * data is a separate, user-confirmed step (applyRegistryFetch).
+ */
+export async function fetchRegistryByNip(
+  pool: Pool,
+  organizationId: string,
+  actorUserId: string,
+  input: { nip: string; counterpartyId?: string | null },
+): Promise<RegistryFetchResult> {
+  const nipRaw = (input.nip ?? "").replace(/[\s-]/g, "");
+  if (!isValidNip(nipRaw)) {
+    throw new CrmError(
+      "NIP jest nieprawidłowy (wymagane 10 cyfr i poprawna suma kontrolna).",
+    );
+  }
+  const nip = normalizeNip(nipRaw);
+  let target: Record<string, unknown> | null = null;
+  if (input.counterpartyId) {
+    target = await getRow(pool, organizationId, input.counterpartyId);
+    if (!target) throw new CrmError("Nie znaleziono kontrahenta.", 404);
+  } else {
+    const { rows } = await pool.query(
+      `select ${COLUMNS} from counterparties
+        where organization_id = $1 and nip = $2 and merged_into_id is null
+        limit 1`,
+      [organizationId, nip],
+    );
+    target = (rows[0] as Record<string, unknown>) ?? null;
+  }
+  const fixture = await fixturePayload();
+  const fetched = await gusFetchProfile(nip, fixture);
+  const config = gusConfig();
+  const profile = fetched.status === "found" ? fetched.profile : null;
+  const client = await pool.connect();
+  let fetchId: string;
+  try {
+    await client.query("begin");
+    const { rows } = await client.query(
+      `insert into counterparty_registry_fetches
+         (organization_id, counterparty_id, nip, environment, status,
+          report_type, profile, error, fetched_by)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       returning id`,
+      [organizationId, target?.id ?? null, nip, config.environment,
+       fetched.status, profile?.reportType ?? null,
+       profile ? JSON.stringify(profile) : null,
+       fetched.status === "found" ? null : fetched.error,
+       actorUserId],
+    );
+    fetchId = rows[0].id as string;
+    await appendAudit(client, {
+      organizationId, actor: actorUserId, action: "crm.registry.fetched",
+      subject: fetchId, occurredAt: new Date().toISOString(),
+      details: {
+        nip, status: fetched.status, environment: config.environment,
+        reportType: profile?.reportType ?? "",
+      },
+    });
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+  const diff = profile
+    ? buildRegistryDiff(
+        target
+          ? {
+              name: target.name as string, regon: target.regon as string | null,
+              krs: target.krs as string | null,
+              legalForm: target.legal_form as string | null,
+              addressLine1: target.address_line1 as string | null,
+              postalCode: target.postal_code as string | null,
+              city: target.city as string | null,
+              email: target.email as string | null,
+              phone: target.phone as string | null,
+              website: target.website as string | null,
+            }
+          : {},
+        profile,
+      )
+    : [];
+  return {
+    status: fetched.status,
+    fetchId,
+    environment: config.environment,
+    profile,
+    diff,
+    error: fetched.status === "found" ? null : fetched.error,
+    existingCounterpartyId: (target?.id as string | undefined) ?? null,
+  };
+}
+
+/**
+ * Apply a previously fetched GUS profile after the user accepted the
+ * diff preview: onto an existing card, as a new counterparty, or onto
+ * the organization profile itself.
+ */
+export async function applyRegistryFetch(
+  pool: Pool,
+  organizationId: string,
+  actorUserId: string,
+  input: {
+    fetchId: string;
+    counterpartyId?: string | null;
+    createCounterparty?: boolean;
+    forOrganization?: boolean;
+    kind?: CounterpartyKind;
+  },
+) {
+  const { rows } = await pool.query(
+    `select id, counterparty_id, nip, status, profile, applied_at
+       from counterparty_registry_fetches
+      where organization_id = $1 and id = $2`,
+    [organizationId, input.fetchId],
+  );
+  const fetchRow = rows[0] as Record<string, unknown> | undefined;
+  if (!fetchRow) throw new CrmError("Nie znaleziono pobrania z rejestru.", 404);
+  if (fetchRow.status !== "found" || !fetchRow.profile) {
+    throw new CrmError("To pobranie nie zawiera danych do zastosowania.", 422);
+  }
+  const profile = fetchRow.profile as GusProfile;
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    let counterpartyId: string | null = null;
+    let organizationApplied = false;
+    if (input.forOrganization) {
+      await client.query(
+        `update organizations set
+           legal_name = coalesce($2, legal_name),
+           regon = coalesce($3, regon),
+           address_line1 = coalesce($4, address_line1)
+         where id = $1`,
+        [organizationId, profile.name, profile.regon, profile.address],
+      );
+      organizationApplied = true;
+    } else if (input.counterpartyId || fetchRow.counterparty_id) {
+      counterpartyId = (input.counterpartyId ??
+        fetchRow.counterparty_id) as string;
+      const target = await getRow(client, organizationId, counterpartyId);
+      if (!target) throw new CrmError("Nie znaleziono kontrahenta.", 404);
+      await applyGusProfileToCard(
+        client, organizationId, counterpartyId, profile, "apply",
+      );
+    } else if (input.createCounterparty) {
+      await client.query("commit");
+      const created = await createCounterparty(
+        pool, organizationId, actorUserId,
+        {
+          kind: input.kind ?? "customer",
+          name: profile.name ?? `Podmiot ${profile.nip ?? ""}`.trim(),
+          nip: profile.nip, regon: profile.regon, krs: profile.krs,
+          legalForm: profile.legalForm, addressLine1: profile.address,
+          postalCode: profile.postalCode, city: profile.city,
+          email: profile.email, phone: profile.phone,
+          website: profile.website,
+          vatEu: profile.nip ? `PL${profile.nip}` : null,
+        },
+        "registry",
+      );
+      counterpartyId = created.id;
+      await applyGusProfileToCard(
+        pool, organizationId, counterpartyId, profile, "apply",
+      );
+      await pool.query(
+        `update counterparty_registry_fetches
+            set applied_at = now(), applied_counterparty_id = $3
+          where organization_id = $1 and id = $2`,
+        [organizationId, input.fetchId, counterpartyId],
+      );
+      return { counterpartyId, organizationApplied: false };
+    } else {
+      throw new CrmError(
+        "Wskaż kontrahenta, utworzenie karty albo profil organizacji.",
+      );
+    }
+    await client.query(
+      `update counterparty_registry_fetches
+          set applied_at = now(), applied_counterparty_id = $3
+        where organization_id = $1 and id = $2`,
+      [organizationId, input.fetchId, counterpartyId],
+    );
+    await appendAudit(client, {
+      organizationId, actor: actorUserId, action: "crm.registry.applied",
+      subject: counterpartyId ?? organizationId,
+      occurredAt: new Date().toISOString(),
+      details: { fetchId: input.fetchId, nip: fetchRow.nip as string },
+    });
+    await client.query("commit");
+    return { counterpartyId, organizationApplied };
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/* ------------------- combined verification (all) -------------------- */
+
+async function insertGuardianFinding(
+  pool: Pool,
+  organizationId: string,
+  draft: {
+    type: string; severity: "warning" | "critical"; title: string;
+    description: string; recommendation: string; dedupeKey: string;
+    evidence: readonly { kind: string; id: string; label: string }[];
+  },
+) {
+  await pool.query(
+    `insert into agent_findings
+       (organization_id, agent_id, type, severity, title, description,
+        evidence, recommendation, dedupe_key)
+     values ($1,'guardian',$2,$3,$4,$5,$6,$7,$8)
+     on conflict (organization_id, dedupe_key)
+       where status in ('open', 'acknowledged') do nothing`,
+    [organizationId, draft.type, draft.severity, draft.title,
+     draft.description, JSON.stringify(draft.evidence),
+     draft.recommendation, draft.dedupeKey],
+  );
+}
+
+export interface CombinedVerificationResult {
+  readonly results: readonly {
+    source: string; status: string; requestId: string | null;
+    cached: boolean;
+  }[];
+  readonly discrepancies: RegistryDiscrepancy[];
+  readonly completenessPct: number | null;
+  readonly guardianAlerts: readonly string[];
+  readonly verificationId: string;
+}
+
+/**
+ * One-button combined verification: REGON (GUS BIR) + MF white list +
+ * VIES + KRS + CEIDG (natural persons), each stored as its own
+ * evidence row by verifyCounterparty, then cross-checked for name /
+ * identifier / address agreement and summarised in a 'combined'
+ * evidence row. GUARDIAN findings fire on VAT removal and on bank
+ * accounts that the white list does not confirm.
+ */
+export async function verifyCounterpartyCombined(
+  pool: Pool,
+  organizationId: string,
+  actorUserId: string,
+  counterpartyId: string,
+  options: { force?: boolean } = {},
+): Promise<CombinedVerificationResult> {
+  const row = await getRow(pool, organizationId, counterpartyId);
+  if (!row || row.merged_into_id) {
+    throw new CrmError("Nie znaleziono kontrahenta.", 404);
+  }
+  if (!row.nip) {
+    throw new CrmError("Weryfikacja łączona wymaga NIP kontrahenta.");
+  }
+  const force = options.force ?? false;
+  const results: CombinedVerificationResult["results"][number][] = [];
+  const details = new Map<string, Record<string, unknown>>();
+  const run = async (source: VerificationSource) => {
+    const result = await verifyCounterparty(
+      pool, organizationId, actorUserId, counterpartyId, source, { force },
+    );
+    results.push({
+      source,
+      status: result.verification.status,
+      requestId: result.verification.requestId,
+      cached: result.cached,
+    });
+    details.set(
+      source,
+      (result.verification.detail ?? {}) as Record<string, unknown>,
+    );
+    return result;
+  };
+
+  await run("gus-bir");
+  await run("mf-white-list");
+  const fresh = await getRow(pool, organizationId, counterpartyId);
+  const gusDetail = details.get("gus-bir") ?? {};
+  if (fresh?.krs) {
+    await run("krs");
+  } else {
+    results.push({ source: "krs", status: "skipped", requestId: null, cached: false });
+  }
+  if (gusDetail.type === "F") {
+    await run("ceidg");
+  } else {
+    results.push({ source: "ceidg", status: "skipped", requestId: null, cached: false });
+  }
+  if (fresh?.vat_eu) {
+    await run("vies");
+  } else {
+    results.push({ source: "vies", status: "skipped", requestId: null, cached: false });
+  }
+
+  const card = fresh ?? row;
+  const sources: RegistryNamedSource[] = [];
+  const gusName = gusDetail.name as string | undefined;
+  if (gusName) {
+    sources.push({
+      source: "gus-bir", name: gusName,
+      regon: gusDetail.regon as string | null,
+      city: gusDetail.city as string | null,
+      postalCode: gusDetail.postalCode as string | null,
+    });
+  }
+  const wlDetail = details.get("mf-white-list") ?? {};
+  if (wlDetail.name) {
+    sources.push({
+      source: "mf-white-list", name: wlDetail.name as string,
+      regon: wlDetail.regon as string | null,
+    });
+  }
+  const krsDetail = details.get("krs") ?? {};
+  if (krsDetail.name) {
+    sources.push({
+      source: "krs", name: krsDetail.name as string,
+      regon: krsDetail.regon as string | null,
+      city: krsDetail.city as string | null,
+      postalCode: krsDetail.postalCode as string | null,
+    });
+  }
+  const discrepancies: RegistryDiscrepancy[] = compareRegistryProfiles({
+    localName: card.name as string,
+    localRegon: card.regon as string | null,
+    localCity: card.city as string | null,
+    localPostalCode: card.postal_code as string | null,
+    sources,
+  });
+
+  // Bank accounts: white list accounts vs accounts recorded on the card.
+  const guardianAlerts: string[] = [];
+  const wlAccounts = Array.isArray(wlDetail.accountNumbers)
+    ? (wlDetail.accountNumbers as string[]).map((a) => a.replace(/\D/g, "").slice(-26))
+    : [];
+  const { rows: accountRows } = await pool.query(
+    `select iban, whitelist_assigned from counterparty_bank_accounts
+      where organization_id = $1 and counterparty_id = $2`,
+    [organizationId, counterpartyId],
+  );
+  // A discrepancy is a card account that did NOT come from the white
+  // list itself and is absent from it — paying it above 15k zł risks
+  // the cost disallowance and joint liability.
+  const foreignAccounts = accountRows.filter((a) => {
+    if (a.whitelist_assigned === true) return false;
+    const digits = String(a.iban).replace(/\D/g, "").slice(-26);
+    return !wlAccounts.includes(digits);
+  });
+  const accountMismatch = wlAccounts.length > 0 && foreignAccounts.length > 0;
+  if (accountMismatch) {
+    discrepancies.push({
+      field: "bankAccount",
+      local: `${foreignAccounts.length} rach. spoza białej listy`,
+      registry: `${wlAccounts.length} rach. na białej liście`,
+      source: "mf-white-list",
+      message:
+        "Rachunek zapisany na karcie kontrahenta nie występuje na białej liście VAT.",
+    });
+    guardianAlerts.push("bank-account-mismatch");
+    await insertGuardianFinding(pool, organizationId, {
+      type: "counterparty-account-mismatch",
+      severity: "warning",
+      title: `Rachunek kontrahenta spoza białej listy VAT: ${card.name as string}`,
+      description:
+        `Weryfikacja łączona: rachunki na karcie kontrahenta ${card.name as string} nie pokrywają się z rachunkami z białej listy VAT (${wlAccounts.length}). Płatność na rachunek spoza wykazu powyżej 15 tys. zł grozi brakiem kosztu i odpowiedzialnością solidarną.`,
+      recommendation:
+        "Zweryfikuj rachunek do płatności w CRM (przycisk „Sprawdź rachunek”) i zaktualizuj kartę kontrahenta.",
+      dedupeKey: `guardian:crm-account-mismatch:${counterpartyId}`,
+      evidence: [{ kind: "counterparty", id: counterpartyId, label: card.name as string }],
+    });
+  }
+  const wlStatus = results.find((r) => r.source === "mf-white-list")?.status;
+  if (wlStatus === "removed") {
+    guardianAlerts.push("vat-removed");
+    await insertGuardianFinding(pool, organizationId, {
+      type: "counterparty-vat-removed",
+      severity: "critical",
+      title: `Kontrahent wykreślony z rejestru VAT: ${card.name as string}`,
+      description:
+        `Weryfikacja łączona na białej liście VAT pokazuje wykreślenie kontrahenta ${card.name as string} z rejestru VAT.`,
+      recommendation:
+        "Wstrzymaj sprzedaż z VAT do wyjaśnienia statusu i zweryfikuj kontrahenta ponownie w CRM.",
+      dedupeKey: `guardian:crm-vat-removed:${counterpartyId}`,
+      evidence: [{ kind: "counterparty", id: counterpartyId, label: card.name as string }],
+    });
+  }
+
+  const completenessPct = registryCompleteness(results);
+  const today = new Date().toISOString().slice(0, 10);
+  const { rows } = await pool.query(
+    `insert into counterparty_verifications
+       (organization_id, counterparty_id, source, status, query_date,
+        request_id, detail, checked_by)
+     values ($1,$2,'combined',$3,$4,null,$5,$6)
+     returning id`,
+    [organizationId, counterpartyId,
+     completenessPct !== null && completenessPct > 0 ? "found" : "error",
+     today,
+     JSON.stringify({
+       results, discrepancies, completenessPct, guardianAlerts,
+       environment: gusConfig().environment,
+     }),
+     actorUserId],
+  );
+  if (discrepancies.length > 0) {
+    await pool.query(
+      `insert into crm_activities
+         (organization_id, counterparty_id, kind, title, body, due_at, created_by)
+       values ($1,$2,'reminder',$3,$4,now(),$5)`,
+      [organizationId, counterpartyId,
+       `Rozbieżności w weryfikacji łączonej: ${card.name as string}`,
+       discrepancies.map((d) => d.message).join(" "),
+       actorUserId],
+    );
+  }
+  return {
+    results, discrepancies, completenessPct, guardianAlerts,
+    verificationId: rows[0].id as string,
+  };
 }
 
 export async function checkBankAccountWhitelist(

@@ -60,7 +60,15 @@ kompletności 2026-12-14: zrzuty osadzone WebP data URI,
 ADMIN PANEL platformy /admin premium (kokpit, MRR, kolejka
 obsługi żądań RODO, integracje, dead-letter, koszty, komunikaty
 systemowe, globalny kill switch, platform_audit_log; migracja
-0045, docs/ADMIN_PANEL.md) i tożsamości wizualne profili
+0045, docs/ADMIN_PANEL.md), NIP → GUS REGON i weryfikacja łączona
+kontrahenta (pełne raporty BIR obu typów + PKD, pobieranie po NIP
+z podglądem różnic i historią pobrań w CRM/onboardingu/
+ustawieniach organizacji/fakturze, agregacja REGON + biała lista
++ VIES + KRS + CEIDG z kompletnością, rozbieżnościami między
+rejestrami i alertami GUARDIAN; migracja 0046,
+docs/NIP_GUS_VERIFICATION.md; środowisko testowe GUS zweryfikowane
+na żywo 2026-12-14, produkcja IMPLEMENTED_BUT_UNVERIFIED bez
+klucza właściciela) i tożsamości wizualne profili
 (akcent/ikona/etykieta per PRIVATE/JDG/COMPANY/FOUNDATION,
 pasek profilu, poziomy autonomii 0–5 z kolorem i nazwą,
 kontrasty AA w testach; docs/PROFILE_THEMES.md),

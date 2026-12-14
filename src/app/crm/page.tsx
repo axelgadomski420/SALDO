@@ -17,6 +17,39 @@ interface Counterparty {
   segment: string | null; tags: string[]; vatStatus: string | null;
   vatStatusCheckedAt: string | null; paymentTermsDays: number | null;
   creditLimitMinor: number | null; creditLimitMode: string; score: Score;
+  regon: string | null; krs: string | null; legalForm: string | null;
+  addressLine1: string | null; postalCode: string | null;
+  pkdCode: string | null; pkdName: string | null;
+  registrationDate: string | null; activityStatus: string | null;
+  activityEndDate: string | null; registrySource: string | null;
+  registryFetchedAt: string | null;
+}
+interface GusProfile {
+  name: string | null; regon: string | null; nip: string | null;
+  legalForm: string | null; address: string | null;
+  postalCode: string | null; city: string | null;
+  registrationDate: string | null; activityStatus: string;
+  pkdPrimary: { code: string; name: string } | null;
+  reportType: string; source: string;
+}
+interface DiffEntry {
+  field: string; label: string; current: string | null;
+  proposed: string | null; changed: boolean;
+}
+interface GusFetch {
+  fetchId: string; status: string; profile: GusProfile | null;
+  diff: DiffEntry[]; error: string | null; environment: string;
+  existingCounterpartyId: string | null; fetchedAt: string;
+}
+interface RegistryFetchRow {
+  id: string; nip: string; environment: string; status: string;
+  reportType: string | null; createdAt: string; appliedAt: string | null;
+  profile: GusProfile | null;
+}
+interface CombinedDetail {
+  results: { source: string; status: string; cached: boolean }[];
+  discrepancies: { field: string; source: string; message: string }[];
+  completenessPct: number | null; guardianAlerts: string[];
 }
 interface Activity {
   id: string; counterpartyId: string | null;
@@ -47,6 +80,11 @@ interface Card {
     externalNumber: string | null; status: string; totalGrossMinor: number }[];
   score: Score;
   gusConfigured: boolean;
+  gusEnvironment: string;
+  registryFetches: RegistryFetchRow[];
+  combinedVerification: {
+    id: string; queryDate: string; detail: CombinedDetail;
+  } | null;
 }
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -71,6 +109,77 @@ function vatLabel(status: string): string {
 }
 const STAGES = ["lead", "qualified", "offer", "negotiation", "won", "lost"];
 
+function activityLabel(status: string): string {
+  switch (status) {
+    case "active": return ph("aktywna");
+    case "suspended": return ph("zawieszona");
+    case "ended": return ph("zakończona");
+    default: return ph("nieznany");
+  }
+}
+
+/** GUS fetch preview: registry values vs current values; nothing is
+ * written until the user accepts. */
+function GusFetchPreview(props: {
+  fetched: GusFetch;
+  applyLabel: string;
+  onApply: () => void;
+  onClose: () => void;
+}) {
+  const { fetched } = props;
+  if (fetched.status !== "found" || !fetched.profile) {
+    return (
+      <div>
+        <p>
+          {fetched.status === "not_found"
+            ? ph("GUS BIR nie znalazł podmiotu dla tego NIP.")
+            : fetched.error ?? ph("Pobranie z GUS nieudane.")}
+        </p>
+        <button onClick={props.onClose}>{ph("Zamknij podgląd")}</button>
+      </div>
+    );
+  }
+  const p = fetched.profile;
+  return (
+    <div>
+      <p>
+        {ph("Dane z rejestru GUS REGON")} ({p.reportType})
+        {fetched.environment === "test" &&
+          ` · ${ph("środowisko testowe GUS (dane archiwalne)")}`}
+        {` · ${ph("pobrano")}: ${fetched.fetchedAt.slice(0, 10)}`}
+      </p>
+      <p>
+        {p.name ?? "—"}
+        {p.legalForm ? ` · ${p.legalForm}` : ""}
+        {p.pkdPrimary ? ` · PKD ${p.pkdPrimary.code} ${p.pkdPrimary.name}` : ""}
+        {` · ${ph("status działalności")}: ${activityLabel(p.activityStatus)}`}
+        {p.registrationDate
+          ? ` · ${ph("data rejestracji")}: ${p.registrationDate}` : ""}
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>{ph("Pole")}</th><th>{ph("Obecnie")}</th>
+            <th>{ph("Z rejestru GUS")}</th><th>{ph("Zmiana")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {fetched.diff.map((d) => (
+            <tr key={d.field}>
+              <td>{d.label}</td>
+              <td>{d.current ?? "—"}</td>
+              <td>{d.proposed ?? "—"}</td>
+              <td>{d.changed ? ph("tak") : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button onClick={props.onApply}>{props.applyLabel}</button>
+      <button onClick={props.onClose}>{ph("Zamknij podgląd")}</button>
+    </div>
+  );
+}
+
 export default function CrmPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organizationId, setOrganizationId] = useState("");
@@ -81,7 +190,11 @@ export default function CrmPage() {
     { openMinor: 0, weightedMinor: 0, wonMinor: 0, openCount: 0 },
   );
   const [gusConfigured, setGusConfigured] = useState(false);
+  const [gusEnvironment, setGusEnvironment] = useState("production");
   const [card, setCard] = useState<Card | null>(null);
+  const [formFetch, setFormFetch] = useState<GusFetch | null>(null);
+  const [cardFetch, setCardFetch] = useState<GusFetch | null>(null);
+  const [combined, setCombined] = useState<CombinedDetail | null>(null);
   const [query, setQuery] = useState("");
   const [kindFilter, setKindFilter] = useState("");
   const [error, setError] = useState("");
@@ -105,12 +218,14 @@ export default function CrmPage() {
       counterparties: Counterparty[]; activities: Activity[];
       opportunities: Opportunity[];
       pipeline: typeof pipeline; gusConfigured: boolean;
+      gusEnvironment: string;
     }>(`/api/crm?${params.toString()}`);
     setCounterparties(data.counterparties ?? []);
     setActivities(data.activities ?? []);
     setOpportunities(data.opportunities ?? []);
     setPipeline(data.pipeline);
     setGusConfigured(data.gusConfigured);
+    setGusEnvironment(data.gusEnvironment ?? "production");
   }, []);
 
   useEffect(() => {
@@ -155,6 +270,32 @@ export default function CrmPage() {
         `/api/crm?organizationId=${organizationId}&id=${id}`,
       );
       setCard(data);
+      setCardFetch(null);
+      setCombined(data.combinedVerification?.detail ?? null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const gusFetch = async (
+    nip: string,
+    counterpartyId: string | null,
+    setResult: (f: GusFetch | null) => void,
+  ) => {
+    setError("");
+    try {
+      const data = await fetchJson<{ fetch: GusFetch }>("/api/crm", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          organizationId, action: "gus-fetch", nip,
+          ...(counterpartyId ? { counterpartyId } : {}),
+        }),
+      });
+      setResult(data.fetch);
+      if (data.fetch.status === "not_configured") {
+        setError(data.fetch.error ?? ph("GUS BIR nieskonfigurowane."));
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -164,7 +305,7 @@ export default function CrmPage() {
     <main id="main" tabIndex={-1}>
       <h1>{ph("CRM i kontrahenci")}</h1>
       <p>
-        {ph("Kartoteka kontrahentów z weryfikacją na białej liście VAT, w VIES, GUS i KRS (dowód zapytania zapisany), scoringiem płatniczym, limitami kredytowymi, zadaniami i pipeline ofert. Bez klucza GUS weryfikacja REGON jest jawnie nieskonfigurowana.")}
+        {ph("Kartoteka kontrahentów z pobieraniem danych po NIP z GUS REGON (nazwa, forma prawna, adres, PKD, status działalności — zapis dopiero po akceptacji podglądu różnic), weryfikacją łączoną REGON + biała lista VAT + VIES + KRS + CEIDG z oceną kompletności i alertami GUARDIAN oraz scoringiem płatniczym.")}
       </p>
       <label>
         {ph("Organizacja")}
@@ -180,7 +321,10 @@ export default function CrmPage() {
       {error && <p role="alert">{error}</p>}
       {notice && <p>{notice}</p>}
       {!gusConfigured && (
-        <p>{ph("GUS BIR: brak klucza (GUS_BIR_KEY) — weryfikacja REGON niedostępna, biała lista VAT i VIES działają bez klucza.")}</p>
+        <p>{ph("GUS BIR nieskonfigurowane: brak klucza produkcyjnego (GUS_BIR_KEY). Klucz jest bezpłatny — wniosek mailem na regon_bir@stat.gov.pl (nazwa podmiotu, REGON, osoba kontaktowa, adresy IP serwerów). Do testów ustaw GUS_BIR_ENV=test (publiczny klucz testowy GUS, dane archiwalne z 2014 r.). Biała lista VAT i VIES działają bez klucza.")}</p>
+      )}
+      {gusConfigured && gusEnvironment === "test" && (
+        <p>{ph("GUS BIR działa w środowisku testowym (GUS_BIR_ENV=test): dane archiwalne z 2014 r., częściowo zanonimizowane — nie są danymi produkcyjnymi.")}</p>
       )}
 
       <h2>{ph("Kontrahenci")}</h2>
@@ -239,6 +383,26 @@ export default function CrmPage() {
         onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
       <label>NIP<input value={form.nip}
         onChange={(e) => setForm({ ...form, nip: e.target.value })} /></label>
+      <button onClick={() => void gusFetch(form.nip, null, setFormFetch)}>
+        {ph("Pobierz dane z GUS po NIP")}
+      </button>
+      {formFetch && (
+        <GusFetchPreview
+          fetched={formFetch}
+          applyLabel={ph("Utwórz kontrahenta z danych GUS")}
+          onClose={() => setFormFetch(null)}
+          onApply={() => void act(
+            { action: "gus-apply", fetchId: formFetch.fetchId, createCounterparty: true, kind: form.kind },
+            ph("Kontrahent utworzony z danych GUS REGON."),
+          ).then((data) => {
+            setFormFetch(null);
+            const createdId = (data as {
+              result?: { counterpartyId?: string };
+            } | null)?.result?.counterpartyId;
+            if (createdId) void openCard(createdId);
+          })}
+        />
+      )}
       <label>{ph("VAT UE")}<input value={form.vatEu}
         onChange={(e) => setForm({ ...form, vatEu: e.target.value })} /></label>
       <label>{ph("Rodzaj")}
@@ -308,6 +472,18 @@ export default function CrmPage() {
             {" · "}{ph("po terminie")}: {card.score.lateSharePct ?? "—"}%
             {" · "}{ph("koncentracja przychodów")}: {card.score.concentrationPct ?? "—"}%
           </p>
+          <p>
+            {`REGON ${card.counterparty.regon ?? "—"} · KRS ${card.counterparty.krs ?? "—"}`}
+            {card.counterparty.legalForm ? ` · ${card.counterparty.legalForm}` : ""}
+            {card.counterparty.pkdCode
+              ? ` · PKD ${card.counterparty.pkdCode} ${card.counterparty.pkdName ?? ""}` : ""}
+            {card.counterparty.registrationDate
+              ? ` · ${ph("data rejestracji")}: ${card.counterparty.registrationDate}` : ""}
+            {card.counterparty.activityStatus
+              ? ` · ${ph("status działalności")}: ${activityLabel(card.counterparty.activityStatus)}` : ""}
+            {card.counterparty.registrySource
+              ? ` · ${ph("źródło danych")}: ${card.counterparty.registrySource} (${(card.counterparty.registryFetchedAt ?? "").slice(0, 10)})` : ""}
+          </p>
           <div>
             {(["mf-white-list", "vies", "gus-bir", "krs", "nip-checksum"] as const).map((source) => (
               <button key={source} onClick={() => void act(
@@ -317,7 +493,69 @@ export default function CrmPage() {
                 {ph("Weryfikuj")}: {source}
               </button>
             ))}
+            <button onClick={() => void (async () => {
+              const data = await act(
+                { action: "verify-combined", counterpartyId: card.counterparty.id, force: true },
+                ph("Weryfikacja łączona zapisana jako dowód."),
+              );
+              const detail = (data as { combined?: CombinedDetail } | null)?.combined;
+              if (detail) setCombined(detail);
+            })()}>
+              {ph("Weryfikacja łączona (wszystkie rejestry)")}
+            </button>
+            {card.counterparty.nip && (
+              <button onClick={() => void gusFetch(
+                card.counterparty.nip as string, card.counterparty.id, setCardFetch,
+              )}>
+                {ph("Odśwież dane z GUS")}
+              </button>
+            )}
           </div>
+          {cardFetch && (
+            <GusFetchPreview
+              fetched={cardFetch}
+              applyLabel={ph("Zastosuj dane z GUS na karcie")}
+              onClose={() => setCardFetch(null)}
+              onApply={() => void act(
+                { action: "gus-apply", fetchId: cardFetch.fetchId, counterpartyId: card.counterparty.id },
+                ph("Dane z GUS zastosowane na karcie."),
+              ).then(() => setCardFetch(null))}
+            />
+          )}
+          {combined && (
+            <div>
+              <h3>{ph("Weryfikacja łączona")}</h3>
+              <ul>
+                {combined.results.map((r) => (
+                  <li key={r.source}>
+                    {r.source}: {r.status}
+                    {r.cached ? ` (${ph("z pamięci podręcznej")})` : ""}
+                  </li>
+                ))}
+              </ul>
+              <p>
+                {ph("Kompletność weryfikacji")}:{" "}
+                {combined.completenessPct === null
+                  ? "—"
+                  : `${combined.completenessPct}%`}
+              </p>
+              {combined.discrepancies.length > 0 && (
+                <>
+                  <p>{ph("Rozbieżności między rejestrami")}:</p>
+                  <ul>
+                    {combined.discrepancies.map((d, i) => (
+                      <li key={i}>{d.message} ({d.source})</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {combined.guardianAlerts.length > 0 && (
+                <p>
+                  {ph("Alerty GUARDIAN")}: {combined.guardianAlerts.join(", ")}
+                </p>
+              )}
+            </div>
+          )}
           <h3>{ph("Weryfikacje (dowody)")}</h3>
           {card.verifications.length === 0 && <p>{ph("Brak weryfikacji.")}</p>}
           <ul>
@@ -325,6 +563,22 @@ export default function CrmPage() {
               <li key={v.id}>
                 {v.queryDate} · {v.source} · {v.status}
                 {v.requestId ? ` · ID: ${v.requestId}` : ""}
+              </li>
+            ))}
+          </ul>
+          <h3>{ph("Historia pobrań z GUS")}</h3>
+          {card.registryFetches.length === 0 && (
+            <p>{ph("Brak pobrań z rejestru.")}</p>
+          )}
+          <ul>
+            {card.registryFetches.map((f) => (
+              <li key={f.id}>
+                {`${f.createdAt.slice(0, 10)} · NIP ${f.nip} · ${f.status}`}
+                {f.reportType ? ` · ${f.reportType}` : ""}
+                {` · ${f.environment === "test" ? ph("środowisko testowe") : ph("produkcja")}`}
+                {f.appliedAt
+                  ? ` · ${ph("zastosowano")}: ${f.appliedAt.slice(0, 10)}`
+                  : ` · ${ph("nie zastosowano")}`}
               </li>
             ))}
           </ul>

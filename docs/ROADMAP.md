@@ -123,6 +123,17 @@
       kredytowy warn/block przy fakturze, notatki/zadania/oś czasu,
       pipeline ofert, ustalenia GUARDIAN/SCOUT, UI /crm PL/EN;
       kampanie i plik płaski MF poza zakresem
+- [x] NIP → GUS REGON i weryfikacja łączona (migracja 0046,
+      docs/NIP_GUS_VERIFICATION.md): pełny raport BIR (prawna/CEIDG/
+      rolnicza/pozostała) + PKD przeważające, sesja BIR buforowana
+      z jednokrotnym odnowieniem, kolejka pod limity GUS, środowisko
+      testowe GUS_BIR_ENV=test zweryfikowane na żywo 2026-12-14;
+      pobieranie po NIP w CRM, onboardingu, ustawieniach organizacji
+      i fakturze — podgląd różnic, zapis tylko po akceptacji, historia
+      pobrań ze źródłem i datą; weryfikacja łączona REGON + biała
+      lista + VIES + KRS + CEIDG: wynik per rejestr, zgodność
+      nazw/adresów między rejestrami, kompletność, alerty GUARDIAN
+      (wykreślenie z VAT, rachunek spoza białej listy)
 - [x] Windykacja i przypomnienia (migracja 0021, docs/COLLECTIONS.md):
       sekwencje per organizacja/kontrahent (przed terminem, w dniu, po
       terminie, eskalacja tonu), szablony PL/EN, skan OPERATOR tworzy

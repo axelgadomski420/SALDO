@@ -5635,9 +5635,65 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
       method: "POST",
       json: { organizationId: crmOrgId, action: "verify", counterpartyId: buyer.id, source: "gus-bir", force: true },
     });
-    expectStatus(r, 200, "GUS without key");
-    assert.equal(r.data.result.verification.status, "not_configured");
-    ok("CRM: GUS bez klucza jawnie nieskonfigurowane, bez atrapy wyniku");
+    expectStatus(r, 200, "GUS fixture full profile");
+    assert.equal(r.data.result.verification.status, "found");
+    assert.equal(r.data.result.verification.detail.regon, "000331501");
+    assert.equal(r.data.result.verification.detail.pkdPrimary.code, "8411Z");
+    ok("CRM: GUS REGON (fixture) zwraca pełny raport z PKD i datą rejestracji");
+
+    // NIP fetch → diff preview → apply only after acceptance.
+    r = await alice.request("/api/crm", {
+      method: "POST",
+      json: { organizationId: crmOrgId, action: "gus-fetch", nip: buyerNip, counterpartyId: buyer.id },
+    });
+    expectStatus(r, 200, "GUS fetch by NIP");
+    assert.equal(r.data.fetch.status, "found");
+    assert.equal(r.data.fetch.profile.name, "GŁÓWNY URZĄD STATYSTYCZNY");
+    assert.equal(r.data.fetch.existingCounterpartyId, buyer.id);
+    const gusFetchId = r.data.fetch.fetchId;
+    r = await alice.request(`/api/crm?organizationId=${crmOrgId}&id=${buyer.id}`);
+    assert.notEqual(r.data.counterparty.name, "GŁÓWNY URZĄD STATYSTYCZNY");
+    ok("CRM: pobranie po NIP pokazuje podgląd różnic i niczego nie nadpisuje");
+    r = await alice.request("/api/crm", {
+      method: "POST",
+      json: { organizationId: crmOrgId, action: "gus-apply", fetchId: gusFetchId, counterpartyId: buyer.id },
+    });
+    expectStatus(r, 200, "GUS apply after acceptance");
+    r = await alice.request(`/api/crm?organizationId=${crmOrgId}&id=${buyer.id}`);
+    assert.equal(r.data.counterparty.name, "GŁÓWNY URZĄD STATYSTYCZNY");
+    assert.equal(r.data.counterparty.regon, "000331501");
+    assert.equal(r.data.counterparty.pkdCode, "8411Z");
+    assert.equal(r.data.counterparty.registrySource, "gus-bir");
+    assert.ok(r.data.registryFetches.length >= 1, "fetch history on the card");
+    ok("CRM: akceptacja podglądu zapisuje dane GUS ze źródłem i historią pobrań");
+
+    // Combined verification: a manual account outside the white list
+    // must surface as a discrepancy with a GUARDIAN alert.
+    r = await alice.request("/api/crm", {
+      method: "POST",
+      json: {
+        organizationId: crmOrgId, action: "account-add",
+        counterpartyId: buyer.id, iban: "PL50102055581111148812345678",
+      },
+    });
+    expectStatus(r, 201, "manual bank account");
+    r = await alice.request("/api/crm", {
+      method: "POST",
+      json: { organizationId: crmOrgId, action: "verify-combined", counterpartyId: buyer.id, force: true },
+    });
+    expectStatus(r, 200, "combined verification");
+    const bySource = new Map(r.data.combined.results.map((x) => [x.source, x.status]));
+    assert.equal(bySource.get("gus-bir"), "found");
+    assert.equal(bySource.get("mf-white-list"), "active");
+    assert.ok(
+      r.data.combined.discrepancies.some((d) => d.field === "bankAccount"),
+      `account discrepancy expected: ${JSON.stringify(r.data.combined.discrepancies)}`,
+    );
+    assert.ok(r.data.combined.guardianAlerts.includes("bank-account-mismatch"));
+    assert.ok(r.data.combined.completenessPct >= 40);
+    r = await alice.request(`/api/crm?organizationId=${crmOrgId}&id=${buyer.id}`);
+    assert.ok(r.data.combinedVerification, "combined evidence stored on the card");
+    ok("CRM: weryfikacja łączona agreguje rejestry, rozbieżność rachunku budzi GUARDIAN");
   } else {
     console.log("skip - CRM registry fixture (ustaw SALDO_CRM_FIXTURE_FILE w aplikacji i SALDO_E2E_CRM_FIXTURE=1)");
   }
