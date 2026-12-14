@@ -136,3 +136,24 @@ w Digital Twin/Future (nie wolna gotówka do potwierdzenia
 wypłaty), domknięcie F-11C flagą onlyChildDisabled (art. 27f
 ust. 2e PIT). Etap 2 (kalkulator wpłat DEK) niezrobiony —
 osobna decyzja. Docs: docs/PFRON_SODIR.md.
+
+Magazyn Base + import plików (migracja 0051, 2026-12-14): adapter
+Base API (connector.php, X-BLToken, getOrders/getInvoices/
+getInventoryProductsStock/updateInventoryProductsStock, throttle
+<=90/min przy limicie 100/min), token wyłącznie jako szyfrogram,
+status not_configured bez tokenu; zamówienia/faktury Base -> faktury
+SALDO z idempotentną deduplikacją (base_external_records); stany
+dwukierunkowe ze źródłem prawdy per połączenie (saldo/base/manual),
+konflikty manualne rozstrzygane jawnie w UI; import CSV/XLSX
+(presety Base/Subiekt/Optima/generic) z podglądem, raportem błędów
+per wiersz i zapisem dopiero po zatwierdzeniu. Ekran
+/warehouse-sync, moduł w nawigacji. Docs: docs/WAREHOUSE_BASE_IMPORT.md.
+
+Kolory UI per organizacja (migracja 0051): organizations.color_variant
+— po 3 warianty AA w rodzinie profilu (COMPANY: miedź/platyna/
+grafit-błękit + bazowe złoto), rotacyjne przypisanie przy tworzeniu,
+zmiana w ustawieniach organizacji, pasek profilu z nazwą koloru,
+kropki kolorów na liście organizacji w /command, atrybut
+data-org-variant w CSS. Docs: docs/PROFILE_THEMES.md; testy
+tests/org-colors.test.ts. Samouczek /help 1.3 i instrukcja
+użytkownika 1.3 (HTML+PDF) zaktualizowane o kolory i magazyn Base.

@@ -608,3 +608,16 @@ w docs/I18N_CURRENCIES.md).
       poziomy autonomii 0–5 z kolorem i nazwą, kontrasty ≥4,5:1
       testowane automatycznie, kolor nigdy jedyną informacją;
       705 testów, e2e PASS 358 kroków
+- [x] Integracja magazynowa Base + import plików i kolory UI per
+      organizacja (2026-12-14, migracja 0051,
+      `docs/WAREHOUSE_BASE_IMPORT.md`, `docs/PROFILE_THEMES.md`):
+      adapter Base API (connector.php, token szyfrowany, limit
+      100/min), zamówienia i faktury Base → faktury SALDO bez
+      duplikatów, stany dwukierunkowe ze źródłem prawdy
+      i jawnymi konfliktami, import CSV/XLSX (presety Base,
+      Subiekt, Optima) z podglądem i raportem błędów; każda
+      organizacja ma własny kolor z rodziny profilu (3 warianty
+      AA per rodzina, rotacja przy tworzeniu, zmiana
+      w ustawieniach, kropki kolorów i nazwa koloru w UI);
+      samouczek /help 1.3 i instrukcja użytkownika 1.3;
+      828 testów, e2e PASS 390 kroków

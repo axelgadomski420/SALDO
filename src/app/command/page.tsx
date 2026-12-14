@@ -2,12 +2,16 @@
 
 import { ph } from "@/app/i18n-client";
 import HelpLink from "@/app/HelpLink";
-import { PROFILE_THEMES } from "@/domain/profileThemes";
+import {
+  ORG_COLOR_VARIANTS,
+  PROFILE_THEMES,
+} from "@/domain/profileThemes";
 import type { ProfileId } from "@/domain/pricing";
 import { useCallback, useEffect, useState } from "react";
 
 interface Profile {
   id: string; kind: string; profile: string; legalName: string;
+  colorVariant: string | null;
   role: string; active: boolean;
 }
 interface Proposal {
@@ -161,6 +165,28 @@ export default function CommandPage() {
               })}
             </select>
           </label>
+        ) : null}
+        {data && data.profiles.length > 1 ? (
+          <ul aria-label={ph("Kolory organizacji")}>
+            {data.profiles.map((profile) => {
+              const variant = ORG_COLOR_VARIANTS.find(
+                (v) => v.id === profile.colorVariant,
+              );
+              const theme = PROFILE_THEMES[profile.profile as ProfileId];
+              const accent = variant?.accentLight ?? theme?.accentLight;
+              return (
+                <li key={profile.id}>
+                  <span
+                    className="org-color-dot"
+                    style={accent ? { background: accent, borderColor: accent } : undefined}
+                    aria-hidden="true"
+                  />
+                  {profile.legalName}
+                  {variant ? ` — ${variant.namePl}` : ""}
+                </li>
+              );
+            })}
+          </ul>
         ) : null}
         <label>
           {ph("Polecenie dla SALDO")}

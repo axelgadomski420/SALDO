@@ -123,6 +123,62 @@ export function themeForKind(kind: OrganizationKind): ProfileTheme {
   return profileTheme(PROFILE_BY_KIND[kind]);
 }
 
+/* ----------------- Per-organization colour variants ----------------- */
+
+/**
+ * Each organization picks its own colour variant inside its profile
+ * family (docs/PROFILE_THEMES.md): three companies of one owner are
+ * three different colours, likewise foundations. The variant id is
+ * stored on organizations.color_variant; null means the profile
+ * default (the base PROFILE_THEMES accent). Every variant accent
+ * passes the same WCAG 2.2 AA contract as the profile accents
+ * (≥ 4.5:1 as text on the light and dark backgrounds), verified by
+ * tests/profile-themes.test.ts. Colour is never the only signal: the
+ * organization name and the profile label are always shown as text.
+ */
+export interface OrgColorVariant {
+  readonly id: string;
+  readonly profile: ProfileId;
+  readonly namePl: string;
+  readonly nameEn: string;
+  readonly accentLight: string;
+  readonly accentDark: string;
+}
+
+export const ORG_COLOR_VARIANTS: readonly OrgColorVariant[] = [
+  // PRIVATE — turquoise family
+  { id: "private-morski", profile: "PRIVATE", namePl: "Morski", nameEn: "Marine", accentLight: "#065a6e", accentDark: "#5ec8dc" },
+  { id: "private-szmaragd", profile: "PRIVATE", namePl: "Szmaragd", nameEn: "Emerald", accentLight: "#0a5c2e", accentDark: "#5ed88a" },
+  { id: "private-petrol", profile: "PRIVATE", namePl: "Petrol", nameEn: "Petrol", accentLight: "#084c61", accentDark: "#4fc3d8" },
+  // JDG — blue family
+  { id: "jdg-granat", profile: "JDG", namePl: "Granat", nameEn: "Navy", accentLight: "#0a3d91", accentDark: "#8fb0ff" },
+  { id: "jdg-stal", profile: "JDG", namePl: "Stalowy", nameEn: "Steel", accentLight: "#33566e", accentDark: "#9cc4d8" },
+  { id: "jdg-indygo", profile: "JDG", namePl: "Indygo", nameEn: "Indigo", accentLight: "#3d348b", accentDark: "#a5a0ff" },
+  // COMPANY — graphite-gold family
+  { id: "company-miedz", profile: "COMPANY", namePl: "Miedź", nameEn: "Copper", accentLight: "#8a3c00", accentDark: "#f0955a" },
+  { id: "company-platyna", profile: "COMPANY", namePl: "Platyna", nameEn: "Platinum", accentLight: "#4d5665", accentDark: "#c0c8d4" },
+  { id: "company-grafit", profile: "COMPANY", namePl: "Grafit-błękit", nameEn: "Graphite blue", accentLight: "#1d4e6e", accentDark: "#6fb6d9" },
+  // FOUNDATION — green family
+  { id: "foundation-lesna", profile: "FOUNDATION", namePl: "Leśna", nameEn: "Forest", accentLight: "#0a4d3a", accentDark: "#4fd8ae" },
+  { id: "foundation-oliwka", profile: "FOUNDATION", namePl: "Oliwka", nameEn: "Olive", accentLight: "#5c5c00", accentDark: "#d8d44f" },
+  { id: "foundation-mieta", profile: "FOUNDATION", namePl: "Mięta", nameEn: "Mint", accentLight: "#0a6e4f", accentDark: "#5ee8b5" },
+];
+
+export function orgColorVariant(id: string | null | undefined): OrgColorVariant | null {
+  if (!id) return null;
+  return ORG_COLOR_VARIANTS.find((variant) => variant.id === id) ?? null;
+}
+
+export function orgColorVariantsFor(profile: ProfileId): OrgColorVariant[] {
+  return ORG_COLOR_VARIANTS.filter((variant) => variant.profile === profile);
+}
+
+/** A variant is valid only inside its own profile family. */
+export function isOrgColorVariantFor(id: string, profile: ProfileId): boolean {
+  const variant = orgColorVariant(id);
+  return variant !== null && variant.profile === profile;
+}
+
 /* ------------------------- WCAG contrast --------------------------- */
 
 function hexToRgb(hex: string): [number, number, number] {

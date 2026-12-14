@@ -13,6 +13,7 @@ import {
   PostgresRateLimitStore,
   MAX_JSON_BODY_BYTES,
   MAX_MULTIPART_BODY_BYTES,
+  MIXED_CONTENT_PATHS,
   MULTIPART_PATHS,
   rateLimitRulesFor,
   type RateLimitRule,
@@ -255,7 +256,11 @@ export async function middleware(request: NextRequest) {
       (contentLength !== null && contentLength > 0) ||
       request.headers.get("transfer-encoding")?.includes("chunked");
     const contentType = request.headers.get("content-type") ?? "";
-    const isMultipart = MULTIPART_PATHS.has(pathname) && method === "POST";
+    const isMultipartPath = MULTIPART_PATHS.has(pathname) && method === "POST";
+    const isMixedPath = MIXED_CONTENT_PATHS.has(pathname) && method === "POST";
+    const isMultipart =
+      isMultipartPath &&
+      (contentType.startsWith("multipart/form-data") || !isMixedPath);
 
     if (isMultipart) {
       if (contentLength !== null && contentLength > MAX_MULTIPART_BODY_BYTES) {

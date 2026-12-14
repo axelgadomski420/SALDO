@@ -3,6 +3,10 @@ import { NextResponse } from "next/server";
 import { appendAuditEvent } from "@/domain/audit";
 import { normalizeCurrency } from "@/domain/currencies";
 import { validateOrganizationInput } from "@/domain/organizations";
+import {
+  orgColorVariantsFor,
+  themeForKind,
+} from "@/domain/profileThemes";
 import { currentUser } from "@/server/currentUser";
 import { appBaseUrl } from "@/server/auth/email";
 import { getPool, isUniqueViolation } from "@/server/db";
@@ -20,7 +24,7 @@ export const GET = withApiErrors(async function GET() {
 
   const { rows } = await pool.query(
     `select o.id, o.kind, o.legal_name, o.nip, o.tax_regime, m.role, o.created_at,
-            o.base_currency, o.language, o.locale
+            o.base_currency, o.language, o.locale, o.color_variant
        from memberships m
        join organizations o on o.id = m.organization_id
       where m.user_id = $1
@@ -40,6 +44,7 @@ export const GET = withApiErrors(async function GET() {
         base_currency: string;
         language: string;
         locale: string;
+        color_variant: string | null;
       }[]
     ).map((row) => ({
       id: row.id,
@@ -52,6 +57,7 @@ export const GET = withApiErrors(async function GET() {
       baseCurrency: row.base_currency,
       language: row.language,
       locale: row.locale,
+      colorVariant: row.color_variant,
     })),
   }));
 });
@@ -78,13 +84,29 @@ export const POST = withApiErrors(async function POST(request: Request) {
   const client = await pool.connect();
   try {
     await client.query("begin");
+    // Per-organization colour: consecutive organizations of the same
+    // profile family rotate through the family variants, so three
+    // companies of one owner start with three different colours
+    // (docs/PROFILE_THEMES.md). Changeable later in settings.
+    const family = orgColorVariantsFor(themeForKind(input.kind).profile);
+    const siblings = await client.query(
+      `select count(*)::int as n from organizations o
+         join memberships m on m.organization_id = o.id
+        where m.user_id = $1 and o.kind = $2`,
+      [user.id, input.kind],
+    );
+    const siblingCount = (siblings.rows[0] as { n: number }).n;
+    const colorVariant =
+      siblingCount === 0
+        ? null
+        : (family[(siblingCount - 1) % family.length]?.id ?? null);
     const { rows } = await client.query(
       `insert into organizations
-         (kind, tax_regime, legal_name, nip, base_currency, language, locale)
-       values ($1, $2, $3, $4, $5, $6, $7)
+         (kind, tax_regime, legal_name, nip, base_currency, language, locale, color_variant)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
        returning id, kind, legal_name, nip, tax_regime, created_at,
                  base_currency, language, locale`,
-      [input.kind, input.taxRegime, input.legalName, input.nip, baseCurrency, language, locale],
+      [input.kind, input.taxRegime, input.legalName, input.nip, baseCurrency, language, locale, colorVariant],
     );
     const organization = rows[0] as {
       id: string;

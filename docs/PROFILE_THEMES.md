@@ -60,6 +60,46 @@ ciemny/kontrast); CSS wybiera właściwą per tryb.
 | 4 | Delegowane wykonanie | Delegated execution | `#136f2f` | `#6fdc8c` | 5.86 / 6.28 | 11.46 / 12.29 |
 | 5 | Monitorowanie i optymalizacja | Monitoring & optimization | `#7a5c00` | `#e3b341` | 5.83 / 6.25 | 10.06 / 10.79 |
 
+## Warianty kolorów per organizacja (przyrost 0051)
+
+Każda organizacja ma własny kolor tożsamości z palety wariantów swojej
+rodziny profilu (`ORG_COLOR_VARIANTS` w `profileThemes.ts`, kolumna
+`organizations.color_variant`, migracja 0051). Trzy spółki jednego
+właściciela mają trzy różne kolory; tak samo fundacje, JDG i profile
+prywatne.
+
+| Rodzina | Warianty (id, nazwa PL, akcent jasny / ciemny) |
+|---|---|
+| PRIVATE | `private-morski` Morski `#065a6e`/`#5ec8dc`; `private-szmaragd` Szmaragd `#0a5c2e`/`#5ed88a`; `private-petrol` Petrol `#084c61`/`#4fc3d8` |
+| JDG | `jdg-granat` Granat `#0a3d91`/`#8fb0ff`; `jdg-stal` Stal `#33566e`/`#9cc4d8`; `jdg-indygo` Indygo `#3d348b`/`#a5a0ff` |
+| COMPANY | `company-miedz` Miedź `#8a3c00`/`#f0955a`; `company-platyna` Platyna `#4d5665`/`#c0c8d4`; `company-grafit` Grafit-błękit `#1d4e6e`/`#6fb6d9` |
+| FOUNDATION | `foundation-lesna` Leśna `#0a4d3a`/`#4fd8ae`; `foundation-oliwka` Oliwka `#5c5c00`/`#d8d44f`; `foundation-mieta` Mięta `#0a6e4f`/`#5ee8b5` |
+
+Zasady:
+
+- Wariant `null` = bazowy kolor rodziny profilu (np. złoto spółki);
+  kolumna nie przyjmuje wariantu spoza rodziny (walidacja w API
+  ustawień organizacji i w `orgColorVariantFor`).
+- **Przypisanie przy tworzeniu**: kolejne organizacje tego samego
+  właściciela w tej samej rodzinie dostają kolejne warianty rotacyjnie
+  (1. = bazowy, 2. = wariant 1, 3. = wariant 2, 4. = bazowy itd.).
+- **Zmiana**: Ustawienia organizacji → „Kolor organizacji” (select
+  z kropkami kolorów); zapis przez `PUT /api/organizations/[id]/settings`
+  (pole `colorVariant`, obca rodzina = 400).
+- **Prezentacja**: atrybut `data-org-variant` na `<html>` obok
+  `data-profile`; reguły CSS `[data-org-variant="…"]` nadpisują
+  `--accent`/`--accent-dim` po regułach profilu (jasny/ciemny/kontrast).
+  Pasek profilu pokazuje nazwę koloru obok nazwy organizacji; lista
+  organizacji w `/command` pokazuje kropkę koloru każdej organizacji
+  (klasa `.org-color-dot`, kolor inline z rejestru), a przełącznik
+  aktywnej organizacji w Centrum ma kropkę przy aktywnej.
+- **Kontrast**: każdy wariant spełnia ≥ 4.5:1 w tych samych czterech
+  parach tła co profile — egzekwowane `tests/org-colors.test.ts`
+  (akcent jako tekst) wraz z regułą „każdy wariant ma reguły CSS we
+  wszystkich trybach” i „warianty w rodzinie są wzajemnie różne”.
+  Kolor nigdy nie jest jedyną informacją: nazwa organizacji i nazwa
+  koloru są tekstowe (PL/EN w `profileThemes.ts` i słownikach UI).
+
 ## Tryby
 
 - **Jasny** (media `prefers-color-scheme: light` albo

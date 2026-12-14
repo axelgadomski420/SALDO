@@ -220,5 +220,5 @@ test("changelog: entries are bilingual, dated and newest first", () => {
   }
   const dates = CHANGELOG.map((entry) => entry.date);
   assert.deepEqual(dates, [...dates].sort().reverse());
-  assert.equal(CHANGELOG[0].version, "1.2");
+  assert.equal(CHANGELOG[0].version, "1.3");
 });

@@ -60,6 +60,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       lang={languageOf(locale)}
       data-theme={theme === "system" ? undefined : theme}
       data-profile={activeProfile?.profile}
+      data-org-variant={activeProfile?.colorVariant ?? undefined}
     >
       <body>
         <a className="skip-link" href="#main">

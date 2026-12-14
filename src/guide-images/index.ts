@@ -14,6 +14,9 @@ import img_16_eksport_danych from "./16-eksport-danych.ts";
 import img_18_mobile_command from "./18-mobile-command.ts";
 import img_19_mobile_faktury from "./19-mobile-faktury.ts";
 import img_20_mobile_dokumenty from "./20-mobile-dokumenty.ts";
+import img_21_kolory_command from "./21-kolory-command.ts";
+import img_22_kolory_ustawienia from "./22-kolory-ustawienia.ts";
+import img_23_magazyn_base from "./23-magazyn-base.ts";
 
 /** Screenshot file name (public/guide/…) → embedded data URI. */
 export const GUIDE_IMAGE_DATA: Readonly<Record<string, string>> = {
@@ -32,4 +35,7 @@ export const GUIDE_IMAGE_DATA: Readonly<Record<string, string>> = {
   "/guide/18-mobile-command.png": img_18_mobile_command,
   "/guide/19-mobile-faktury.png": img_19_mobile_faktury,
   "/guide/20-mobile-dokumenty.png": img_20_mobile_dokumenty,
+  "/guide/21-kolory-command.png": img_21_kolory_command,
+  "/guide/22-kolory-ustawienia.png": img_22_kolory_ustawienia,
+  "/guide/23-magazyn-base.png": img_23_magazyn_base,
 };

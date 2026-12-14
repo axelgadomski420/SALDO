@@ -20,6 +20,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.3",
+    date: "2026-12-14",
+    titlePl: "Magazyn Base i kolory organizacji",
+    titleEn: "Base warehouse and organization colours",
+    pointsPl: [
+      "Integracje magazynowe: połączenie Base (BaseLinker) synchronizuje zamówienia, faktury i stany; konflikty stanów rozstrzygasz jawnie albo wybierasz źródło prawdy.",
+      "Import plików magazynowych CSV/XLSX (Base, Subiekt, Optima) z podglądem i raportem błędów per wiersz — zapis dopiero po zastosowaniu importu.",
+      "Każda organizacja ma własny kolor interfejsu w rodzinie swojego profilu: trzy spółki to trzy różne kolory, tak samo fundacje. Kolor zmienisz w Ustawieniach.",
+    ],
+    pointsEn: [
+      "Warehouse integrations: the Base (BaseLinker) connection syncs orders, invoices and stock; stock conflicts are resolved explicitly or by a chosen source of truth.",
+      "Warehouse file import CSV/XLSX (Base, Subiekt, Optima) with preview and a per-row error report — saving happens only when you apply the import.",
+      "Each organization has its own interface colour inside its profile family: three companies means three different colours, likewise foundations. Change it in Settings.",
+    ],
+  },
+  {
     version: "1.2",
     date: "2026-12-14",
     titlePl: "Czysta produkcja i wykrywanie oszczędności",

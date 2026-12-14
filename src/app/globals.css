@@ -688,6 +688,302 @@ h1, h2, h3, p, li, td, th { overflow-wrap: break-word; }
   --on-accent: #000000;
 }
 
+/* Per-organization colour variants (data-org-variant on <html>,
+   set in layout.tsx from organizations.color_variant). These rules
+   come after the profile rules and override --accent inside the
+   profile family; accents pass the same AA contract as profiles. */
+:root[data-org-variant="private-morski"] {
+  --accent: #5ec8dc;
+  --accent-dim: rgba(94, 200, 220, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #5ec8dc;
+}
+:root[data-org-variant="private-szmaragd"] {
+  --accent: #5ed88a;
+  --accent-dim: rgba(94, 216, 138, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #5ed88a;
+}
+:root[data-org-variant="private-petrol"] {
+  --accent: #4fc3d8;
+  --accent-dim: rgba(79, 195, 216, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #4fc3d8;
+}
+:root[data-org-variant="jdg-granat"] {
+  --accent: #8fb0ff;
+  --accent-dim: rgba(143, 176, 255, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #8fb0ff;
+}
+:root[data-org-variant="jdg-stal"] {
+  --accent: #9cc4d8;
+  --accent-dim: rgba(156, 196, 216, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #9cc4d8;
+}
+:root[data-org-variant="jdg-indygo"] {
+  --accent: #a5a0ff;
+  --accent-dim: rgba(165, 160, 255, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #a5a0ff;
+}
+:root[data-org-variant="company-miedz"] {
+  --accent: #f0955a;
+  --accent-dim: rgba(240, 149, 90, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #f0955a;
+}
+:root[data-org-variant="company-platyna"] {
+  --accent: #c0c8d4;
+  --accent-dim: rgba(192, 200, 212, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #c0c8d4;
+}
+:root[data-org-variant="company-grafit"] {
+  --accent: #6fb6d9;
+  --accent-dim: rgba(111, 182, 217, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #6fb6d9;
+}
+:root[data-org-variant="foundation-lesna"] {
+  --accent: #4fd8ae;
+  --accent-dim: rgba(79, 216, 174, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #4fd8ae;
+}
+:root[data-org-variant="foundation-oliwka"] {
+  --accent: #d8d44f;
+  --accent-dim: rgba(216, 212, 79, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #d8d44f;
+}
+:root[data-org-variant="foundation-mieta"] {
+  --accent: #5ee8b5;
+  --accent-dim: rgba(94, 232, 181, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #5ee8b5;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-org-variant="private-morski"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #065a6e;
+    --accent-dim: rgba(6, 90, 110, 0.1);
+    --on-accent: #ffffff;
+    --focus: #065a6e;
+  }
+  :root[data-org-variant="private-szmaragd"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #0a5c2e;
+    --accent-dim: rgba(10, 92, 46, 0.1);
+    --on-accent: #ffffff;
+    --focus: #0a5c2e;
+  }
+  :root[data-org-variant="private-petrol"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #084c61;
+    --accent-dim: rgba(8, 76, 97, 0.1);
+    --on-accent: #ffffff;
+    --focus: #084c61;
+  }
+  :root[data-org-variant="jdg-granat"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #0a3d91;
+    --accent-dim: rgba(10, 61, 145, 0.1);
+    --on-accent: #ffffff;
+    --focus: #0a3d91;
+  }
+  :root[data-org-variant="jdg-stal"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #33566e;
+    --accent-dim: rgba(51, 86, 110, 0.1);
+    --on-accent: #ffffff;
+    --focus: #33566e;
+  }
+  :root[data-org-variant="jdg-indygo"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #3d348b;
+    --accent-dim: rgba(61, 52, 139, 0.1);
+    --on-accent: #ffffff;
+    --focus: #3d348b;
+  }
+  :root[data-org-variant="company-miedz"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #8a3c00;
+    --accent-dim: rgba(138, 60, 0, 0.1);
+    --on-accent: #ffffff;
+    --focus: #8a3c00;
+  }
+  :root[data-org-variant="company-platyna"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #4d5665;
+    --accent-dim: rgba(77, 86, 101, 0.1);
+    --on-accent: #ffffff;
+    --focus: #4d5665;
+  }
+  :root[data-org-variant="company-grafit"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #1d4e6e;
+    --accent-dim: rgba(29, 78, 110, 0.1);
+    --on-accent: #ffffff;
+    --focus: #1d4e6e;
+  }
+  :root[data-org-variant="foundation-lesna"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #0a4d3a;
+    --accent-dim: rgba(10, 77, 58, 0.1);
+    --on-accent: #ffffff;
+    --focus: #0a4d3a;
+  }
+  :root[data-org-variant="foundation-oliwka"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #5c5c00;
+    --accent-dim: rgba(92, 92, 0, 0.1);
+    --on-accent: #ffffff;
+    --focus: #5c5c00;
+  }
+  :root[data-org-variant="foundation-mieta"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #0a6e4f;
+    --accent-dim: rgba(10, 110, 79, 0.1);
+    --on-accent: #ffffff;
+    --focus: #0a6e4f;
+  }
+}
+:root[data-theme="light"][data-org-variant="private-morski"] {
+  --accent: #065a6e;
+  --accent-dim: rgba(6, 90, 110, 0.1);
+  --on-accent: #ffffff;
+  --focus: #065a6e;
+}
+:root[data-theme="light"][data-org-variant="private-szmaragd"] {
+  --accent: #0a5c2e;
+  --accent-dim: rgba(10, 92, 46, 0.1);
+  --on-accent: #ffffff;
+  --focus: #0a5c2e;
+}
+:root[data-theme="light"][data-org-variant="private-petrol"] {
+  --accent: #084c61;
+  --accent-dim: rgba(8, 76, 97, 0.1);
+  --on-accent: #ffffff;
+  --focus: #084c61;
+}
+:root[data-theme="light"][data-org-variant="jdg-granat"] {
+  --accent: #0a3d91;
+  --accent-dim: rgba(10, 61, 145, 0.1);
+  --on-accent: #ffffff;
+  --focus: #0a3d91;
+}
+:root[data-theme="light"][data-org-variant="jdg-stal"] {
+  --accent: #33566e;
+  --accent-dim: rgba(51, 86, 110, 0.1);
+  --on-accent: #ffffff;
+  --focus: #33566e;
+}
+:root[data-theme="light"][data-org-variant="jdg-indygo"] {
+  --accent: #3d348b;
+  --accent-dim: rgba(61, 52, 139, 0.1);
+  --on-accent: #ffffff;
+  --focus: #3d348b;
+}
+:root[data-theme="light"][data-org-variant="company-miedz"] {
+  --accent: #8a3c00;
+  --accent-dim: rgba(138, 60, 0, 0.1);
+  --on-accent: #ffffff;
+  --focus: #8a3c00;
+}
+:root[data-theme="light"][data-org-variant="company-platyna"] {
+  --accent: #4d5665;
+  --accent-dim: rgba(77, 86, 101, 0.1);
+  --on-accent: #ffffff;
+  --focus: #4d5665;
+}
+:root[data-theme="light"][data-org-variant="company-grafit"] {
+  --accent: #1d4e6e;
+  --accent-dim: rgba(29, 78, 110, 0.1);
+  --on-accent: #ffffff;
+  --focus: #1d4e6e;
+}
+:root[data-theme="light"][data-org-variant="foundation-lesna"] {
+  --accent: #0a4d3a;
+  --accent-dim: rgba(10, 77, 58, 0.1);
+  --on-accent: #ffffff;
+  --focus: #0a4d3a;
+}
+:root[data-theme="light"][data-org-variant="foundation-oliwka"] {
+  --accent: #5c5c00;
+  --accent-dim: rgba(92, 92, 0, 0.1);
+  --on-accent: #ffffff;
+  --focus: #5c5c00;
+}
+:root[data-theme="light"][data-org-variant="foundation-mieta"] {
+  --accent: #0a6e4f;
+  --accent-dim: rgba(10, 110, 79, 0.1);
+  --on-accent: #ffffff;
+  --focus: #0a6e4f;
+}
+:root[data-theme="contrast"][data-org-variant="private-morski"] {
+  --accent: #5ec8dc;
+  --accent-dim: rgba(94, 200, 220, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-org-variant="private-szmaragd"] {
+  --accent: #5ed88a;
+  --accent-dim: rgba(94, 216, 138, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-org-variant="private-petrol"] {
+  --accent: #4fc3d8;
+  --accent-dim: rgba(79, 195, 216, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-org-variant="jdg-granat"] {
+  --accent: #8fb0ff;
+  --accent-dim: rgba(143, 176, 255, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-org-variant="jdg-stal"] {
+  --accent: #9cc4d8;
+  --accent-dim: rgba(156, 196, 216, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-org-variant="jdg-indygo"] {
+  --accent: #a5a0ff;
+  --accent-dim: rgba(165, 160, 255, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-org-variant="company-miedz"] {
+  --accent: #f0955a;
+  --accent-dim: rgba(240, 149, 90, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-org-variant="company-platyna"] {
+  --accent: #c0c8d4;
+  --accent-dim: rgba(192, 200, 212, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-org-variant="company-grafit"] {
+  --accent: #6fb6d9;
+  --accent-dim: rgba(111, 182, 217, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-org-variant="foundation-lesna"] {
+  --accent: #4fd8ae;
+  --accent-dim: rgba(79, 216, 174, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-org-variant="foundation-oliwka"] {
+  --accent: #d8d44f;
+  --accent-dim: rgba(216, 212, 79, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-org-variant="foundation-mieta"] {
+  --accent: #5ee8b5;
+  --accent-dim: rgba(94, 232, 181, 0.25);
+  --on-accent: #000000;
+}
+
+/* Organization switcher colour dot (command center): the dot is a
+   redundant cue next to the organization name, never the only one. */
+.org-color-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  margin-right: 8px;
+  vertical-align: -1px;
+}
+
 /* Profile bar (ProfileBar.tsx): soft profile tint, 3px accent edge,
    icon + text label, organization name, autonomy chip, switch link. */
 .profile-bar {

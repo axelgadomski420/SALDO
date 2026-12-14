@@ -4,6 +4,7 @@ import type { OrganizationKind } from "@/domain/organizations";
 export interface ActiveProfileRow {
   kind: OrganizationKind;
   legalName: string;
+  colorVariant: string | null;
   autonomyLevel: number | string | null;
 }
 
@@ -17,7 +18,7 @@ export async function getActiveProfileRow(
   userId: string,
 ): Promise<ActiveProfileRow | null> {
   const { rows } = await pool.query(
-    `select o.kind, o.legal_name,
+    `select o.kind, o.legal_name, o.color_variant,
             (select s.autonomy_level from autonomy_settings s
               where s.organization_id = o.id) as autonomy_level
        from user_active_organization a
@@ -26,12 +27,13 @@ export async function getActiveProfileRow(
     [userId],
   );
   const row = rows[0] as
-    | { kind: OrganizationKind; legal_name: string; autonomy_level: number | string | null }
+    | { kind: OrganizationKind; legal_name: string; color_variant: string | null; autonomy_level: number | string | null }
     | undefined;
   if (!row) return null;
   return {
     kind: row.kind,
     legalName: row.legal_name,
+    colorVariant: row.color_variant ?? null,
     autonomyLevel: row.autonomy_level,
   };
 }

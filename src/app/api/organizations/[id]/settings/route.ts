@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { normalizeCurrency } from "@/domain/currencies";
 import { localizedError, normalizeLocale } from "@/domain/i18n";
+import {
+  isOrgColorVariantFor,
+  orgColorVariantsFor,
+  themeForKind,
+} from "@/domain/profileThemes";
 import { appendAudit } from "@/server/audit";
 import { getPool } from "@/server/db";
 import { databaseNotConfigured, readJsonBody, localizePayload } from "@/server/http";
@@ -24,20 +29,31 @@ export const GET = withApiErrors(async function GET(
   const guard = await guardOrganization(pool, id, "twin:read");
   if (!guard.ok) return guard.response;
   const { rows } = await pool.query(
-    "select base_currency, locale, language from organizations where id = $1",
+    "select base_currency, locale, language, color_variant, kind from organizations where id = $1",
     [id],
   );
   const row = rows[0] as {
     base_currency: string;
     locale: string;
     language: string;
+    color_variant: string | null;
+    kind: "personal" | "jdg" | "company" | "ngo";
   };
+  const profile = themeForKind(row.kind).profile;
   return NextResponse.json(await localizePayload({
     settings: {
       organizationId: id,
       baseCurrency: row.base_currency,
       locale: row.locale,
       language: row.language,
+      colorVariant: row.color_variant,
+      colorVariants: orgColorVariantsFor(profile).map((variant) => ({
+        id: variant.id,
+        namePl: variant.namePl,
+        nameEn: variant.nameEn,
+        accentLight: variant.accentLight,
+        accentDark: variant.accentDark,
+      })),
     },
   }));
 });
@@ -74,13 +90,21 @@ export const PUT = withApiErrors(async function PUT(
     body.baseCurrency === undefined
       ? undefined
       : normalizeCurrency(body.baseCurrency);
+  const colorVariant =
+    body.colorVariant === undefined
+      ? undefined
+      : body.colorVariant === null
+        ? null
+        : typeof body.colorVariant === "string"
+          ? body.colorVariant
+          : undefined;
   if (baseCurrency === null) {
     return NextResponse.json(
       localizedError(locale, "error.unsupportedCurrency"),
       { status: 400 },
     );
   }
-  if (!orgLocale && baseCurrency === undefined) {
+  if (!orgLocale && baseCurrency === undefined && colorVariant === undefined) {
     return NextResponse.json(localizedError(locale, "error.validation"), {
       status: 400,
     });
@@ -90,14 +114,26 @@ export const PUT = withApiErrors(async function PUT(
   try {
     await client.query("begin");
     const current = await client.query(
-      "select base_currency, locale, language from organizations where id = $1 for update",
+      "select base_currency, locale, language, color_variant, kind from organizations where id = $1 for update",
       [id],
     );
     const row = current.rows[0] as {
       base_currency: string;
       locale: string;
       language: string;
+      color_variant: string | null;
+      kind: "personal" | "jdg" | "company" | "ngo";
     };
+    if (
+      colorVariant !== undefined &&
+      colorVariant !== null &&
+      !isOrgColorVariantFor(colorVariant, themeForKind(row.kind).profile)
+    ) {
+      await client.query("rollback");
+      return NextResponse.json(localizedError(locale, "error.validation"), {
+        status: 400,
+      });
+    }
     if (baseCurrency && baseCurrency !== row.base_currency) {
       const activity = await client.query(
         `select
@@ -119,11 +155,13 @@ export const PUT = withApiErrors(async function PUT(
     const nextLocale = orgLocale ?? row.locale;
     const nextLanguage = language ?? (nextLocale.startsWith("en") ? "en" : "pl");
     const nextCurrency = baseCurrency ?? row.base_currency;
+    const nextColorVariant =
+      colorVariant === undefined ? row.color_variant : colorVariant;
     await client.query(
       `update organizations
-          set base_currency = $2, locale = $3, language = $4
+          set base_currency = $2, locale = $3, language = $4, color_variant = $5
         where id = $1`,
-      [id, nextCurrency, nextLocale, nextLanguage],
+      [id, nextCurrency, nextLocale, nextLanguage, nextColorVariant],
     );
     await appendAudit(client, {
       organizationId: id,

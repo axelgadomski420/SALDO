@@ -168,3 +168,11 @@ domknięte flagą onlyChildDisabled. ETAP 2 (osobna decyzja):
 kalkulator wpłat DEK na PFRON dla pracodawców ≥25 etatów
 (art. 21 ustawy o rehabilitacji) z deklaracjami DEK-I/DEK-II
 jako danymi przygotowawczymi.
+
+BASE + IMPORT MAGAZYNOWY + KOLORY PER ORGANIZACJA ZBUDOWANE
+(migracja 0051, docs/WAREHOUSE_BASE_IMPORT.md): prawdziwe połączenie
+wymaga tokenu Base użytkownika; synchronizacja jest na żądanie
+(Base nie ma webhooków dla tych zasobów) — opcjonalny kolejny krok:
+cykliczny polling w schedulerze. Dalsze integracje magazynowe wg
+researchu: Apilo i Sellasist (publiczne REST API), Subiekt nexo
+i Comarch Optima drogą importu plików/mostka (brak web API).

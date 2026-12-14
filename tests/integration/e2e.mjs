@@ -9297,4 +9297,180 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("AI: klauzule odpowiedzialności AI obecne w regulaminie");
 }
 
+
+// ---------------------------------------------------------------------------
+// WAREHOUSE SYNC (Base / BaseLinker) + import plików + kolory organizacji:
+// bez tokenu status jawnie nieskonfigurowany; import CSV z podglądem i
+// raportem błędów zapisuje dopiero po zastosowaniu; na fixture Base
+// (SALDO_BASE_FIXTURE_FILE + SALDO_ALLOW_FIXTURES=1 w aplikacji,
+// SALDO_E2E_BASE_FIXTURE=1 w teście) zamówienia stają się fakturami bez
+// duplikatów, a konflikt stanów czeka na jawne rozstrzygnięcie.
+{
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E Base Sp. z o.o. ${runId}`,
+      nip: randomNip(),
+      taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create Base warehouse organization");
+  const baseOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, baseOrgId);
+
+  r = await alice.request(`/api/warehouse-sync?organizationId=${baseOrgId}`);
+  expectStatus(r, 200, "warehouse sync state");
+  assert.equal(r.data.connection.status, "not_configured");
+  assert.equal(r.data.connection.hasToken, false);
+  ok("BASE: bez tokenu połączenie jest jawnie nieskonfigurowane");
+
+  r = await alice.request("/api/warehouse-sync", {
+    method: "POST",
+    json: { organizationId: baseOrgId, action: "sync-orders" },
+  });
+  expectStatus(r, 409, "sync without token refuses");
+  ok("BASE: synchronizacja bez tokenu odmawia (409), niczego nie udaje");
+
+  r = await alice.request("/api/inventory", {
+    method: "POST",
+    json: { organizationId: baseOrgId, action: "warehouse-create", code: "MAG", name: "Magazyn główny" },
+  });
+  expectStatus(r, 201, "create warehouse for Base org");
+
+  const importForm = new FormData();
+  importForm.set("organizationId", baseOrgId);
+  importForm.set("preset", "subiekt");
+  importForm.set("file", new Blob([
+    "Symbol;Nazwa;Stan;Cena netto;VAT\nBASE-1;Produkt Base;5;100,00;23\nBASE-2;;3;10,00;23\n",
+  ], { type: "text/csv" }), "subiekt.csv");
+  r = await alice.request("/api/warehouse-sync", { method: "POST", form: importForm });
+  expectStatus(r, 200, "warehouse import validate");
+  assert.equal(r.data.previewRows.length, 1);
+  assert.equal(r.data.previewErrors.length, 1);
+  const batchId = r.data.batch.id;
+  r = await alice.request(`/api/inventory?organizationId=${baseOrgId}`);
+  assert.ok(!r.data.products.some((p) => p.sku === "BASE-1"), "no product before apply");
+  ok("IMPORT: podgląd z raportem błędów per wiersz niczego jeszcze nie zapisuje");
+  r = await alice.request("/api/warehouse-sync", {
+    method: "POST",
+    json: { organizationId: baseOrgId, action: "import-apply", batchId },
+  });
+  expectStatus(r, 200, "warehouse import apply");
+  assert.equal(r.data.applied, 1);
+  r = await alice.request(`/api/inventory?organizationId=${baseOrgId}`);
+  const importedStock = r.data.stock.find((s) => s.sku === "BASE-1");
+  assert.equal(importedStock.quantityMilli, 5000);
+  ok("IMPORT: zastosowanie importu tworzy produkt i stan 5 szt.");
+
+  if (process.env.SALDO_E2E_BASE_FIXTURE === "1") {
+    r = await alice.request("/api/warehouse-sync", {
+      method: "POST",
+      json: {
+        organizationId: baseOrgId, action: "connection-save",
+        token: "e2e-base-token", inventoryId: 12345, stockSource: "manual",
+      },
+    });
+    expectStatus(r, 200, "save Base connection");
+    assert.equal(r.data.connection.status, "connected");
+    assert.equal(r.data.connection.hasToken, true);
+    ok("BASE: token zapisany jako szyfrogram, połączenie connected");
+
+    r = await alice.request("/api/warehouse-sync", {
+      method: "POST",
+      json: { organizationId: baseOrgId, action: "sync-orders" },
+    });
+    expectStatus(r, 200, "sync Base orders (fixture)");
+    assert.equal(r.data.summary.created, 1, JSON.stringify(r.data.summary));
+    r = await alice.request(`/api/invoices?organizationId=${baseOrgId}`);
+    expectStatus(r, 200, "invoices after Base sync");
+    const baseInvoices = r.data.invoices.filter((i) => i.buyerName === "Przykładowa Sp. z o.o.");
+    assert.equal(baseInvoices.length, 1, "one invoice from the Base order");
+    ok("BASE: zamówienie z Base staje się fakturą sprzedaży w SALDO");
+    r = await alice.request("/api/warehouse-sync", {
+      method: "POST",
+      json: { organizationId: baseOrgId, action: "sync-orders" },
+    });
+    expectStatus(r, 200, "sync Base orders again");
+    assert.equal(r.data.summary.duplicates, 1);
+    assert.equal(r.data.summary.created, 0);
+    r = await alice.request(`/api/invoices?organizationId=${baseOrgId}`);
+    assert.equal(
+      r.data.invoices.filter((i) => i.buyerName === "Przykładowa Sp. z o.o.").length,
+      1,
+      "still one invoice after resync",
+    );
+    ok("BASE: ponowna synchronizacja nie tworzy duplikatu faktury");
+
+    r = await alice.request("/api/warehouse-sync", {
+      method: "POST",
+      json: { organizationId: baseOrgId, action: "sync-stock" },
+    });
+    expectStatus(r, 200, "sync Base stock (fixture)");
+    assert.equal(r.data.summary.conflicts, 1, JSON.stringify(r.data.summary));
+    r = await alice.request(`/api/warehouse-sync?organizationId=${baseOrgId}`);
+    const openConflict = r.data.conflicts.find((c) => c.status === "open" && c.sku === "BASE-1");
+    assert.ok(openConflict, "open stock conflict recorded");
+    assert.equal(openConflict.saldoQuantityMilli, 5000);
+    assert.equal(openConflict.baseQuantityMilli, 3000);
+    r = await alice.request(`/api/inventory?organizationId=${baseOrgId}`);
+    assert.equal(
+      r.data.stock.find((s) => s.sku === "BASE-1").quantityMilli,
+      5000,
+      "manual source changes nothing before resolution",
+    );
+    ok("BASE: konflikt stanów (5 vs 3) czeka jawnie i niczego nie zmienia");
+    r = await alice.request("/api/warehouse-sync", {
+      method: "POST",
+      json: {
+        organizationId: baseOrgId, action: "conflict-resolve",
+        conflictId: openConflict.id, resolution: "base",
+      },
+    });
+    expectStatus(r, 200, "resolve stock conflict for Base");
+    r = await alice.request(`/api/inventory?organizationId=${baseOrgId}`);
+    assert.equal(r.data.stock.find((s) => s.sku === "BASE-1").quantityMilli, 3000);
+    ok("BASE: rozstrzygnięcie na korzyść Base koryguje stan SALDO do 3 szt.");
+  } else {
+    console.log("skip - BASE fixture (ustaw SALDO_BASE_FIXTURE_FILE w aplikacji i SALDO_E2E_BASE_FIXTURE=1)");
+  }
+
+  // Kolory per organizacja: druga spółka tego samego właściciela
+  // dostaje inny kolor z rodziny COMPANY już przy tworzeniu.
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E Base Dwa Sp. z o.o. ${runId}`,
+      nip: randomNip(),
+      taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create second company");
+  const secondOrgId = r.data.organization.id;
+  r = await alice.request("/api/organizations");
+  const firstOrg = r.data.organizations.find((o) => o.id === baseOrgId);
+  const secondOrg = r.data.organizations.find((o) => o.id === secondOrgId);
+  assert.notEqual(
+    secondOrg.colorVariant, firstOrg.colorVariant,
+    `two companies, two colours: ${firstOrg.colorVariant} vs ${secondOrg.colorVariant}`,
+  );
+  assert.ok(secondOrg.colorVariant, "second company got a family variant");
+  ok("KOLORY: dwie spółki jednego właściciela mają różne kolory UI");
+  r = await alice.request(`/api/organizations/${secondOrgId}/settings`, {
+    method: "PUT",
+    json: { colorVariant: "foundation-lesna" },
+  });
+  expectStatus(r, 400, "variant from another family refused");
+  r = await alice.request(`/api/organizations/${secondOrgId}/settings`, {
+    method: "PUT",
+    json: { colorVariant: "company-platyna" },
+  });
+  expectStatus(r, 200, "set organization colour variant");
+  r = await alice.request(`/api/organizations/${secondOrgId}/settings`);
+  assert.equal(r.data.settings.colorVariant, "company-platyna");
+  assert.ok(r.data.settings.colorVariants.length === 3, "family variants listed");
+  ok("KOLORY: kolor organizacji zmienialny w ustawieniach, obca rodzina odrzucona");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

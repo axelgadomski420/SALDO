@@ -37,6 +37,10 @@ export default function OrganizationSettings() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [baseCurrency, setBaseCurrency] = useState("PLN");
+  const [colorVariant, setColorVariant] = useState<string>("");
+  const [colorVariants, setColorVariants] = useState<
+    { id: string; namePl: string; nameEn: string; accentLight: string; accentDark: string }[]
+  >([]);
   const [language, setLanguage] = useState("pl");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -151,7 +155,15 @@ export default function OrganizationSettings() {
     if (!orgId) return;
     const response = await fetch(`/api/organizations/${orgId}/settings`);
     const data = (await response.json().catch(() => ({}))) as {
-      settings?: { baseCurrency: string; language: string };
+      settings?: {
+        baseCurrency: string;
+        language: string;
+        colorVariant: string | null;
+        colorVariants: {
+          id: string; namePl: string; nameEn: string;
+          accentLight: string; accentDark: string;
+        }[];
+      };
       error?: string;
     };
     if (!response.ok || !data.settings) {
@@ -159,6 +171,8 @@ export default function OrganizationSettings() {
     }
     setBaseCurrency(data.settings.baseCurrency);
     setLanguage(data.settings.language);
+    setColorVariant(data.settings.colorVariant ?? "");
+    setColorVariants(data.settings.colorVariants ?? []);
   }, [t]);
 
   useEffect(() => {
@@ -183,7 +197,11 @@ export default function OrganizationSettings() {
       const response = await fetch(`/api/organizations/${organizationId}/settings`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ baseCurrency, language }),
+        body: JSON.stringify({
+          baseCurrency,
+          language,
+          colorVariant: colorVariant === "" ? null : colorVariant,
+        }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(data.error ?? t("common.error"));
@@ -230,6 +248,17 @@ export default function OrganizationSettings() {
               <option value="PLN">PLN</option>
               <option value="EUR">EUR</option>
               <option value="USD">USD</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>{ph("Kolor organizacji (wygląd aplikacji)")}</span>
+            <select value={colorVariant} onChange={(e) => setColorVariant(e.target.value)}>
+              <option value="">{ph("Domyślny kolor profilu")}</option>
+              {colorVariants.map((variant) => (
+                <option key={variant.id} value={variant.id}>
+                  ● {variant.namePl}
+                </option>
+              ))}
             </select>
           </label>
           <label className="field">

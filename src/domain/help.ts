@@ -13,7 +13,7 @@
 
 /** Help-centre content version, shown on /help so users and support can
  * refer to the same edition of the instructions. Bump on content edits. */
-export const HELP_GUIDE_VERSION = "1.2";
+export const HELP_GUIDE_VERSION = "1.3";
 export const HELP_GUIDE_UPDATED_AT = "2026-12-14";
 
 export interface HelpTask {
@@ -95,6 +95,32 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         keywords: ["onboarding", "profil", "lista startowa", "aktywacja", "checklist", "setup"],
       },
       {
+        id: "appearance-colors",
+        screenPath: "/settings",
+        titlePl: "Rozpoznaj organizację po kolorze interfejsu",
+        titleEn: "Recognize the organization by the interface colour",
+        summaryPl: "Każdy profil ma własną rodzinę kolorów, a każda organizacja może mieć własny kolor w tej rodzinie — trzy spółki to trzy różne kolory.",
+        summaryEn: "Each profile has its own colour family and each organization can have its own colour inside it — three companies means three different colours.",
+        stepsPl: [
+          "Spójrz na pasek profilu pod górną krawędź strony: pokazuje ikonę i nazwę profilu, nazwę organizacji oraz nazwę jej koloru.",
+          "Kolory profili: PRIVATE — turkus, JDG — błękit, COMPANY — grafit i złoto, FOUNDATION — zieleń.",
+          "Nowe organizacje tego samego typu dostają przy tworzeniu kolejne kolory z rodziny profilu, więc Twoje spółki różnią się od pierwszego logowania.",
+          "Kolor własnej organizacji zmienisz w Ustawieniach, w polu „Kolor organizacji (wygląd aplikacji)” — do wyboru są warianty z rodziny Twojego profilu.",
+          "W Centrum dowodzenia lista organizacji pokazuje kropkę koloru przy każdej nazwie; kolor nigdy nie jest jedyną informacją — nazwa organizacji jest zawsze widoczna.",
+        ],
+        stepsEn: [
+          "Look at the profile bar under the top of the page: it shows the profile icon and name, the organization name and its colour name.",
+          "Profile colours: PRIVATE — turquoise, JDG — blue, COMPANY — graphite and gold, FOUNDATION — green.",
+          "New organizations of the same type receive the next colours of the profile family on creation, so your companies differ from the first sign-in.",
+          "Change your organization's colour in Settings, in the “Organization colour (app appearance)” field — variants come from your profile family.",
+          "In the Command Center the organization list shows a colour dot next to each name; colour is never the only signal — the organization name is always visible.",
+        ],
+        screenshot: "/guide/21-kolory-command.png",
+        screenshotAltPl: "Centrum dowodzenia: trzy spółki w trzech kolorach i fundacja (dane przykładowe konta szkoleniowego)",
+        screenshotAltEn: "Command Center: three companies in three colours and a foundation (training account example data)",
+        keywords: ["kolor", "wygląd", "interfejs", "organizacja", "spółka", "colour", "color", "appearance", "theme"],
+      },
+      {
         id: "command-center",
         screenPath: "/command",
         titlePl: "Korzystaj z Centrum dowodzenia",
@@ -174,6 +200,32 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         screenshotAltPl: "Formularz nowej faktury (dane przykładowe)",
         screenshotAltEn: "New invoice form (example data)",
         keywords: ["faktura", "wystaw", "sprzedaż", "vat", "invoice", "ksef"],
+      },
+      {
+        id: "warehouse-sync",
+        screenPath: "/warehouse-sync",
+        titlePl: "Połącz magazyn Base (BaseLinker) albo wgraj plik magazynowy",
+        titleEn: "Connect the Base (BaseLinker) warehouse or upload a warehouse file",
+        summaryPl: "Synchronizacja zamówień, faktur i stanów z Base oraz import plików CSV/XLSX z Base, Subiekta i Optimy z podglądem i raportem błędów.",
+        summaryEn: "Sync of orders, invoices and stock with Base, plus CSV/XLSX file import from Base, Subiekt and Optima with preview and an error report.",
+        stepsPl: [
+          "Otwórz „Integracje magazynowe” i wybierz organizację.",
+          "W sekcji Base podaj token API z panelu Base (Moje konto → API) i zapisz — token jest przechowywany wyłącznie jako szyfrogram.",
+          "Wybierz źródło prawdy o stanach: SALDO, Base albo ręczne rozstrzyganie konfliktów; przy ręcznym każda rozbieżność czeka na Twoją decyzję i nic nie zmienia się samo.",
+          "Kliknij „Synchronizuj zamówienia” — zamówienia z Base staną się fakturami sprzedaży w SALDO, a ponowna synchronizacja nie utworzy duplikatów.",
+          "Bez Base wgraj plik: wybierz preset mapowania kolumn (Base, Subiekt, Optima), wgraj CSV albo XLSX, sprawdź podgląd i raport błędów per wiersz, a dopiero potem kliknij „Zastosuj import”.",
+        ],
+        stepsEn: [
+          "Open “Warehouse integrations” and pick the organization.",
+          "In the Base section enter the API token from the Base panel (My account → API) and save — the token is stored only encrypted.",
+          "Choose the stock source of truth: SALDO, Base, or manual conflict resolution; with manual, every divergence waits for your decision and nothing changes on its own.",
+          "Click “Sync orders” — Base orders become sales invoices in SALDO and a repeated sync never creates duplicates.",
+          "Without Base, upload a file: pick the column mapping preset (Base, Subiekt, Optima), upload a CSV or XLSX, review the preview and the per-row error report, and only then click “Apply import”.",
+        ],
+        screenshot: "/guide/23-magazyn-base.png",
+        screenshotAltPl: "Ekran Integracji magazynowych z połączeniem Base (dane przykładowe konta szkoleniowego)",
+        screenshotAltEn: "Warehouse integrations screen with the Base connection (training account example data)",
+        keywords: ["base", "baselinker", "magazyn", "import", "csv", "xlsx", "subiekt", "optima", "warehouse", "stock"],
       },
     ],
   },

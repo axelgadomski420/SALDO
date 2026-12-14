@@ -77,7 +77,7 @@ function iso(value: unknown): string {
 
 async function profilesForUser(pool: Pool, userId: string) {
   const { rows } = await pool.query(
-    `select o.id, o.kind, o.legal_name, m.role,
+    `select o.id, o.kind, o.legal_name, m.role, o.color_variant,
             (select organization_id from user_active_organization
               where user_id = $1) as active_id
        from memberships m
@@ -91,6 +91,7 @@ async function profilesForUser(pool: Pool, userId: string) {
     kind: row.kind as OrganizationKind,
     profile: profileOfKind(row.kind as OrganizationKind),
     legalName: row.legal_name as string,
+    colorVariant: (row.color_variant as string | null) ?? null,
     role: row.role as string,
     active: row.active_id === row.id,
   }));

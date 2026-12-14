@@ -4,6 +4,7 @@ import { translatePhrase } from "@/domain/phrase";
 import type { ProfileId } from "@/domain/pricing";
 import {
   autonomyLevelTheme,
+  orgColorVariant,
   profileTheme,
   themeForKind,
 } from "@/domain/profileThemes";
@@ -15,6 +16,8 @@ import { requestLocale } from "@/server/i18n";
 export interface ActiveProfileContext {
   readonly profile: ProfileId;
   readonly organizationName: string;
+  /** organizations.color_variant inside the profile family, or null. */
+  readonly colorVariant: string | null;
   /** autonomy_settings.autonomy_level, or null when no settings row exists. */
   readonly autonomyLevel: number | null;
 }
@@ -42,6 +45,7 @@ export const activeProfileContext = cache(
       return {
         profile: themeForKind(row.kind).profile,
         organizationName: row.legalName,
+        colorVariant: row.colorVariant,
         autonomyLevel:
           level !== null && Number.isInteger(level) && level >= 0 && level <= 5
             ? level
@@ -67,6 +71,9 @@ export default async function ProfileBar() {
   );
   const language = languageOf(locale);
   const theme = profileTheme(active.profile);
+  const variant = orgColorVariant(active.colorVariant);
+  const activeVariant =
+    variant && variant.profile === active.profile ? variant : null;
   const levelTheme =
     active.autonomyLevel !== null
       ? autonomyLevelTheme(active.autonomyLevel)
@@ -78,6 +85,12 @@ export default async function ProfileBar() {
         {active.profile} · {language === "en" ? theme.labelEn : theme.labelPl}
       </span>
       <span className="profile-bar-org">{active.organizationName}</span>
+      {activeVariant ? (
+        <span className="profile-bar-variant">
+          {translatePhrase(language, "Kolor organizacji")}:{" "}
+          {language === "en" ? activeVariant.nameEn : activeVariant.namePl}
+        </span>
+      ) : null}
       {levelTheme ? (
         <span
           className="autonomy-chip"

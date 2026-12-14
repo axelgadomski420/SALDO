@@ -309,10 +309,14 @@ export function rateLimitRulesFor(
 /** Body size caps enforced by middleware (and readJsonBody for JSON). */
 export const MAX_JSON_BODY_BYTES = 1024 * 1024;
 export const MAX_MULTIPART_BODY_BYTES = 26 * 1024 * 1024;
+/** Paths that accept BOTH multipart uploads and JSON actions. */
+export const MIXED_CONTENT_PATHS = new Set(["/api/warehouse-sync"]);
+
 export const MULTIPART_PATHS = new Set([
   "/api/documents",
   "/api/banking/import",
   "/api/import/invoices",
   "/api/tax/jpk/upo",
   "/api/v1/documents",
+  "/api/warehouse-sync",
 ]);
