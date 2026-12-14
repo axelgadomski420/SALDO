@@ -199,6 +199,7 @@ export default function PrivacySettingsPage() {
         <Link href="/" className="wordmark" style={{ textDecoration: "none", color: "inherit" }}>SALDO</Link>
         <nav className="nav-links" aria-label={ph("Ustawienia")}>
           <Link href="/settings/security">{ph("Bezpieczeństwo")}</Link>
+          <Link href="/settings/integrations">{ph("Integracje: podpis i SMS")}</Link>
           <Link href="/settings/members">{ph("Członkowie")}</Link>
           <Link href="/billing">{ph("Rozliczenia")}</Link>
           <Link href="/">{ph("Pulpit")}</Link>

@@ -37,7 +37,7 @@ webhooki z weryfikacją podpisu, okres próbny i łaski, bramkowanie zapisu
 JDG 149 zł, COMPANY 499 zł, FOUNDATION 499 zł (MASTER BUILD PROMPT
 3.0), rozliczenie VAT przez Stripe Tax;
 bez kluczy Stripe
-jawny status nieskonfigurowania). LEGAL INTELLIGENCE (rejestr aktów ELI API Sejmu, wpływ na profile, alerty przed wejściem w życie) i IDENTITY (profil tożsamości, reprezentacja KRS, CEIDG za tokenem, pełnomocnictwa) opisuje [docs/LEGAL_IDENTITY.md](docs/LEGAL_IDENTITY.md). CONTRACT INTELLIGENCE (rejestr umów, szablony szkicowe do weryfikacji prawnika, analiza ryzyk z cytatem i paragrafem, terminy i płatności cykliczne; podpis tylko z dowodem do adaptera AutoSignly) opisuje [docs/CONTRACTS.md](docs/CONTRACTS.md). Szczegóły i źródła:
+jawny status nieskonfigurowania). LEGAL INTELLIGENCE (rejestr aktów ELI API Sejmu, wpływ na profile, alerty przed wejściem w życie) i IDENTITY (profil tożsamości, reprezentacja KRS, CEIDG za tokenem, pełnomocnictwa) opisuje [docs/LEGAL_IDENTITY.md](docs/LEGAL_IDENTITY.md). CONTRACT INTELLIGENCE (rejestr umów, szablony szkicowe do weryfikacji prawnika, analiza ryzyk z cytatem i paragrafem, terminy i płatności cykliczne; podpis tylko z dowodem) opisuje [docs/CONTRACTS.md](docs/CONTRACTS.md). SIGN+SMS Etapu D (koperty AutoSignly SES/SES z weryfikacją SMS/QES z webhookami HMAC i podpisanym PDF z Evidence ID, anulowanie/przypomnienie przez panel dostawcy; SMS JustSend tylko za zgodą, z limitem i postbackami; bez kluczy właściciela jawny status nieskonfigurowania, IMPLEMENTED_BUT_UNVERIFIED) opisuje [docs/SIGN_SMS.md](docs/SIGN_SMS.md). Szczegóły i źródła:
 [docs/BILLING.md](docs/BILLING.md).
 Działa też warstwa RODO: eksport danych organizacji i konta (ZIP/CSV
 z manifestem Evidence ID, jednorazowy link 24 h, także w read-only),

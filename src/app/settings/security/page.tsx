@@ -166,6 +166,7 @@ export default function SecuritySettingsPage() {
         <nav className="nav-links" aria-label={t("settings.title")}>
           <Link href="/settings/members">{t("nav.members")}</Link>
           <Link href="/settings/privacy">{t("nav.privacy")}</Link>
+          <Link href="/settings/integrations">{ph("Integracje: podpis i SMS")}</Link>
           <Link href="/">{t("nav.dashboard")}</Link>
           <LanguageSwitcher />
         </nav>

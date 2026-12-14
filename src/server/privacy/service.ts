@@ -1143,8 +1143,22 @@ async function purgeOrganization(
       "update sales_offers set opportunity_id = null where organization_id = $1",
       [organizationId],
     );
+    // SIGN/SMS rows reference contracts/notifications/documents and
+    // carry signer/contact data: they go first, webhook events via
+    // their envelope link as well as the organization stamp.
+    deleted.sign_webhook_events = await deleteCount(
+      client,
+      `delete from sign_webhook_events
+        where organization_id = $1
+           or envelope_id in
+              (select id from sign_envelopes where organization_id = $1)`,
+      [organizationId],
+    );
     // Non-held operational data always goes.
     for (const table of [
+      "sms_messages",
+      "sms_consents",
+      "sign_envelopes",
       "ai_response_cache",
       "ai_usage",
       "ai_budgets",

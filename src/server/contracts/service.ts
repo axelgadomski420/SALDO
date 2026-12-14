@@ -12,6 +12,7 @@ import {
   type ContractStatus,
   type ContractType,
 } from "@/domain/contracts";
+import { autosignlyConfigFromEnv } from "@/domain/sign-sms";
 import { appendAudit } from "@/server/audit";
 
 /**
@@ -234,7 +235,9 @@ export async function listContracts(pool: Pool, organizationId: string) {
   const mapped = contracts.rows.map((row) => mapContract(row as ContractRow));
   return {
     disclaimer: CONTRACT_DISCLAIMER,
-    signProvider: signProviderStatus(),
+    signProvider: signProviderStatus(
+      autosignlyConfigFromEnv(process.env).status === "configured",
+    ),
     templates: CONTRACT_TEMPLATES.map((tpl) => ({
       id: tpl.id,
       type: tpl.type,
@@ -547,7 +550,7 @@ export async function transitionContract(
       if (!input.signatureEvidenceDocumentId) {
         throw new ContractsError(
           422,
-          "Podpis wymaga dokumentu dowodowego (Evidence ID). Adapter AutoSignly powstaje w Etapie D; SALDO nie oznacza umowy jako podpisanej bez dowodu.",
+          "Podpis wymaga dokumentu dowodowego (Evidence ID) albo koperty AutoSignly zakończonej pobraniem podpisanego PDF. SALDO nie oznacza umowy jako podpisanej bez dowodu.",
         );
       }
       const doc = await client.query(

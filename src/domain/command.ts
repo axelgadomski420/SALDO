@@ -389,9 +389,11 @@ export interface NotificationDecision {
 }
 
 /**
- * Decide delivery honestly: SMS is not_configured until the JustSend
- * adapter exists (Etap D) — never reported as sent. Quiet hours defer
- * non-critical channels; critical alerts always reach in-app.
+ * Decide delivery honestly: SMS delivers only when the JustSend
+ * adapter is configured (Etap D) — otherwise not_configured, never
+ * reported as sent. Consent + phone are checked again at send time.
+ * Quiet hours defer non-critical channels; critical alerts always
+ * reach in-app.
  */
 export function notificationDecision(input: {
   priority: NotificationPriority;
@@ -400,6 +402,7 @@ export function notificationDecision(input: {
   lastSameDedupeMinutesAgo: number | null;
   emailConfigured: boolean;
   pushConfigured: boolean;
+  smsConfigured?: boolean;
 }): NotificationDecision {
   const { prefs } = input;
   if (PRIORITY_RANK[input.priority] < PRIORITY_RANK[prefs.minPriority]) {
@@ -449,7 +452,13 @@ export function notificationDecision(input: {
     },
     {
       channel: "sms",
-      status: prefs.sms ? "not_configured" : "skipped_preference",
+      status: !prefs.sms
+        ? "skipped_preference"
+        : !input.smsConfigured
+          ? "not_configured"
+          : defer
+            ? "quiet_hours"
+            : "deliver",
     },
   ];
   return { deliver: true, suppressedReasonPl: null, channels };

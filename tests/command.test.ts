@@ -100,6 +100,27 @@ test("command: powiadomienia dedupe cooldown, cisza nocna, SMS nieskonfigurowany
     lastSameDedupeMinutesAgo: null, emailConfigured: true, pushConfigured: true,
   });
   assert.equal(low.deliver, false);
+
+  // Etap D: skonfigurowany JustSend -> SMS deliver poza ciszą nocną,
+  // quiet_hours w ciszy (jak e-mail/push), krytyczne przebija ciszę.
+  const smsDay = notificationDecision({
+    priority: "high", prefs, hourWarsaw: 12,
+    lastSameDedupeMinutesAgo: null, emailConfigured: true,
+    pushConfigured: true, smsConfigured: true,
+  });
+  assert.equal(smsDay.channels.find((c) => c.channel === "sms")?.status, "deliver");
+  const smsNight = notificationDecision({
+    priority: "high", prefs, hourWarsaw: 23,
+    lastSameDedupeMinutesAgo: null, emailConfigured: true,
+    pushConfigured: true, smsConfigured: true,
+  });
+  assert.equal(smsNight.channels.find((c) => c.channel === "sms")?.status, "quiet_hours");
+  const smsCritical = notificationDecision({
+    priority: "critical", prefs, hourWarsaw: 23,
+    lastSameDedupeMinutesAgo: null, emailConfigured: true,
+    pushConfigured: true, smsConfigured: true,
+  });
+  assert.equal(smsCritical.channels.find((c) => c.channel === "sms")?.status, "deliver");
 });
 
 test("command: dashboardy czterech profili i mapowanie rodzajów", () => {

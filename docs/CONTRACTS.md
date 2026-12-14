@@ -8,8 +8,8 @@ Zasady: każde ryzyko ma cytat i paragraf z dokumentu; SALDO nie
 wymyśla treści umowy; szablony są szkicami do weryfikacji prawnika
 przed produkcją; analiza nie jest poradą prawną ani reprezentacją;
 podpis tylko z dowodem albo potwierdzeniem dostawcy — adapter
-AutoSignly to Etap D, do tego czasu SignProvider ma jawny status
-`DOCUMENTED_NOT_IMPLEMENTED`.
+AutoSignly (Etap D, docs/SIGN_SMS.md) ma status
+`IMPLEMENTED_BUT_UNVERIFIED`, bez kluczy jawnie nieskonfigurowany.
 
 ## Źródła oficjalne (zweryfikowane 2026-12-14)
 
@@ -75,10 +75,11 @@ wypowiedzenia w 30 dni.
 
 ## Podpis (SignProvider)
 
-Interfejs `signProviderStatus()`: AutoSignly
-`DOCUMENTED_NOT_IMPLEMENTED`, nieskonfigurowany — adapter w Etapie D
-integracji. Do tego czasu status `signed` wymaga dokumentu
-dowodowego (Evidence ID); bez dowodu API odrzuca 422, a baza ma
+Interfejs `signProviderStatus(configured)`: AutoSignly
+`IMPLEMENTED_BUT_UNVERIFIED` (Etap D, docs/SIGN_SMS.md); bez kluczy
+`AUTOSIGNLY_*` nieskonfigurowany. Status `signed` wymaga dokumentu
+dowodowego (Evidence ID) — ręcznie albo z koperty AutoSignly po
+pobraniu podpisanego PDF; bez dowodu API odrzuca 422, a baza ma
 constraint `signed_at ⇒ signature_evidence_document_id`. SALDO nigdy
 nie oznacza umowy jako podpisanej bez potwierdzenia dostawcy albo
 dowodu.

@@ -26,6 +26,10 @@ import {
 import { smtpConfig } from "../briefing/email.ts";
 import { createCase } from "../cases/service.ts";
 import { pushConfig, sendPushToUser } from "../push/service.ts";
+import {
+  sendSmsNotification,
+  signSmsStatus,
+} from "../sign-sms/service.ts";
 import { loadTwinBundle } from "../twin/service.ts";
 
 /**
@@ -33,8 +37,9 @@ import { loadTwinBundle } from "../twin/service.ts";
  * only: PCAFE, posting proposals, bank matches, learning proposals,
  * documents to review, cases, deadlines, findings, forecast. A command
  * becomes a proposal awaiting consent — chat never executes anything.
- * Notifications record honest per-channel delivery; SMS stays
- * not_configured until the JustSend adapter (Etap D).
+ * Notifications record honest per-channel delivery; SMS goes through
+ * the JustSend adapter (Etap D) only when configured and consented,
+ * otherwise the channel stays explicitly not_configured/skipped.
  */
 
 export class CommandError extends Error {
@@ -355,6 +360,7 @@ export async function getCommandCenter(
   );
   const notifications = await listNotifications(pool, organizationId, userId);
   const preferences = await getNotificationPreferences(pool, organizationId, userId);
+  const sms = (await signSmsStatus()).justsend;
 
   let forecast: Record<string, unknown> | null = null;
   try {
@@ -439,8 +445,10 @@ export async function getCommandCenter(
     forecast,
     notifications,
     notificationPreferences: preferences,
-    smsStatus: "not_configured",
-    smsNotePl: "SMS: adapter JustSend w Etapie D — kanał jawnie nieskonfigurowany.",
+    smsStatus: sms.status,
+    smsNotePl: sms.configured
+      ? "SMS: JustSend skonfigurowane — wysyłka tylko za zgodą i z numerem telefonu (ustawienia integracji)."
+      : "SMS: JustSend nieskonfigurowane (brak JUSTSEND_APP_KEY/JUSTSEND_SENDER) — kanał jawnie niedostępny.",
   };
 }
 
@@ -780,7 +788,8 @@ export async function getNotificationPreferences(
     [organizationId, userId],
   );
   const row = rows[0] as Record<string, unknown> | undefined;
-  if (!row) return { ...DEFAULT_NOTIFICATION_PREFERENCES, smsStatus: "not_configured" };
+  const smsStatus = (await signSmsStatus()).justsend.status;
+  if (!row) return { ...DEFAULT_NOTIFICATION_PREFERENCES, smsStatus };
   return {
     inApp: row.in_app as boolean,
     email: row.email as boolean,
@@ -790,7 +799,7 @@ export async function getNotificationPreferences(
     quietToHour: Number(row.quiet_to_hour),
     cooldownMinutes: Number(row.cooldown_minutes),
     minPriority: row.min_priority as NotificationPriority,
-    smsStatus: "not_configured",
+    smsStatus,
   };
 }
 
@@ -938,6 +947,7 @@ export async function refreshNotifications(
 
   const emailCfg = smtpConfig();
   const pushCfg = pushConfig();
+  const smsConfigured = (await signSmsStatus()).justsend.configured;
   const { rows: userRows } = await pool.query(
     `select email from users where id = $1`,
     [userId],
@@ -962,6 +972,7 @@ export async function refreshNotifications(
       lastSameDedupeMinutesAgo: minutesAgo,
       emailConfigured: Boolean(emailCfg),
       pushConfigured: pushCfg.configured,
+      smsConfigured,
     });
     const channels: { channel: string; status: string }[] = decision.channels.map(
       (c) => ({ channel: c.channel, status: c.status }),
@@ -1005,11 +1016,12 @@ export async function refreshNotifications(
         }
       }
     }
-    await pool.query(
+    const inserted = await pool.query(
       `insert into notifications
          (organization_id, user_id, dedupe_key, priority, title, body, href,
           status, suppressed_reason, channels)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)`,
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)
+       returning id`,
       [
         organizationId, userId, signal.dedupeKey, signal.priority,
         signal.title, signal.body, signal.href,
@@ -1018,6 +1030,35 @@ export async function refreshNotifications(
         JSON.stringify(channels),
       ],
     );
+    // SMS after the notification row exists, so sms_messages can link
+    // to it; delivery truth arrives later via the JustSend postback.
+    const smsChannel = channels.find((c) => c.channel === "sms");
+    if (decision.deliver && smsChannel?.status === "deliver") {
+      try {
+        const smsResult = await sendSmsNotification(
+          pool,
+          organizationId,
+          userId,
+          {
+            templateKind: signal.priority === "critical" ? "critical" : "deadline",
+            title: signal.title,
+            notificationId: inserted.rows[0].id as string,
+          },
+        );
+        smsChannel.status =
+          smsResult.status === "sent"
+            ? "sent"
+            : smsResult.status === "skipped_no_consent"
+              ? "skipped_no_consent"
+              : smsResult.status;
+      } catch {
+        smsChannel.status = "failed";
+      }
+      await pool.query(
+        `update notifications set channels = $2::jsonb where id = $1`,
+        [inserted.rows[0].id, JSON.stringify(channels)],
+      );
+    }
     if (decision.deliver) created += 1;
     else suppressed += 1;
   }

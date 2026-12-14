@@ -88,8 +88,14 @@ deklarowane w twinie, aktywacja z pierwszym briefingiem, granica tenanta).
 
 CONTRACT INTELLIGENCE (umowa najmu z szablonu, ryzyko kary umownej
 z cytatem i paragrafem, termin wypowiedzenia jako zobowiązanie,
-AutoSignly DOCUMENTED_NOT_IMPLEMENTED, podpis bez dowodu 422, aneks
-jako wersja 2 ze snapshotem, granica tenanta).
+AutoSignly IMPLEMENTED_BUT_UNVERIFIED, podpis bez dowodu 422, aneks
+jako wersja 2 ze snapshotem, granica tenanta), SIGN+SMS (bez kluczy:
+status nieskonfigurowany, wysyłka koperty 503 bez koperty, webhooki
+bez klucza/sekretu 503, zgoda SMS z maską i cofnięcie; na fixture:
+koperta SES_SMS z kosztem netto, idempotencja wysyłki i webhooka,
+manual_panel_required, DOCUMENT_ALL_SIGNATURES_DONE -> umowa signed
+z Evidence ID, SMS bez zgody skipped, ze zgodą wysyłka fixture
+i postback delivered, granica tenanta).
 
 Skrypt: `tests/integration/e2e.mjs`. Tworzy świeże dane testowe z unikalnymi
 emailami i NIP-em przy każdym uruchomieniu i nie zawiera sekretów.
@@ -150,6 +156,7 @@ i `npm run test:integration`.
 | `SALDO_E2E_ALERT_CAPTURE_URL` | adres fake'a webhooka alertów (`node tests/helpers/fake-alert-webhook.mjs <port>`); aplikacja musi mieć `ALERT_WEBHOOK_URL=<fake>/alerts` |
 | `SALDO_E2E_WEBHOOK_CAPTURE` | `1` włącza scenariusz webhooka document.created na lokalny capture server; aplikacja musi działać z `SALDO_WEBHOOK_ALLOW_LOOPBACK_TEST=true` (tylko testy) |
 | `SALDO_CRM_FIXTURE_FILE` + `SALDO_E2E_CRM_FIXTURE=1` | włącza kroki weryfikacji CRM na fixture odpowiedzi rejestrów (biała lista/VIES/KRS) w aplikacji; bez tego kroki są pomijane, e2e nie woła rejestrów po sieci |
+| `SALDO_SIGN_SMS_FIXTURE_FILE` + `SALDO_ALLOW_FIXTURES=1` + `SALDO_E2E_SIGN_SMS_FIXTURE=1` | włącza scenariusz SIGN/SMS na fixture AutoSignly/JustSend (`tests/fixtures/sign-sms-fixture.json`); aplikacja musi mieć dummy `AUTOSIGNLY_API_KEY`/`AUTOSIGNLY_API_SECRET`/`JUSTSEND_APP_KEY`/`JUSTSEND_SENDER` oraz `AUTOSIGNLY_WEBHOOK_KEY`/`JUSTSEND_WEBHOOK_SECRET` równe `SALDO_E2E_AUTOSIGNLY_WEBHOOK_KEY`/`SALDO_E2E_JUSTSEND_WEBHOOK_SECRET` w teście; bez tego e2e sprawdza stany nieskonfigurowane i nie woła dostawców po sieci |
 | `STORAGE_BACKEND=s3` + `S3_*` | opcjonalnie cały scenariusz na magazynie S3; lokalnie wystarczy fake protokołu z `tests/helpers/fake-s3.mjs` (weryfikuje podpisy SigV4), produkcyjnie prawdziwy bucket |
 
 Klucze dostawców (KSeF token, Salt Edge, AI) celowo **nie** są ustawiane —

@@ -405,7 +405,7 @@ w docs/I18N_CURRENCIES.md).
       dashboardy PRIVATE/JDG/COMPANY/FOUNDATION z przełącznikiem
       profili i izolacją, poziomy autonomii LEVEL 0–5 z kill
       switchem i odwoływaniem mandatów, centrum powiadomień
-      (deduplikacja/cooldown/cisza nocna, SMS nieskonfigurowany)
+      (deduplikacja/cooldown/cisza nocna, SMS JustSend od Etapu D)
 - [x] Etap C inteligencja (migracja 0031, `docs/SALDO_BRAIN.md`):
       kolektyw 21 agentów z kontraktami walidowanymi przy
       przebiegu, MEMORY/GOVERNMENT/DOCUMENT/PAYMENT/SUPPLIER/GRANT,
@@ -424,8 +424,14 @@ w docs/I18N_CURRENCIES.md).
       generator z szablonów szkicowych do weryfikacji prawnika,
       analiza ryzyk z cytatem i paragrafem, terminy wypowiedzenia
       i płatności cykliczne do prognozy twin, agent LEGAL,
-      SignProvider AutoSignly DOCUMENTED_NOT_IMPLEMENTED (podpis
-      tylko z dowodem), UI `/contracts` PL/EN
-- [ ] Etap D integracje: AutoSignly SIGN, JustSend SMS,
-      e-Deklaracje/JPK bramka, e-Doręczenia/Poczta po umowach
+      SignProvider AutoSignly (podpis tylko z dowodem),
+      UI `/contracts` PL/EN
+- [x] Etap D SIGN+SMS (migracja 0034, `docs/SIGN_SMS.md`):
+      koperty AutoSignly SES/SES_SMS (nie eIDAS AES)/QES z webhookami
+      HMAC i podpisanym PDF z Evidence ID, anulowanie/przypomnienie
+      przez panel (brak endpointów API v1), SMS JustSend za zgodą
+      z limitem i postbackami; IMPLEMENTED_BUT_UNVERIFIED do kluczy
+      właściciela, UI `/settings/integrations` PL/EN
+- [ ] Etap D pozostałe integracje: e-Deklaracje/JPK bramka,
+      e-Doręczenia/Poczta po umowach
 - [ ] Etap E autonomia i skalowanie: staging UE, CI, pilot, DR

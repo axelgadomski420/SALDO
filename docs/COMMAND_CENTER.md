@@ -70,9 +70,11 @@ Europe/Warsaw (krytyczne zawsze w aplikacji), minimalny priorytet,
 preferencje kanałów in-app/e-mail/push. Dostawa zapisywana uczciwie
 per kanał: `delivered` tylko po rzeczywistej wysyłce SMTP/push,
 `not_configured` bez konfiguracji, `quiet_hours` przy odroczeniu,
-`skipped_preference` przy wyłączonym kanale. **SMS jest jawnie
-nieskonfigurowany** do adaptera JustSend w Etapie D — preferencja
-może być zapisana, status kanału to zawsze `not_configured`.
+`skipped_preference` przy wyłączonym kanale. **SMS JustSend**
+(Etap D, docs/SIGN_SMS.md) dostarcza tylko przy konfiguracji
+i zgodzie użytkownika z numerem telefonu; bez konfiguracji status
+kanału to `not_configured`, bez zgody `skipped_no_consent`,
+a doręczenie potwierdza postback dostawcy.
 
 ## Uprawnienia i RODO
 

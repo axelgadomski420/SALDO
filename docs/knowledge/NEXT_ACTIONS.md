@@ -20,9 +20,12 @@ Wersja: 2026-12-14. Kolejność wg promptu 3.0 Część XIV.
    docs/CONTRACTS.md): rejestr umów 13 typów, szablony szkicowe,
    ryzyka z cytatami, terminy, płatności cykliczne do prognozy,
    SignProvider jawnie nieskonfigurowany do Etapu D.
-5. Etap D (integracje): adapter AutoSignly SIGN, adapter JustSend
-   SMS, bramka e-Deklaracje/JPK, e-Doręczenia i Poczta po umowach,
-   KSeF na tokenie testowym, token CEIDG właściciela.
+5. Etap D SIGN+SMS ZROBIONY 2026-12-14 (migracja 0034,
+   docs/SIGN_SMS.md): koperty AutoSignly, webhooki HMAC, SMS
+   JustSend za zgodą; IMPLEMENTED_BUT_UNVERIFIED do kluczy
+   właściciela. Pozostałe integracje: bramka e-Deklaracje/JPK,
+   e-Doręczenia i Poczta po umowach, KSeF na tokenie testowym,
+   token CEIDG właściciela, konta AutoSignly/JustSend.
 6. Etap E (autonomia i skalowanie): staging UE, CI, monitoring,
    backup PITR, pilot, disaster recovery.
 

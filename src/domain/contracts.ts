@@ -643,23 +643,26 @@ export function expandRecurringObligation(
 
 export interface SignProviderStatus {
   readonly provider: "autosignly";
-  readonly status: "DOCUMENTED_NOT_IMPLEMENTED";
-  readonly configured: false;
+  readonly status: "IMPLEMENTED_BUT_UNVERIFIED";
+  readonly configured: boolean;
   readonly note: string;
 }
 
 /**
- * SALDO SIGN interface. The AutoSignly adapter is Etap D; until then
- * the status is explicit and signing is recorded manually only with
- * an evidence document. A contract is never marked signed by a
- * provider confirmation that did not happen.
+ * SALDO SIGN (Etap D): the AutoSignly adapter exists; without the
+ * owner's keys it is explicitly not configured and signing is
+ * recorded manually only with an evidence document. A contract is
+ * never marked signed by a provider confirmation that did not
+ * happen — signed only with the downloaded PDF and its Evidence ID.
  */
-export function signProviderStatus(): SignProviderStatus {
+export function signProviderStatus(configured = false): SignProviderStatus {
   return {
     provider: "autosignly",
-    status: "DOCUMENTED_NOT_IMPLEMENTED",
-    configured: false,
-    note: "Adapter AutoSignly (SALDO SIGN) powstaje w Etapie D integracji. Do tego czasu podpis oznaczasz ręcznie, wyłącznie z dokumentem dowodowym (Evidence ID). SALDO nie oznacza umowy jako podpisanej bez potwierdzenia dostawcy albo dowodu.",
+    status: "IMPLEMENTED_BUT_UNVERIFIED",
+    configured,
+    note: configured
+      ? "Adapter AutoSignly (SALDO SIGN) jest skonfigurowany. Umowa staje się podpisana dopiero po pobraniu podpisanego PDF od dostawcy i zapisaniu go z Evidence ID."
+      : "Adapter AutoSignly (SALDO SIGN) istnieje, ale nie jest skonfigurowany (brak kluczy AUTOSIGNLY_*). Podpis oznaczasz ręcznie, wyłącznie z dokumentem dowodowym (Evidence ID). SALDO nie oznacza umowy jako podpisanej bez potwierdzenia dostawcy albo dowodu.",
   };
 }
 

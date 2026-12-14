@@ -7079,8 +7079,11 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   expectStatus(r, 200, "command center personal");
   assert.equal(r.data.organization.profile, "PRIVATE");
   assert.ok(r.data.dashboard.sections.some((s) => s.id === "pit"));
-  assert.equal(r.data.smsStatus, "not_configured");
-  ok("COMMAND CENTER: dashboard PRIVATE, SMS jawnie nieskonfigurowany");
+  assert.equal(
+    r.data.smsStatus,
+    process.env.SALDO_E2E_SIGN_SMS_FIXTURE === "1" ? "configured" : "not_configured",
+  );
+  ok("COMMAND CENTER: dashboard PRIVATE, status SMS zgodny z konfiguracją JustSend");
 
   r = await pitUser.request("/api/command", {
     method: "POST",
@@ -7143,7 +7146,10 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
     json: { organizationId: pitOrgId, action: "notification-preferences", sms: true, email: true },
   });
   expectStatus(r, 200, "notification preferences");
-  assert.equal(r.data.smsStatus, "not_configured");
+  assert.equal(
+    r.data.smsStatus,
+    process.env.SALDO_E2E_SIGN_SMS_FIXTURE === "1" ? "configured" : "not_configured",
+  );
   r = await pitUser.request("/api/command", {
     method: "POST",
     json: { organizationId: pitOrgId, action: "refresh-notifications" },
@@ -7153,8 +7159,17 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   const smsChannel = r.data.notifications
     .flatMap((n) => n.channels)
     .find((c) => c.channel === "sms");
-  if (smsChannel) assert.equal(smsChannel.status, "not_configured");
-  ok("centrum powiadomień: deduplikacja/cooldown, SMS not_configured, kanały uczciwe");
+  if (smsChannel && process.env.SALDO_E2E_SIGN_SMS_FIXTURE !== "1") {
+    assert.equal(smsChannel.status, "not_configured");
+  }
+  if (smsChannel && process.env.SALDO_E2E_SIGN_SMS_FIXTURE === "1") {
+    // No SMS consent for this user yet: skipped, never sent.
+    assert.ok(
+      ["skipped_no_consent", "quiet_hours", "skipped_preference"].includes(smsChannel.status),
+      `sms channel without consent: ${smsChannel.status}`,
+    );
+  }
+  ok("centrum powiadomień: deduplikacja/cooldown, kanał SMS uczciwy wg konfiguracji i zgody");
 
   r = await alice.request("/api/command", {
     method: "POST",
@@ -7365,13 +7380,14 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
 
   r = await alice.request(`/api/contracts?organizationId=${legalOrgId}`);
   expectStatus(r, 200, "contracts list");
-  assert.equal(r.data.signProvider.status, "DOCUMENTED_NOT_IMPLEMENTED");
+  assert.equal(r.data.signProvider.status, "IMPLEMENTED_BUT_UNVERIFIED");
+  assert.equal(typeof r.data.signProvider.configured, "boolean");
   const noticeObligation = r.data.obligations.find(
     (o) => o.contractId === contractId && o.kind === "notice",
   );
   assert.ok(noticeObligation, "notice obligation exists");
   assert.equal(noticeObligation.dueDate, r.data.contracts.find((c) => c.id === contractId).noticeDeadline);
-  ok("CONTRACTS: termin wypowiedzenia jako zobowiązanie, AutoSignly jawnie DOCUMENTED_NOT_IMPLEMENTED");
+  ok("CONTRACTS: termin wypowiedzenia jako zobowiązanie, AutoSignly IMPLEMENTED_BUT_UNVERIFIED");
 
   r = await alice.request("/api/contracts", {
     method: "POST",
@@ -7408,6 +7424,348 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   r = await bob.request(`/api/contracts?organizationId=${legalOrgId}`);
   expectStatus(r, 404, "contracts tenant boundary");
   ok("granica tenanta CONTRACTS: obcy użytkownik dostaje 404");
+
+  // SIGN + SMS (Etap D, migracja 0034): AutoSignly i JustSend.
+  // Bez fixture dostawcy są jawnie nieskonfigurowani; pełny scenariusz
+  // koperty/webhooka/SMS działa na fixture (SALDO_SIGN_SMS_FIXTURE_FILE
+  // + SALDO_ALLOW_FIXTURES=1 w aplikacji, SALDO_E2E_SIGN_SMS_FIXTURE=1
+  // w teście) — e2e nigdy nie woła żywych dostawców.
+  const signSmsFixture = process.env.SALDO_E2E_SIGN_SMS_FIXTURE === "1";
+  r = await alice.request(`/api/sign-sms?organizationId=${legalOrgId}`);
+  expectStatus(r, 200, "sign-sms status");
+  if (!signSmsFixture) {
+    assert.equal(r.data.autosignly.status, "not_configured");
+    assert.ok(r.data.autosignly.missing.includes("AUTOSIGNLY_API_KEY"));
+    assert.equal(r.data.justsend.status, "not_configured");
+    assert.ok(r.data.justsend.missing.includes("JUSTSEND_APP_KEY"));
+    assert.equal(r.data.consent.consented, false);
+    ok("SIGN/SMS: AutoSignly i JustSend jawnie nieskonfigurowane bez kluczy właściciela");
+
+    // Contract with a real PDF: sending must refuse 503, no envelope.
+    const signPdfForm = new FormData();
+    signPdfForm.set("organizationId", legalOrgId);
+    signPdfForm.set(
+      "file",
+      new Blob(
+        [`%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n% sign e2e ${runId}\n`],
+        { type: "application/pdf" },
+      ),
+      "umowa-do-podpisu.pdf",
+    );
+    r = await alice.request("/api/documents", { method: "POST", form: signPdfForm });
+    expectStatus(r, 201, "upload contract PDF for signing");
+    const signPdfId = r.data.document.id;
+    r = await alice.request("/api/contracts", {
+      method: "POST",
+      json: {
+        organizationId: legalOrgId, action: "create", type: "b2b",
+        title: `Umowa do podpisu E2E ${runId}`,
+        partyAName: "E2E Legal Identity Sp. z o.o.",
+        partyBName: "Kontrahent Testowy",
+        body: "§ 1. Przedmiot umowy.\nStrony zawierają umowę o współpracy.",
+        documentId: signPdfId,
+      },
+    });
+    expectStatus(r, 201, "contract with PDF created");
+    const signContractId = r.data.contract.id;
+    r = await alice.request("/api/sign-sms", {
+      method: "POST",
+      json: {
+        organizationId: legalOrgId, action: "send-signing",
+        contractId: signContractId, level: "SES",
+        signers: [{ name: "Jan Testowy", email: "jan.testowy@example.invalid" }],
+      },
+    });
+    expectStatus(r, 503, "send signing without AutoSignly config refused");
+    assert.equal(r.data.code, "not_configured");
+    r = await alice.request(`/api/sign-sms?organizationId=${legalOrgId}`);
+    expectStatus(r, 200, "sign-sms list after refused send");
+    assert.equal(
+      r.data.envelopes.filter((e) => e.contractId === signContractId).length,
+      0,
+      "no envelope created as sent without configuration",
+    );
+    ok("SIGN: wysyłka koperty bez konfiguracji odrzucona 503, koperta nie powstała");
+
+    // Webhooks without keys/secrets: explicit 503, nothing processed.
+    let hook = await fetch(`${BASE}/api/webhooks/autosignly`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ eventType: "DOCUMENT_SIGNED", documentId: "x" }),
+    });
+    assert.equal(hook.status, 503, "autosignly webhook without key");
+    hook = await fetch(`${BASE}/api/webhooks/justsend`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ deliveryStatus: "MESSAGE_DELIVERED", uuid: "x" }),
+    });
+    assert.equal(hook.status, 503, "justsend postback without secret");
+    ok("SIGN/SMS: webhook AutoSignly bez klucza i postback JustSend bez sekretu zwracają 503");
+
+    // SMS consent lifecycle: encrypted phone, mask only, revoke works.
+    r = await alice.request("/api/sign-sms", {
+      method: "POST",
+      json: { organizationId: legalOrgId, action: "sms-consent", phone: "+48 600 100 200" },
+    });
+    expectStatus(r, 200, "sms consent grant");
+    assert.equal(r.data.consented, true);
+    assert.equal(r.data.phoneMasked, "+48 *** *** 200");
+    assert.ok(!JSON.stringify(r.data).includes("600100200"), "phone never in API");
+    r = await alice.request("/api/sign-sms", {
+      method: "POST",
+      json: { organizationId: legalOrgId, action: "sms-revoke" },
+    });
+    expectStatus(r, 200, "sms consent revoke");
+    assert.equal(r.data.consented, false);
+    ok("SMS: zgoda zapisana z maską numeru (telefon szyfrowany), cofnięcie działa");
+  } else {
+    const { createHmac } = await import("node:crypto");
+    const webhookKey = process.env.SALDO_E2E_AUTOSIGNLY_WEBHOOK_KEY;
+    const justsendSecret = process.env.SALDO_E2E_JUSTSEND_WEBHOOK_SECRET;
+    assert.ok(webhookKey, "SALDO_E2E_AUTOSIGNLY_WEBHOOK_KEY required in fixture mode");
+    assert.ok(justsendSecret, "SALDO_E2E_JUSTSEND_WEBHOOK_SECRET required in fixture mode");
+    assert.equal(r.data.fixture, true);
+    assert.equal(r.data.autosignly.configured, true);
+    assert.equal(r.data.justsend.configured, true);
+    ok("SIGN/SMS fixture: status skonfigurowany, tryb fixture jawnie oznaczony");
+
+    const signPdfForm = new FormData();
+    signPdfForm.set("organizationId", legalOrgId);
+    signPdfForm.set(
+      "file",
+      new Blob(
+        [`%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n% sign fixture e2e ${runId}\n`],
+        { type: "application/pdf" },
+      ),
+      "umowa-do-podpisu-fixture.pdf",
+    );
+    r = await alice.request("/api/documents", { method: "POST", form: signPdfForm });
+    expectStatus(r, 201, "upload contract PDF (fixture)");
+    const signPdfId = r.data.document.id;
+    r = await alice.request("/api/contracts", {
+      method: "POST",
+      json: {
+        organizationId: legalOrgId, action: "create", type: "b2b",
+        title: `Umowa do podpisu fixture E2E ${runId}`,
+        partyAName: "E2E Legal Identity Sp. z o.o.",
+        partyBName: "Kontrahent Testowy",
+        body: "§ 1. Przedmiot umowy.\nStrony zawierają umowę o współpracy.",
+        documentId: signPdfId,
+      },
+    });
+    expectStatus(r, 201, "contract with PDF created (fixture)");
+    const signContractId = r.data.contract.id;
+    r = await alice.request("/api/contracts", {
+      method: "POST",
+      json: { organizationId: legalOrgId, action: "transition", contractId: signContractId, to: "accepted" },
+    });
+    expectStatus(r, 200, "contract accepted before signing");
+
+    const idempotencyKey = `e2e-sign-${runId}`;
+    r = await alice.request("/api/sign-sms", {
+      method: "POST",
+      json: {
+        organizationId: legalOrgId, action: "send-signing",
+        contractId: signContractId, level: "SES_SMS", idempotencyKey,
+        signers: [{
+          name: "Jan Testowy", email: "jan.testowy@example.invalid",
+          phone: "600100200",
+        }],
+      },
+    });
+    expectStatus(r, 201, "send signing fixture");
+    assert.equal(r.data.fixture, true);
+    assert.equal(r.data.envelope.level, "SES_SMS");
+    // SES_SMS netto: 70 gr + SMS weryfikacyjny od 18 gr, 1 sygnatariusz.
+    assert.equal(r.data.envelope.costMinor, 88);
+    assert.ok(r.data.envelope.providerDocumentId);
+    assert.ok(!JSON.stringify(r.data).includes("600100200"), "signer phone masked in API");
+    const envelopeId = r.data.envelope.id;
+    const providerDocumentId = r.data.envelope.providerDocumentId;
+    ok("SIGN fixture: koperta SES_SMS wysłana, koszt netto 88 gr, telefon sygnatariusza maskowany");
+
+    r = await alice.request("/api/sign-sms", {
+      method: "POST",
+      json: {
+        organizationId: legalOrgId, action: "send-signing",
+        contractId: signContractId, level: "SES_SMS", idempotencyKey,
+        signers: [{
+          name: "Jan Testowy", email: "jan.testowy@example.invalid",
+          phone: "600100200",
+        }],
+      },
+    });
+    expectStatus(r, 200, "send signing duplicate");
+    assert.equal(r.data.duplicate, true);
+    assert.equal(r.data.envelope.id, envelopeId);
+    ok("SIGN fixture: ponowna wysyłka z tym samym kluczem idempotencji zwraca tę samą kopertę");
+
+    r = await alice.request("/api/sign-sms", {
+      method: "POST",
+      json: { organizationId: legalOrgId, action: "cancel-request", envelopeId },
+    });
+    expectStatus(r, 200, "cancel request");
+    assert.equal(r.data.status, "manual_panel_required");
+    assert.match(r.data.instructionPl, /panelu AutoSignly/);
+    r = await alice.request("/api/sign-sms", {
+      method: "POST",
+      json: { organizationId: legalOrgId, action: "remind", envelopeId },
+    });
+    expectStatus(r, 200, "remind request");
+    assert.equal(r.data.status, "manual_panel_required");
+    assert.equal(r.data.localNotification, "owner");
+    ok("SIGN: anulowanie/przypomnienie uczciwie manual_panel_required (brak endpointów API v1)");
+
+    const sendWebhook = async (payload, key = webhookKey) => {
+      const raw = JSON.stringify(payload);
+      const ts = Math.floor(Date.now() / 1000);
+      const signature = createHmac("sha256", key).update(`${ts}.${raw}`).digest("hex");
+      const response = await fetch(`${BASE}/api/webhooks/autosignly`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-autosignly-timestamp": String(ts),
+          "x-autosignly-signature": `v1=${signature}`,
+        },
+        body: raw,
+      });
+      return { status: response.status, data: await response.json().catch(() => null) };
+    };
+
+    let hook = await sendWebhook(
+      { eventId: `e2e-bad-${runId}`, eventType: "DOCUMENT_SIGNED", documentId: providerDocumentId },
+      "zly-klucz",
+    );
+    assert.equal(hook.status, 401, "bad webhook signature rejected");
+    hook = await sendWebhook({
+      eventId: `e2e-signed-${runId}`, eventType: "DOCUMENT_SIGNED",
+      documentId: providerDocumentId, email: "jan.testowy@example.invalid",
+    });
+    assert.equal(hook.status, 200, "document signed webhook");
+    assert.equal(hook.data.envelopeStatus, "in_progress");
+    ok("SIGN fixture: zły podpis webhooka 401, DOCUMENT_SIGNED -> koperta in_progress");
+
+    const donePayload = {
+      eventId: `e2e-done-${runId}`,
+      eventType: "DOCUMENT_ALL_SIGNATURES_DONE",
+      documentId: providerDocumentId,
+    };
+    hook = await sendWebhook(donePayload);
+    assert.equal(hook.status, 200, "all signatures done webhook");
+    assert.equal(hook.data.contractSigned, true);
+    assert.match(hook.data.evidenceId, /^EV-\d{4}-/);
+    r = await alice.request(`/api/contracts?organizationId=${legalOrgId}`);
+    expectStatus(r, 200, "contracts after signing webhook");
+    const signedContract = r.data.contracts.find((c) => c.id === signContractId);
+    assert.equal(signedContract.status, "signed");
+    assert.ok(signedContract.signedAt);
+    assert.equal(signedContract.signatureMethod, "autosignly");
+    r = await alice.request(`/api/sign-sms?organizationId=${legalOrgId}`);
+    const signedEnvelope = r.data.envelopes.find((e) => e.id === envelopeId);
+    assert.equal(signedEnvelope.status, "signed");
+    assert.ok(signedEnvelope.evidenceId);
+    ok("SIGN fixture: DOCUMENT_ALL_SIGNATURES_DONE -> podpisany PDF z Evidence ID -> umowa signed (autosignly)");
+
+    hook = await sendWebhook(donePayload);
+    assert.equal(hook.status, 200, "duplicate webhook");
+    assert.equal(hook.data.duplicate, true);
+    ok("SIGN fixture: duplikat webhooka idempotentny po event_id");
+
+    // SMS: no consent -> skipped; consent -> fixture send -> postback.
+    r = await alice.request("/api/command", {
+      method: "POST",
+      json: {
+        organizationId: legalOrgId, action: "notification-preferences",
+        sms: true, minPriority: "low", quietFromHour: 0, quietToHour: 0,
+        cooldownMinutes: 0,
+      },
+    });
+    expectStatus(r, 200, "sms notification preferences");
+    r = await alice.request("/api/command", {
+      method: "POST",
+      json: {
+        organizationId: legalOrgId, action: "propose", kind: "case",
+        text: `Sprawdź termin umowy do podpisu ${runId}`,
+      },
+    });
+    expectStatus(r, 201, "command proposal for approval signal");
+    r = await alice.request("/api/command", {
+      method: "POST",
+      json: { organizationId: legalOrgId, action: "refresh-notifications" },
+    });
+    expectStatus(r, 200, "refresh notifications without sms consent");
+    const skippedSms = r.data.notifications
+      .flatMap((n) => n.channels)
+      .find((c) => c.channel === "sms");
+    assert.ok(skippedSms, "sms channel recorded");
+    assert.equal(skippedSms.status, "skipped_no_consent");
+    r = await alice.request(`/api/sign-sms?organizationId=${legalOrgId}`);
+    assert.equal(r.data.smsMessages.length, 0, "no SMS recorded as sent without consent");
+    ok("SMS fixture: bez zgody kanał skipped_no_consent, nic nie wysłano");
+
+    r = await alice.request("/api/sign-sms", {
+      method: "POST",
+      json: { organizationId: legalOrgId, action: "sms-consent", phone: "600100200" },
+    });
+    expectStatus(r, 200, "sms consent grant (fixture)");
+    assert.equal(r.data.phoneMasked, "+48 *** *** 200");
+    r = await alice.request("/api/command", {
+      method: "POST",
+      json: { organizationId: legalOrgId, action: "refresh-notifications" },
+    });
+    expectStatus(r, 200, "refresh notifications with sms consent");
+    r = await alice.request(`/api/sign-sms?organizationId=${legalOrgId}`);
+    expectStatus(r, 200, "sign-sms after sms send");
+    assert.ok(r.data.smsMessages.length >= 1);
+    const smsMessage = r.data.smsMessages.find((m) => m.status === "sent");
+    assert.ok(smsMessage, "sent sms message recorded");
+    assert.ok(smsMessage.providerMessageId, "fixture provider message id");
+    assert.equal(smsMessage.msisdnMasked, "+48 *** *** 200");
+    assert.ok(smsMessage.costMinor > 0, "sms net cost recorded");
+    ok("SMS fixture: zgoda -> wysyłka powiadomienia z provider id i kosztem netto");
+
+    const postback = async (secret) => {
+      const response = await fetch(`${BASE}/api/webhooks/justsend`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-saldo-webhook-secret": secret,
+        },
+        body: JSON.stringify({
+          type: "delivery_status",
+          uuid: smsMessage.providerMessageId,
+          deliveryStatus: "MESSAGE_DELIVERED",
+          msisdn: "48600100200",
+        }),
+      });
+      return { status: response.status, data: await response.json().catch(() => null) };
+    };
+    let back = await postback("zly-sekret");
+    assert.equal(back.status, 401, "bad justsend secret rejected");
+    back = await postback(justsendSecret);
+    assert.equal(back.status, 200, "justsend delivered postback");
+    assert.equal(back.data.status, "delivered");
+    back = await postback(justsendSecret);
+    assert.equal(back.status, 200, "justsend duplicate postback");
+    assert.equal(back.data.duplicate, true);
+    r = await alice.request(`/api/sign-sms?organizationId=${legalOrgId}`);
+    assert.equal(
+      r.data.smsMessages.find((m) => m.id === smsMessage.id).status,
+      "delivered",
+    );
+    ok("SMS fixture: postback delivered (zły sekret 401, duplikat idempotentny)");
+
+    r = await alice.request("/api/sign-sms", {
+      method: "POST",
+      json: { organizationId: legalOrgId, action: "sms-revoke" },
+    });
+    expectStatus(r, 200, "sms consent revoke (fixture)");
+    assert.equal(r.data.consented, false);
+  }
+
+  r = await bob.request(`/api/sign-sms?organizationId=${legalOrgId}`);
+  expectStatus(r, 404, "sign-sms tenant boundary");
+  ok("granica tenanta SIGN/SMS: obcy użytkownik dostaje 404");
 
   r = await alice.request(`/api/cases?organizationId=${orgId}&caseId=${caseId}`);
   expectStatus(r, 404, "case tenant boundary");

@@ -150,8 +150,9 @@ test("lifecycle transitions and sign provider stay honest", () => {
   assert.equal(canTransition("accepted", "signed"), true);
   assert.equal(canTransition("archived", "active"), false);
   const sign = signProviderStatus();
-  assert.equal(sign.status, "DOCUMENTED_NOT_IMPLEMENTED");
+  assert.equal(sign.status, "IMPLEMENTED_BUT_UNVERIFIED");
   assert.equal(sign.configured, false);
+  assert.equal(signProviderStatus(true).configured, true);
 });
 
 test("LEGAL agent findings surface contract risks and notice deadlines", () => {

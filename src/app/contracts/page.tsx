@@ -26,6 +26,16 @@ interface Obligation {
   amountMinor: number | null; currency: string; dueDate: string | null;
   recurrence: string | null;
 }
+interface SignEnvelope {
+  id: string; contractId: string; providerDocumentId: string | null;
+  level: string; status: string; costMinor: number; currency: string;
+  evidenceId: string | null; error: string | null;
+  signers: { name: string; email: string; phoneMasked: string | null }[];
+}
+interface SignSmsData {
+  autosignly: { configured: boolean; missing: string[]; notePl: string };
+  envelopes: SignEnvelope[];
+}
 interface ContractsData {
   disclaimer: string;
   signProvider: { provider: string; status: string; note: string };
@@ -68,11 +78,18 @@ export default function ContractsPage() {
   });
   const [amendNote, setAmendNote] = useState("");
   const [amendBody, setAmendBody] = useState("");
+  const [signData, setSignData] = useState<SignSmsData | null>(null);
+  const [signForm, setSignForm] = useState({
+    level: "SES", signers: "", pdfDocumentId: "",
+  });
 
   const load = useCallback(async (orgId: string) => {
     setData(await fetchJson<ContractsData>(
       `/api/contracts?organizationId=${encodeURIComponent(orgId)}`,
     ));
+    setSignData(await fetchJson<SignSmsData>(
+      `/api/sign-sms?organizationId=${encodeURIComponent(orgId)}`,
+    ).catch(() => null));
   }, []);
 
   useEffect(() => {
@@ -108,7 +125,28 @@ export default function ContractsPage() {
     } finally { setBusy(false); }
   }
 
+  async function actSign(body: Record<string, unknown>, done: string) {
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      const result = await fetchJson<{
+        envelope?: SignEnvelope;
+        instructionPl?: string;
+      }>("/api/sign-sms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, ...body }),
+      });
+      setNotice(result.instructionPl ? `${done} ${result.instructionPl}` : done);
+      await load(organizationId);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : ph("Żądanie nie powiodło się."));
+    } finally { setBusy(false); }
+  }
+
   const selected = data?.contracts.find((c) => c.id === selectedId) ?? data?.contracts[0];
+  const selectedEnvelopes = selected
+    ? (signData?.envelopes.filter((e) => e.contractId === selected.id) ?? [])
+    : [];
   const selectedRisks = selected
     ? (data?.risks.filter((r) => r.contractId === selected.id) ?? [])
     : [];
@@ -123,13 +161,14 @@ export default function ContractsPage() {
           <a href="/legal">{ph("Prawo i zmiany prawne")}</a>
           <a href="/identity">{ph("Tożsamość i reprezentacja")}</a>
           <a href="/cases">{ph("Sprawy")}</a>
+          <a href="/settings/integrations">{ph("Integracje: podpis i SMS")}</a>
         </nav>
       </header>
 
       <section className="panel">
         <h1>{ph("CONTRACT INTELLIGENCE — umowy")}</h1>
         <p>
-          {ph("Rejestr umów z cyklem życia, generator z szablonów szkicowych i analiza ryzyk z cytatem oraz paragrafem z dokumentu. Szablony wymagają weryfikacji prawnika; podpis tylko z dowodem, adapter AutoSignly powstaje w Etapie D.")}
+          {ph("Rejestr umów z cyklem życia, generator z szablonów szkicowych i analiza ryzyk z cytatem oraz paragrafem z dokumentu. Szablony wymagają weryfikacji prawnika; podpis AutoSignly albo ręcznie, zawsze z dowodem Evidence ID.")}
         </p>
         <label>
           {ph("Organizacja")}
@@ -324,6 +363,102 @@ export default function ContractsPage() {
               {ph("Drukuj umowę")}
             </button>
           </div>
+          <h3>{ph("Wyślij do podpisu (AutoSignly)")}</h3>
+          {signData && !signData.autosignly.configured ? (
+            <p>{signData.autosignly.notePl}</p>
+          ) : null}
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const signers = signForm.signers
+                .split("\n")
+                .map((line) => line.trim())
+                .filter(Boolean)
+                .map((line) => {
+                  const [name, email, phone] = line.split(";").map((p) => p.trim());
+                  return { name, email, phone: phone || null };
+                });
+              void actSign({
+                action: "send-signing",
+                contractId: selected.id,
+                level: signForm.level,
+                signers,
+                pdfDocumentId: signForm.pdfDocumentId || null,
+              }, ph("Wysłano kopertę do podpisu."));
+            }}
+          >
+            <label>
+              {ph("Poziom podpisu")}
+              <select
+                value={signForm.level}
+                onChange={(e) => setSignForm({ ...signForm, level: e.target.value })}
+              >
+                <option value="SES">{ph("SES (prosty podpis elektroniczny)")}</option>
+                <option value="SES_SMS">{ph("SES z weryfikacją tożsamości SMS (nie eIDAS AES)")}</option>
+                <option value="QES">{ph("QES (kwalifikowany podpis elektroniczny)")}</option>
+              </select>
+            </label>
+            <label>
+              {ph("Sygnatariusze (jeden w wierszu: Imię Nazwisko; e-mail; telefon opcjonalnie)")}
+              <textarea
+                required
+                value={signForm.signers}
+                onChange={(e) => setSignForm({ ...signForm, signers: e.target.value })}
+              />
+            </label>
+            <label>
+              {ph("ID dokumentu PDF umowy (opcjonalnie, gdy umowa nie ma dokumentu)")}
+              <input
+                value={signForm.pdfDocumentId}
+                onChange={(e) => setSignForm({ ...signForm, pdfDocumentId: e.target.value })}
+              />
+            </label>
+            <button type="submit" disabled={busy}>
+              {ph("Wyślij kopertę do podpisu")}
+            </button>
+          </form>
+          <h3>{ph("Koperty tej umowy")}</h3>
+          {selectedEnvelopes.length === 0 ? (
+            <p>{ph("Brak kopert. Wyślij umowę do podpisu z rejestru umów.")}</p>
+          ) : (
+            <ul>
+              {selectedEnvelopes.map((envelope) => (
+                <li key={envelope.id}>
+                  {envelope.level} · {envelope.status}
+                  {envelope.providerDocumentId
+                    ? ` · ${envelope.providerDocumentId}` : ""}
+                  {` · ${money(envelope.costMinor, envelope.currency)}`}
+                  {envelope.evidenceId ? ` · ${envelope.evidenceId}` : ""}
+                  {envelope.error ? ` · ${envelope.error}` : ""}
+                  <br />
+                  {envelope.signers
+                    .map((s) => `${s.name} <${s.email}>${s.phoneMasked ? ` ${s.phoneMasked}` : ""}`)
+                    .join("; ")}
+                  <br />
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void actSign(
+                      { action: "cancel-request", envelopeId: envelope.id },
+                      ph("Anulowanie w panelu dostawcy"),
+                    )}
+                  >
+                    {ph("Anulowanie w panelu dostawcy")}
+                  </button>{" "}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void actSign(
+                      { action: "remind", envelopeId: envelope.id },
+                      ph("Przypomnienie w panelu dostawcy"),
+                    )}
+                  >
+                    {ph("Przypomnienie w panelu dostawcy")}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <h3>{ph("Analiza ryzyk")}</h3>
           {selectedRisks.length === 0 ? (
             <p>{ph("Nie wykryto ryzyk w treści umowy.")}</p>

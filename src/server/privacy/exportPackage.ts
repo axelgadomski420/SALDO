@@ -1039,6 +1039,35 @@ const ORG_AREAS: readonly {
            order by due_date`,
   },
   {
+    file: "data/sign-envelopes.json",
+    sql: `select id, contract_id, case_id, provider, provider_document_id,
+                 level, status,
+                 (select coalesce(jsonb_agg(s - 'phone'), '[]'::jsonb)
+                    from jsonb_array_elements(signers) s) as signers,
+                 cost_minor, currency,
+                 signed_document_id, evidence_id, error,
+                 created_at, updated_at
+            from sign_envelopes where organization_id = $1
+           order by created_at`,
+  },
+  {
+    // SMS history with masked numbers only; consent phone stays
+    // encrypted in the database and never enters the export.
+    file: "data/sms-messages.json",
+    sql: `select id, user_id, notification_id, msisdn_masked, content,
+                 variant, segments, cost_minor, status,
+                 provider_message_id, error, created_at, updated_at
+            from sms_messages where organization_id = $1
+           order by created_at`,
+  },
+  {
+    file: "data/sms-consents.json",
+    sql: `select id, user_id, phone_masked, consented_at, revoked_at,
+                 created_at, updated_at
+            from sms_consents where organization_id = $1
+           order by created_at`,
+  },
+  {
     file: "data/legal-acts.json",
     sql: `select id, eli, display_address, title, act_type, status_text,
                  stage, source, source_name, source_url,
