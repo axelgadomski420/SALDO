@@ -143,7 +143,7 @@ export async function getPersonalTax(pool: Pool, organizationId: string) {
   );
   const documents = await pool.query(
     `select id, evidence_id, original_filename from documents
-      where organization_id = $1 order by created_at desc limit 50`,
+      where organization_id = $1 order by received_at desc limit 50`,
     [organizationId],
   );
   return { returns: rows, documents: documents.rows };

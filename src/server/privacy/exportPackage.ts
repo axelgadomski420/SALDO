@@ -909,6 +909,37 @@ const ORG_AREAS: readonly {
            order by created_at`,
   },
   {
+    file: "data/zus-profile.json",
+    sql: `select sex, birth_date::text as birth_date, account_capital_minor,
+                 initial_capital_minor, subaccount_minor,
+                 capital_as_of::text as capital_as_of, capital_source
+            from zus_profiles where organization_id = $1`,
+  },
+  {
+    file: "data/zus-periods.json",
+    sql: `select id, kind, start_date::text as start_date,
+                 end_date::text as end_date, payer_name, source, note
+            from zus_periods where organization_id = $1 order by start_date`,
+  },
+  {
+    file: "data/zus-contributions.json",
+    sql: `select id, year, base_minor, pension_contribution_minor,
+                 estimated, source
+            from zus_contributions where organization_id = $1 order by year`,
+  },
+  {
+    file: "data/zus-estimates.json",
+    sql: `select id, input, result, created_at
+            from zus_estimates where organization_id = $1 order by created_at`,
+  },
+  {
+    file: "data/zus-decisions.json",
+    sql: `select id, kind, reference, decision_date::text as decision_date,
+                 delivery_date::text as delivery_date, delivery_confirmed,
+                 appeal_deadline::text as appeal_deadline, analysis, case_id
+            from zus_decisions where organization_id = $1 order by created_at`,
+  },
+  {
     file: "data/legal-holds.json",
     sql: `select id, category, legal_basis, retain_until, status, notes,
                  created_at, released_at

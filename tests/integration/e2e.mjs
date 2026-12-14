@@ -6715,6 +6715,111 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   expectStatus(r, 404, "personal tax tenant boundary");
   ok("granica tenanta PIT osoby prywatnej: inna organizacja dostaje 404");
 
+  // C3 ZUS obywatela: okresy i składki, szacunek emerytury, wniosek EMP
+  // jako sprawa, decyzja z terminem odwołania i alertem.
+  r = await pitUser.request("/api/personal-zus", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "profile", sex: "female",
+      birthDate: "1981-05-10", accountCapitalMinor: 30000000,
+      initialCapitalMinor: 5000000, subaccountMinor: 2000000,
+      capitalAsOf: "2026-06-01", capitalSource: "informacja ZUS eZUS",
+    },
+  });
+  expectStatus(r, 200, "zus profile");
+  r = await pitUser.request("/api/personal-zus", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "period-add", kind: "employment",
+      startDate: "2001-01-01", endDate: "2020-12-31", payerName: "Firma B",
+    },
+  });
+  expectStatus(r, 201, "zus period");
+  r = await pitUser.request("/api/personal-zus", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "period-add", kind: "childcare",
+      startDate: "2021-01-01", endDate: "2023-12-31",
+    },
+  });
+  expectStatus(r, 201, "zus childcare period");
+  r = await pitUser.request("/api/personal-zus", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "import-pit11" },
+  });
+  expectStatus(r, 422, "pit11 import without consent rejected");
+  r = await pitUser.request("/api/personal-zus", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "import-pit11", consent: true },
+  });
+  expectStatus(r, 201, "pit11 import with consent");
+  assert.ok(r.data.years.includes(2025));
+  r = await pitUser.request(`/api/personal-zus?organizationId=${pitOrgId}`);
+  expectStatus(r, 200, "zus overview");
+  assert.ok(r.data.history.totalTenureYears > 20);
+  assert.ok(r.data.contributions.some((c) => c.estimated));
+  ok("historia ubezpieczenia: okresy, staż, import PIT-11 tylko za zgodą, składki jako szacunek");
+
+  r = await pitUser.request("/api/personal-zus", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "estimate", sex: "female",
+      currentAgeYears: 45, accountCapitalMinor: 30000000,
+      initialCapitalMinor: 5000000, subaccountMinor: 2000000,
+      futureMonthlyGrossMinor: 800000, valorizationBps: 10400,
+      tenureYearsNow: 23,
+    },
+  });
+  expectStatus(r, 201, "pension estimate");
+  assert.equal(r.data.primary.estimate, true);
+  assert.equal(r.data.comparison[0].retireAgeYears, 60);
+  assert.ok(r.data.comparison[3].grossMinor > r.data.comparison[0].grossMinor);
+  assert.ok(r.data.primary.assumptions.some((a) => a.includes("nie obietnica")));
+  ok("szacunek emerytury: porównanie wieku przejścia z założeniami, nie obietnica");
+
+  r = await pitUser.request("/api/personal-zus", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "letter", kind: "pension_emp",
+      personName: "E2E PIT Osoba",
+      justification: "Osiągam wiek emerytalny i wnoszę o emeryturę.",
+    },
+  });
+  expectStatus(r, 201, "EMP letter");
+  assert.ok(r.data.case.id);
+  assert.equal(r.data.letter.form, "EMP");
+  assert.match(r.data.letter.officialPath, /nie udaje potwierdzenia/);
+  ok("wniosek EMP jako sprawa ZUS ze szkicem pisma i oficjalną ścieżką");
+
+  r = await pitUser.request("/api/personal-zus", {
+    method: "POST",
+    json: {
+      organizationId: pitOrgId, action: "decision",
+      text: "DECYZJA z dnia 2026-11-02, znak: ZUS-123/2026. Odmawiam przyznania emerytury. Od decyzji przysługuje odwołanie do sądu okręgowego — sądu pracy i ubezpieczeń społecznych.",
+      deliveryDate: "2026-11-14", deliveryConfirmed: true,
+    },
+  });
+  expectStatus(r, 201, "zus decision");
+  assert.equal(r.data.analysis.kind, "refusal");
+  assert.equal(r.data.decision.appeal_deadline, "2026-12-14");
+  assert.equal(r.data.deadline.kind, "statutory");
+  const zusCaseId = r.data.case.id;
+  r = await pitUser.request("/api/cases", {
+    method: "POST",
+    json: { organizationId: pitOrgId, action: "alerts-run" },
+  });
+  expectStatus(r, 200, "case alerts run");
+  r = await pitUser.request(`/api/cases?organizationId=${pitOrgId}&caseId=${zusCaseId}`);
+  expectStatus(r, 200, "zus decision case detail");
+  assert.ok(r.data.deadlines.some(
+    (d) => d.kind === "statutory" && String(d.due_date).startsWith("2026-12-14"),
+  ));
+  ok("decyzja ZUS: analiza, termin odwołania ustawowy 2026-12-14 i alerty spraw");
+
+  r = await alice.request(`/api/personal-zus?organizationId=${pitOrgId}`);
+  expectStatus(r, 404, "personal zus tenant boundary");
+  ok("granica tenanta ZUS obywatela: inna organizacja dostaje 404");
+
   r = await alice.request("/api/organizations", {
     method: "POST",
     json: {

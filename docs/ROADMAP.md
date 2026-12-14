@@ -376,7 +376,12 @@ w docs/I18N_CURRENCIES.md).
 - [x] C2 PIT osoby prywatnej (migracja 0026, `docs/PERSONAL_PIT.md`):
       PIT-37/36/38/39, PIT-11 wielu płatników, ulgi, małżonkowie,
       korekty, pisma do urzędu jako sprawy, kreator `/personal/tax`
-- [ ] C3 ZUS obywatela, C4 szablony spraw
+- [x] C3 ZUS obywatela (migracja 0027, `docs/PERSONAL_ZUS.md`):
+      historia ubezpieczenia z lukami i brakami dokumentów, import
+      PIT-11 za zgodą, kalkulator emerytury z dzielnikiem GUS 2026,
+      świadczenia i zasiłki, wnioski EMP/ERN/ZAS-53/ZAM/Z-15,
+      decyzje z terminem odwołania, ekran `/personal/zus`
+- [ ] C4 szablony spraw
       administracja/konsument/rodzina/mieszkanie, C5 dashboard obywatela
 - [ ] e-Doręczenia i Poczta Polska po umowach, IDENTITY, LEGAL
       INTELLIGENCE, CONTRACT+SIGN (AutoSignly), autonomia spraw
