@@ -45,6 +45,14 @@ interface Overview {
   costs: { aiMonth: string; smsMonthMinor: number; signMonthMinor: number };
   announcements: { id: string; title: string; body: string; level: string; active: boolean; startsAt: string; endsAt: string | null; createdAt: string }[];
   killSwitch: { globalDisabled: boolean };
+  productionReadiness: {
+    production: boolean;
+    ok: boolean;
+    missing: string[];
+    invalid: string[];
+    forbiddenSet: string[];
+    warnings: string[];
+  };
   audit: { id: string; adminEmail: string; action: string; targetType: string | null; targetId: string | null; reason: string | null; createdAt: string }[];
 }
 
@@ -167,6 +175,32 @@ export default function AdminPage() {
             <p className="status-empty">
               {ph("Podgląd wsparcia obejmuje wyłącznie metadane (bez danych finansowych klientów).")}
             </p>
+          </section>
+
+          <section className="panel" aria-labelledby="admin-readiness-heading">
+            <h2 id="admin-readiness-heading">{ph("Gotowość produkcyjna konfiguracji")}</h2>
+            {data.productionReadiness.production ? (
+              data.productionReadiness.ok ? (
+                <p role="status">{ph("Konfiguracja produkcyjna kompletna: wymagane sekrety obecne i odrębne, brak trybów testowych.")}</p>
+              ) : (
+                <>
+                  {data.productionReadiness.missing.length > 0 ? (
+                    <p role="alert">{ph("Brakuje wymaganych zmiennych")}: {data.productionReadiness.missing.join(", ")}</p>
+                  ) : null}
+                  {data.productionReadiness.invalid.length > 0 ? (
+                    <p role="alert">{ph("Nieprawidłowe zmienne")}: {data.productionReadiness.invalid.join("; ")}</p>
+                  ) : null}
+                  {data.productionReadiness.forbiddenSet.length > 0 ? (
+                    <p role="alert">{ph("Tryby testowe ustawione na produkcji")}: {data.productionReadiness.forbiddenSet.join(", ")}</p>
+                  ) : null}
+                </>
+              )
+            ) : (
+              <p>{ph("Środowisko nieprodukcyjne (SALDO_ENV nie jest production) — walidacja produkcyjna nieaktywna.")}</p>
+            )}
+            {data.productionReadiness.warnings.map((warning) => (
+              <p key={warning} className="status-empty">{warning}</p>
+            ))}
           </section>
 
           <section className="admin-grid" aria-label={ph("Wskaźniki platformy")}>

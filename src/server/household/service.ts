@@ -11,6 +11,7 @@ import {
   normalizeHouseholdKey,
   rollDueDate,
   subscriptionAlerts,
+  subscriptionSavings,
   subscriptionYearlyCostMinor,
   summarizeBudget,
   type HouseholdCategory,
@@ -262,6 +263,7 @@ export async function getHousehold(
   const goalRecords = (goals.rows as Row[]).map(mapGoal);
   const debtRecords = (debts.rows as Row[]).map(mapDebt);
   const alerts = subscriptionAlerts(subscriptionRecords, asOf);
+  const savings = subscriptionSavings(subscriptionRecords);
   const subscriptionsYearlyMinor = subscriptionRecords
     .filter((sub) => sub.status === "active")
     .reduce((sum, sub) => sum + sub.yearlyCostMinor, 0);
@@ -371,6 +373,7 @@ export async function getHousehold(
     emergencyMonths,
     goals: goalProgressList.map((goal) => goal.progress),
     subscriptionsYearlyMinor,
+    subscriptionSavings: savings,
   });
 
   return {
@@ -386,6 +389,7 @@ export async function getHousehold(
     subscriptions: subscriptionRecords,
     subscriptionsYearlyMinor,
     subscriptionAlerts: alerts,
+    subscriptionSavings: savings,
     goals: goalProgressList,
     emergencyFund: {
       fundMinor: emergencyFundMinor,

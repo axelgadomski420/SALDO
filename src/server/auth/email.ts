@@ -27,7 +27,7 @@ export function emailTestCaptureFile(
 ): string | null {
   const file = env.SALDO_EMAIL_TEST_CAPTURE_FILE?.trim();
   if (!file) return null;
-  if (env.NODE_ENV === "production") return null;
+  if (env.NODE_ENV === "production" || env.SALDO_ENV === "production") return null;
   return file;
 }
 

@@ -23,6 +23,7 @@ import {
 } from "@/domain/legal-intelligence";
 import { isValidNip, normalizeNip, type OrganizationKind } from "@/domain/organizations";
 import { appendAudit } from "@/server/audit";
+import { fixturesAllowed } from "@/server/productionGuard";
 import { encryptSecret, secretBoxKey } from "@/server/secretBox";
 import { organizationContext } from "@/server/tax/service";
 
@@ -63,8 +64,7 @@ async function fixturePayload(): Promise<FixtureFile | null> {
   // local e2e, so the gate is SALDO_ALLOW_FIXTURES=1 plus never when
   // SALDO_ENV=production.
   const path = process.env.SALDO_LEGAL_FIXTURE_FILE?.trim();
-  if (!path || process.env.SALDO_ALLOW_FIXTURES !== "1") return null;
-  if (process.env.SALDO_ENV === "production") return null;
+  if (!path || !fixturesAllowed()) return null;
   try {
     return JSON.parse(await readFile(path, "utf8")) as FixtureFile;
   } catch {

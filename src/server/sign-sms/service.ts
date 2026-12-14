@@ -18,6 +18,7 @@ import {
   type SmsVariant,
 } from "@/domain/sign-sms";
 import { appendAudit } from "@/server/audit";
+import { fixturesAllowed } from "@/server/productionGuard";
 import { getDocumentStorage } from "@/server/documents/storage";
 import { storeDocumentBytes } from "@/server/documents/ingest";
 import { AutosignlyClient } from "@/server/integrations/autosignly";
@@ -81,8 +82,7 @@ interface SignSmsFixture {
 
 async function fixturePayload(): Promise<SignSmsFixture | null> {
   const path = process.env.SALDO_SIGN_SMS_FIXTURE_FILE?.trim();
-  if (!path || process.env.SALDO_ALLOW_FIXTURES !== "1") return null;
-  if (process.env.SALDO_ENV === "production") return null;
+  if (!path || !fixturesAllowed()) return null;
   try {
     return JSON.parse(await readFile(path, "utf8")) as SignSmsFixture;
   } catch {

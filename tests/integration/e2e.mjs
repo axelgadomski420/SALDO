@@ -7956,6 +7956,15 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   assert.equal(r.data.subscription.previousAmountMinor, 4999);
   r = await alice.request("/api/household", {
     method: "POST",
+    json: { organizationId: personalOrgId, action: "subscription",
+      name: `Streaming E2E ${runId}`, amountMinor: 5999, period: "monthly",
+      nextRenewalDate: renewalSoon },
+  });
+  expectStatus(r, 201, "household duplicate subscription for savings finder");
+  ok("HOUSEHOLD: druga subskrypcja o tej samej nazwie do wykrywania oszczędności");
+
+  r = await alice.request("/api/household", {
+    method: "POST",
     json: { organizationId: personalOrgId, action: "goal",
       name: `Fundusz awaryjny E2E ${runId}`, kind: "emergency",
       targetMinor: 900000, currentMinor: 300000 },
@@ -7992,6 +8001,14 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   assert.ok(
     r.data.recommendations.some((rec) => rec.code === "over-plan-food"),
     "over-plan recommendation with evidence",
+  );
+  assert.ok(
+    (r.data.subscriptionSavings ?? []).some((sv) => sv.kind === "duplicate-name"),
+    "savings finder flags the duplicate subscription",
+  );
+  assert.ok(
+    r.data.recommendations.some((rec) => rec.code.startsWith("subscription-saving-duplicate-name")),
+    "savings recommendation with evidence",
   );
   ok("HOUSEHOLD: plan vs wykonanie, alert odnowienia i podwyżki, prognoza końca miesiąca Future Engine");
 
@@ -8620,6 +8637,9 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   // Wersja instrukcji jest publikowana na stronie pomocy.
   assert.ok(helpHtml.includes("Wersja instrukcji"), "help page shows guide version");
   ok("HELP: strona pomocy pokazuje wersję instrukcji i datę aktualizacji");
+  assert.ok(helpHtml.includes("Co nowego w SALDO"), "help page shows the changelog");
+  assert.ok(helpHtml.includes("1.2"), "help page shows guide version 1.2");
+  ok("HELP: sekcja «Co nowego» z wpisem bieżącej wersji instrukcji");
 
   // Rejestr żądań RODO: złożenie żądania ograniczenia ze statusem
   // i terminem odpowiedzi 30 dni; walidacja odrzuca nieznany rodzaj.

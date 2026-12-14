@@ -526,6 +526,14 @@ w docs/I18N_CURRENCIES.md).
       z p95 i restore test (jawnie unavailable bez narzędzi PG);
       UI sekcja Etapu E na `/autonomy` PL/EN. Staging UE/CI/PITR/
       pilot nadal właścicielskie
+- [x] Audyt braków produkcyjnych, czysta produkcja i innowacje
+      (2026-12-14, `docs/PRODUCTION_GAPS_AUDIT.md`, bez migracji):
+      strażnik produkcji (bramki fixture jedną definicją, blokada
+      środowiska testowego GUS na produkcji, walidacja startowa
+      konfiguracji produkcyjnej fail-fast, kokpit gotowości
+      w panelu admina), skaner demo/test w testach, wykrywanie
+      oszczędności subskrypcji w budżecie domowym, „Co nowego”
+      w centrum pomocy (instrukcja 1.2)
 - [x] TEST-01 testy serwisów (2026-12-14, `docs/TEST_COVERAGE.md`):
       tests/services-db.test.ts — 19 testów integracyjnych wywołujących
       serwisy DB bezpośrednio na prawdziwej bazie (household, projects,

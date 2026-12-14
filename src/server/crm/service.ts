@@ -33,6 +33,7 @@ import {
 import { isValidNip, normalizeNip } from "@/domain/organizations";
 import { parseCeidg, parseKrsRepresentation } from "@/domain/legal-intelligence";
 import { appendAudit } from "@/server/audit";
+import { fixturesAllowed, isProductionEnv } from "@/server/productionGuard";
 
 /**
  * CRM / counterparties service.
@@ -83,7 +84,11 @@ export interface GusConfig {
 }
 
 export function gusConfig(env: NodeJS.ProcessEnv = process.env): GusConfig {
-  const environment = env.GUS_BIR_ENV?.trim().toLowerCase() === "test"
+  // The GUS test environment answers with a public test key and a
+  // 2014 snapshot — on production (SALDO_ENV=production) it is hard
+  // blocked, even if GUS_BIR_ENV=test is left in the environment.
+  const environment = env.GUS_BIR_ENV?.trim().toLowerCase() === "test" &&
+      !isProductionEnv(env)
     ? "test"
     : "production";
   const url = env.SALDO_GUS_BIR_URL ??
@@ -939,11 +944,11 @@ interface FixtureFile {
 async function fixturePayload(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<FixtureFile | null> {
-  // Env as a parameter (same pattern as the email test capture): a
-  // literal NODE_ENV read would be inlined as "production" by the
-  // Next build and disable the fixture under NODE_ENV=test e2e runs.
+  // Gate: productionGuard.fixturesAllowed — explicit
+  // SALDO_ALLOW_FIXTURES=1 opt-in and never on production
+  // (SALDO_ENV=production; NODE_ENV is forced by `next start`).
   const path = env.SALDO_CRM_FIXTURE_FILE?.trim();
-  if (!path || env.NODE_ENV === "production") return null;
+  if (!path || !fixturesAllowed(env)) return null;
   try {
     return JSON.parse(await readFile(path, "utf8")) as FixtureFile;
   } catch {

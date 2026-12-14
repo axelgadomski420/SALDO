@@ -297,6 +297,74 @@ export function subscriptionAlerts(
   return alerts;
 }
 
+export interface SubscriptionSaving {
+  readonly kind: "duplicate-name" | "duplicate-amount";
+  readonly name: string;
+  readonly subscriptionIds: readonly string[];
+  /** Yearly cost of the redundant copies (all but the first). */
+  readonly potentialYearlySavingMinor: number;
+  readonly detailPl: string;
+}
+
+/**
+ * Savings finder (innovation, production-gaps audit 2026-12-14):
+ * active subscriptions that look like the same service paid twice —
+ * same normalized name, or same amount and period under different
+ * names (a classic double charge after a provider rename). SALDO
+ * never cancels anything: it reports the redundant yearly cost with
+ * evidence and the user decides.
+ */
+export function subscriptionSavings(
+  subscriptions: readonly HouseholdSubscriptionInput[],
+): SubscriptionSaving[] {
+  const active = subscriptions.filter((sub) => sub.status === "active");
+  const savings: SubscriptionSaving[] = [];
+  const claimed = new Set<string>();
+  const byName = new Map<string, HouseholdSubscriptionInput[]>();
+  for (const sub of active) {
+    const key = normalizeHouseholdKey(sub.name);
+    byName.set(key, [...(byName.get(key) ?? []), sub]);
+  }
+  for (const group of byName.values()) {
+    if (group.length < 2) continue;
+    const redundant = group.slice(1);
+    const saving = redundant.reduce(
+      (sum, sub) => sum + subscriptionYearlyCostMinor(sub),
+      0,
+    );
+    for (const sub of group) claimed.add(sub.id);
+    savings.push({
+      kind: "duplicate-name",
+      name: group[0].name,
+      subscriptionIds: group.map((sub) => sub.id),
+      potentialYearlySavingMinor: saving,
+      detailPl: `Subskrypcja „${group[0].name}” występuje ${group.length} razy wśród aktywnych; nadmiarowe kopie kosztują ${(saving / 100).toFixed(2)} zł rocznie.`,
+    });
+  }
+  const byAmount = new Map<string, HouseholdSubscriptionInput[]>();
+  for (const sub of active) {
+    if (claimed.has(sub.id)) continue;
+    const key = `${sub.amountMinor}:${sub.period}`;
+    byAmount.set(key, [...(byAmount.get(key) ?? []), sub]);
+  }
+  for (const group of byAmount.values()) {
+    if (group.length < 2) continue;
+    const redundant = group.slice(1);
+    const saving = redundant.reduce(
+      (sum, sub) => sum + subscriptionYearlyCostMinor(sub),
+      0,
+    );
+    savings.push({
+      kind: "duplicate-amount",
+      name: group.map((sub) => sub.name).join(" / "),
+      subscriptionIds: group.map((sub) => sub.id),
+      potentialYearlySavingMinor: saving,
+      detailPl: `Subskrypcje ${group.map((sub) => `„${sub.name}”`).join(" i ")} mają tę samą kwotę i okres — możliwa podwójna opłata za tę samą usługę; potencjalna oszczędność ${(saving / 100).toFixed(2)} zł rocznie.`,
+    });
+  }
+  return savings;
+}
+
 export interface HouseholdGoalInput {
   readonly id: string;
   readonly name: string;
@@ -425,6 +493,7 @@ export function householdRecommendations(input: {
   emergencyMonths: number | null;
   goals: readonly GoalProgress[];
   subscriptionsYearlyMinor: number;
+  subscriptionSavings?: readonly SubscriptionSaving[];
 }): HouseholdRecommendation[] {
   const recommendations: HouseholdRecommendation[] = [];
   const { summary } = input;
@@ -481,6 +550,17 @@ export function householdRecommendations(input: {
         evidencePl: `Koszt roczny subskrypcji ${(input.subscriptionsYearlyMinor / 100).toFixed(2)} zł, czyli ok. ${share}% miesięcznego dochodu.`,
       });
     }
+  }
+  for (const saving of input.subscriptionSavings ?? []) {
+    recommendations.push({
+      code: `subscription-saving-${saving.kind}-${saving.subscriptionIds[0]}`,
+      titlePl:
+        saving.kind === "duplicate-name"
+          ? `Możliwa zduplikowana subskrypcja: ${saving.name}`
+          : "Możliwa podwójna opłata za subskrypcję",
+      detailPl: "Sprawdź u dostawcy, czy to naprawdę dwie usługi; SALDO niczego nie anuluje samodzielnie.",
+      evidencePl: saving.detailPl,
+    });
   }
   for (const alert of input.alerts) {
     if (alert.kind === "price-increase") {

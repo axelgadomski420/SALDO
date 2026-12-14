@@ -13,6 +13,7 @@ import { currentUser, type CurrentUser } from "@/server/currentUser";
 import { getPool } from "@/server/db";
 import { checkReadiness } from "@/server/health";
 import { databaseNotConfigured, jsonError } from "@/server/http";
+import { validateProductionConfig } from "@/server/productionGuard";
 
 /**
  * Panel administratora platformy (migracja 0045): kokpit operacyjny
@@ -288,6 +289,9 @@ export async function getAdminOverview(
 
   return {
     generatedAt: now.toISOString(),
+    // Production readiness cockpit (names only — validateProductionConfig
+    // never returns secret values): what still blocks a clean production.
+    productionReadiness: validateProductionConfig(process.env),
     cockpit: {
       users: usersTotal,
       organizations: organizationsTotal,

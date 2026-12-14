@@ -49,3 +49,17 @@ Wersja: 2026-12-14.
   ratami, sezonowością i luką płynności; F-04 RED TEAM w
   obliczeniach produkcyjnych z rejestrem weryfikacji i blokadą
   rozbieżności.
+
+- Audyt braków produkcyjnych 2026-12-14
+  (docs/PRODUCTION_GAPS_AUDIT.md): naprawione GAP-01 bramki
+  fixture ujednolicone w src/server/productionGuard.ts (CRM
+  kluczował tylko na NODE_ENV), GAP-02 GUS_BIR_ENV=test twardo
+  blokowane na produkcji, GAP-03 walidacja startowa env
+  produkcyjnych fail-fast (register w instrumentation, raport
+  tylko nazwy zmiennych), GAP-04 skaner demo
+  tests/production-hygiene.test.ts. Otwarte kodowe P2/P3:
+  F-03 rezerwacja budżetu AI, F-05 timeout/retry kontraktów
+  agentów, F-11C limit ulgi na dziecko, F-15 reguły 2027,
+  skan AV uploadów, RLS (plan), Redis przed skalą, CSP nonce,
+  procedura naruszenia RODO (decyzja właściciela), job retencji,
+  F-18 reaper zadań, XSD, embeddingi.

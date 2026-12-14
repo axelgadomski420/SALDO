@@ -8,6 +8,7 @@ import {
   searchHelp,
 } from "@/domain/help";
 import { GUIDE_IMAGE_DATA } from "@/guide-images/index";
+import { CHANGELOG } from "@/domain/changelog";
 import PrintButton from "./PrintButton";
 import { getPool } from "@/server/db";
 import { requestLocale } from "@/server/i18n";
@@ -54,6 +55,22 @@ export default async function HelpPage({
         {phraseFor(lang, "Wersja instrukcji: {0}, ostatnia aktualizacja: {1}.", HELP_GUIDE_VERSION, HELP_GUIDE_UPDATED_AT)}{" "}
         <PrintButton />
       </p>
+
+      <section aria-label={phraseFor(lang, "Co nowego w SALDO")} className="no-print">
+        <h2>{phraseFor(lang, "Co nowego w SALDO")}</h2>
+        {CHANGELOG.map((entry) => (
+          <article key={entry.version}>
+            <h3>
+              {lang === "en" ? entry.titleEn : entry.titlePl} · {entry.date}
+            </h3>
+            <ul>
+              {(lang === "en" ? entry.pointsEn : entry.pointsPl).map((point) => (
+                <li key={point}>{point}</li>
+              ))}
+            </ul>
+          </article>
+        ))}
+      </section>
 
       <form method="get" action="/help" role="search">
         <label className="field">

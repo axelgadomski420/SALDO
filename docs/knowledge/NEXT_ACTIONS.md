@@ -115,3 +115,16 @@ Rekomendacje po przeglądzie (bez wdrożenia, do decyzji):
    obecnie nieużywane), historia zgód z eksportem CSV, sprostowanie
    danych, kontakt administratora/IOD z env właściciela.
    Kolejność dalej: staging.
+
+AUDYT BRAKÓW PRODUKCYJNYCH + CZYSTA PRODUKCJA + INNOWACJE
+ZROBIONE 2026-12-14 (docs/PRODUCTION_GAPS_AUDIT.md, bez migracji):
+strażnik produkcji src/server/productionGuard.ts (bramki fixture,
+blokada GUS test, walidacja startowa fail-fast, kokpit gotowości
+w /admin), skaner demo w testach, innowacje: wykrywanie
+oszczędności subskrypcji w budżecie domowym (duplikaty po nazwie
+i po kwocie, koszt roczny, rekomendacja z dowodem), „Co nowego”
+w /help (src/domain/changelog.ts, instrukcja 1.2). Rekomendacje
+na później: checklist zamknięcia miesiąca one-click (month-close
+z księgowości/podatków/spraw), tygodniowy raport wartości SALDO
+dla właściciela, adaptacyjna checklista aktywacji per profil,
+panel operatora naruszeń RODO po decyzji o procesie.
