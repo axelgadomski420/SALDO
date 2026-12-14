@@ -259,6 +259,37 @@ test("stripe client against fake protocol: auth, idempotency, checkout", async (
     assert.equal(invoice.tax, 3657);
     assert.equal(invoice.total, 19557);
 
+    // Gross price list (tax_behavior=inclusive): VAT is contained in
+    // the charged amount, never added on top — JDG 149,00 brutto =
+    // 121,14 netto + 27,86 VAT.
+    const grossSession = await stripe.post<{ id: string; subscription: string }>(
+      "/v1/checkout/sessions",
+      {
+        mode: "subscription",
+        customer: customer.id,
+        line_items: [{
+          quantity: 1,
+          price_data: {
+            currency: "pln", unit_amount: 14900, tax_behavior: "inclusive",
+            recurring: { interval: "month" },
+            product_data: { name: "SALDO JDG" },
+          },
+        }],
+      },
+      "key-checkout-inclusive",
+    );
+    const grossSubscription = fake.state.subscriptions.get(grossSession.subscription);
+    assert.equal(
+      grossSubscription.items.data[0].price.tax_behavior,
+      "inclusive",
+    );
+    const grossInvoice = [...fake.state.invoices.values()]
+      .find((entry) => entry.subscription === grossSession.subscription);
+    assert.equal(grossInvoice.subtotal, 14900);
+    assert.equal(grossInvoice.subtotal_excluding_tax, 12114);
+    assert.equal(grossInvoice.tax, 2786);
+    assert.equal(grossInvoice.total, 14900);
+
     const badClient = createStripeClient({ secretKey: "sk_test_wrong", baseUrl });
     await assert.rejects(
       badClient.post("/v1/customers", { email: "b@example.invalid" }, "key-bad"),

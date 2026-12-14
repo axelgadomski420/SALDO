@@ -116,6 +116,12 @@ export function createFakeStripe({ secretKey = "sk_test_fake", prices = {} } = {
       const unitAmount = lineItem.price_data
         ? Number(lineItem.price_data.unit_amount)
         : (prices[lineItem.price]?.unit_amount ?? null);
+      // tax_behavior decides whether unit_amount already contains the
+      // 23% VAT (inclusive, gross price list) or VAT is added on top
+      // (exclusive), mirroring real Stripe invoice math.
+      const taxBehavior = lineItem.price_data?.tax_behavior
+        ?? prices[lineItem.price]?.tax_behavior
+        ?? "exclusive";
       const now = Math.floor(Date.now() / 1000);
       const trialEnd = params.subscription_data?.trial_end
         ? Number(params.subscription_data.trial_end)
@@ -134,7 +140,11 @@ export function createFakeStripe({ secretKey = "sk_test_fake", prices = {} } = {
           data: [
             {
               id: nextId("si"),
-              price: { id: lineItem.price ?? nextId("price"), unit_amount: unitAmount },
+              price: {
+                id: lineItem.price ?? nextId("price"),
+                unit_amount: unitAmount,
+                tax_behavior: taxBehavior,
+              },
               current_period_start: now,
               current_period_end: trialEnd && trialEnd > now ? trialEnd : now + 30 * 86400,
             },
@@ -142,20 +152,35 @@ export function createFakeStripe({ secretKey = "sk_test_fake", prices = {} } = {
         },
       };
       state.subscriptions.set(subscription.id, subscription);
-      const vat = unitAmount !== null ? Math.round(unitAmount * 0.23) : null;
+      const inclusive = taxBehavior === "inclusive";
+      const netAmount = unitAmount === null
+        ? null
+        : inclusive
+          ? Math.round((unitAmount * 100) / 123)
+          : unitAmount;
+      const vat = unitAmount === null
+        ? null
+        : inclusive
+          ? unitAmount - netAmount
+          : Math.round(unitAmount * 0.23);
+      const trialing = subscription.status === "trialing";
       const invoice = {
         id: nextId("in"),
         object: "invoice",
         customer: params.customer,
         subscription: subscription.id,
         number: `FAKE/${counter}`,
-        status: subscription.status === "trialing" ? "paid" : "open",
+        status: trialing ? "paid" : "open",
         currency: "pln",
-        subtotal: subscription.status === "trialing" ? 0 : unitAmount,
-        tax: subscription.status === "trialing" ? 0 : vat,
-        total:
-          subscription.status === "trialing" || unitAmount === null
-            ? 0
+        // Stripe: subtotal is before exclusive tax but already contains
+        // inclusive tax; subtotal_excluding_tax is always the net.
+        subtotal: trialing ? 0 : unitAmount,
+        subtotal_excluding_tax: trialing ? 0 : netAmount,
+        tax: trialing ? 0 : vat,
+        total: trialing || unitAmount === null
+          ? 0
+          : inclusive
+            ? unitAmount
             : unitAmount + vat,
         amount_paid: 0,
         hosted_invoice_url: `https://invoice.stripe.com/fake/${counter}`,

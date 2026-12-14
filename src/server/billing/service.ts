@@ -27,10 +27,9 @@ import {
 /**
  * Billing service (P0-8): subscription state, Checkout/Portal sessions,
  * cancellation and Stripe webhook application. Amounts always come from
- * the price list in code (src/domain/pricing.ts): gross-priced plans
+ * the price list in code (src/domain/pricing.ts): all four profiles
  * (PRIVATE 99 zł, JDG 149 zł, COMPANY i FOUNDATION 499 zł brutto) charge the gross
- * amount with tax_behavior=inclusive; net-priced plans (JDG, NGO —
- * owner decision pending) charge net with tax_behavior=exclusive.
+ * amount with tax_behavior=inclusive.
  * Historical subscriptions keep their stored price snapshot: webhook
  * upserts never overwrite it with the current price list.
  */
@@ -792,8 +791,14 @@ async function upsertBillingInvoice(
         ? parentSub
         : null;
   const total = typeof invoice.total === "number" ? invoice.total : null;
+  // Stripe subtotal already contains inclusive tax (gross price list);
+  // the net is subtotal_excluding_tax when present.
   const subtotal =
-    typeof invoice.subtotal === "number" ? invoice.subtotal : null;
+    typeof invoice.subtotal_excluding_tax === "number"
+      ? invoice.subtotal_excluding_tax
+      : typeof invoice.subtotal === "number"
+        ? invoice.subtotal
+        : null;
   let vat: number | null =
     typeof invoice.tax === "number" ? invoice.tax : null;
   if (vat === null && Array.isArray(invoice.total_taxes)) {

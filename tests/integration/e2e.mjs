@@ -2565,9 +2565,11 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   assert.ok(session, "checkout session in fake Stripe");
   const fakeSub = fakeState.subscriptions.find((s) => s.id === session.subscription);
   const fakeInvoice = fakeState.invoices.find((i) => i.subscription === session.subscription);
-  assert.equal(fakeInvoice.subtotal, 15900);
-  assert.equal(fakeInvoice.total, 19557);
-  ok("billing: Checkout Session utworzona z ceną netto z cennika");
+  assert.equal(fakeInvoice.subtotal, 14900);
+  assert.equal(fakeInvoice.subtotal_excluding_tax, 12114);
+  assert.equal(fakeInvoice.tax, 2786);
+  assert.equal(fakeInvoice.total, 14900);
+  ok("billing: Checkout Session utworzona z ceną brutto z cennika (VAT inclusive)");
 
   const badSig = await fetch(`${BASE}/api/billing/webhook`, {
     method: "POST",
@@ -2594,7 +2596,9 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   assert.equal(r.data.billing.access.writable, true);
   assert.equal(r.data.billing.invoices.length, 1);
   assert.equal(r.data.billing.invoices[0].status, "paid");
-  assert.equal(r.data.billing.invoices[0].grossMinor, 19557);
+  assert.equal(r.data.billing.invoices[0].netMinor, 12114);
+  assert.equal(r.data.billing.invoices[0].vatMinor, 2786);
+  assert.equal(r.data.billing.invoices[0].grossMinor, 14900);
   r = await payer.request("/api/invoices", { method: "POST", json: invoicePayload });
   expectStatus(r, 201, "write allowed with active subscription");
   ok("billing: subskrypcja aktywna po webhookach, faktura abonamentowa widoczna, zapis działa");
@@ -6654,6 +6658,7 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   });
   expectStatus(r, 201, "pit personal organization");
   const pitOrgId = r.data.organization.id;
+  await activateBillingIfFake(pitUser, pitOrgId);
   r = await pitUser.request("/api/personal-tax", {
     method: "POST",
     json: { organizationId: pitOrgId, action: "create", year: 2025, form: "PIT-37" },
@@ -7066,6 +7071,7 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   assert.equal(r.data.billing.plan.netMinor, 40569);
   assert.equal(r.data.billing.plan.vatMinor, 9331);
   ok("spółka z o.o.: SALDO COMPANY 499 zł brutto (405,69 + 93,31 VAT)");
+  await activateBillingIfFake(alice, companyOrgId);
 
 
   // MASTER BUILD PROMPT 3.0 Etap B: COMMAND CENTER i dashboardy profili.
