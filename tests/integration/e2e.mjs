@@ -4606,6 +4606,102 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   assert.ok(r.data.obligations.some((o) => o.kind === "pit-11"), "PIT-11 in calendar");
   ok("zobowiązania ZUS i PIT płatnika z listy płac w kalendarzu, PIT-4R/PIT-11");
 
+  // PFRON/SODiR etap 1: rejestr orzeczeń (szyfrowany symbol przyczyny),
+  // kalkulator art. 26a z warunkiem wypłaty, pakiet Wn-D jako dane
+  // przygotowawcze, termin ustawowy w kalendarzu, złożenie jako sprawa.
+  r = await alice.request("/api/pfron", {
+    method: "POST",
+    json: {
+      organizationId: assetOrgId, action: "create-certificate",
+      employeeId, degree: "significant", specialCondition: true,
+      causeSymbol: "02-P", certificateNumber: "E2E/2026/1",
+      validFrom: "2026-01-01", validTo: "2026-12-31",
+      issuingAuthority: "Powiatowy Zespół ds. Orzekania o Niepełnosprawności",
+    },
+  });
+  expectStatus(r, 200, "create disability certificate");
+  assert.equal(r.data.certificate.hasCauseSymbol, true);
+  assert.ok(!r.text.includes("02-P"), "cause symbol never leaves API in plain text");
+  const certificateId = r.data.certificate.id;
+  ok("PFRON: orzeczenie w rejestrze, symbol przyczyny szyfrowany i niewidoczny");
+
+  r = await alice.request("/api/pfron", {
+    method: "POST",
+    json: { organizationId: assetOrgId, action: "calculate-subsidy", period: "2026-11" },
+  });
+  expectStatus(r, 200, "calculate subsidy before payment");
+  assert.equal(r.data.calculations.length, 1);
+  assert.equal(r.data.calculations[0].subsidyMinor, 0, "unpaid salary blocks subsidy");
+  assert.equal(r.data.calculations[0].result.eligible, false);
+  ok("PFRON: warunek wypłaty wynagrodzenia blokuje dofinansowanie (art. 26a ust. 1a1 pkt 2)");
+
+  r = await alice.request("/api/payroll", {
+    method: "POST",
+    json: { organizationId: assetOrgId, action: "mark-paid", period: "2026-11" },
+  });
+  expectStatus(r, 200, "mark payroll paid for PFRON");
+  r = await alice.request("/api/pfron", {
+    method: "POST",
+    json: { organizationId: assetOrgId, action: "calculate-subsidy", period: "2026-11" },
+  });
+  expectStatus(r, 200, "calculate subsidy after payment");
+  assert.equal(r.data.calculations[0].subsidyMinor, 414000,
+    "znaczny + schorzenie specjalne = 2760 + 1380 zł co do grosza");
+  assert.equal(r.data.calculations[0].result.ruleVersion, "PFRON-26A-2026.1");
+  ok("PFRON: dofinansowanie 4 140,00 zł z rozbiciem i podstawą art. 26a");
+
+  r = await alice.request("/api/pfron", {
+    method: "POST",
+    json: { organizationId: assetOrgId, action: "build-package", period: "2026-11" },
+  });
+  expectStatus(r, 200, "build Wn-D package");
+  const pfronPackageId = r.data.package.id;
+  assert.equal(r.data.package.status, "prepared");
+  assert.equal(r.data.package.totalSubsidyMinor, 414000);
+  assert.equal(r.data.package.filingDeadline, "2026-12-25");
+  assert.equal(r.data.package.wnD.kind, "preparatory-data");
+  ok("PFRON: pakiet Wn-D + INF-D-P jako dane przygotowawcze, termin 25.12 (ustawowy)");
+
+  r = await alice.request("/api/tax/obligations", {
+    method: "POST", json: { organizationId: assetOrgId },
+  });
+  expectStatus(r, 200, "regenerate obligations with PFRON");
+  r = await alice.request(`/api/tax/obligations?organizationId=${assetOrgId}`);
+  const wnD = r.data.obligations.find(
+    (o) => o.kind === "pfron-wn-d" && o.period === "2026-11",
+  );
+  assert.ok(wnD, "Wn-D obligation in calendar");
+  assert.equal(wnD.statutoryDueDate, "2026-12-25");
+  assert.ok(wnD.dueDate > wnD.statutoryDueDate, "25.12 holiday shifts due date");
+  ok("PFRON: termin Wn-D w kalendarzu obowiązków (ustawowy, przesunięty ze święta)");
+
+  r = await alice.request("/api/pfron", {
+    method: "POST",
+    json: {
+      organizationId: assetOrgId, action: "package-submitted",
+      packageId: pfronPackageId, evidence: "UPO z SODiR nr E2E-123",
+    },
+  });
+  expectStatus(r, 200, "register SODiR filing");
+  assert.equal(r.data.package.status, "submitted_manually");
+  assert.ok(r.data.package.caseNumber?.startsWith("SPRAWA/"), "filing registered as case");
+  ok("PFRON: złożenie w SODiR zarejestrowane jako sprawa z dowodem (bez udawanej wysyłki)");
+
+  r = await alice.request("/api/pfron", {
+    method: "POST",
+    json: {
+      organizationId: assetOrgId, action: "create-wnug", period: "2026-11",
+      degree: "moderate", pensionContributionsMinor: 100000,
+    },
+  });
+  expectStatus(r, 200, "Wn-U-G calculation");
+  assert.equal(r.data.wnug.refundMinor, 60000, "Wn-U-G umiarkowany = 60% składek");
+  ok("PFRON: Wn-U-G — refundacja 600,00 zł (art. 25a, dane przygotowawcze)");
+
+  r = await bob.request(`/api/pfron?organizationId=${assetOrgId}`);
+  expectStatus(r, 404, "PFRON tenant boundary");
+  ok("PFRON: granica tenanta — obcy użytkownik nie widzi rejestru orzeczeń");
+
   r = await alice.request(
     `/api/payroll?organizationId=${assetOrgId}&declaration=dra&period=2026-11&format=csv`,
   );

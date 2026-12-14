@@ -195,6 +195,15 @@ export const STANDING_RULES: readonly TaxRule[] = [
     scope: "Płatnicy wynagrodzeń i umów cywilnoprawnych; SALDO przygotowuje dane, nie wysyła deklaracji",
   }),
   rule({
+    id: "pl.pfron.wn-d-deadline",
+    year: null,
+    category: "deadlines",
+    title: "Wniosek Wn-D z informacją INF-D-P do PFRON do 25. dnia miesiąca następującego po miesiącu, którego dotyczy dofinansowanie",
+    legalBasis: "art. 26c ust. 1 ustawy z 27.08.1997 r. o rehabilitacji zawodowej i społecznej oraz zatrudnianiu osób niepełnosprawnych; rozporządzenie w sprawie miesięcznego dofinansowania do wynagrodzeń (wzory Wn-D i INF-D-P)",
+    sourceUrl: "https://www.pfron.org.pl/pracodawcy/dofinansowanie-wynagrodzen/",
+    scope: "Pracodawcy ubiegający się o dofinansowanie wynagrodzeń OzN; SALDO przygotowuje dane, wniosek składa człowiek w SODiR",
+  }),
+  rule({
     id: "pl.zus.health-annual",
     year: null,
     category: "zus",

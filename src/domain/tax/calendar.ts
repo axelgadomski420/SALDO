@@ -178,7 +178,8 @@ export type ObligationKind =
   | "zus-health-annual"
   | "pit-payer-advance"
   | "pit-4r"
-  | "pit-11";
+  | "pit-11"
+  | "pfron-wn-d";
 
 export type ObligationStatus = "upcoming" | "due" | "overdue" | "done";
 
@@ -240,6 +241,13 @@ export interface CalendarInput {
   /** YYYY-MM-DD; obligations due from one month before to `months` ahead. */
   readonly asOf: string;
   readonly months?: number;
+  /**
+   * Organizacja zatrudnia pracowników z orzeczeniami o
+   * niepełnosprawności i ubiega się o dofinansowanie PFRON — kalendarz
+   * dokłada miesięczny termin Wn-D/INF-D-P (25. dzień następnego
+   * miesiąca, typ ustawowy).
+   */
+  readonly pfronSubsidy?: boolean;
 }
 
 /**
@@ -392,6 +400,24 @@ export function generateObligations(input: CalendarInput): ObligationDraft[] {
         `PIT-11 za ${year} r. (do urzędu skarbowego; do pracowników do końca lutego)`,
         standingRule("pl.payroll.pit-payer").id,
         "Informacje o dochodach pracowników; SALDO przygotowuje dane per pracownik."));
+    }
+  }
+
+  // PFRON: monthly Wn-D application with INF-D-P information, filed by
+  // the 25th of the following month (statutory). SALDO prepares the
+  // data package; a human files it in SODiR — no submission is faked.
+  if (input.pfronSubsidy) {
+    for (const period of monthPeriods) {
+      push(
+        draft(
+          "pfron-wn-d",
+          period,
+          dueAfterPeriod(period, 25),
+          `Wniosek Wn-D i informacja INF-D-P za ${period} (PFRON/SODiR)`,
+          standingRule("pl.pfron.wn-d-deadline").id,
+          "SALDO przygotowuje pakiet danych; wniosek składa człowiek w systemie SODiR — brak zweryfikowanego API PFRON.",
+        ),
+      );
     }
   }
 

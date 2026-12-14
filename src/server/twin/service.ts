@@ -536,6 +536,38 @@ export async function loadTwinBundle(
     certainty: "planned" as const,
   }));
 
+  // PFRON wage-subsidy packages (Wn-D): expected inflow only. Until
+  // the payment from PFRON is confirmed (package status
+  // paid_confirmed) the amount is reported as expectedInflows and
+  // never enters free cash or any scenario.
+  const pfronPackages = await pool
+    .query(
+      `select period, total_subsidy_minor, status
+         from pfron_packages
+        where organization_id = $1
+          and status in ('prepared', 'submitted_manually')
+          and total_subsidy_minor > 0`,
+      [organizationId],
+    )
+    .catch(() => ({ rows: [] as Record<string, unknown>[] }));
+  const expectedInflows: ScheduledFlow[] = (
+    pfronPackages.rows as Record<string, unknown>[]
+  ).map((row) => {
+    const period = row.period as string;
+    const [y, m] = period.split("-").map(Number);
+    const deadline = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-25`;
+    return {
+      date: deadline,
+      label:
+        `Dofinansowanie PFRON (Wn-D) za ${period} — wpływ oczekiwany ` +
+        `(${row.status === "prepared" ? "pakiet przygotowany, do złożenia w SODiR" : "złożony w SODiR, oczekuje na wypłatę"}), nie jest wolną gotówką`,
+      amountMinor: Number(row.total_subsidy_minor),
+      kind: "grant" as const,
+      source: "pfron-package",
+      certainty: "planned" as const,
+    };
+  });
+
   // Seasonality history: complete months of PLN bank inflow.
   const history = await pool
     .query(
@@ -573,6 +605,7 @@ export async function loadTwinBundle(
       ...contractFlows, ...installmentFlows,
     ],
     restrictedInflows,
+    expectedInflows,
     monthlyHistory,
   });
 

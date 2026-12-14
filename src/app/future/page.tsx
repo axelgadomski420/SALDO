@@ -50,6 +50,7 @@ interface Forecast {
     outflowMinor: number; netMinor: number;
   }[];
   restrictedInflows: { date: string; label: string; amountMinor: number }[];
+  expectedInflows: { date: string; label: string; amountMinor: number }[];
   seasonality: { sufficient: boolean; note: string };
   note: string;
 }
@@ -445,6 +446,19 @@ export default function FuturePage() {
               <h2 style={{ marginTop: 24 }}>{ph("Transze grantów (środki zastrzeżone, poza gotówką swobodną)")}</h2>
               <ul className="modules">
                 {forecast.restrictedInflows.map((flow) => (
+                  <li key={`${flow.date}-${flow.label}`}>
+                    <div><strong>{flow.label}</strong><span>{flow.date}</span></div>
+                    <span className="badge">{zl(flow.amountMinor)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {forecast.expectedInflows.length > 0 ? (
+            <>
+              <h2 style={{ marginTop: 24 }}>{ph("Wpływy oczekiwane (PFRON — poza gotówką swobodną do potwierdzenia wypłaty)")}</h2>
+              <ul className="modules">
+                {forecast.expectedInflows.map((flow) => (
                   <li key={`${flow.date}-${flow.label}`}>
                     <div><strong>{flow.label}</strong><span>{flow.date}</span></div>
                     <span className="badge">{zl(flow.amountMinor)}</span>

@@ -53,6 +53,7 @@ let banking: AnyService;
 let ksefSync: AnyService;
 let casesService: AnyService;
 let crm: AnyService;
+let pfron: AnyService;
 
 const runId = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6)}`;
 let userId: string;
@@ -94,6 +95,7 @@ before(async () => {
   ksefSync = (await import("../src/server/ksef/sync.ts")) as AnyService;
   casesService = (await import("../src/server/cases/service.ts")) as AnyService;
   crm = (await import("../src/server/crm/service.ts")) as AnyService;
+  pfron = (await import("../src/server/pfron/service.ts")) as AnyService;
 
   const { rows } = await pool.query(
     `insert into users (email, display_name, password_hash, email_verified_at)
@@ -1136,4 +1138,84 @@ test("services/operations: month-close i aktywacja z rzeczywistych danych", opts
   );
   assert.equal(activation.profile, "COMPANY");
   assert.ok(activation.items.some((i: any) => i.id === "team"));
+});
+
+/* -------------------------------- PFRON -------------------------------- */
+
+test("services/pfron: orzeczenie szyfrowane, kalkulator z listy płac, pakiet Wn-D i złożenie jako sprawa", opts, async () => {
+  const employee = await payroll.createEmployee(pool, companyOrg, userId, {
+    firstName: "Anna", lastName: "Pfronowa", pesel: "90010112349",
+    iban: "PL61109010140000071219812874", email: null,
+  });
+  await payroll.createContract(pool, companyOrg, userId, {
+    employeeId: employee.id, kind: "employment", grossMinor: 800_000,
+    startDate: "2026-01-01", fteBps: 10_000,
+  });
+  const today = new Date().toISOString().slice(0, 10);
+  const cert = await pfron.createCertificate(pool, companyOrg, userId, {
+    employeeId: employee.id, degree: "significant", specialCondition: true,
+    causeSymbol: "02-P", certificateNumber: "TEST/2026/1",
+    validFrom: "2026-01-01", validTo: "2026-12-31",
+    issuingAuthority: "Powiatowy Zespół ds. Orzekania",
+  }, today);
+  assert.equal(cert.degree, "significant");
+  assert.equal(cert.hasCauseSymbol, true);
+  // Symbol przyczyny nie występuje w widoku listy; odsłonięcie audytowane.
+  assert.equal("causeSymbol" in cert, false);
+  const revealed = await pfron.revealCauseSymbol(pool, companyOrg, userId, cert.id);
+  assert.equal(revealed, "02-P");
+  const { rows: rawCert } = await pool.query(
+    "select cause_symbol_encrypted from employee_disability_certificates where id = $1",
+    [cert.id],
+  );
+  assert.ok(!String(rawCert[0].cause_symbol_encrypted).includes("02-P"));
+
+  await payroll.generatePayrollRun(pool, companyOrg, userId, "2026-11");
+  await payroll.approvePayrollRun(pool, companyOrg, userId, "2026-11");
+  // Lista tylko zatwierdzona (niewypłacona): warunek wypłaty blokuje.
+  const blockedCalcs = await pfron.calculateSubsidyForPeriod(
+    pool, companyOrg, userId, "2026-11", {},
+  );
+  assert.equal(blockedCalcs.length, 1);
+  assert.equal(blockedCalcs[0].subsidyMinor, 0);
+  assert.equal(blockedCalcs[0].result.eligible, false);
+  await payroll.markPayrollPaid(pool, companyOrg, userId, "2026-11");
+  const calcs = await pfron.calculateSubsidyForPeriod(
+    pool, companyOrg, userId, "2026-11", {},
+  );
+  assert.equal(calcs.length, 1);
+  // Znaczny + schorzenie specjalne: 2760 + 1380 = 4140 zł; koszty płacy
+  // z brutto 8000 zł dają limit 75% powyżej stawki.
+  assert.equal(calcs[0].subsidyMinor, 414_000);
+  assert.equal(calcs[0].result.ruleVersion, "PFRON-26A-2026.1");
+
+  const pkg = await pfron.buildPackage(pool, companyOrg, userId, "2026-11");
+  assert.equal(pkg.status, "prepared");
+  assert.equal(pkg.totalSubsidyMinor, 414_000);
+  assert.equal(pkg.filingDeadline, "2026-12-25");
+  assert.equal(pkg.wnD.kind, "preparatory-data");
+  const submitted = await pfron.markPackageSubmitted(
+    pool, companyOrg, userId, pkg.id, "UPO SODiR test-123",
+  );
+  assert.equal(submitted.status, "submitted_manually");
+  assert.ok(submitted.caseId);
+  assert.ok(submitted.caseNumber?.startsWith("SPRAWA/"));
+  const paid = await pfron.markPackagePaid(pool, companyOrg, userId, pkg.id);
+  assert.equal(paid.status, "paid_confirmed");
+
+  // Korekta = nowa wersja pakietu, historia zostaje.
+  const pkg2 = await pfron.buildPackage(pool, companyOrg, userId, "2026-11");
+  assert.equal(pkg2.version, 2);
+
+  const wnug = await pfron.createWnugCalculation(pool, companyOrg, userId, {
+    period: "2026-11", degree: "moderate",
+    pensionContributionsMinor: 100_000, paidInFullAndOnTime: true,
+  });
+  assert.equal(wnug.refundMinor, 60_000);
+
+  // Izolacja tenanta: inna organizacja nie widzi orzeczeń.
+  const foreign = await pfron.listCertificates(pool, otherOrg, userId, today);
+  assert.equal(foreign.length, 0);
+  assert.equal(await pfron.organizationHasPfronCertificates(pool, companyOrg), true);
+  assert.equal(await pfron.organizationHasPfronCertificates(pool, otherOrg), false);
 });

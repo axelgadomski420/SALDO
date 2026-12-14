@@ -22,6 +22,7 @@ import {
   type NotificationPreferences,
 } from "@/domain/command";
 import { appendAudit } from "@/server/audit";
+import { certificateAlertStage } from "@/domain/pfron";
 import { smtpConfigured } from "@/server/briefing/email";
 import { logEvent } from "@/server/logger";
 import { enqueueOperatorTask } from "@/server/operator/service";
@@ -330,6 +331,43 @@ async function collectSignals(
         today,
       }),
     );
+  }
+
+  // PFRON: ważność orzeczeń o niepełnosprawności — alerty 30/14/3 dni
+  // przed końcem ważności (etap w kluczu dedupe, jeden alert na etap).
+  const { rows: certificates } = await pool
+    .query(
+      `select c.id, c.valid_to::text as valid_to,
+              (e.first_name || ' ' || e.last_name) as employee_name
+         from employee_disability_certificates c
+         join employees e on e.id = c.employee_id
+        where c.organization_id = $1 and c.status = 'active'
+          and c.valid_to is not null
+          and c.valid_to <= $2::date + 30
+        order by c.valid_to asc
+        limit $3`,
+      [organizationId, today, SIGNAL_SOURCE_LIMIT],
+    )
+    .catch(() => ({ rows: [] as Record<string, unknown>[] }));
+  for (const row of certificates as Record<string, unknown>[]) {
+    const validTo = row.valid_to as string;
+    const stage = certificateAlertStage(validTo, today);
+    if (!stage) continue;
+    const employeeName = row.employee_name as string;
+    push({
+      kind: "deadline",
+      dedupeKey: `pfron:certificate-expiry:${row.id as string}:${stage.stage}`,
+      priority: stage.stage === 3 ? "critical" : stage.stage === 14 ? "high" : "normal",
+      title:
+        stage.daysLeft < 0
+          ? `Orzeczenie o niepełnosprawności wygasło (${employeeName})`
+          : `Orzeczenie o niepełnosprawności wygasa za ${stage.daysLeft} dni (${employeeName})`,
+      body:
+        `Orzeczenie pracownika ${employeeName} jest ważne do ${validTo}. ` +
+        "Po wygaśnięciu dofinansowanie PFRON nie przysługuje — złóż wniosek o nowe orzeczenie i wprowadź je do rejestru orzeczeń w kadrach.",
+      href: "/payroll",
+      evidence: [`valid_to=${validTo}`, `stage=${stage.stage}`],
+    });
   }
 
   const { rows: findings } = await pool.query(

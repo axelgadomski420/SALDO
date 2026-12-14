@@ -115,3 +115,24 @@ komplety wniosków z blokującą checklistą, pakiet ZIP z manifestem,
 złożenie wyłącznie ręczne z potwierdzeniem (docs/GRANTS_MONITORING.md).
 GRANT INTELLIGENCE z listy braków: wyszukiwanie konkursów wdrożone
 w zakresie uczciwych kanałów — bez scrapingu portali.
+
+PFRON / SODiR etap 1 (migracja 0050, 2026-12-14): rejestr
+orzeczeń o niepełnosprawności przy pracowniku (stopień, schorzenie
+specjalne, symbol przyczyny i numer orzeczenia wyłącznie jako
+szyfrogram kluczem HR, odczyty audytowane, dostęp hr:read/
+payroll:run, alerty ważności 30/14/3 w detekcji proaktywnej),
+deterministyczny kalkulator dofinansowań Wn-D z art. 26a ustawy
+o rehabilitacji (stawki 2760/1550/575 zł + zwiększenia
+1380/1035/690 zł zweryfikowane w tekście jednolitym Dz.U. 2026
+poz. 884, proporcja etatu i okresu, limit 75% kosztów płacy dla
+działalności gospodarczej / 90% pozostałych, blokady ust. 1a
+i 1a1, warunek wypłaty na rachunek), pakiety Wn-D + INF-D-P jako
+dane przygotowawcze (korekty jako nowe wersje; złożenie ręczne
+w SODiR rejestrowane jako sprawa z dowodem — brak zweryfikowanego
+API, bez udawanej wysyłki), refundacja Wn-U-G z art. 25a
+(100/60/30%), termin pfron-wn-d 25. dnia miesiąca w kalendarzu
+obowiązków (ustawowy), dofinansowanie jako wpływ oczekiwany
+w Digital Twin/Future (nie wolna gotówka do potwierdzenia
+wypłaty), domknięcie F-11C flagą onlyChildDisabled (art. 27f
+ust. 2e PIT). Etap 2 (kalkulator wpłat DEK) niezrobiony —
+osobna decyzja. Docs: docs/PFRON_SODIR.md.

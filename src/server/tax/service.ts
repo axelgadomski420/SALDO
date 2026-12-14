@@ -33,6 +33,7 @@ import {
   type ZusVariant,
 } from "@/domain/tax/rules";
 import { appendAudit } from "@/server/audit";
+import { organizationHasPfronCertificates } from "@/server/pfron/service";
 import { taxOutcomeExperience } from "@/domain/experiences";
 import { recordExperience } from "@/server/agents/experiences";
 import { ensurePurchaseExtractions } from "./extraction.ts";
@@ -949,11 +950,13 @@ export async function generateTaxObligations(
   const settings = await getTaxSettings(pool, context);
   const data = await loadTaxData(pool, context.id);
   const payrollTotals = await loadPayrollTotals(pool, context.id);
+  const pfronSubsidy = await organizationHasPfronCertificates(pool, context.id);
   const drafts = generateObligations({
     organizationKind: context.kind,
     settings,
     asOf,
     months: 12,
+    pfronSubsidy,
   });
   const windowStart = `${addMonthsToPeriod(monthPeriodOf(asOf), -1)}-01`;
   const windowEnd = `${addMonthsToPeriod(monthPeriodOf(asOf), 12)}-01`;

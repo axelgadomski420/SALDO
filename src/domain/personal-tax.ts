@@ -113,6 +113,13 @@ export interface ReliefInput {
   readonly childrenMonths?: readonly number[]; // months per child, in order
   readonly internetYearsUsed?: number;
   readonly selfEmployed?: boolean;
+  /**
+   * Jedyne dziecko podatnika jest dzieckiem z niepełnosprawnością
+   * (orzeczenie) — wtedy ustawowy limit dochodu ulgi na jedno dziecko
+   * nie ma zastosowania (art. 27f ust. 2e ustawy o PIT). Daną zasila
+   * rejestr orzeczeń (PFRON/HR) albo oświadczenie podatnika w formularzu.
+   */
+  readonly onlyChildDisabled?: boolean;
 }
 
 export type FilingMode = "single" | "joint" | "single_parent";
@@ -382,16 +389,21 @@ export function calculatePersonalPit(input: PersonalPitInput): PersonalPitResult
   const childrenCount = (input.reliefs ?? [])
     .filter((r) => r.kind === "children")
     .reduce((a, r) => a + (r.childrenMonths?.length ?? 0), 0);
+  // Wyjątek art. 27f ust. 2e: limit dochodu nie dotyczy podatnika,
+  // którego jedyne dziecko jest dzieckiem z niepełnosprawnością.
+  const onlyChildDisabled = (input.reliefs ?? []).some(
+    (r) => r.kind === "children" && r.onlyChildDisabled,
+  );
   let childReliefBlocked = false;
-  if (childrenCount === 1 && child > 0) {
+  if (childrenCount === 1 && child > 0 && !onlyChildDisabled) {
     const limit = mode === "joint" || mode === "single_parent"
       ? p.childIncomeLimitCoupleMinor
       : p.childIncomeLimitSingleMinor;
     // Dochód w rozumieniu art. 27f ust. 2a: dochody ze skali oraz
     // kapitałowe (art. 30b) pomniejszone o zapłacone składki
-    // społeczne. (Wyjątek: jedynak z niepełnosprawnością — art. 27f
-    // ust. 2e — nie jest liczony, bo formularz nie zbiera tej danej;
-    // patrz docs/TAX_RULES_2027.md i audyt F-11C.)
+    // społeczne. Wyjątek jedynaka z niepełnosprawnością (art. 27f
+    // ust. 2e) jest obsługiwany wyżej przez flagę onlyChildDisabled
+    // zasilaną z rejestru orzeczeń (moduł PFRON, migracja 0050).
     let incomeForLimit =
       main.part.income - main.part.social + capitalTax(input.sources, p).income;
     if (mode === "joint" && input.spouse) {

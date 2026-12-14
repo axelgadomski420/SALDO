@@ -103,6 +103,7 @@ async function loadInputs(pool: Pool, returnId: string) {
     childrenMonths: Array.isArray(r.children_months) ? r.children_months : undefined,
     internetYearsUsed: Number(r.internet_years_used ?? 0),
     selfEmployed: Boolean(r.self_employed),
+    onlyChildDisabled: Boolean(r.only_child_disabled),
   }));
   return { sources: sources.rows, reliefs: reliefs.rows, sourceInputs, reliefInputs };
 }
@@ -299,12 +300,13 @@ export async function addRelief(
   const { rows } = await pool.query(
     `insert into personal_reliefs
        (organization_id, return_id, kind, amount_minor, children_months,
-        internet_years_used, self_employed, note)
-     values ($1,$2,$3,$4,$5,$6,$7,$8) returning *`,
+        internet_years_used, self_employed, only_child_disabled, note)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning *`,
     [
       organizationId, returnId, kind, minor(input.amountMinor),
       Array.isArray(input.childrenMonths) ? JSON.stringify(input.childrenMonths) : null,
       minor(input.internetYearsUsed), Boolean(input.selfEmployed),
+      Boolean(input.onlyChildDisabled),
       typeof input.note === "string" ? input.note.slice(0, 500) : null,
     ],
   );

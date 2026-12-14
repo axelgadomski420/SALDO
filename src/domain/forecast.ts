@@ -280,6 +280,13 @@ export interface CashflowForecast {
   readonly restrictedExcludedMinor: number;
   /** Planned grant tranches: restricted inflow, excluded from free cash. */
   readonly restrictedInflows: readonly ScheduledFlow[];
+  /**
+   * Expected public-law inflows awaiting confirmation (e.g. PFRON
+   * wage subsidy packages prepared/submitted in SODiR): reported for
+   * visibility, NEVER added to free cash or any scenario until the
+   * payment is confirmed.
+   */
+  readonly expectedInflows: readonly ScheduledFlow[];
   readonly scenarios: readonly ScenarioResult[];
   /** Optimistic minus crisis ending balance: the honest uncertainty band. */
   readonly uncertaintyRangeMinor: number;
@@ -318,6 +325,8 @@ export function forecastCashflow(input: {
   readonly scheduledFlows?: readonly ScheduledFlow[];
   /** Grant tranches — restricted, reported but never in free cash. */
   readonly restrictedInflows?: readonly ScheduledFlow[];
+  /** Expected unconfirmed inflows (PFRON) — reported only, never spent. */
+  readonly expectedInflows?: readonly ScheduledFlow[];
   /** Complete-month inflow history for seasonality (12+ months). */
   readonly monthlyHistory?: readonly MonthlyHistory[];
   /**
@@ -568,6 +577,8 @@ export function forecastCashflow(input: {
     startingKnown: input.startingMinor !== null,
     restrictedExcludedMinor: input.restrictedExcludedMinor ?? 0,
     restrictedInflows: (input.restrictedInflows ?? []).filter(
+      (flow) => flow.date <= horizonEnd),
+    expectedInflows: (input.expectedInflows ?? []).filter(
       (flow) => flow.date <= horizonEnd),
     scenarios,
     uncertaintyRangeMinor: optimistic.endingMinor - crisis.endingMinor,

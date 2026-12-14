@@ -1,6 +1,7 @@
 "use client";
 
 import HelpLink from "@/app/HelpLink";
+import PfronSection from "@/app/payroll/PfronSection";
 import { ph } from "@/app/i18n-client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -384,6 +385,12 @@ export default function PayrollPage() {
           </>
         ) : null}
       </section>
+
+      <PfronSection
+        organizationId={organizationId}
+        employees={employees}
+        period={period}
+      />
 
       <section className="panel">
         <h2>{ph("Zestawienia do deklaracji")}</h2>

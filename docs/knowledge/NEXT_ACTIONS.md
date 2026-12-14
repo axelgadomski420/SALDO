@@ -157,3 +157,14 @@ nieogłoszona w Dz.U. Po ogłoszeniu: dodać wersję reguł FR-2027
 2 lat zbycia mienia, najem krótkoterminowy, CFC/exit, ukryte zyski)
 przez LEGAL INTELLIGENCE; historyczne wyliczenia zostają na
 snapshocie FR-2026.1. Szczegóły: docs/FAMILY_FOUNDATION_NGO.md.
+
+PFRON/SODiR etap 1 ZBUDOWANY (migracja 0050, docs/PFRON_SODIR.md):
+rejestr orzeczeń szyfrowany z alertami 30/14/3, kalkulator Wn-D
+art. 26a co do grosza, pakiety Wn-D + INF-D-P jako dane
+przygotowawcze (złożenie ręczne w SODiR jako sprawa z dowodem),
+Wn-U-G art. 25a, termin pfron-wn-d w kalendarzu, dofinansowanie
+jako wpływ oczekiwany w Future (nie wolna gotówka), F-11C
+domknięte flagą onlyChildDisabled. ETAP 2 (osobna decyzja):
+kalkulator wpłat DEK na PFRON dla pracodawców ≥25 etatów
+(art. 21 ustawy o rehabilitacji) z deklaracjami DEK-I/DEK-II
+jako danymi przygotowawczymi.

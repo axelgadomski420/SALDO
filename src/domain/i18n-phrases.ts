@@ -5006,6 +5006,15 @@ export const plPhrases = {
   "Cookies możesz też zablokować w przeglądarce; zablokowanie cookie sesji uniemożliwi zalogowanie. Lista aktywnych sesji i ich unieważnianie: ustawienia bezpieczeństwa konta.": "Cookies możesz też zablokować w przeglądarce; zablokowanie cookie sesji uniemożliwi zalogowanie. Lista aktywnych sesji i ich unieważnianie: ustawienia bezpieczeństwa konta.",
   "Wersja instrukcji: {0}, ostatnia aktualizacja: {1}.": "Wersja instrukcji: {0}, ostatnia aktualizacja: {1}.",
   "Link do tego zadania": "Link do tego zadania",
+  "Stawka podstawowa (stopień {0}): {1} gr (art. 26a ust. 1).": "Stawka podstawowa (stopień {0}): {1} gr (art. 26a ust. 1).",
+  "Zwiększenie za schorzenie specjalne: {0} gr (art. 26a ust. 1b).": "Zwiększenie za schorzenie specjalne: {0} gr (art. 26a ust. 1b).",
+  "Proporcja: etat {0}/10000, zatrudnienie {1}/{2} dni → {3} gr (art. 26a ust. 6).": "Proporcja: etat {0}/10000, zatrudnienie {1}/{2} dni → {3} gr (art. 26a ust. 6).",
+  "Limit kosztów płacy {0}% z {1} gr = {2} gr (art. 26a ust. 4).": "Limit kosztów płacy {0}% z {1} gr = {2} gr (art. 26a ust. 4).",
+  "Dofinansowanie: {0} gr.": "Dofinansowanie: {0} gr.",
+  "Wynagrodzenie nie zostało wypłacone na rachunek bankowy pracownika — dofinansowanie nie przysługuje (art. 26a ust. 1a1 pkt 2).": "Wynagrodzenie nie zostało wypłacone na rachunek bankowy pracownika — dofinansowanie nie przysługuje (art. 26a ust. 1a1 pkt 2).",
+  "Pracownik umiarkowanego/lekkiego stopnia ma ustalone prawo do emerytury — dofinansowanie nie przysługuje (art. 26a ust. 1a1 pkt 1).": "Pracownik umiarkowanego/lekkiego stopnia ma ustalone prawo do emerytury — dofinansowanie nie przysługuje (art. 26a ust. 1a1 pkt 1).",
+  "Pracodawca zatrudnia co najmniej 25 pracowników (etaty) i nie osiąga wskaźnika zatrudnienia osób niepełnosprawnych 6% — dofinansowanie nie przysługuje (art. 26a ust. 1a).": "Pracodawca zatrudnia co najmniej 25 pracowników (etaty) i nie osiąga wskaźnika zatrudnienia osób niepełnosprawnych 6% — dofinansowanie nie przysługuje (art. 26a ust. 1a).",
+  "Składki nie zostały opłacone w całości najpóźniej w dniu złożenia wniosku albo z uchybieniem terminu powyżej 14 dni — refundacja nie przysługuje (art. 25a ust. 1 i 4).": "Składki nie zostały opłacone w całości najpóźniej w dniu złożenia wniosku albo z uchybieniem terminu powyżej 14 dni — refundacja nie przysługuje (art. 25a ust. 1 i 4).",
 } as const;
 
 export type PhraseKey = keyof typeof plPhrases;
@@ -10009,4 +10018,13 @@ export const enPhrases: Record<PhraseKey, string> = {
   "Cookies możesz też zablokować w przeglądarce; zablokowanie cookie sesji uniemożliwi zalogowanie. Lista aktywnych sesji i ich unieważnianie: ustawienia bezpieczeństwa konta.": "You can also block cookies in your browser; blocking the session cookie will prevent sign-in. The list of active sessions and revoking them: account security settings.",
   "Wersja instrukcji: {0}, ostatnia aktualizacja: {1}.": "Guide version: {0}, last updated: {1}.",
   "Link do tego zadania": "Link to this task",
+  "Stawka podstawowa (stopień {0}): {1} gr (art. 26a ust. 1).": "Base rate ({0} degree): {1} gr (Art. 26a(1)).",
+  "Zwiększenie za schorzenie specjalne: {0} gr (art. 26a ust. 1b).": "Special-condition increase: {0} gr (Art. 26a(1b)).",
+  "Proporcja: etat {0}/10000, zatrudnienie {1}/{2} dni → {3} gr (art. 26a ust. 6).": "Proportion: FTE {0}/10000, employment {1}/{2} days → {3} gr (Art. 26a(6)).",
+  "Limit kosztów płacy {0}% z {1} gr = {2} gr (art. 26a ust. 4).": "Wage-cost cap {0}% of {1} gr = {2} gr (Art. 26a(4)).",
+  "Dofinansowanie: {0} gr.": "Subsidy: {0} gr.",
+  "Wynagrodzenie nie zostało wypłacone na rachunek bankowy pracownika — dofinansowanie nie przysługuje (art. 26a ust. 1a1 pkt 2).": "The salary was not paid to the employee's bank account — no subsidy is due (Art. 26a(1a1)(2)).",
+  "Pracownik umiarkowanego/lekkiego stopnia ma ustalone prawo do emerytury — dofinansowanie nie przysługuje (art. 26a ust. 1a1 pkt 1).": "The moderate/mild-degree employee has an established pension right — no subsidy is due (Art. 26a(1a1)(1)).",
+  "Pracodawca zatrudnia co najmniej 25 pracowników (etaty) i nie osiąga wskaźnika zatrudnienia osób niepełnosprawnych 6% — dofinansowanie nie przysługuje (art. 26a ust. 1a).": "The employer employs at least 25 staff (FTE) and does not reach the 6% disability employment indicator — no subsidy is due (Art. 26a(1a)).",
+  "Składki nie zostały opłacone w całości najpóźniej w dniu złożenia wniosku albo z uchybieniem terminu powyżej 14 dni — refundacja nie przysługuje (art. 25a ust. 1 i 4).": "The contributions were not paid in full by the application date or were over 14 days late — no refund is due (Art. 25a(1) and (4)).",
 };

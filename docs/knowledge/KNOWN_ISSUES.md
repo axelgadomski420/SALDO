@@ -63,3 +63,18 @@ Wersja: 2026-12-14.
   skan AV uploadów, RLS (plan), Redis przed skalą, CSP nonce,
   procedura naruszenia RODO (decyzja właściciela), job retencji,
   F-18 reaper zadań, XSD, embeddingi.
+
+2026-12-14 (migracja 0047): F-11C — wyjątek od limitu ulgi na
+jedno dziecko dla jedynaka z niepełnosprawnością (art. 27f
+ust. 2e) nie jest liczony, bo formularz ulg nie zbiera danej
+o niepełnosprawności dziecka; do uzupełnienia przy rozbudowie
+formularza. Dochód do limitu liczony bez dochodów liniowych
+(art. 30c) — formularz PIT osobistego ich nie zbiera.
+
+2026-12-14 (migracja 0050, PFRON etap 1): F-11C DOMKNIĘTE —
+flaga onlyChildDisabled przy uldze na dzieci
+(personal_reliefs.only_child_disabled), zasilana z rejestru
+orzeczeń modułu PFRON albo oświadczenia podatnika, wyłącza limit
+z art. 27f ust. 1 zgodnie z ust. 2e; testy w tests/pfron.test.ts.
+Pozostałość F-11C bez zmian: dochód do limitu bez dochodów
+liniowych (art. 30c), bo formularz ich nie zbiera.
