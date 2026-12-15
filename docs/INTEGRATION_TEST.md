@@ -182,3 +182,14 @@ nazwie, izolacja tenanta (drugi użytkownik 403/404); dayBrief pusty dla
 świeżej organizacji, po propozycji komendy pokazuje akceptację
 (ruleRank 2) z href i źródłem; offline sync: kind=task utworzony,
 kind=payment odrzucony 400 (finanse offline zabronione).
+
+CORE BRAIN (migracja 0056): sekcja e2e działa przy
+`SALDO_E2E_CORE_FIXTURE=1`; aplikacja musi działać z
+`SALDO_CORE_URL=http://127.0.0.1:3221` i
+`SALDO_CORE_API_KEY=e2e-core-key`, a fixture
+(`node tests/integration/core-fixture.mjs 3221`) implementuje
+kontrakt Brain API z kodu CORE. Sekcja weryfikuje: status
+i żywotność, linkowanie, wysyłkę sprawy (cel zadania bez PESEL),
+propozycję w kolejce akceptacji, feedback po decyzji człowieka,
+kill switch (409) i izolację tenanta. Bez flagi sekcja jest
+pomijana jawnie.

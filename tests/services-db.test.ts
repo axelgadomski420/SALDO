@@ -1512,3 +1512,230 @@ test("services/automation: re-weryfikacja — bez zmiany statusu brak alertu, wy
   assert.ok(second.alertsCount >= 1, `alerts: ${second.alertsCount}`);
   void card;
 });
+
+/* ------------------------------------------------------------------ */
+/* CORE BRAIN (migracja 0056): integracja SALDO ↔ CORE Brain API       */
+/* na fixture serwera CORE zgodnym z kontraktem z kodu CORE.           */
+/* ------------------------------------------------------------------ */
+
+let coreBrain: AnyService;
+let commandService: AnyService;
+let coreFixture: { kill: () => void } | null = null;
+const CORE_FIXTURE_PORT = 3229;
+const CORE_FIXTURE_BASE = `http://127.0.0.1:${CORE_FIXTURE_PORT}`;
+let brainOrg: string;
+let brainCaseId: string;
+let brainCase2Id: string;
+
+before(async () => {
+  if (!DB_URL) return;
+  coreBrain = (await import("../src/server/coreBrain/service.ts")) as AnyService;
+  commandService = (await import("../src/server/command/service.ts")) as AnyService;
+  const { spawn } = await import("node:child_process");
+  const child = spawn(
+    "node",
+    ["tests/integration/core-fixture.mjs", String(CORE_FIXTURE_PORT)],
+    { cwd: process.cwd(), stdio: "ignore" },
+  );
+  coreFixture = { kill: () => child.kill("SIGKILL") };
+  for (let i = 0; i < 50; i += 1) {
+    try {
+      const r = await fetch(`${CORE_FIXTURE_BASE}/__test__/state`);
+      if (r.ok) break;
+    } catch { /* fixture jeszcze wstaje */ }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  brainOrg = await makeOrg("company", "full-accounting", "TEST-01 Brain Sp. z o.o.");
+  await pool.query(
+    `insert into memberships (organization_id, user_id, role) values ($1, $2, 'owner')`,
+    [brainOrg, userId],
+  );
+  const mkCase = async (number: string, title: string) => {
+    const { rows } = await pool.query(
+      `insert into cases (organization_id, number, title, category, institution_kind, created_by)
+       values ($1, $2, $3, 'company', 'other', $4) returning id`,
+      [brainOrg, number, title, userId],
+    );
+    return rows[0].id as string;
+  };
+  // Tytuł sprawy CELOWO zawiera PESEL — scrubber nie może go wysłać do CORE.
+  brainCaseId = await mkCase("BRN-1", "Weryfikacja kontrahenta, kontakt PESEL 44051401359");
+  brainCase2Id = await mkCase("BRN-2", "Skan rynku dla nowej usługi");
+});
+
+after(async () => {
+  coreFixture?.kill();
+  delete process.env.SALDO_CORE_URL;
+  delete process.env.SALDO_CORE_API_KEY;
+});
+
+test("services/CORE-BRAIN: brak konfiguracji = jawny status i zero wysyłek", opts, async () => {
+  delete process.env.SALDO_CORE_URL;
+  delete process.env.SALDO_CORE_API_KEY;
+  const status = await coreBrain.getCoreBrainStatus(pool, brainOrg);
+  assert.equal(status.configured, false);
+  assert.equal(status.configState, "core_not_configured");
+  await rejectsWithStatus(
+    coreBrain.sendCaseToBrain(pool, brainOrg, userId, { caseId: brainCaseId, templateKey: "company-research" }),
+    409,
+  );
+  const { rows } = await pool.query(
+    `select count(*)::int as n from core_brain_tasks where organization_id = $1`,
+    [brainOrg],
+  );
+  assert.equal(rows[0].n, 0);
+});
+
+test("services/CORE-BRAIN: zadanie → propozycja PCAFE, nic samo się nie wykonuje, feedback po decyzji", opts, async () => {
+  process.env.SALDO_CORE_URL = CORE_FIXTURE_BASE;
+  process.env.SALDO_CORE_API_KEY = "e2e-core-key";
+
+  const statusBefore = await coreBrain.getCoreBrainStatus(pool, brainOrg);
+  assert.equal(statusBefore.configured, true);
+  assert.equal(statusBefore.health.reachable, true);
+
+  await coreBrain.linkOrganization(pool, brainOrg, userId);
+  const task = await coreBrain.sendCaseToBrain(pool, brainOrg, userId, {
+    caseId: brainCaseId,
+    templateKey: "company-research",
+  });
+  assert.equal(task.status, "running");
+  assert.ok(task.coreTaskId);
+
+  // Scrubber: fixture dostał cel zadania BEZ numeru PESEL.
+  const fixtureState = await (await fetch(`${CORE_FIXTURE_BASE}/__test__/state`)).json();
+  const fixtureTask = fixtureState.tasks.find((t: { id: string }) => t.id === task.coreTaskId);
+  assert.ok(fixtureTask, "zadanie istnieje w CORE");
+  assert.ok(!fixtureTask.goal.includes("44051401359"), "PESEL nie wyszedł do CORE");
+  assert.ok(fixtureTask.goal.includes("BRN-1"));
+
+  // Duplikat aktywnego zadania dla tej samej sprawy i szablonu = 409.
+  await rejectsWithStatus(
+    coreBrain.sendCaseToBrain(pool, brainOrg, userId, { caseId: brainCaseId, templateKey: "company-research" }),
+    409,
+  );
+
+  // Mapowanie organizacji potwierdzone z provenance koperty.
+  const { rows: linkRows } = await pool.query(
+    `select core_organization_id from core_brain_links where organization_id = $1`,
+    [brainOrg],
+  );
+  assert.equal(linkRows[0].core_organization_id, "core-org-fixture-0001");
+
+  // CORE kończy zadanie → odświeżenie tworzy PROPOZYCJĘ, nie wykonanie.
+  await fetch(`${CORE_FIXTURE_BASE}/__test__/complete`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ taskId: task.coreTaskId }),
+  });
+  const refreshed = await coreBrain.refreshBrainTasks(pool, brainOrg);
+  assert.equal(refreshed.proposalsCreated, 1);
+  const data = await coreBrain.listBrainData(pool, brainOrg);
+  assert.equal(data.proposals.length, 1);
+  assert.equal(data.proposals[0].status, "awaiting_approval");
+  const { rows: cmdBefore } = await pool.query(
+    `select count(*)::int as n from command_tasks where organization_id = $1 and source = 'core-brain'`,
+    [brainOrg],
+  );
+  assert.equal(cmdBefore[0].n, 0, "mózg niczego nie wykonuje sam");
+
+  // Propozycja jest w kolejce akceptacji Centrum dowodzenia.
+  const center = await commandService.getCommandCenter(pool, brainOrg, userId);
+  const queueItems = center.approvals.items as { source: string; id: string }[];
+  assert.ok(queueItems.some((item) => item.source === "core" && item.id === data.proposals[0].id));
+
+  // Decyzja człowieka: zatwierdzenie tworzy zwykłe zadanie i wysyła feedback.
+  const decided = await coreBrain.decideBrainProposal(pool, brainOrg, userId, {
+    id: data.proposals[0].id,
+    decision: "approve",
+  });
+  assert.equal(decided.status, "confirmed");
+  assert.equal(decided.feedbackStatus, "sent");
+  assert.ok(decided.createdTaskId);
+  const stateAfter = await (await fetch(`${CORE_FIXTURE_BASE}/__test__/state`)).json();
+  const fb = stateAfter.feedback.find((f: { task_id: string }) => f.task_id === task.coreTaskId);
+  assert.ok(fb, "feedback dotarł do CORE");
+  assert.equal(fb.outcome, "success");
+  assert.equal(fb.outcome_code, "human_accepted_result");
+
+  // Trafność prognoz pochodzi z CORE.
+  const accuracy = await coreBrain.getForecastAccuracy(pool, brainOrg);
+  assert.equal(accuracy.available, true);
+  assert.equal(accuracy.accuracy.total_settled, 4);
+});
+
+test("services/CORE-BRAIN: odrzucenie wysyła feedback failure; kill switch blokuje wysyłkę", opts, async () => {
+  const task2 = await coreBrain.sendCaseToBrain(pool, brainOrg, userId, {
+    caseId: brainCase2Id,
+    templateKey: "market-scan",
+  });
+  await fetch(`${CORE_FIXTURE_BASE}/__test__/complete`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ taskId: task2.coreTaskId }),
+  });
+  await coreBrain.refreshBrainTasks(pool, brainOrg);
+  const data = await coreBrain.listBrainData(pool, brainOrg);
+  const proposal2 = data.proposals.find((p: { status: string }) => p.status === "awaiting_approval");
+  assert.ok(proposal2);
+  const rejected = await coreBrain.decideBrainProposal(pool, brainOrg, userId, {
+    id: proposal2.id,
+    decision: "reject",
+  });
+  assert.equal(rejected.status, "rejected");
+  assert.equal(rejected.feedbackStatus, "sent");
+  const state = await (await fetch(`${CORE_FIXTURE_BASE}/__test__/state`)).json();
+  const fb = state.feedback.find((f: { task_id: string }) => f.task_id === task2.coreTaskId);
+  assert.equal(fb.outcome, "failure");
+  assert.equal(fb.outcome_code, "human_rejected_result");
+
+  // Kill switch: wysyłka zablokowana, reszta SALDO bez zmian.
+  await coreBrain.setCoreBrainEnabled(pool, brainOrg, userId, false);
+  await rejectsWithStatus(
+    coreBrain.sendCaseToBrain(pool, brainOrg, userId, { caseId: brainCase2Id, templateKey: "company-research" }),
+    409,
+  );
+  const statusOff = await coreBrain.getCoreBrainStatus(pool, brainOrg);
+  assert.equal(statusOff.link.enabled, false);
+  await coreBrain.setCoreBrainEnabled(pool, brainOrg, userId, true);
+});
+
+test("services/CORE-BRAIN: błąd CORE nie blokuje SALDO (degradacja jawna)", opts, async () => {
+  // Świeże zadanie w toku, żeby odświeżanie miało co pobrać z CORE.
+  const { rows: caseRows } = await pool.query(
+    `insert into cases (organization_id, number, title, category, institution_kind, created_by)
+     values ($1, 'BRN-3', 'Zadanie do testu awarii CORE', 'company', 'other', $2) returning id`,
+    [brainOrg, userId],
+  );
+  await coreBrain.sendCaseToBrain(pool, brainOrg, userId, {
+    caseId: caseRows[0].id,
+    templateKey: "company-research",
+  });
+  await fetch(`${CORE_FIXTURE_BASE}/__test__/fail`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ fail: true }),
+  });
+  try {
+    const status = await coreBrain.getCoreBrainStatus(pool, brainOrg);
+    assert.equal(status.health.reachable, false);
+    const accuracy = await coreBrain.getForecastAccuracy(pool, brainOrg);
+    assert.equal(accuracy.available, false);
+    assert.equal(accuracy.reason, "core_unreachable");
+    // Odświeżanie nie rzuca — błąd ląduje na wierszu zadania.
+    const result = await coreBrain.refreshBrainTasks(pool, brainOrg);
+    assert.ok(result.errors >= 1);
+    // Księgowość i reszta SALDO działają: zwykłe zapytanie domenowe.
+    const { rows } = await pool.query(
+      `select legal_name from organizations where id = $1`,
+      [brainOrg],
+    );
+    assert.equal(rows[0].legal_name, "TEST-01 Brain Sp. z o.o.");
+  } finally {
+    await fetch(`${CORE_FIXTURE_BASE}/__test__/fail`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ fail: false }),
+    });
+  }
+});

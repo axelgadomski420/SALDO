@@ -228,3 +228,29 @@ zmiany stawek kilometrówki (projekt MI: napęd/moc zamiast
 pojemności) i podbić wersje reguł. Rozliczenie delegacji przyjmuje
 zaliczkę w walucie delegacji — wielowalutowe zaliczki to osobny
 krok, gdyby pojawiło się realne zapotrzebowanie.
+
+ESKALACJA GŁOSOWA ALERTÓW KRYTYCZNYCH — do zbudowania w KOLEJNYM
+przyroście (decyzja właściciela 2026-12-15, tu wyłącznie zapisana,
+niezbudowana): alerty krytyczne i wymagane zatwierdzenia eskalują
+do połączenia telefonicznego do użytkownika, gdy: (a) termin
+ustawowy upływa za mniej niż 24 godziny i nadal brakuje wymaganej
+akceptacji albo działania, (b) akceptacja PCAFE oczekuje dłużej
+niż X godzin bez decyzji (X do ustalenia przy budowie), (c) wystąpi
+zdarzenie bezpieczeństwa wymagające natychmiastowej reakcji.
+Kanałem głosowym ma być CORE z numeracją Zadarma; dopóki mostek
+głosowy CORE (CF-14, SIP/RTP) nie działa na żywo, status kanału
+jest jawny — „kanał głosowy nieskonfigurowany” — a eskalacja spada
+na fallback: powiadomienie push i SMS (JustSend, za zgodą), nigdy
+udawane połączenie. Połączenie eskalacyjne nie wykonuje żadnej
+akcji finansowej ani prawnej — wyłącznie informuje i zbiera
+decyzję człowieka, jak każda akceptacja PCAFE.
+
+MÓZG CORE — ZROBIONE 2026-12-15 (migracja 0056,
+docs/CORE_BRAIN_INTEGRATION.md): integracja SALDO ↔ CORE Brain
+API zbudowana i przetestowana na fixture zgodnym z kontraktem;
+kolejny krok właścicielski to wdrożenie CORE na połączonym koncie
+Cloudflare (Worker + D1 + sekrety + klucz aplikacji SALDO), po
+czym jedno żywe zadanie testowe z panelu /core-brain. Następny
+przyrost SALDO w kolejce: cykl życia firmy (zawieszenie/
+wznowienie/zamknięcie JDG, likwidacja spółki, rozwiązanie
+fundacji) jako sprawy z checklistami i terminami typowanymi.

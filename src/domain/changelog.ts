@@ -20,6 +20,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.10",
+    date: "2026-12-15",
+    titlePl: "Mózg CORE w SALDO",
+    titleEn: "The CORE brain inside SALDO",
+    pointsPl: [
+      "Nowy ekran „Mózg CORE”: sprawę możesz wysłać do piramidy agentów CORE (szablony: badanie firmy/kontrahenta, skan rynku), a wynik wraca wyłącznie jako propozycja w kolejce akceptacji — mózg niczego w SALDO nie wykonuje sam.",
+      "Do CORE wychodzi tylko kontekst zadania (numer i tytuł sprawy po usunięciu PESEL, NIP i e-maili, kategoria, rodzaj instytucji). Decyzja człowieka przy propozycji wraca do CORE jako feedback, na którym mózg uczy się na błędach.",
+      "Panel pokazuje status połączenia, mapowanie organizacji, licznik zadań i kill switch integracji. Bez konfiguracji po stronie serwera ekran pokazuje jawny status core_not_configured, a SALDO działa w pełni samodzielnie.",
+      "Ekran /future pokazuje trafność prognoz mózgu (rozliczenia FORECAST z CORE, ze średnim wynikiem Briera) — liczbę z CORE, nie liczoną lokalnie; bez połączenia sekcja uczciwie mówi, że jest niedostępna.",
+    ],
+    pointsEn: [
+      "New “CORE brain” screen: you can send a case to the CORE agent pyramid (templates: company/counterparty research, market scan), and the result returns only as a proposal in the approval queue — the brain never executes anything in SALDO by itself.",
+      "Only task context leaves for CORE (case number and title with PESEL, tax IDs and e-mails removed, category, institution kind). The human decision on a proposal returns to CORE as feedback the brain learns from.",
+      "The panel shows connection status, the organization mapping, a task counter and an integration kill switch. Without server-side configuration the screen shows an explicit core_not_configured status and SALDO works fully on its own.",
+      "The /future screen shows the brain's forecast accuracy (CORE FORECAST settlements with mean Brier score) — a number from CORE, not computed locally; without a connection the section honestly says it is unavailable.",
+    ],
+  },
+  {
     version: "1.9",
     date: "2026-12-15",
     titlePl: "Pojazdy, paliwo, kilometrówka i delegacje",

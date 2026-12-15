@@ -166,6 +166,16 @@ export const SYSTEM_JOBS: readonly SystemJob[] = [
     timeoutSeconds: 900,
   },
   {
+    // CORE BRAIN (0056): refresh of brain task statuses. A CORE error
+    // is recorded per task and never blocks anything else; a completed
+    // task becomes a proposal for a human, never an execution.
+    id: "core-brain-sync",
+    label: "Synchronizacja zadań mózgu CORE (statusy i propozycje)",
+    schedule: { kind: "interval", minutes: 15 },
+    missedPolicy: "skip",
+    timeoutSeconds: 300,
+  },
+  {
     // Etap E: delegated autonomy re-drives approved PCAFE operations
     // inside auto-execute mandates (level 4-5, kill switch supreme).
     // Skipping a missed slot is safe: operations stay approved and the

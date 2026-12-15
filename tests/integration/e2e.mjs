@@ -10101,4 +10101,124 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("POJAZDY: izolacja tenanta na /api/vehicles");
 }
 
+// CORE BRAIN (migracja 0056): integracja SALDO ↔ CORE Brain API na
+// fixture serwera CORE (tests/integration/core-fixture.mjs) zgodnym z
+// kontraktem z kodu CORE. Sekcja działa tylko, gdy harness wystartował
+// aplikację z SALDO_CORE_URL/SALDO_CORE_API_KEY wskazującymi fixture
+// (SALDO_E2E_CORE_FIXTURE=1) — bez tego kroki są pomijane jawnie.
+if (process.env.SALDO_E2E_CORE_FIXTURE === "1") {
+  const CORE_FIXTURE = process.env.SALDO_E2E_CORE_URL ?? "http://127.0.0.1:3221";
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company",
+      legalName: `E2E Mózg CORE Sp. z o.o. ${runId}`,
+      nip: randomNip(),
+      taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create brain organization");
+  const brainOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, brainOrgId);
+
+  r = await alice.request(`/api/core-brain?organizationId=${brainOrgId}`);
+  expectStatus(r, 200, "core brain status");
+  assert.equal(r.data.status.configured, true);
+  assert.equal(r.data.status.health.reachable, true);
+  assert.equal(r.data.forecastAccuracy.available, false);
+  assert.equal(r.data.forecastAccuracy.reason, "organization_not_linked");
+  ok("MÓZG CORE: status połączenia i żywotność; trafność prognoz przed linkiem jawnie niedostępna");
+
+  r = await alice.request("/api/core-brain", {
+    method: "POST",
+    json: { organizationId: brainOrgId, action: "link" },
+  });
+  expectStatus(r, 200, "link brain organization");
+
+  r = await alice.request(`/api/core-brain?organizationId=${brainOrgId}`);
+  expectStatus(r, 200, "core brain status after link");
+  assert.equal(r.data.forecastAccuracy.available, true);
+  assert.equal(r.data.forecastAccuracy.accuracy.total_settled, 4);
+  ok("MÓZG CORE: trafność prognoz z CORE (FORECAST, Brier) po linku organizacji");
+
+  r = await alice.request("/api/cases", {
+    method: "POST",
+    json: {
+      organizationId: brainOrgId, action: "create",
+      title: "Weryfikacja kontrahenta, PESEL 44051401359",
+      category: "company", institutionKind: "other",
+    },
+  });
+  expectStatus(r, 201, "create brain case");
+  const brainCaseId = r.data.case.id;
+
+  r = await alice.request("/api/core-brain", {
+    method: "POST",
+    json: { organizationId: brainOrgId, action: "send-case", caseId: brainCaseId, templateKey: "company-research" },
+  });
+  expectStatus(r, 201, "send case to brain");
+  const brainCoreTaskId = r.data.task.coreTaskId;
+  assert.ok(brainCoreTaskId, "CORE task id returned");
+
+  const fixtureState = await (await fetch(`${CORE_FIXTURE}/__test__/state`)).json();
+  const fixtureTask = fixtureState.tasks.find((t) => t.id === brainCoreTaskId);
+  assert.ok(fixtureTask, "task exists in CORE fixture");
+  assert.ok(!fixtureTask.goal.includes("44051401359"), "PESEL nie wyszedł do CORE");
+  ok("MÓZG CORE: sprawa wysłana do piramidy, cel zadania bez PESEL (scrubber)");
+
+  await fetch(`${CORE_FIXTURE}/__test__/complete`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ taskId: brainCoreTaskId }),
+  });
+  r = await alice.request("/api/core-brain", {
+    method: "POST",
+    json: { organizationId: brainOrgId, action: "refresh" },
+  });
+  expectStatus(r, 200, "refresh brain tasks");
+  assert.equal(r.data.proposalsCreated, 1);
+
+  r = await alice.request(`/api/core-brain?organizationId=${brainOrgId}`);
+  expectStatus(r, 200, "brain proposals listed");
+  const brainProposal = r.data.proposals.find((p) => p.status === "awaiting_approval");
+  assert.ok(brainProposal, "proposal awaits approval");
+  r = await alice.request(`/api/command?organizationId=${brainOrgId}`);
+  expectStatus(r, 200, "command overview with brain proposal");
+  const approvals = r.data.approvals?.items ?? r.data.approvals ?? [];
+  assert.ok(
+    approvals.some((a) => a.source === "core" && a.id === brainProposal.id),
+    "propozycja mózgu jest w kolejce akceptacji Centrum dowodzenia",
+  );
+  ok("MÓZG CORE: wynik zadania to propozycja w kolejce akceptacji — mózg niczego nie wykonał sam");
+
+  r = await alice.request("/api/core-brain", {
+    method: "POST",
+    json: { organizationId: brainOrgId, action: "decide-proposal", id: brainProposal.id, decision: "approve" },
+  });
+  expectStatus(r, 200, "approve brain proposal");
+  assert.equal(r.data.proposal.feedbackStatus, "sent");
+  const fixtureAfter = await (await fetch(`${CORE_FIXTURE}/__test__/state`)).json();
+  const fb = fixtureAfter.feedback.find((f) => f.task_id === brainCoreTaskId);
+  assert.ok(fb && fb.outcome === "success" && fb.outcome_code === "human_accepted_result", "feedback w CORE");
+  ok("MÓZG CORE: decyzja człowieka utworzyła zadanie, feedback wrócił do CORE");
+
+  r = await alice.request("/api/core-brain", {
+    method: "POST",
+    json: { organizationId: brainOrgId, action: "set-enabled", enabled: false },
+  });
+  expectStatus(r, 200, "kill switch off");
+  r = await alice.request("/api/core-brain", {
+    method: "POST",
+    json: { organizationId: brainOrgId, action: "send-case", caseId: brainCaseId, templateKey: "market-scan" },
+  });
+  expectStatus(r, 409, "kill switch blocks sending");
+  ok("MÓZG CORE: kill switch odcina wysyłkę zadań");
+
+  r = await bob.request(`/api/core-brain?organizationId=${brainOrgId}`);
+  assert.ok(r.status === 403 || r.status === 404, `core brain tenant isolation (got ${r.status})`);
+  ok("MÓZG CORE: izolacja tenanta na /api/core-brain");
+} else {
+  console.log("skip - CORE BRAIN e2e pominięte (brak SALDO_E2E_CORE_FIXTURE=1)");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

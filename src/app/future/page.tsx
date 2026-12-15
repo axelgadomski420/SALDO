@@ -61,6 +61,23 @@ interface RedTeam {
   issues: string[];
 }
 
+interface BrainAccuracy {
+  available: boolean;
+  reason?: string;
+  message?: string;
+  accuracy?: {
+    by_task_type: {
+      task_type: string;
+      settled_count: number;
+      mean_brier_score: number;
+      calibration_status: string;
+    }[];
+    total_settled: number;
+    min_sample_for_calibration: number;
+    note: string;
+  };
+}
+
 interface Twin {
   hasData: boolean;
   cash: { totalMinor: number | null; provenance: { note: string } };
@@ -166,6 +183,7 @@ export default function FuturePage() {
   const [twin, setTwin] = useState<Twin | null>(null);
   const [forecast, setForecast] = useState<Forecast | null>(null);
   const [redTeam, setRedTeam] = useState<RedTeam | null>(null);
+  const [brainAccuracy, setBrainAccuracy] = useState<BrainAccuracy | null>(null);
   const [days, setDays] = useState(90);
   const [error, setError] = useState<string | null>(null);
 
@@ -180,6 +198,16 @@ export default function FuturePage() {
     setTwin(twinData.twin);
     setForecast(forecastData.forecast);
     setRedTeam(forecastData.redTeam);
+    // Trafność prognoz MÓZGU (CORE FORECAST) — warstwa opcjonalna:
+    // jej brak albo błąd nigdy nie blokuje prognoz SALDO powyżej.
+    try {
+      const brain = await fetchJson<{ forecastAccuracy: BrainAccuracy }>(
+        `/api/core-brain?${query}`,
+      );
+      setBrainAccuracy(brain.forecastAccuracy);
+    } catch {
+      setBrainAccuracy(null);
+    }
   }, []);
 
   useEffect(() => {
@@ -514,6 +542,36 @@ export default function FuturePage() {
           ) : null}
         </section>
       ) : null}
+
+      <section className="panel">
+        <h2>{ph("Trafność prognoz mózgu CORE (FORECAST)")}</h2>
+        <p>
+          {ph("Gdy sprawa trafia do mózgu CORE, CORE zamraża prognozę wyniku przed wykonaniem i rozlicza ją po decyzji człowieka. Poniższa liczba pochodzi z CORE — SALDO jej nie liczy lokalnie.")}
+        </p>
+        {brainAccuracy?.available && brainAccuracy.accuracy ? (
+          <>
+            <ul className="modules">
+              {brainAccuracy.accuracy.by_task_type.map((row) => (
+                <li key={row.task_type}>
+                  <div>
+                    <strong>{row.task_type}</strong>
+                    <span>
+                      {row.settled_count} {ph("rozliczonych prognoz · kalibracja:")} {row.calibration_status}
+                    </span>
+                  </div>
+                  <span className="badge">{ph("Brier")} {row.mean_brier_score}</span>
+                </li>
+              ))}
+            </ul>
+            <p>{brainAccuracy.accuracy.note}</p>
+          </>
+        ) : (
+          <p>{brainAccuracy?.message ?? ph("Mózg CORE nie jest skonfigurowany — trafność prognoz mózgu jest niedostępna. Prognozy SALDO (Twin) działają bez zmian.")}</p>
+        )}
+        <p>
+          <Link href="/core-brain">{ph("Otwórz panel Mózgu CORE")}</Link>
+        </p>
+      </section>
     </main>
   );
 }

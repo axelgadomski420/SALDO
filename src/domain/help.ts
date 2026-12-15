@@ -13,7 +13,7 @@
 
 /** Help-centre content version, shown on /help so users and support can
  * refer to the same edition of the instructions. Bump on content edits. */
-export const HELP_GUIDE_VERSION = "1.9";
+export const HELP_GUIDE_VERSION = "1.10";
 export const HELP_GUIDE_UPDATED_AT = "2026-12-15";
 
 export interface HelpTask {
@@ -167,6 +167,34 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         screenshotAltPl: "Centrum dowodzenia SALDO (dane przykładowe)",
         screenshotAltEn: "SALDO Command Center (example data)",
         keywords: ["szukaj", "wyszukiwarka", "ctrl+k", "command palette", "dzień w saldo", "search", "your day"],
+      },
+      {
+        id: "core-brain",
+        screenPath: "/core-brain",
+        titlePl: "Wyślij sprawę do mózgu CORE i zdecyduj o wyniku",
+        titleEn: "Send a case to the CORE brain and decide on the result",
+        summaryPl: "CORE jest mózgiem aplikacji: sprawa trafia do piramidy agentów CORE, a wynik wraca jako propozycja do akceptacji. Mózg niczego nie wykonuje sam, a bez konfiguracji ekran pokazuje jawny status core_not_configured.",
+        summaryEn: "CORE is the application's brain: a case goes to the CORE agent pyramid and the result returns as a proposal for approval. The brain executes nothing by itself, and without configuration the screen shows an explicit core_not_configured status.",
+        stepsPl: [
+          "Otwórz ekran „Mózg CORE” i wybierz organizację. Jeśli widzisz status core_not_configured, integracja nie jest skonfigurowana po stronie serwera — SALDO działa wtedy samodzielnie.",
+          "Połącz organizację z mózgiem (przycisk „Połącz organizację z CORE”) — mapowanie potwierdzi się w pełni przy pierwszym zadaniu.",
+          "Wybierz sprawę i szablon zadania (badanie firmy/kontrahenta albo skan rynku), po czym wyślij ją do mózgu. Do CORE wychodzi tylko kontekst zadania po usunięciu identyfikatorów osób.",
+          "Odśwież statusy zadań — ukończone zadanie pojawi się jako propozycja w kolejce akceptacji na tym ekranie i w Centrum dowodzenia.",
+          "Zatwierdź propozycję, aby utworzyć zwykłe zadanie w SALDO, albo ją odrzuć. Obie decyzje wracają do CORE jako feedback; jego status widzisz przy propozycji.",
+          "Kill switch na tym ekranie odcina wysyłkę zadań bez wpływu na resztę SALDO.",
+        ],
+        stepsEn: [
+          "Open the “CORE brain” screen and pick an organization. If you see core_not_configured, the integration is not configured server-side — SALDO then works on its own.",
+          "Link the organization to the brain (the “Link organization to CORE” button) — the mapping fully confirms itself with the first task.",
+          "Pick a case and a task template (company/counterparty research or market scan), then send it to the brain. Only task context with personal identifiers removed leaves for CORE.",
+          "Refresh task statuses — a completed task appears as a proposal in the approval queue on this screen and in the Command Center.",
+          "Approve the proposal to create a regular SALDO task, or reject it. Both decisions return to CORE as feedback; its status is shown on the proposal.",
+          "The kill switch on this screen cuts task sending without affecting the rest of SALDO.",
+        ],
+        screenshot: "/guide/04-command-center.png",
+        screenshotAltPl: "Centrum dowodzenia SALDO (dane przykładowe)",
+        screenshotAltEn: "SALDO Command Center (example data)",
+        keywords: ["mózg", "core", "brain", "piramida", "agenci", "propozycja mózgu", "feedback", "kill switch"],
       },
     ],
   },

@@ -95,7 +95,9 @@ export type Permission =
   | "automation:read"
   | "automation:manage"
   | "vehicles:read"
-  | "vehicles:manage";
+  | "vehicles:manage"
+  | "core:read"
+  | "core:manage";
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
@@ -178,6 +180,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "automation:manage",
     "vehicles:read",
     "vehicles:manage",
+    "core:read",
+    "core:manage",
     "hr:read",
     "hr:manage",
     "payroll:run",
@@ -257,6 +261,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "automation:manage",
     "vehicles:read",
     "vehicles:manage",
+    "core:read",
+    "core:manage",
     "hr:read",
     "hr:manage",
     "payroll:run",
@@ -329,13 +335,15 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "automation:manage",
     "vehicles:read",
     "vehicles:manage",
+    "core:read",
+    "core:manage",
         "hr:read",
     "payroll:run",
   ],
-  viewer: ["command:read", "memory:read", "zus:read", "cases:read", "mailbox:read", "sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "identity:read", "contracts:read", "household:read", "governance:read", "controlling:read", "projects:read", "financing:read", "automation:read", "vehicles:read", "operator:read", "learning:read", "onboarding:read", "autonomy:read"],
+  viewer: ["command:read", "memory:read", "zus:read", "cases:read", "mailbox:read", "sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "twin:read", "tax:read", "briefing:read", "ngo:read", "reports:read", "legal:read", "identity:read", "contracts:read", "household:read", "governance:read", "controlling:read", "projects:read", "financing:read", "automation:read", "vehicles:read", "core:read", "operator:read", "learning:read", "onboarding:read", "autonomy:read"],
   // Agents never hold standing payment or autonomy rights. Execution requires
   // a short-lived, scoped mandate token issued after Guardian verification.
-  agent: ["command:read", "memory:read", "zus:read", "cases:read", "mailbox:read", "sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read", "tax:read", "ngo:read", "reports:read", "legal:read", "identity:read", "contracts:read", "household:read", "governance:read", "controlling:read", "projects:read", "financing:read", "automation:read", "vehicles:read", "operator:read", "learning:read", "autonomy:read"],
+  agent: ["command:read", "memory:read", "zus:read", "cases:read", "mailbox:read", "sales:read", "collections:read", "crm:read", "ecommerce:read", "inventory:read", "statements:read", "assets:read", "documents:read", "ledger:read", "payments:prepare", "ai:use", "twin:read", "tax:read", "ngo:read", "reports:read", "legal:read", "identity:read", "contracts:read", "household:read", "governance:read", "controlling:read", "projects:read", "financing:read", "automation:read", "vehicles:read", "core:read", "operator:read", "learning:read", "autonomy:read"],
 };
 
 export function can(role: Role, permission: Permission): boolean {

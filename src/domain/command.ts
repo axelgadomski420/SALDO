@@ -260,6 +260,9 @@ export function operationStateFor(source: string, status: string): OperationStat
     "mailbox:delivered": "confirmed",
     "mailbox:manual_sent": "confirmed",
     "mailbox:failed": "error",
+    "core:awaiting_approval": "awaiting_consent",
+    "core:confirmed": "confirmed",
+    "core:rejected": "error",
   };
   return map[key] ?? "needs_user";
 }

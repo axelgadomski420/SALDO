@@ -255,3 +255,24 @@ z deduplikacją, anomalie spalania >20% normy jako alert liczbowy.
 Delegacje jako sprawy z terminem rozliczenia typowanym jako
 wewnętrzny; kraj spoza tabeli diet = jawna odmowa rozliczenia.
 Docs: docs/VEHICLES_TRIPS.md. Instrukcja 1.9.
+
+Mózg CORE (migracja 0056, 2026-12-15): integracja SALDO ↔ CORE
+Brain API jako warstwa aplikacji. Ekran /core-brain, API
+/api/core-brain, uprawnienia core:read/manage. Konfiguracja tylko
+env SALDO_CORE_URL/SALDO_CORE_API_KEY; brak = jawny
+core_not_configured i pełna samodzielność SALDO. Sprawa wysyłana
+jako zadanie piramidy CORE (szablony company-research/market-scan
+z seeda CORE) wyłącznie z kontekstem po scrubberze PESEL/NIP/
+e-mail/telefon; wynik wraca wyłącznie jako propozycja do kolejki
+akceptacji Centrum dowodzenia (źródło core) — mózg niczego nie
+wykonuje; decyzja człowieka wraca do CORE jako feedback
+rozliczający prognozę FORECAST. /future pokazuje trafność
+prognoz mózgu (Brier) jako liczbę z CORE. Panel: status, zdrowie
+/healthz, mapowanie organizacji (potwierdzane z provenance),
+licznik zadań, kill switch; job core-brain-sync co 15 min; audyt
+każdego wywołania bez treści wrażliwych (core_brain_calls).
+Kontrakt zweryfikowany w kodzie CORE (brain.ts/index.ts);
+połączenie na żywo NIE istnieje — CORE nie jest wdrożony na
+Cloudflare właściciela (konto połączone 2026-12-15, Worker/D1
+jeszcze nieutworzone), testy na fixture zgodnym z kontraktem.
+Docs: docs/CORE_BRAIN_INTEGRATION.md. Instrukcja 1.10.

@@ -181,6 +181,15 @@ async function approvalQueue(pool: Pool, organizationId: string): Promise<Approv
               from learning_rule_proposals
              where organization_id = $1 and status = 'proposed'`,
     },
+    {
+      // Wynik zadania mózgu CORE jest propozycją jak każda inna:
+      // mózg niczego nie wykonuje, decyzję podejmuje człowiek.
+      source: "core",
+      href: "/core-brain",
+      sql: `select id, title, status, created_at
+              from core_brain_proposals
+             where organization_id = $1 and status = 'awaiting_approval'`,
+    },
   ];
   const items: ApprovalItem[] = [];
   for (const query of queries) {

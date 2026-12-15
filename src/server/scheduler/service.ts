@@ -22,6 +22,8 @@ import { runRetentionCleanup } from "@/server/privacy/retention";
 import { purgeDueDeletions } from "@/server/privacy/service";
 import { runMonthlyReportsCron } from "@/server/reports/service";
 import { processDueWebhookDeliveries } from "@/server/publicApi/service";
+import { refreshAllBrainOrganizations } from "@/server/coreBrain/service";
+import { coreBrainConfig } from "@/server/coreBrain/client";
 import {
   prepareMonthClosePackage,
   previousPeriod,
@@ -235,12 +237,19 @@ const HANDLERS: Record<string, JobHandler> = {
     const result = await runDelegatedAutonomy(pool, now);
     return { ...result };
   },
+  "core-brain-sync": async (pool) => {
+    const result = await refreshAllBrainOrganizations(pool);
+    return { ...result };
+  },
 };
 
 /** Optional jobs run only when their integration is configured. */
 export function jobConfigured(job: SystemJob): boolean {
   if (job.id === "ai-catalog-refresh") {
     return Boolean(process.env.OPENROUTER_API_KEY?.trim());
+  }
+  if (job.id === "core-brain-sync") {
+    return coreBrainConfig().configured;
   }
   return true;
 }
