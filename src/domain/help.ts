@@ -13,7 +13,7 @@
 
 /** Help-centre content version, shown on /help so users and support can
  * refer to the same edition of the instructions. Bump on content edits. */
-export const HELP_GUIDE_VERSION = "1.7";
+export const HELP_GUIDE_VERSION = "1.8";
 export const HELP_GUIDE_UPDATED_AT = "2026-12-15";
 
 export interface HelpTask {

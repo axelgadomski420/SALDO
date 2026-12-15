@@ -2,6 +2,7 @@
 
 import { ph } from "@/app/i18n-client";
 import HelpLink from "@/app/HelpLink";
+import LumenLine from "@/app/LumenLine";
 import Skeleton from "@/app/Skeleton";
 import {
   ORG_COLOR_VARIANTS,
@@ -85,6 +86,7 @@ function zl(minor: number | null): string {
 
 export default function CommandPage() {
   const [organizationId, setOrganizationId] = useState("");
+  const [noOrgs, setNoOrgs] = useState(false);
   const [data, setData] = useState<Center | null>(null);
   const [command, setCommand] = useState("");
   const [kind, setKind] = useState("case");
@@ -103,6 +105,8 @@ export default function CommandPage() {
         if (first) {
           setOrganizationId(first.id);
           await load(first.id);
+        } else {
+          setNoOrgs(true);
         }
       })
       .catch((e: Error) => setError(e.message));
@@ -161,6 +165,15 @@ export default function CommandPage() {
   }
 
   const prefs = data?.notificationPreferences;
+
+  /* LUMEN: the nearest statutory deadline (typed kind, never a
+     prediction) marks a warm light point on the liquidity line. */
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const nearestStatutory = data
+    ? (data.deadlines
+        .filter((d) => d.kind === "statutory" && d.dueDate >= todayIso)
+        .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] ?? null)
+    : null;
 
   return (
     <main id="main" tabIndex={-1} className="shell">
@@ -333,6 +346,17 @@ export default function CommandPage() {
             ) : (
               <p>{ph("Prognoza niedostępna — brak danych Digital Twin.")}</p>
             )}
+            <LumenLine
+              organizationId={organizationId}
+              deadline={
+                nearestStatutory
+                  ? {
+                      date: nearestStatutory.dueDate,
+                      title: `${nearestStatutory.caseNumber}: ${nearestStatutory.title}`,
+                    }
+                  : null
+              }
+            />
           </section>
 
           <section className="panel" aria-labelledby="proposals-heading">
@@ -387,7 +411,10 @@ export default function CommandPage() {
             )}
           </section>
 
-          <section className="panel" aria-labelledby="approvals-heading">
+          <section
+            className={data.approvals.summary.total > 0 ? "panel lumen-halo-panel" : "panel"}
+            aria-labelledby="approvals-heading"
+          >
             <h2 id="approvals-heading">
               {ph("Kolejka zatwierdzeń")} ({data.approvals.summary.total})
             </h2>
@@ -461,7 +488,7 @@ export default function CommandPage() {
               {data.deadlines.map((deadline) => (
                 <li key={deadline.id}>
                   <span className="row-main">
-                    <strong className="money">{deadline.dueDate}</strong> · {deadline.caseNumber}: {deadline.title}
+                    <strong className={deadline.kind === "statutory" ? "money lumen-deadline-text" : "money"}>{deadline.dueDate}</strong> · {deadline.caseNumber}: {deadline.title}
                   </span>
                   <span className="chip">
                     {deadline.kind}{deadline.confirmed ? "" : ` · ${ph("niepotwierdzony")}`}
@@ -672,6 +699,15 @@ export default function CommandPage() {
             </ul>
           </section>
         </>
+      ) : noOrgs ? (
+        <section className="panel">
+          <h2>{ph("Nie masz jeszcze organizacji.")}</h2>
+          <LumenLine variant="signature" />
+          <p>
+            <a href="/onboarding">{ph("Dodaj firmę lub organizację")}</a>
+            {ph(", aby zobaczyć swoją linię płynności i centrum dowodzenia.")}
+          </p>
+        </section>
       ) : (
         <section className="panel">
           <Skeleton rows={6} label={ph("Wczytywanie centrum dowodzenia…")} />

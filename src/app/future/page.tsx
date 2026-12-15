@@ -1,6 +1,7 @@
 "use client";
 
 import { ph } from "@/app/i18n-client";
+import LumenLine from "@/app/LumenLine";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -403,6 +404,31 @@ export default function FuturePage() {
               </ul>
             </>
           ) : null}
+          {(() => {
+            const base = forecast.scenarios.find(
+              (s) => s.assumptions.id === "base",
+            );
+            return base ? (
+              <LumenLine
+                forecast={{
+                  asOf: forecast.asOf,
+                  days: forecast.days,
+                  startingKnown: forecast.startingKnown,
+                  startingMinor: forecast.startingMinor,
+                  baseSeries: base.dailyBalanceMinor,
+                  endingMinor: base.endingMinor,
+                }}
+                deadline={
+                  twin?.tax.vatDueDate
+                    ? {
+                        date: twin.tax.vatDueDate,
+                        title: ph("Szacowany VAT do zapłaty"),
+                      }
+                    : null
+                }
+              />
+            ) : null;
+          })()}
           <ForecastChart forecast={forecast} />
           <ul className="modules" style={{ marginTop: 16 }}>
             {forecast.scenarios.map((scenario) => (

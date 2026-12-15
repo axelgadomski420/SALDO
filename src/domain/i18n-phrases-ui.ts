@@ -4101,6 +4101,14 @@ export const plUiPhrases = {
   "Dziś bez pilnych pozycji: brak terminów ustawowych, oczekujących akceptacji, ryzyka płynności i przeterminowanych należności.": "Dziś bez pilnych pozycji: brak terminów ustawowych, oczekujących akceptacji, ryzyka płynności i przeterminowanych należności.",
   "Oczekuje na synchronizację": "Oczekuje na synchronizację",
   "Operacje finansowe (płatności, dekretacje, wysyłka do KSeF) nie działają offline i nie są kolejkowane.": "Operacje finansowe (płatności, dekretacje, wysyłka do KSeF) nie działają offline i nie są kolejkowane.",
+  "Linia płynności": "Linia płynności",
+  "Przepływ pieniędzy według prognozy bazowej: saldo początkowe {0}, saldo końcowe {1}.": "Przepływ pieniędzy według prognozy bazowej: saldo początkowe {0}, saldo końcowe {1}.",
+  "Linia płynności: brak danych — wgraj wyciąg albo podłącz bank.": "Linia płynności: brak danych — wgraj wyciąg albo podłącz bank.",
+  "wczytywanie…": "wczytywanie…",
+  "Najbliższy termin ustawowy: {0} — {1}": "Najbliższy termin ustawowy: {0} — {1}",
+  "poza horyzontem linii": "poza horyzontem linii",
+  "Dowód potwierdzony": "Dowód potwierdzony",
+  ", aby zobaczyć swoją linię płynności i centrum dowodzenia.": ", aby zobaczyć swoją linię płynności i centrum dowodzenia.",
 } as const;
 
 export type UiPhraseKey = keyof typeof plUiPhrases;

@@ -4100,4 +4100,12 @@ export const enUiPhrases: Record<UiPhraseKey, string> = {
   "Dziś bez pilnych pozycji: brak terminów ustawowych, oczekujących akceptacji, ryzyka płynności i przeterminowanych należności.": "Nothing urgent today: no statutory deadlines, pending approvals, liquidity risk or overdue receivables.",
   "Oczekuje na synchronizację": "Waiting to sync",
   "Operacje finansowe (płatności, dekretacje, wysyłka do KSeF) nie działają offline i nie są kolejkowane.": "Financial operations (payments, postings, KSeF submission) do not work offline and are never queued.",
+  "Linia płynności": "Liquidity line",
+  "Przepływ pieniędzy według prognozy bazowej: saldo początkowe {0}, saldo końcowe {1}.": "Cash flow under the base forecast: starting balance {0}, ending balance {1}.",
+  "Linia płynności: brak danych — wgraj wyciąg albo podłącz bank.": "Liquidity line: no data — upload a statement or connect a bank.",
+  "wczytywanie…": "loading…",
+  "Najbliższy termin ustawowy: {0} — {1}": "Nearest statutory deadline: {0} — {1}",
+  "poza horyzontem linii": "beyond the line's horizon",
+  "Dowód potwierdzony": "Evidence confirmed",
+  ", aby zobaczyć swoją linię płynności i centrum dowodzenia.": " to see your liquidity line and command center.",
 };

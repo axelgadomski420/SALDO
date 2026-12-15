@@ -20,6 +20,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.8",
+    date: "2026-12-15",
+    titlePl: "LUMEN — światło przechodzące przez księgę",
+    titleEn: "LUMEN — light passing through a ledger",
+    pointsPl: [
+      "Nowy autorski styl SALDO: LUMEN. Na pulpicie każdego profilu płynie żywa linia płynności — prawdziwa prognoza przepływu pieniędzy narysowana światłem w kolorze Twojej organizacji, z ciepłym punktem przy najbliższym terminie ustawowym.",
+      "Gdy SALDO nie ma jeszcze danych, linia odpoczywa i mówi wprost „brak danych” — nigdy nie rysuje wymyślonego wykresu. Ta sama linia wita Cię na ekranie logowania jako znak SALDO.",
+      "Potwierdzone dokumenty i faktury z UPO noszą świetlną pieczęć dowodu obok tekstowego statusu, a kolejka oczekujących zatwierdzeń świeci miękką poświatą, dopóki coś czeka na Twoją decyzję.",
+      "Kwoty kluczowe są teraz ustawione lekkim, świetlnym krojem, a ekrany wchodzą ruchem wiązki światła. Tryb wysokiego kontrastu i ograniczony ruch działają jak wcześniej: grubsza linia, zero poświaty, wszystko statyczne.",
+    ],
+    pointsEn: [
+      "A new signature SALDO style: LUMEN. Every profile dashboard now carries a living liquidity line — the real cash-flow forecast drawn as light in your organization's colour, with a warm point at the nearest statutory deadline.",
+      "When SALDO has no data yet, the line rests and says “no data” out loud — it never draws an invented chart. The same line greets you on the login screen as the SALDO sign.",
+      "Confirmed documents and invoices with a UPO carry a luminous evidence seal next to their text status, and the pending-approvals queue glows softly while anything waits for your decision.",
+      "Key amounts now use a light, luminous typeface and screens arrive with a beam-of-light motion. High-contrast mode and reduced motion work as before: a thicker line, no glow, everything static.",
+    ],
+  },
+  {
     version: "1.7",
     date: "2026-12-15",
     titlePl: "Premium: wyszukiwarka, Dzień w SALDO i płynność",

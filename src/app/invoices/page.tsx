@@ -965,6 +965,7 @@ export default function InvoicesPage() {
             {ph("Faktury")}</h2>
           <VirtualList
             items={invoices}
+            className="modules lumen-sheets"
             getKey={(invoice) => invoice.id}
             estimatedRowHeight={190}
             ariaLabel={ph("Faktury organizacji")}
@@ -1104,6 +1105,15 @@ export default function InvoicesPage() {
                     )}
                   </div>
                 </div>
+                {invoice.upoDocumentId ? (
+                  <span
+                    className="lumen-seal"
+                    role="img"
+                    aria-label={ph("Dowód potwierdzony")}
+                  >
+                    ✓
+                  </span>
+                ) : null}
                 <span className="badge badge-foundation">
                   {STATUS_LABELS[invoice.status] ?? invoice.status}
                 </span>

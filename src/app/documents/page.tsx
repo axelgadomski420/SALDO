@@ -259,6 +259,7 @@ export default function DocumentsPage() {
             {ph("Przyjęte dokumenty")}</h2>
           <VirtualList
             items={documents}
+            className="modules lumen-sheets"
             getKey={(doc) => doc.id}
             estimatedRowHeight={72}
             ariaLabel={ph("Dokumenty organizacji")}
@@ -272,6 +273,15 @@ export default function DocumentsPage() {
                     {new Date(doc.receivedAt).toLocaleString(currentPhraseLocale())}
                   </span>
                 </div>
+                {doc.extractionStatus === "confirmed" ? (
+                  <span
+                    className="lumen-seal"
+                    role="img"
+                    aria-label={ph("Dowód potwierdzony")}
+                  >
+                    ✓
+                  </span>
+                ) : null}
                 <span className="badge badge-foundation">
                   {doc.extractionStatus
                     ? (EXTRACTION_LABELS[doc.extractionStatus] ?? doc.extractionStatus)

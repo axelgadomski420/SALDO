@@ -98,3 +98,13 @@ Static a11y audit: 67 pages, 0 violations. Contrast pairs are pinned by
 unit tests; status is never colour-only (chips and labels carry text);
 focus-visible, forced-colors, print and reduced-motion blocks all
 cover the new components.
+
+## LUMEN — autorska tożsamość SALDO (2026-12-15)
+
+Na tym systemie zbudowana jest tożsamość **LUMEN** („światło
+przechodzące przez księgę”): żywa linia płynności jako sygnatura,
+hierarchia luminancją zamiast farby, papier i szkło dla dokumentów,
+ruch jak światło. Pełne zasady, tokeny `--lumen-*` i kontrakt
+dostępności: [docs/LUMEN_STYLE.md](LUMEN_STYLE.md). Design system
+z tego dokumentu pozostaje fundamentem (tokeny, charaktery profili,
+ergonomia) — LUMEN jest warstwą tożsamości na nim, nie zamiennikiem.

@@ -212,3 +212,9 @@ po buildzie — przekroczenie progu First Load JS wymaga świadomej
 zmiany perf-budget.json razem z docs/PREMIUM_EXPERIENCE.md.
 Wirtualizacja obejmuje dokumenty, faktury i transakcje; kolejne
 długie listy podłączać przez src/app/VirtualList.tsx.
+
+LUMEN wdrożony (2026-12-15, docs/LUMEN_STYLE.md): pilnować reguł —
+linia tylko z prawdziwej serii prognozy albo spoczynek z etykietą;
+punkt świetlny wyłącznie dla terminów statutory; pieczęć wyłącznie
+przy potwierdzonym dowodzie. Nowe wartości świetlne dodawać jako
+tokeny --lumen-* z testem kontrastu w tests/lumen.test.ts.

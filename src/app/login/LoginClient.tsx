@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import LanguageSwitcher from "../LanguageSwitcher";
+import LumenLine from "../LumenLine";
 import { useT } from "../i18n-client";
 import type { Locale } from "@/domain/i18n";
 
@@ -54,6 +55,7 @@ export default function LoginClient({ initialLocale }: { initialLocale: Locale }
       </header>
       <h1>{t("auth.welcomeBack")}</h1>
       <p className="lede">{t("auth.loginLede")}</p>
+      <LumenLine variant="signature" />
 
       <form className="card" onSubmit={onSubmit}>
         {error && <div className="form-error" role="alert">{error}</div>}

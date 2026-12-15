@@ -222,3 +222,18 @@ kolejka + rodzaj task i jawny zakaz operacji finansowych offline,
 guide-images 1:1 z odświeżenia screenów, instrukcja 1.7.
 Harness: 885 testów (846 zaliczonych, 0 fail), services-db 39/39,
 e2e 443 kroki PASS, a11y 68 stron 0 naruszeń.
+
+LUMEN — autorski styl wizualny SALDO (2026-12-15, bez migracji,
+docs/LUMEN_STYLE.md): żywa linia płynności na dashboardach profili
+i /future — prawdziwa seria bazowa prognozy cashflow rysowana
+światłem w barwie profilu/organizacji (src/app/LumenLine.tsx,
+geometria src/domain/lumen.ts); brak danych = linia w stanie
+spoczynku z etykietą „brak danych”, nigdy wymyślony wykres; ciepły
+punkt świetlny najbliższego terminu ustawowego na linii + etykieta;
+sygnatura na logowaniu i pustym Centrum dowodzenia. Tokeny --lumen-*
+per motyw (ciemny: glow; jasny: ciężar i kolor; kontrast: linia 4 px,
+zero glow), świetlna typografia kwot hero, poświata kolejki
+akceptacji PCAFE, papier i szkło list dokumentów/faktur oraz
+świetlna pieczęć dowodu przy potwierdzonych statusach (ekstrakcja
+confirmed, UPO). Kontrakt: tests/lumen.test.ts (geometria, kontrast
+AA --lumen-warm, brak glow poza ciemnym). Instrukcja 1.8.
