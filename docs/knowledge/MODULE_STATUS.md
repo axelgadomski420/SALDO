@@ -311,3 +311,17 @@ w ściganiu dokumentów (PL/EN, pola sprawy), polityka eskalacji
 alertów krytycznych z jawnym statusem kanału głosowego
 (CORE_VOICE_BRIDGE_AVAILABLE=false do czasu mostka CF-14;
 fallback push/SMS). Docs: docs/LUMEN_PLUS.md. Instrukcja 1.12.
+
+LUMEN ULTIMATE PRO (bez migracji, 2026-12-15): wspólny standard
+wykonania SALDO × CORE przeniesiony na główne powierzchnie SALDO
+(tokeny --ultimate-*: szkło, krawędź światła, powierzchnie raised,
+waga liczb i język ruchu; dashboardy profili, kolejka i tryb
+skupienia, faktury, /future, /team, /lifecycle, /vehicles, /trips,
+/core-brain, ustawienia). Linia płynności zachowuje znak SALDO:
+punkt przepływu ląduje wyłącznie na prawdziwych punktach serii
+cashflow, a najwcześniejsze nadchodzące zdarzenie prognozy ma
+własny punkt i etykietę z datą, nazwą i kwotą; termin ustawowy
+pozostaje osobnym ciepłym punktem. Pieczęć dowodu ma wspólny
+standard Ultimate. Wysoki kontrast usuwa szkło i poświatę,
+reduced-motion zatrzymuje wejścia, puls i timer przepływu.
+Docs: docs/LUMEN_STYLE.md. Instrukcja 1.13.

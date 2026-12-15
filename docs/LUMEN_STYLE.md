@@ -1,12 +1,17 @@
-# LUMEN — autorski styl wizualny SALDO (2026-12-15)
+# LUMEN ULTIMATE PRO — autorski styl wizualny SALDO (2026-12-15)
 
 Dyrektywa właściciela (2026-12-15): SALDO ma własny, rozpoznawalny
 styl zamiast języka wizualnego zapożyczonego od Apple. Nazwa i koncept:
-**LUMEN — światło przechodzące przez księgę.** Implementacja:
+**LUMEN — światło przechodzące przez księgę.** Aktualizacja Ultimate
+Pro przenosi standard wykonania znany z CORE (żywa linia karmiona
+prawdziwymi danymi, typografia świetlna, głębia szkła, pieczęć po
+decyzjach, wysoki kontrast i reduced-motion) na wszystkie główne
+powierzchnie SALDO, bez kopiowania znaku CORE. Implementacja:
 `src/app/LumenLine.tsx` (komponent), `src/domain/lumen.ts` (geometria),
-sekcja LUMEN na końcu `src/app/globals.css` (tokeny), kontrakt:
-`tests/lumen.test.ts`. Bez zmian logiki biznesowej i API, bez migracji,
-bez nowych zależności i bez plików graficznych — czysty SVG/CSS.
+sekcje LUMEN i LUMEN ULTIMATE PRO w `src/app/globals.css` (tokeny),
+kontrakt: `tests/lumen.test.ts`. Bez zmian logiki biznesowej i API,
+bez migracji, bez nowych zależności i bez plików graficznych —
+czysty SVG/CSS oraz jeden oszczędny timer ruchu linii.
 
 ## Zasada nadrzędna
 
@@ -34,6 +39,17 @@ LUMEN dokłada światło: poświatę, świetlną typografię kwot i jedną
   i tekstową etykietę w podpisie. Termin poza horyzontem prognozy
   ma tylko etykietę z dopiskiem „poza horyzontem linii” — znacznik
   nie wisi poza wykresem.
+- **Przepływ światła Ultimate Pro:** punkt światła przechodzi po
+  kolejnych PRAWDZIWYCH punktach serii dziennej. Nie jest to belka
+  ani animowana dekoracja nad wykresem: wysokość punktu w każdej
+  chwili jest saldem konkretnego dnia. Przy `prefers-reduced-motion`
+  timer nie rusza i linia pozostaje statyczna; bez danych nie ma
+  przepływu.
+- **Punkt zdarzenia:** najwcześniejsze nadchodzące zdarzenie z tej
+  samej prognozy (dokument/zobowiązanie, które zmieniło serię) ma
+  pierścień w barwie organizacji i pełną etykietę tekstową pod linią
+  z datą, nazwą i kwotą. Jest niezależny od ciepłego punktu terminu
+  ustawowego. Zdarzenie spoza horyzontu nie dostaje znacznika.
 - Ta sama spoczywająca linia jest **znakiem** na ekranie logowania
   i w pustym Centrum dowodzenia (bez organizacji), przygaszona maską
   na krawędziach. Bez logo-wynalazków i plików binarnych.
@@ -75,12 +91,49 @@ jest samą grafiką.
 
 ## 4. Ruch jak światło
 
-- Wejście ekranu (`lumen-in`, 260 ms): szybki rozbłysk lewej krawędzi
-  panelu w barwie akcentu + fade i przesunięcie 10 px.
-- Puls punktu terminu: wyłącznie `transform`/`opacity` (pierścień
-  skalowany 0,55 → 2,4), 2,6 s.
+- Wejście ekranu (`ultimate-in`, 340 ms): fade i przesunięcie 10 px
+  w pionie; sekcje `.page-stack` wchodzą w krótkiej, stałej kolejności.
+- Puls punktu terminu i zdarzenia: wyłącznie `transform`/`opacity`
+  (pierścień skalowany 0,55 → 2,4), 2,6 s.
+- Punkt przepływu nie ma keyframes: jego pozycję wyznacza indeks
+  bieżącego punktu prawdziwej serii, aktualizowany timerem.
 - `prefers-reduced-motion`: globalne reguły systemu + jawne reguły
-  LUMEN wyłączają puls i wejścia — linia jest statyczna, treść pełna.
+  LUMEN wyłączają puls, wejścia i timer przepływu — linia jest
+  statyczna, treść pełna.
+
+## 5. Ultimate Pro — standard rodziny SALDO × CORE
+
+Ultimate Pro jest standardem wykonania, nie trzecim motywem. SALDO
+i CORE mają wyglądać jak jedna rodzina, ale każdy produkt zachowuje
+własny znak: SALDO — linię płynności z cashflow, CORE — linię sygnału
+mózgu z Mission Control.
+
+- **Materiał:** wspólne tokeny `--ultimate-*` porządkują krawędź
+  światła, powierzchnie papieru pod szkłem (`--ultimate-surface`
+  i `--ultimate-surface-raised`), cień wewnętrznej krawędzi oraz
+  wagę liczb. Panele, karty, sekcje `.page-stack`, statystyki,
+  oferty, hero-metric, zespół, tryb skupienia i ustawienia korzystają
+  z tego samego materiału; kolor nadal należy do profilu/organizacji.
+- **Liczby jak rzeźba:** kluczowe kwoty mają lekki krój
+  (`--ultimate-number-weight`), tabularne cyfry, ciasny tracking
+  i skalę clamp. Etykieta cofa się przed liczbą; liczba nigdy nie
+  niesie stanu samym kolorem.
+- **Jeden język ruchu:** wejścia i przejścia View Transitions to
+  fade + przesunięcie w pionie (opacity/transform), kontrolki unoszą
+  się co najwyżej o 1–2 px i wracają skalą 0,98 przy naciśnięciu.
+  Ruch zawsze odpowiada na wejście, zmianę widoku albo zmianę danych;
+  nie ma animacji wyłącznie dekoracyjnych.
+- **Pieczęć:** potwierdzony dokument i faktura z UPO dostają tę samą
+  pieczęć Ultimate: pierścień wewnętrzny, świetlną krawędź i znak ✓,
+  zawsze obok tekstowego statusu. W wysokim kontraście pieczęć jest
+  czarnym znakiem z grubym obrysem, bez cienia.
+- **Tryb skupienia:** jedna decyzja jest pojedynczą kartką pod
+  światłem lektury — większa typografia, szeroki oddech i akcje
+  minimum 52 px; kolejka nadal jest kompletna i niczego nie ukrywa.
+- **Kontrast i ruch:** wysoki kontrast usuwa szkło, cienie i poświatę,
+  zostawiając czarne powierzchnie i 2 px obrysy. `forced-colors`
+  oddaje granice systemowi. Reduced motion zatrzymuje wejścia,
+  pulsowanie, przejścia oraz podróż punktu światła.
 
 ## Dostępność — kontrakt
 
@@ -106,3 +159,6 @@ jest samą grafiką.
 4. Nowe powierzchnie świetlne definiuj tokenami `--lumen-*`,
    nie twardymi kolorami; każda nowa wartość tekstowa przechodzi
    test kontrastu AA w `tests/lumen.test.ts`.
+5. Nowe wspólne powierzchnie i liczby definiuj tokenami
+   `--ultimate-*`; nie twórz lokalnego szkła, cieni ani wag liczb
+   dla pojedynczego ekranu.

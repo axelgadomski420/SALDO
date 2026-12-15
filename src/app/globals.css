@@ -2045,3 +2045,446 @@ tbody tr:hover { background: var(--accent-dim); }
   font-style: italic;
   font-size: 13.5px;
 }
+
+/* ===================================================================== */
+/* LUMEN ULTIMATE PRO (docs/LUMEN_STYLE.md)                              */
+/*                                                                       */
+/* Wspólny standard wykonania SALDO i CORE: grafit, światło zamiast      */
+/* farby, szkło nad danymi, liczby jak rzeźba i jeden język ruchu.       */
+/* SALDO zachowuje własny znak — żywą linię płynności z prawdziwego      */
+/* cashflow; CORE zachowuje linię sygnału mózgu. Ta warstwa porządkuje   */
+/* wyłącznie tokeny, powierzchnie, typografię i mikrointerakcje.         */
+/* ===================================================================== */
+
+:root {
+  --ultimate-edge: color-mix(in srgb, var(--accent) 34%, var(--hairline));
+  --ultimate-glass-hi: rgba(255, 255, 255, 0.055);
+  --ultimate-glass-lo: rgba(255, 255, 255, 0.014);
+  --ultimate-surface: linear-gradient(165deg,
+    var(--ultimate-glass-hi),
+    var(--ultimate-glass-lo) 38%,
+    transparent 72%),
+    linear-gradient(180deg, var(--surface-2), var(--panel));
+  --ultimate-surface-raised: linear-gradient(165deg,
+    rgba(255, 255, 255, 0.075),
+    rgba(255, 255, 255, 0.018) 42%,
+    transparent 76%),
+    linear-gradient(180deg, var(--surface-3), var(--panel));
+  --ultimate-inset-edge: inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+  --ultimate-shadow: var(--shadow-1);
+  --ultimate-shadow-raised: var(--shadow-2);
+  --ultimate-number-weight: 320;
+  --ultimate-heading-weight: 680;
+  --ultimate-motion: 220ms var(--ease-out);
+  --ultimate-motion-fast: 130ms var(--ease-out);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --ultimate-glass-hi: rgba(255, 255, 255, 0.72);
+    --ultimate-glass-lo: rgba(255, 255, 255, 0.24);
+    --ultimate-surface: linear-gradient(165deg,
+      var(--ultimate-glass-hi),
+      var(--ultimate-glass-lo) 42%,
+      transparent 78%),
+      linear-gradient(180deg, var(--surface-2), var(--panel));
+    --ultimate-surface-raised: linear-gradient(165deg,
+      rgba(255, 255, 255, 0.88),
+      rgba(255, 255, 255, 0.3) 44%,
+      transparent 78%),
+      linear-gradient(180deg, var(--surface-2), var(--panel));
+    --ultimate-inset-edge: inset 0 1px 0 rgba(255, 255, 255, 0.85),
+      inset 0 -1px 0 rgba(16, 24, 40, 0.05);
+  }
+}
+:root[data-theme="light"] {
+  --ultimate-glass-hi: rgba(255, 255, 255, 0.72);
+  --ultimate-glass-lo: rgba(255, 255, 255, 0.24);
+  --ultimate-surface: linear-gradient(165deg,
+    var(--ultimate-glass-hi),
+    var(--ultimate-glass-lo) 42%,
+    transparent 78%),
+    linear-gradient(180deg, var(--surface-2), var(--panel));
+  --ultimate-surface-raised: linear-gradient(165deg,
+    rgba(255, 255, 255, 0.88),
+    rgba(255, 255, 255, 0.3) 44%,
+    transparent 78%),
+    linear-gradient(180deg, var(--surface-2), var(--panel));
+  --ultimate-inset-edge: inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(16, 24, 40, 0.05);
+}
+:root[data-theme="contrast"] {
+  --ultimate-edge: var(--panel-border);
+  --ultimate-glass-hi: transparent;
+  --ultimate-glass-lo: transparent;
+  --ultimate-surface: none;
+  --ultimate-surface-raised: none;
+  --ultimate-inset-edge: inset 0 0 0 rgba(0, 0, 0, 0);
+  --ultimate-shadow: 0 0 0 rgba(0, 0, 0, 0);
+  --ultimate-shadow-raised: 0 0 0 rgba(0, 0, 0, 0);
+  --ultimate-number-weight: 430;
+  --ultimate-heading-weight: 720;
+}
+
+/* The graphite base receives one quiet shaft of light. It is behind
+   content and never carries information. */
+body {
+  background:
+    radial-gradient(110% 360px at 50% -120px,
+      color-mix(in srgb, var(--accent) 9%, transparent),
+      transparent 68%),
+    radial-gradient(1200px 600px at 82% -10%,
+      color-mix(in srgb, var(--accent) 7%, transparent),
+      transparent 62%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* ---- Ultimate surfaces: paper under glass --------------------------- */
+
+.panel, .card, .settings-card, .plan, .page-stack > section,
+.stat-card, .offer-card, .hero-metric, .team-card, .admin-stat,
+.member-list li, .empty-state {
+  background: var(--ultimate-surface);
+  border-color: color-mix(in srgb, var(--panel-border) 82%, var(--ultimate-edge));
+  box-shadow: var(--ultimate-inset-edge), var(--ultimate-shadow);
+}
+.hero-metric, .focus-mode {
+  background: var(--ultimate-surface-raised);
+  border-color: var(--ultimate-edge);
+  box-shadow: var(--ultimate-inset-edge), var(--ultimate-shadow-raised);
+}
+.panel, .page-stack > section, .settings-card {
+  border-radius: var(--r-lg);
+}
+.page-stack > section {
+  padding: 28px;
+}
+.page-stack > section > h2, .panel h2, .settings-card h2 {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+.stat-card, .offer-card, .team-card, .plan {
+  transition: transform var(--ultimate-motion),
+    border-color var(--ultimate-motion),
+    box-shadow var(--ultimate-motion);
+}
+@media (hover: hover) and (pointer: fine) {
+  .stat-card:hover, .offer-card:hover, .team-card:hover, .plan:hover {
+    transform: translateY(-2px);
+    border-color: var(--ultimate-edge);
+    box-shadow: var(--ultimate-inset-edge), var(--ultimate-shadow-raised);
+  }
+}
+
+/* Profile character remains layout and rhythm; Ultimate Pro only
+   deepens the shared material so the four dashboards cannot drift
+   into four unrelated products. */
+.dash-profile .hero-metric {
+  background:
+    linear-gradient(120deg,
+      color-mix(in srgb, var(--accent) 8%, transparent),
+      transparent 46%),
+    var(--ultimate-surface-raised);
+}
+.dash-profile .plan {
+  background: var(--ultimate-surface);
+}
+
+/* ---- Sculptural numbers and headings -------------------------------- */
+
+.shell h1, .auth-shell h1 {
+  font-weight: var(--ultimate-heading-weight);
+  letter-spacing: -0.032em;
+  text-wrap: balance;
+}
+.shell h2, .auth-shell h2, .section-title {
+  font-weight: var(--ultimate-heading-weight);
+  letter-spacing: -0.018em;
+}
+.hero h1 {
+  font-weight: var(--ultimate-heading-weight);
+  letter-spacing: -0.038em;
+}
+.price, .stat-value, .admin-stat-value, .offer-cost strong {
+  font-weight: var(--ultimate-number-weight);
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+}
+.price { font-size: clamp(32px, 4vw, 40px); }
+.stat-value { font-size: clamp(32px, 4vw, 42px); }
+.admin-stat-value { font-size: clamp(28px, 3vw, 36px); }
+.money-hero {
+  font-size: clamp(36px, 5.4vw, 60px);
+  font-weight: var(--ultimate-number-weight);
+  letter-spacing: -0.042em;
+  line-height: 0.98;
+}
+.hero-metric .money-hero {
+  font-weight: var(--ultimate-number-weight);
+  letter-spacing: -0.042em;
+}
+.stat-label, .hero-metric-label, .panel h2 {
+  letter-spacing: 0.11em;
+}
+.num, .money, td.num, .shell td.num {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+/* ---- One motion language --------------------------------------------- */
+
+@keyframes ultimate-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.shell > .panel, .shell > .hero, .shell > .page-stack,
+.auth-shell > .card {
+  animation: ultimate-in 340ms var(--ease-out) both;
+}
+.shell > .page-stack > section {
+  animation: ultimate-in 340ms var(--ease-out) both;
+}
+.shell > .page-stack > section:nth-child(2) { animation-delay: 35ms; }
+.shell > .page-stack > section:nth-child(3) { animation-delay: 70ms; }
+.shell > .page-stack > section:nth-child(4) { animation-delay: 105ms; }
+.shell > .page-stack > section:nth-child(n + 5) { animation-delay: 140ms; }
+
+a, button, input, select, textarea, summary {
+  transition-property: color, background-color, border-color, box-shadow,
+    opacity, transform;
+  transition-duration: var(--ultimate-motion-fast);
+  transition-timing-function: var(--ease-out);
+}
+a { text-underline-offset: 0.18em; }
+a:hover { color: var(--accent); }
+.button {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--accent) 88%, white 12%),
+    var(--accent));
+  box-shadow: var(--ultimate-inset-edge), var(--ultimate-shadow);
+}
+.button:hover, .button-secondary:hover, .button-danger:hover {
+  transform: translateY(-1px);
+}
+.button:active, .button-secondary:active, .button-danger:active {
+  transform: scale(0.98);
+}
+.button-secondary, .button-danger {
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  box-shadow: var(--ultimate-inset-edge);
+}
+.field input, .field select, .field textarea, .member-actions select {
+  background:
+    linear-gradient(180deg, var(--ultimate-glass-lo), transparent 58%),
+    var(--bg);
+  box-shadow: inset 0 1px 0 var(--hairline);
+}
+.field input:focus, .field select:focus, .field textarea:focus,
+.member-actions select:focus {
+  border-color: var(--accent);
+  box-shadow: var(--ultimate-inset-edge), 0 0 0 1px var(--accent);
+}
+.chip, .badge, .profile-chip, .autonomy-chip {
+  background: color-mix(in srgb, var(--surface-3) 78%, transparent);
+  box-shadow: inset 0 1px 0 var(--hairline);
+}
+
+/* Tables read as ledger paper: a lit header, hairline rows and a
+   hover that only brightens the row being inspected. */
+thead th {
+  background: color-mix(in srgb, var(--surface-3) 72%, transparent);
+  box-shadow: inset 0 -1px 0 var(--hairline);
+}
+tbody tr {
+  transition: background-color var(--ultimate-motion-fast);
+}
+tbody tr:hover {
+  background: color-mix(in srgb, var(--accent-dim) 62%, transparent);
+}
+.list-rows > li {
+  transition: background-color var(--ultimate-motion-fast),
+    box-shadow var(--ultimate-motion-fast);
+}
+.list-rows > li:hover {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 52%, transparent);
+}
+
+/* ---- Ultimate liquidity line ----------------------------------------- */
+
+.lumen-figure {
+  padding: 16px 18px 12px;
+  border: 1px solid color-mix(in srgb, var(--panel-border) 78%, var(--ultimate-edge));
+  border-radius: var(--r-lg);
+  background:
+    linear-gradient(180deg, var(--ultimate-glass-hi), transparent 44%),
+    color-mix(in srgb, var(--panel) 92%, transparent);
+  box-shadow: var(--ultimate-inset-edge), var(--ultimate-shadow);
+}
+.lumen-caption {
+  align-items: baseline;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+.lumen-event-text {
+  color: var(--accent);
+  font-weight: 650;
+}
+.lumen-flow-point, .lumen-event-point { pointer-events: none; }
+.lumen-flow-halo {
+  fill: var(--accent);
+  opacity: 0.16;
+}
+.lumen-flow-core {
+  fill: var(--accent);
+  stroke: var(--panel);
+  stroke-width: 1.5;
+}
+.lumen-event-pulse {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lumen-pulse 2.6s var(--ease-out) infinite;
+}
+.lumen-event-core {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.lumen-signature .lumen-svg {
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 20%, transparent));
+}
+
+/* The evidence seal becomes a struck light seal: an inner ring and a
+   restrained outer light. It remains a redundant cue beside text. */
+.lumen-seal {
+  width: 26px;
+  height: 26px;
+  border-width: 1.5px;
+  background:
+    radial-gradient(circle at 34% 28%,
+      color-mix(in srgb, var(--accent) 28%, transparent),
+      transparent 58%),
+    color-mix(in srgb, var(--accent-dim) 72%, var(--panel));
+  box-shadow: var(--lumen-seal-shadow),
+    inset 0 0 0 3px color-mix(in srgb, var(--panel) 72%, transparent),
+    inset 0 1px 0 var(--hairline);
+  font-size: 13px;
+}
+
+/* ---- Focus mode: a single sheet under a reading light ---------------- */
+
+.focus-mode {
+  max-width: 920px;
+  margin-inline: auto;
+  padding: clamp(24px, 4vw, 44px);
+  border-radius: var(--r-xl);
+}
+.focus-mode .focus-progress {
+  color: var(--accent);
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.focus-mode .focus-title {
+  font-size: clamp(28px, 4.6vw, 44px);
+  font-weight: var(--ultimate-number-weight);
+  letter-spacing: -0.032em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.focus-mode .focus-meta { font-size: 15.5px; }
+.focus-mode .focus-actions .btn, .focus-mode .focus-actions button,
+.focus-mode .focus-actions .button, .focus-mode .focus-actions .button-secondary {
+  min-height: 52px;
+  padding-inline: 22px;
+  font-size: 16px;
+}
+
+/* ---- View transitions: the same fade-and-rise everywhere ------------- */
+
+::view-transition-old(root) { animation: ultimate-vt-out 150ms ease-out; }
+::view-transition-new(root) { animation: ultimate-vt-in 300ms var(--ease-out); }
+@keyframes ultimate-vt-out {
+  to { opacity: 0; }
+}
+@keyframes ultimate-vt-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---- Ultimate accessibility states ------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  .shell > .panel, .shell > .hero, .shell > .page-stack,
+  .shell > .page-stack > section, .auth-shell > .card {
+    animation: none;
+  }
+  .lumen-event-pulse { animation: none; opacity: 0.55; }
+  .button:hover, .button-secondary:hover, .button-danger:hover,
+  .stat-card:hover, .offer-card:hover, .team-card:hover, .plan:hover {
+    transform: none;
+  }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}
+:root[data-theme="contrast"] .panel,
+:root[data-theme="contrast"] .card,
+:root[data-theme="contrast"] .settings-card,
+:root[data-theme="contrast"] .plan,
+:root[data-theme="contrast"] .page-stack > section,
+:root[data-theme="contrast"] .stat-card,
+:root[data-theme="contrast"] .offer-card,
+:root[data-theme="contrast"] .hero-metric,
+:root[data-theme="contrast"] .team-card,
+:root[data-theme="contrast"] .focus-mode,
+:root[data-theme="contrast"] .lumen-figure {
+  background: #000;
+  border: 2px solid var(--panel-border);
+  box-shadow: none;
+}
+:root[data-theme="contrast"] .lumen-flow-halo { opacity: 0; }
+:root[data-theme="contrast"] .lumen-flow-core {
+  fill: #000;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+:root[data-theme="contrast"] .lumen-seal {
+  background: #000;
+  box-shadow: none;
+}
+@media (prefers-contrast: more) {
+  .panel, .card, .settings-card, .plan, .page-stack > section,
+  .stat-card, .offer-card, .hero-metric, .team-card, .focus-mode,
+  .lumen-figure {
+    box-shadow: none;
+  }
+  .money-hero, .price, .stat-value { font-weight: 430; }
+}
+@media (forced-colors: active) {
+  .panel, .card, .settings-card, .plan, .page-stack > section,
+  .stat-card, .offer-card, .hero-metric, .team-card, .focus-mode,
+  .lumen-figure, .lumen-seal {
+    background: Canvas;
+    border: 1px solid ButtonText;
+    box-shadow: none;
+  }
+  .lumen-flow-point, .lumen-event-point { display: none; }
+}
+@media (max-width: 640px) {
+  .page-stack > section { padding: 20px 18px; }
+  .lumen-figure { padding: 12px 10px 8px; }
+  .money-hero { font-size: 32px; }
+  .price, .stat-value { font-size: 30px; }
+}
+@media print {
+  body { background: #fff; }
+  .panel, .card, .settings-card, .plan, .page-stack > section,
+  .stat-card, .offer-card, .hero-metric, .team-card, .focus-mode,
+  .lumen-figure {
+    background: #fff;
+    box-shadow: none;
+  }
+}

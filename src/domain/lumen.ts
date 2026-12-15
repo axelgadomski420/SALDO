@@ -143,6 +143,43 @@ export function lumenDeadlineIndex(
   return diff;
 }
 
+export interface LumenEventLike {
+  readonly date: string;
+}
+
+/**
+ * The next real forecast event inside the horizon. Events are the
+ * dated cash-flow facts already carried by the forecast (documents,
+ * obligations and deadlines that changed the series); the line uses
+ * the earliest upcoming one as its event point. An event outside the
+ * horizon — or no event at all — returns null, never a decorative
+ * marker detached from the data.
+ */
+export function lumenNextEvent<T extends LumenEventLike>(
+  events: readonly T[],
+  asOf: string,
+  days: number,
+): { event: T; index: number } | null {
+  let best: { event: T; index: number } | null = null;
+  for (const event of events) {
+    const index = lumenDeadlineIndex(asOf, event.date, days);
+    if (index === null) continue;
+    if (best === null || index < best.index) best = { event, index };
+  }
+  return best;
+}
+
+/**
+ * Index of the travelling light point. The point is not interpolated
+ * or invented: it lands exactly on successive real series points, so
+ * its height is always the balance of that day.
+ */
+export function lumenFlowIndex(tick: number, count: number): number | null {
+  if (!Number.isFinite(tick) || count <= 0) return null;
+  const whole = Math.trunc(tick);
+  return ((whole % count) + count) % count;
+}
+
 /** Point on the scaled series at a (possibly fractional) index. */
 export function lumenPointAt(
   values: readonly number[],

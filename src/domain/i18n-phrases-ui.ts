@@ -4315,6 +4315,7 @@ export const plUiPhrases = {
   "Linia płynności: brak danych — wgraj wyciąg albo podłącz bank.": "Linia płynności: brak danych — wgraj wyciąg albo podłącz bank.",
   "wczytywanie…": "wczytywanie…",
   "Najbliższy termin ustawowy: {0} — {1}": "Najbliższy termin ustawowy: {0} — {1}",
+  "Najbliższe zdarzenie prognozy: {0} — {1} ({2})": "Najbliższe zdarzenie prognozy: {0} — {1} ({2})",
   "poza horyzontem linii": "poza horyzontem linii",
   "Dowód potwierdzony": "Dowód potwierdzony",
   ", aby zobaczyć swoją linię płynności i centrum dowodzenia.": ", aby zobaczyć swoją linię płynności i centrum dowodzenia.",

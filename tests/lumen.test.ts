@@ -6,6 +6,8 @@ import {
   lumenAreaPath,
   lumenDayDiff,
   lumenDeadlineIndex,
+  lumenFlowIndex,
+  lumenNextEvent,
   lumenPointAt,
   lumenRestingPath,
   lumenScale,
@@ -84,6 +86,31 @@ test("lumen: day diff and deadline index respect the horizon", () => {
   assert.equal(lumenDeadlineIndex("2026-12-15", "not-a-date", 90), null);
 });
 
+test("lumen: next event is the earliest real event inside the horizon", () => {
+  const events = [
+    { date: "2026-12-28", label: "later" },
+    { date: "2026-12-20", label: "next" },
+    { date: "2027-06-01", label: "outside" },
+    { date: "2026-12-14", label: "past" },
+  ];
+  const next = lumenNextEvent(events, "2026-12-15", 90);
+  assert.equal(next?.event.label, "next");
+  assert.equal(next?.index, 5);
+  assert.equal(lumenNextEvent([], "2026-12-15", 90), null);
+  assert.equal(
+    lumenNextEvent([{ date: "2027-06-01", label: "outside" }], "2026-12-15", 90),
+    null,
+  );
+});
+
+test("lumen: travelling light lands only on real series points", () => {
+  assert.equal(lumenFlowIndex(0, 90), 0);
+  assert.equal(lumenFlowIndex(89, 90), 89);
+  assert.equal(lumenFlowIndex(90, 90), 0);
+  assert.equal(lumenFlowIndex(-1, 90), 89);
+  assert.equal(lumenFlowIndex(3, 0), null);
+});
+
 test("lumen: point at index interpolates on the series", () => {
   const series = [0, 100, 0];
   const mid = lumenPointAt(series, 1, W, H, PAD);
@@ -154,6 +181,40 @@ test("lumen: pulse animates transform/opacity only; reduced motion freezes it", 
   assert.ok(reduced.includes(".lumen-pulse { animation: none;"));
 });
 
+test("lumen: Ultimate Pro is a shared token and surface system", () => {
+  const ultimate = css.slice(css.indexOf("LUMEN ULTIMATE PRO"));
+  for (const token of [
+    "--ultimate-edge",
+    "--ultimate-surface",
+    "--ultimate-surface-raised",
+    "--ultimate-number-weight",
+    "--ultimate-motion",
+  ]) {
+    assert.ok(ultimate.includes(token), `missing ${token}`);
+  }
+  for (const selector of [
+    ".page-stack > section",
+    ".hero-metric",
+    ".team-card",
+    ".focus-mode",
+    ".lumen-seal",
+  ]) {
+    assert.ok(ultimate.includes(selector), `Ultimate Pro must cover ${selector}`);
+  }
+});
+
+test("lumen: Ultimate motion is opacity/transform only", () => {
+  const keyframes = css.slice(css.indexOf("@keyframes ultimate-in"));
+  const body = keyframes.slice(0, keyframes.indexOf("}", keyframes.indexOf("to {")) + 1);
+  assert.ok(body.includes("opacity"));
+  assert.ok(body.includes("transform"));
+  assert.ok(!/width|height|top|left|margin|padding/.test(body));
+  const reduced = css.slice(
+    css.indexOf("@media (prefers-reduced-motion: reduce)", css.indexOf("LUMEN ULTIMATE PRO")),
+  );
+  assert.ok(reduced.includes(".lumen-event-pulse { animation: none;"));
+});
+
 test("lumen: component never invents data — resting state is labelled", () => {
   const component = readFileSync(
     new URL("../src/app/LumenLine.tsx", import.meta.url),
@@ -164,4 +225,15 @@ test("lumen: component never invents data — resting state is labelled", () => 
   assert.ok(!component.includes("Math.random"));
   // The line reads the real forecast endpoint / preloaded forecast.
   assert.ok(component.includes("/api/future/cashflow"));
+});
+
+test("lumen: Ultimate line flow and event point come from forecast data", () => {
+  const component = readFileSync(
+    new URL("../src/app/LumenLine.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.ok(component.includes("lumenFlowIndex(flowTick, data.baseSeries.length)"));
+  assert.ok(component.includes("lumenNextEvent(data.events ?? [], data.asOf, data.days)"));
+  assert.ok(component.includes("Najbliższe zdarzenie prognozy"));
+  assert.ok(component.includes('window.matchMedia("(prefers-reduced-motion: reduce)")'));
 });

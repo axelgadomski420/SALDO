@@ -20,6 +20,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.13",
+    date: "2026-12-15",
+    titlePl: "LUMEN Ultimate Pro — wspólny standard SALDO i CORE",
+    titleEn: "LUMEN Ultimate Pro — the shared SALDO and CORE standard",
+    pointsPl: [
+      "Wszystkie główne powierzchnie SALDO pracują teraz w standardzie Ultimate Pro: wspólne tokeny światła i szkła dla dashboardów czterech profili, kolejki akceptacji i trybu skupienia, faktur, prognozy, zespołu agentów, cyklu życia firmy, pojazdów, delegacji, mózgu CORE i ustawień.",
+      "Liczby są ustawione jak rzeźba: lekki krój, tabularne cyfry i wyraźna skala kluczowych kwot. Potwierdzone dokumenty oraz faktury z UPO mają tę samą, dopracowaną pieczęć dowodu — zawsze obok tekstowego statusu.",
+      "Żywa linia płynności ma przepływ światła liczony z prawdziwych punktów cashflow: punkt światła ma zawsze wysokość salda konkretnego dnia. Najbliższe zdarzenie prognozy — dokument lub zobowiązanie, które zmieniło serię — ma własny punkt i pełną etykietę z datą, nazwą oraz kwotą.",
+      "Jeden język ruchu w całej aplikacji: wejścia i przejścia między ekranami to fade i delikatne przesunięcie, a kontrolki reagują tak samo na najechanie, fokus i naciśnięcie. Tryb wysokiego kontrastu usuwa szkło i poświatę na rzecz grubych obrysów, a ograniczony ruch zatrzymuje także podróż punktu światła.",
+    ],
+    pointsEn: [
+      "Every main SALDO surface now follows the Ultimate Pro standard: shared light and glass tokens for the four profile dashboards, the approval queue and focus mode, invoices, the forecast, the agent team, company lifecycle, vehicles, trips, the CORE brain and settings.",
+      "Numbers are set like sculpture: a light typeface, tabular figures and a clear scale for key amounts. Confirmed documents and invoices with a UPO share the same refined evidence seal — always beside the text status.",
+      "The living liquidity line now carries a flow of light computed from real cash-flow points: the light point always sits at the balance of a specific day. The next forecast event — the document or obligation that changed the series — has its own point and a full label with date, name and amount.",
+      "One motion language across the app: screen entries and transitions are a fade with a gentle rise, and controls react consistently to hover, focus and press. High contrast removes glass and glow in favour of thick outlines, while reduced motion also stops the travelling light point.",
+    ],
+  },
+  {
     version: "1.12",
     date: "2026-12-15",
     titlePl: "LUMEN+: zespół agentów, centrum powiadomień i tryb skupienia",

@@ -445,6 +445,7 @@ export default function FuturePage() {
                   startingMinor: forecast.startingMinor,
                   baseSeries: base.dailyBalanceMinor,
                   endingMinor: base.endingMinor,
+                  events: base.events,
                 }}
                 deadline={
                   twin?.tax.vatDueDate

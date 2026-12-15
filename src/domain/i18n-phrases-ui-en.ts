@@ -4314,6 +4314,7 @@ export const enUiPhrases: Record<UiPhraseKey, string> = {
   "Linia płynności: brak danych — wgraj wyciąg albo podłącz bank.": "Liquidity line: no data — upload a statement or connect a bank.",
   "wczytywanie…": "loading…",
   "Najbliższy termin ustawowy: {0} — {1}": "Nearest statutory deadline: {0} — {1}",
+  "Najbliższe zdarzenie prognozy: {0} — {1} ({2})": "Next forecast event: {0} — {1} ({2})",
   "poza horyzontem linii": "beyond the line's horizon",
   "Dowód potwierdzony": "Evidence confirmed",
   ", aby zobaczyć swoją linię płynności i centrum dowodzenia.": " to see your liquidity line and command center.",

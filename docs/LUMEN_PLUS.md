@@ -7,6 +7,12 @@ ekran „Zespół SALDO” oraz politykę eskalacji alertów krytycznych.
 Do tego paczka miesiąca dla klienta biura i biblioteka szablonów
 szybkich odpowiedzi w ściganiu dokumentów.
 
+> Aktualizacja 2026-12-15 (Ultimate Pro, instrukcja 1.13):
+> prostokątny snop `.lumen-flow-beam` został zastąpiony punktem
+> światła podróżującym po prawdziwych punktach serii cashflow,
+> a standard powierzchni opisuje teraz `docs/LUMEN_STYLE.md`.
+> Poniższy opis LUMEN+ pozostaje historycznym zapisem przyrostu 0058.
+
 ## 1. Styl LUMEN+
 
 - **Przepływ światła** (`.lumen-flow-beam` w `LumenLine`): delikatny
