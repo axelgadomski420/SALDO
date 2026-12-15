@@ -31,6 +31,8 @@ export const ADMIN_ACTIONS = [
   "privacy-request-status",
   "announcement-create",
   "retention-dry-run",
+  "dispute-step",
+  "dispute-status",
   ...DANGEROUS_ADMIN_ACTIONS,
 ] as const;
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
@@ -170,6 +172,38 @@ export function validateAdminAction(input: unknown): AdminActionValidation {
             "Zamknięcie żądania (completed/rejected) wymaga notatki rozstrzygnięcia o długości co najmniej 3 znaków.",
         };
       }
+      return { ok: true, action };
+    }
+    case "dispute-step": {
+      if (typeof input.disputeId !== "string" || !input.disputeId) {
+        return { ok: false, error: "Wymagany identyfikator sporu (disputeId)." };
+      }
+      if (typeof input.stepKey !== "string" || !input.stepKey) {
+        return { ok: false, error: "Wymagany klucz kroku procedury (stepKey)." };
+      }
+      if (typeof input.done !== "boolean") {
+        return { ok: false, error: "Wymagana wartość done (true/false)." };
+      }
+      return { ok: true, action };
+    }
+    case "dispute-status": {
+      if (typeof input.disputeId !== "string" || !input.disputeId) {
+        return { ok: false, error: "Wymagany identyfikator sporu (disputeId)." };
+      }
+      if (
+        typeof input.status !== "string" ||
+        !["new", "in_preparation", "evidence_submitted", "closed"].includes(
+          input.status,
+        )
+      ) {
+        return {
+          ok: false,
+          error:
+            "Status wewnętrzny sporu musi być jednym z: new, in_preparation, evidence_submitted, closed.",
+        };
+      }
+      // Przejście do evidence_submitted jest bramkowane regułą
+      // canSubmitEvidence w serwisie (kroki porządkowe odhaczone).
       return { ok: true, action };
     }
     case "retention-dry-run":

@@ -339,3 +339,25 @@ pozostaje osobnym ciepłym punktem. Pieczęć dowodu ma wspólny
 standard Ultimate. Wysoki kontrast usuwa szkło i poświatę,
 reduced-motion zatrzymuje wejścia, puls i timer przepływu.
 Docs: docs/LUMEN_STYLE.md. Instrukcja 1.13.
+
+PROGRAM PRODUKCYJNY (migracja 0059, 2026-12-15): etap kodowy
+zamknięcia braków z audytu 30x + minimalistyczne sterowanie przez
+czat/CORE. Landing publiczny `/` (LUMEN, ceny z PLANS, zero fikcji
+marketingowej; członek organizacji → redirect `/home`), własna 404
+i `error.tsx`, publiczna strona statusu `/status` z checkReadiness
+(bez wymyślonych uptime'ów), rejestr sporów Stripe w panelu admina
+(procedura 6 kroków, termin dowodowy official z due_by; dowody
+składa się w Stripe), transfer własności organizacji z akceptacją
+obu stron (atomowa zamiana ról, jeden owner, audyt, token SHA-256,
+TTL 7 dni; UI w Ustawienia → Członkowie + `/accept-transfer`),
+analityka produktu: jawna decyzja bez trackerów (docs/
+PRODUCTION_PROGRAM.md). Ekran Spokój `/home`: linia LUMEN,
+dokładnie jedna rzecz główna z briefu dnia, okno rozmowy (migracja
+0059: chat_conversations/chat_messages) — klasyfikacja
+deterministyczna, zapytania odpowiadają liczbami z SALDO (agregat
+zaległości identyczny z Centrum), polecenia akcji jako zadania
+mózgu CORE → propozycje PCAFE, tryb lokalny z jawnym powodem bez
+konfiguracji CORE, historia per użytkownik/organizacja, status
+zadania i propozycji przy wiadomości, przyciski-pytania, wysyłka
+tylko jawnym submittem. Cała aplikacja pod wejściem „Więcej”.
+Docs: docs/PRODUCTION_PROGRAM.md. Instrukcja 1.15.

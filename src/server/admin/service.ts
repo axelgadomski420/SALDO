@@ -15,6 +15,8 @@ import { checkReadiness } from "@/server/health";
 import { databaseNotConfigured, jsonError } from "@/server/http";
 import { validateProductionConfig } from "@/server/productionGuard";
 import { runRetentionCleanup } from "@/server/privacy/retention";
+import { listBillingDisputes } from "@/server/billing/disputes";
+import { canSubmitEvidence } from "@/domain/billingDisputes";
 
 /**
  * Panel administratora platformy (migracja 0045): kokpit operacyjny
@@ -449,6 +451,7 @@ export async function getAdminOverview(
       createdAt: new Date(a.created_at).toISOString(),
     })),
     killSwitch: { globalDisabled: killDisabled },
+    disputes: await listBillingDisputes(pool).catch(() => []),
     audit: (
       auditRows.rows as {
         id: string; admin_email: string; action: string;
@@ -612,6 +615,63 @@ export async function performAdminAction(
         },
       });
       return { ok: true, action: validation.action, ...result };
+    }
+    case "dispute-step": {
+      const disputeId = bodyString(body, "disputeId");
+      const stepKey = bodyString(body, "stepKey");
+      const done = body.done === true;
+      const { rowCount } = await pool.query(
+        `update billing_dispute_steps
+            set done = $3,
+                done_by = case when $3 then $4 else null end,
+                done_at = case when $3 then now() else null end
+          where dispute_id = $1 and step_key = $2`,
+        [disputeId, stepKey, done, adminUser.id],
+      );
+      if (!rowCount) throw new AdminActionError("Nie znaleziono kroku procedury sporu.");
+      await writeAudit(pool, adminUser, {
+        action: "admin.dispute-step",
+        targetType: "billing_dispute",
+        targetId: disputeId,
+        reason,
+        metadata: { stepKey, done },
+      });
+      return { ok: true, action: validation.action, disputeId, stepKey, done };
+    }
+    case "dispute-status": {
+      const disputeId = bodyString(body, "disputeId");
+      const status = bodyString(body, "status");
+      if (status === "evidence_submitted") {
+        const { rows } = await pool.query(
+          `select step_key from billing_dispute_steps
+            where dispute_id = $1 and done = true`,
+          [disputeId],
+        );
+        const doneKeys = (rows as { step_key: string }[]).map((r) => r.step_key);
+        if (!canSubmitEvidence(doneKeys)) {
+          throw new AdminActionError(
+            "Złożenie dowodów wymaga najpierw odhaczenia kroków: przyjęcie sporu, zabezpieczenie zapisów i zebranie dowodów.",
+          );
+        }
+      }
+      const note = bodyString(body, "note");
+      const { rowCount } = await pool.query(
+        `update billing_disputes
+            set internal_status = $2,
+                note = case when $3 <> '' then $3 else note end,
+                updated_at = now()
+          where id = $1`,
+        [disputeId, status, note],
+      );
+      if (!rowCount) throw new AdminActionError("Nie znaleziono sporu o podanym identyfikatorze.");
+      await writeAudit(pool, adminUser, {
+        action: "admin.dispute-status",
+        targetType: "billing_dispute",
+        targetId: disputeId,
+        reason,
+        metadata: { status, note: note || null },
+      });
+      return { ok: true, action: validation.action, disputeId, status };
     }
     case "global-kill-switch": {
       const disabled = body.disabled === true;

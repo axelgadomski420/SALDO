@@ -871,6 +871,101 @@ export async function resendBrainFeedback(
   };
 }
 
+/**
+ * Polecenie z okna czatu jako zadanie mózgu (PROGRAM PRODUKCYJNY,
+ * migracja 0059). Zadanie nie ma sprawy (case_id = null): celem jest
+ * polecenie użytkownika po scrubberze, a kontekst strukturalny to
+ * wyłącznie agregaty organizacji (liczby pozycji kolejek i briefu
+ * dnia) — bez danych osobowych i bez treści dokumentów. Szablon to
+ * 'company-research' — jedyny seedowany w CORE szablon analityczny;
+ * wynik wraca standardową drogą: refresh tworzy propozycję w kolejce
+ * akceptacji (źródło core). Mózg niczego nie wykonuje.
+ */
+export async function sendChatCommandToBrain(
+  pool: Pool,
+  organizationId: string,
+  userId: string,
+  input: { command: string; contextSummary: string },
+) {
+  const config = coreBrainConfig();
+  const link = await linkRow(pool, organizationId);
+  assertConfiguredAndEnabled(config, link);
+  const command = input.command.trim();
+  if (command.length < 3 || command.length > 1000) {
+    throw new CoreBrainServiceError(400, "Polecenie czatu ma mieć od 3 do 1000 znaków.");
+  }
+  const goal = scrubBrainText(
+    `Polecenie z czatu SALDO: ${command}\nKontekst organizacji (agregaty): ${input.contextSummary}`,
+  ).slice(0, 1500);
+  const idempotencyKey = `saldo-chat-${randomUUID()}`;
+  const envelope = await coreCreateTask(
+    { pool, organizationId },
+    {
+      templateKey: "company-research",
+      goal,
+      title: goal.slice(0, 200),
+      idempotencyKey,
+      input: {
+        data_class: "task_internal",
+        subject_ref: "chat-command",
+        case_category: "other",
+        institution_kind: null,
+      },
+    },
+  );
+  const coreTaskId = String(envelope.data.id ?? "");
+  if (!coreTaskId) {
+    throw new CoreBrainServiceError(502, "CORE nie zwróciło identyfikatora zadania.");
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const { rows } = await client.query(
+      `insert into core_brain_tasks
+         (organization_id, case_id, core_task_id, template_key, goal,
+          status, mission_status, verification_status, findings, forecast,
+          idempotency_key, created_by)
+       values ($1, null, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10, $11)
+       returning *`,
+      [
+        organizationId,
+        coreTaskId,
+        "company-research",
+        goal,
+        mapBrainTaskStatus(envelope.data.status),
+        envelope.data.status ?? null,
+        envelope.provenance?.verification?.status ?? null,
+        JSON.stringify(envelope.data.findings ?? []),
+        envelope.data.forecast ? JSON.stringify(envelope.data.forecast) : null,
+        idempotencyKey,
+        userId,
+      ],
+    );
+    if (link && !link.core_organization_id && envelope.provenance?.organization_id) {
+      await client.query(
+        `update core_brain_links set core_organization_id = $2, updated_at = now()
+          where organization_id = $1`,
+        [organizationId, envelope.provenance.organization_id],
+      );
+    }
+    await appendAudit(client, {
+      organizationId,
+      actor: userId,
+      action: "core_brain.chat_task_sent",
+      subject: rows[0].id as string,
+      occurredAt: new Date().toISOString(),
+      details: { templateKey: "company-research", source: "chat" },
+    });
+    await client.query("commit");
+    return taskDto(rows[0] as TaskRow);
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 /* ------------------------------- forecast accuracy ------------------------------- */
 
 export async function getForecastAccuracy(

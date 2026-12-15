@@ -17,6 +17,10 @@ interface Settings {
   requireVerifiedEmailPrivileged: boolean;
   seatLimit: number | null;
 }
+interface OwnershipTransfer {
+  id: string; toEmail: string; status: string;
+  expiresAt: string | null; decidedAt: string | null; createdAt: string;
+}
 
 const ROLE_LABELS: Record<string, string> = {
   get owner() { return ph("Właściciel"); },
@@ -47,6 +51,9 @@ export default function MembersSettingsPage() {
   const [emailConfigured, setEmailConfigured] = useState(true);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("accountant");
+  const [transfers, setTransfers] = useState<OwnershipTransfer[]>([]);
+  const [transferEmail, setTransferEmail] = useState("");
+  const [transferLink, setTransferLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,6 +65,9 @@ export default function MembersSettingsPage() {
     setInvitations(data.invitations as Invitation[]);
     setSettings(data.settings as Settings);
     setEmailConfigured(data.emailDeliveryConfigured === true);
+    const transferData = await api(`/api/organizations/${orgId}/transfer`)
+      .catch(() => ({ transfers: [] }));
+    setTransfers((transferData.transfers as OwnershipTransfer[]) ?? []);
   }, []);
 
   useEffect(() => {
@@ -217,6 +227,68 @@ export default function MembersSettingsPage() {
                         return ph("Zaproszenie odwołane.");
                       })}>
                         {ph("Odwołaj")}</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {myRole === "owner" && (
+            <section className="settings-card" aria-labelledby="transfer-heading">
+              <h2 id="transfer-heading">{ph("Przekaż własność organizacji")}</h2>
+              <p>
+                {ph("Transfer wymaga akceptacji adresata na jego własnym koncie o tym samym adresie e-mail. Po akceptacji adresat zostaje jedynym właścicielem, a Ty zostajesz administratorem. Link jest ważny 7 dni; możesz go anulować, dopóki adresat nie zdecyduje.")}
+              </p>
+              <form className="settings-row" onSubmit={(event) => {
+                event.preventDefault();
+                void run(async () => {
+                  const data = await api(`/api/organizations/${organizationId}/transfer`, {
+                    method: "POST",
+                    body: JSON.stringify({ email: transferEmail }),
+                  });
+                  setTransferLink(typeof data.acceptUrl === "string" ? data.acceptUrl : null);
+                  setTransferEmail("");
+                  return ph("Transfer utworzony. Przekaż adresatowi link akceptacji poniżej — jest pokazywany tylko teraz.");
+                });
+              }}>
+                <label className="field">
+                  <span>{ph("Adres email nowego właściciela")}</span>
+                  <input type="email" required value={transferEmail}
+                    onChange={(e) => setTransferEmail(e.target.value)} />
+                </label>
+                <button className="button" type="submit" disabled={busy}>{ph("Utwórz transfer własności")}</button>
+              </form>
+              {transferLink && (
+                <p>
+                  {ph("Link akceptacji (pokazywany raz):")}{" "}
+                  <a href={transferLink}>{transferLink}</a>
+                </p>
+              )}
+              {transfers.length > 0 && (
+                <ul className="member-list">
+                  {transfers.map((transfer) => (
+                    <li key={transfer.id}>
+                      <div>
+                        <strong>{transfer.toEmail}</strong>
+                        <span>
+                          {transfer.status}
+                          {transfer.expiresAt
+                            ? `${ph("· ważne do")}${new Date(transfer.expiresAt).toLocaleDateString(currentPhraseLocale())}`
+                            : ""}
+                        </span>
+                      </div>
+                      {transfer.status === "pending" && (
+                        <button className="button-danger" disabled={busy} onClick={() => void run(async () => {
+                          await api(`/api/organizations/${organizationId}/transfer`, {
+                            method: "POST",
+                            body: JSON.stringify({ action: "cancel", transferId: transfer.id }),
+                          });
+                          return ph("Transfer anulowany.");
+                        })}>
+                          {ph("Anuluj transfer")}
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

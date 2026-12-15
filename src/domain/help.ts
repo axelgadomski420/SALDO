@@ -13,7 +13,7 @@
 
 /** Help-centre content version, shown on /help so users and support can
  * refer to the same edition of the instructions. Bump on content edits. */
-export const HELP_GUIDE_VERSION = "1.14";
+export const HELP_GUIDE_VERSION = "1.15";
 export const HELP_GUIDE_UPDATED_AT = "2026-12-15";
 
 export interface HelpTask {
@@ -143,6 +143,32 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         screenshotAltPl: "Centrum dowodzenia SALDO (dane przykładowe)",
         screenshotAltEn: "SALDO Command Center (example data)",
         keywords: ["centrum dowodzenia", "command center", "ekran główny", "akceptacja", "approval"],
+      },
+      {
+        id: "chat-control",
+        screenPath: "/home",
+        titlePl: "Steruj aplikacją rozmową (ekran Spokój i czat)",
+        titleEn: "Run the app by conversation (Calm screen and chat)",
+        summaryPl: "Po zalogowaniu widzisz jedną najważniejszą rzecz na dziś i okno rozmowy: pytania odpowiadają z Twoich danych, a polecenia akcji trafiają do mózgu CORE i wracają jako propozycje do akceptacji.",
+        summaryEn: "After sign-in you see the single most important thing for today and a chat window: questions are answered from your data, while action commands go to the CORE brain and return as proposals for approval.",
+        stepsPl: [
+          "Po zalogowaniu otwiera się ekran Spokój (/home): linia płynności, jedna najważniejsza sprawa dnia i okno rozmowy. Cała reszta aplikacji jest pod wejściem „Więcej”.",
+          "Zadaj pytanie własnymi słowami (np. „co czeka na akceptację?”, „pokaż zaległości”) — odpowiedź powstaje z danych Twojej organizacji i pokazuje liczby z systemu.",
+          "Wydaj polecenie akcji (np. „wystaw fakturę…”, „zamknij miesiąc”): przy połączonym mózgu CORE polecenie staje się zadaniem mózgu, a wynik wraca jako propozycja do kolejki akceptacji. Czat niczego nie wykonuje sam.",
+          "Przy wiadomości z zadaniem mózgu widać jego status i link do powstałej propozycji — rozmowa jest w pełni kontrolowalna, a historia zapisuje się na Twoim koncie.",
+          "Gdy mózg CORE nie jest skonfigurowany albo organizacja nie jest połączona, okno działa w trybie lokalnym: pytania działają jak wyżej, a polecenia akcji są niedostępne z podanym powodem (status jest napisany nad oknem rozmowy).",
+        ],
+        stepsEn: [
+          "After sign-in the Calm screen (/home) opens: the liquidity line, the single most important matter of the day and the chat window. Everything else in the app sits behind the “More” entry.",
+          "Ask in your own words (e.g. “what is waiting for approval?”, “show me overdue items”) — the answer is composed from your organization's data and shows figures from the system.",
+          "Give an action command (e.g. “issue an invoice…”, “close the month”): with the CORE brain connected, the command becomes a brain task and its result returns as a proposal in the approval queue. The chat never executes anything itself.",
+          "A message carrying a brain task shows its status and a link to the resulting proposal — the conversation is fully inspectable and its history is stored on your account.",
+          "When the CORE brain is not configured or the organization is not linked, the window runs in local mode: questions work as above, while action commands are unavailable with the reason stated (the status is written above the chat window).",
+        ],
+        screenshot: null,
+        screenshotAltPl: "",
+        screenshotAltEn: "",
+        keywords: ["czat", "rozmowa", "spokój", "spokoj", "chat", "calm", "sterowanie", "polecenie", "ekran główny"],
       },
       {
         id: "global-search",
@@ -935,6 +961,7 @@ export const HELP_LINKS_BY_SCREEN: Readonly<Record<string, string>> = {
   "/cases": "open-case",
   "/contracts": "contract-sign",
   "/command": "command-center",
+  "/home": "chat-control",
   "/settings/security": "security-mfa",
   "/settings/privacy": "privacy-rights",
   "/briefing": "briefing-notifications",

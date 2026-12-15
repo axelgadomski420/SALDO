@@ -113,6 +113,32 @@ w `tests/production-hygiene.test.ts`). Środowisko testowe GUS jest
 jawnie etykietowane w UI jako archiwalne (2014) i zablokowane
 na produkcji przez GAP-02.
 
+## Program produkcyjny 2026-12-15 (migracja 0059) — statusy pozycji
+
+Pełna analiza: `docs/PRODUCTION_PROGRAM.md`. Zamknięte kodowo:
+
+- **Landing publiczny ZROBIONY**: minimalistyczny `/` w stylu LUMEN,
+  ceny wyłącznie z `PLANS`, test skanujący bez fikcji marketingowej.
+- **Własna 404 i stany błędów ZROBIONE**: `not-found.tsx` + `error.tsx`
+  w stylu aplikacji, bez internals.
+- **Strona statusu usług ZROBIONA**: `/status` z `checkReadiness`;
+  świadomie bez procentów uptime (brak zewnętrznego monitoringu =
+  brak publikowanej historii, zamiast wymyślonej).
+- **Spory płatnicze/chargebacki ZROBIONE**: rejestr `billing_disputes`
+  z webhooka Stripe, procedura 6 kroków w panelu admina, termin
+  dowodowy typowany official; dowody składa się w Stripe (SALDO nie
+  udaje wysyłki). Procedura: `docs/BILLING.md`.
+- **Transfer własności organizacji ZROBIONY**: akceptacja obu stron,
+  atomowa zamiana ról (zawsze dokładnie jeden owner), audyt, token
+  SHA-256, TTL 7 dni.
+- **Analityka produktu — DECYZJA**: bez osobnego pipeline'u zdarzeń
+  i bez zewnętrznych trackerów; panel admina liczy MRR/aktywację/
+  koszty z prawdziwych danych operacyjnych. Rewizja po pilocie.
+- **Sterowanie przez czat/CORE ZROBIONE**: ekran Spokój `/home`
+  (jedna rzecz główna + okno rozmowy + wejście „Więcej”), zapytania
+  z danych SALDO, akcje jako zadania mózgu → propozycje PCAFE,
+  tryb lokalny z jawnym powodem bez konfiguracji CORE.
+
 ## Właściciel (bez zmian, kolejność odblokowywania)
 
 Staging UE + domena → CI (Workflows) → token KSeF testowy →

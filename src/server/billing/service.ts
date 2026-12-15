@@ -17,6 +17,7 @@ import {
 import type { OrganizationKind } from "../../domain/organizations.ts";
 import { stripePriceForPlan, type Plan } from "../../domain/pricing.ts";
 import { appendAudit } from "../audit.ts";
+import { recordStripeDispute } from "./disputes.ts";
 import { sendAuthEmail } from "../auth/email.ts";
 import { logEvent } from "../logger.ts";
 import {
@@ -1151,6 +1152,17 @@ export async function applyStripeWebhookEvent(
         subject: eventId,
         occurredAt: eventCreated.toISOString(),
         details: {},
+      });
+    }
+    if (type.startsWith("charge.dispute.")) {
+      // Rejestr sporów jest platformowy (migracja 0059): powstaje
+      // także wtedy, gdy organizacji nie da się ustalić ze zdarzenia
+      // — organization_id zostaje wtedy puste, nigdy zgadywane.
+      await recordStripeDispute(client, {
+        eventType: type,
+        eventCreated,
+        object: object as Record<string, unknown>,
+        organizationId,
       });
     }
     await client.query("commit");

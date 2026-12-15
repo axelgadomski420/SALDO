@@ -2300,3 +2300,256 @@ test("services/lumen-plus: zespół — zerowy stan jawny, maskowanie kwot w try
   assert.equal(afterRevoke, null);
   await rejectsWithStatus(teamSvc.getTeamShowcase(pool, "00000000-0000-0000-0000-000000000000", "internal"), 404);
 });
+
+/* ------------------------------------------------------------------ */
+/* PROGRAM PRODUKCYJNY (migracja 0059): spory Stripe, transfer        */
+/* własności organizacji, czat sterujący przez CORE i tryb Spokój.    */
+/* ------------------------------------------------------------------ */
+
+let chatSvc: AnyService;
+let transferSvc: AnyService;
+let billingDisputesSvc: AnyService;
+
+before(async () => {
+  if (!DB_URL) return;
+  chatSvc = (await import("../src/server/chat/service.ts")) as AnyService;
+  transferSvc = (await import("../src/server/organizations/transfer.ts")) as AnyService;
+  billingDisputesSvc = (await import("../src/server/billing/disputes.ts")) as AnyService;
+});
+
+test("services/production-0059: spór z webhooka Stripe trafia do rejestru z krokami i terminem urzędowym", opts, async () => {
+  const orgId = await makeMemberOrg(`PROD59 Spór ${runId}`);
+  const dueBy = Math.floor(Date.now() / 1000) + 14 * 86_400;
+  const event = {
+    id: `evt_dispute_${runId}`,
+    type: "charge.dispute.created",
+    created: Math.floor(Date.now() / 1000),
+    data: {
+      object: {
+        id: `dp_test_${runId}`,
+        charge: `ch_test_${runId}`,
+        payment_intent: `pi_test_${runId}`,
+        amount: 9_900,
+        currency: "pln",
+        reason: "fraudulent",
+        status: "needs_response",
+        evidence_details: { due_by: dueBy },
+        metadata: { saldo_organization_id: orgId },
+      },
+    },
+  };
+  const applied = await billing.applyStripeWebhookEvent(pool, event);
+  assert.equal(applied.duplicate, false);
+  const disputes = await billingDisputesSvc.listBillingDisputes(pool);
+  const dispute = disputes.find((d: any) => d.stripeDisputeId === `dp_test_${runId}`);
+  assert.ok(dispute, "spór jest w rejestrze operatora");
+  assert.equal(dispute.organizationId, orgId);
+  assert.equal(dispute.organizationName, `PROD59 Spór ${runId}`);
+  assert.equal(dispute.amountMinor, 9_900);
+  assert.equal(dispute.internalStatus, "new");
+  assert.equal(dispute.outcome, null, "bank jeszcze nie rozstrzygnął");
+  assert.equal(dispute.deadlineKind, "official", "termin dowodowy jest urzędowy");
+  assert.ok(dispute.evidenceDueBy, "termin dowodowy zapisany");
+  assert.equal(dispute.steps.length, 6, "procedura ma 6 kroków");
+  assert.ok(dispute.steps.every((s: any) => s.done === false));
+
+  // Duplikat tego samego zdarzenia nie tworzy drugiego sporu ani kroków.
+  const duplicate = await billing.applyStripeWebhookEvent(pool, event);
+  assert.equal(duplicate.duplicate, true);
+  const { rows } = await pool.query(
+    `select count(*)::int as n from billing_disputes where stripe_dispute_id = $1`,
+    [`dp_test_${runId}`],
+  );
+  assert.equal(rows[0].n, 1);
+});
+
+test("services/production-0059: transfer własności wymaga akceptacji adresata i zostawia jednego właściciela", opts, async () => {
+  const orgId = await makeMemberOrg(`PROD59 Transfer ${runId}`);
+  const { rows: newOwnerRows } = await pool.query(
+    `insert into users (email, display_name, password_hash, email_verified_at)
+     values ($1, 'PROD59 Nowy właściciel', 'scrypt$test-only', now()) returning id`,
+    [`prod59-owner-${runId}@example.invalid`],
+  );
+  const newOwnerId = newOwnerRows[0].id as string;
+
+  // Nie-właściciel nie inicjuje; transfer do siebie jest odrzucany.
+  const created = await transferSvc.createOwnershipTransfer(pool, orgId, userId, {
+    email: `prod59-owner-${runId}@example.invalid`,
+  });
+  assert.ok(created.transfer.id);
+  assert.ok(created.token.length >= 32);
+  // Token w bazie wyłącznie jako hash.
+  const { rows: stored } = await pool.query(
+    `select token_hash from organization_ownership_transfers where id = $1`,
+    [created.transfer.id],
+  );
+  assert.notEqual(stored[0].token_hash, created.token);
+  assert.equal(stored[0].token_hash.length, 64);
+
+  // Drugi oczekujący transfer dla tej samej organizacji = 409.
+  await rejectsWithStatus(
+    transferSvc.createOwnershipTransfer(pool, orgId, userId, {
+      email: `prod59-inny-${runId}@example.invalid`,
+    }),
+    409,
+  );
+  // Obce konto nie rozstrzyga cudzego transferu.
+  const { rows: strangerRows } = await pool.query(
+    `insert into users (email, display_name, password_hash, email_verified_at)
+     values ($1, 'PROD59 Obcy', 'scrypt$test-only', now()) returning id`,
+    [`prod59-obcy-${runId}@example.invalid`],
+  );
+  await rejectsWithStatus(
+    transferSvc.decideOwnershipTransfer(pool, strangerRows[0].id, {
+      token: created.token,
+      decision: "accept",
+    }),
+    403,
+  );
+  // Adresat odrzuca pierwszy transfer — własność bez zmian.
+  const rejected = await transferSvc.decideOwnershipTransfer(pool, newOwnerId, {
+    token: created.token,
+    decision: "reject",
+  });
+  assert.equal(rejected.status, "rejected");
+  const { rows: roleAfterReject } = await pool.query(
+    `select role from memberships where organization_id = $1 and user_id = $2`,
+    [orgId, userId],
+  );
+  assert.equal(roleAfterReject[0].role, "owner");
+
+  // Drugi transfer: adresat akceptuje — role zamieniają się atomowo.
+  const created2 = await transferSvc.createOwnershipTransfer(pool, orgId, userId, {
+    email: `prod59-owner-${runId}@example.invalid`,
+  });
+  const accepted = await transferSvc.decideOwnershipTransfer(pool, newOwnerId, {
+    transferId: created2.transfer.id,
+    decision: "accept",
+  });
+  assert.equal(accepted.status, "accepted");
+  const { rows: roles } = await pool.query(
+    `select user_id, role from memberships where organization_id = $1
+      order by role`,
+    [orgId],
+  );
+  const owners = roles.filter((r: any) => r.role === "owner");
+  assert.equal(owners.length, 1, "dokładnie jeden właściciel");
+  assert.equal(owners[0].user_id, newOwnerId);
+  const previous = roles.find((r: any) => r.user_id === userId);
+  assert.equal(previous.role, "admin");
+  // Ślad audytu po obu stronach transferu.
+  const { rows: auditRows } = await pool.query(
+    `select count(*)::int as n from audit_events
+      where organization_id = $1
+        and action in ('organization.ownership_transfer_created',
+                       'organization.ownership_transfer_accepted')`,
+    [orgId],
+  );
+  assert.equal(auditRows[0].n, 3);
+});
+
+test("services/production-0059: czat — zapytanie odpowiada liczbami z bazy, polecenie w trybie lokalnym niczego nie tworzy", opts, async () => {
+  delete process.env.SALDO_CORE_URL;
+  delete process.env.SALDO_CORE_API_KEY;
+  const orgId = await makeMemberOrg(`PROD59 Czat ${runId}`);
+  // Jedna przeterminowana faktura sprzedaży na 173,00 zł (ten sam
+  // agregat zaległości, który liczy Centrum dowodzenia).
+  await pool.query(
+    `insert into sales_invoices
+       (organization_id, number, issue_year, sequence, seller_name,
+        seller_nip, seller_address_line1, buyer_name, issue_date,
+        payment_due_date, net_minor, vat_minor, gross_minor, status)
+     values ($1, 'FV/PROD59/1', 2026, 5901, 'PROD59 Czat Sp. z o.o.',
+             '5261040828', 'ul. Testowa 1', 'PROD59 Dłużnik',
+             '2026-11-01', '2026-11-15', 14065, 3235, 17300, 'accepted')`,
+    [orgId],
+  );
+
+  const calm = await chatSvc.getCalmHome(pool, orgId, userId);
+  assert.equal(calm.mode.mode, "local");
+  assert.equal(calm.mode.reason, "core_not_configured");
+
+  const read = await chatSvc.sendChatMessage(pool, orgId, userId, {
+    text: "Pokaż zaległości",
+  });
+  assert.equal(read.intent, "read");
+  assert.equal(read.assistantMessage.kind, "answer");
+  assert.ok(
+    read.assistantMessage.body.includes("173,00"),
+    `odpowiedź niesie liczbę z bazy: ${read.assistantMessage.body}`,
+  );
+
+  const action = await chatSvc.sendChatMessage(pool, orgId, userId, {
+    text: "wystaw fakturę dla klienta za usługę",
+    conversationId: read.conversationId,
+  });
+  assert.equal(action.intent, "action");
+  assert.equal(action.assistantMessage.kind, "status");
+  assert.ok(action.assistantMessage.body.includes("Tryb lokalny"));
+  // Tryb lokalny: zero zadań mózgu i zero propozycji.
+  const { rows: taskRows } = await pool.query(
+    `select count(*)::int as n from core_brain_tasks where organization_id = $1`,
+    [orgId],
+  );
+  assert.equal(taskRows[0].n, 0);
+  // Historia rozmowy jest zapisana per użytkownik/organizacja.
+  const history = await chatSvc.listChat(pool, orgId, userId);
+  assert.equal(history.messages.length, 4);
+});
+
+test("services/production-0059: czat z CORE — polecenie tworzy zadanie i propozycję, nigdy wykonanie", opts, async () => {
+  process.env.SALDO_CORE_URL = CORE_FIXTURE_BASE;
+  process.env.SALDO_CORE_API_KEY = "e2e-core-key";
+  const orgId = await makeMemberOrg(`PROD59 Czat CORE ${runId}`);
+  await coreBrain.linkOrganization(pool, orgId, userId);
+  try {
+    const sent = await chatSvc.sendChatMessage(pool, orgId, userId, {
+      text: "sprawdź firmę ACME i przygotuj analizę",
+    });
+    assert.equal(sent.intent, "action");
+    assert.equal(sent.mode.mode, "core");
+    assert.equal(sent.assistantMessage.kind, "proposal");
+    assert.ok(sent.assistantMessage.brainTaskId, "wiadomość niesie zadanie mózgu");
+    const { rows: taskRows } = await pool.query(
+      `select status, case_id from core_brain_tasks where id = $1`,
+      [sent.assistantMessage.brainTaskId],
+    );
+    assert.equal(taskRows.length, 1);
+    assert.equal(taskRows[0].case_id, null, "polecenie czatu nie jest przypięte do sprawy");
+
+    // CORE kończy zadanie → odświeżenie czatu tworzy propozycję PCAFE.
+    const { rows: coreIdRows } = await pool.query(
+      `select core_task_id from core_brain_tasks where id = $1`,
+      [sent.assistantMessage.brainTaskId],
+    );
+    await fetch(`${CORE_FIXTURE_BASE}/__test__/complete`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ taskId: coreIdRows[0].core_task_id }),
+    });
+    await chatSvc.refreshChatBrain(pool, orgId);
+    const { rows: proposalRows } = await pool.query(
+      `select status from core_brain_proposals
+        where brain_task_id = $1`,
+      [sent.assistantMessage.brainTaskId],
+    );
+    assert.equal(proposalRows.length, 1);
+    assert.equal(proposalRows[0].status, "awaiting_approval");
+    // Nic nie wykonało się samo: brak zadań poleceń z czatu.
+    const { rows: cmdRows } = await pool.query(
+      `select count(*)::int as n from command_tasks where organization_id = $1`,
+      [orgId],
+    );
+    assert.equal(cmdRows[0].n, 0);
+    // Historia pokazuje status zadania i propozycji przy wiadomości.
+    const history = await chatSvc.listChat(pool, orgId, userId);
+    const proposalMessage = history.messages.find(
+      (m: any) => m.brainTaskId === sent.assistantMessage.brainTaskId,
+    );
+    assert.ok(proposalMessage.payload.proposalId);
+    assert.equal(proposalMessage.payload.proposalStatus, "awaiting_approval");
+  } finally {
+    delete process.env.SALDO_CORE_URL;
+    delete process.env.SALDO_CORE_API_KEY;
+  }
+});

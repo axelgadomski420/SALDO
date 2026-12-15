@@ -168,6 +168,41 @@ kontakt ze wsparciem Stripe). Dlatego BLIK jest za flagą
 `STRIPE_ENABLE_BLIK=true` — włącz dopiero po potwierdzeniu capability,
 inaczej Checkout odrzuci sesję.
 
+## Spory płatnicze (chargebacki) — procedura operatora (migracja 0059)
+
+Spór dotyczy obciążenia karty klienta za subskrypcję SALDO, więc
+właścicielem procedury jest operator platformy, nie klient.
+
+- **Rejestr**: webhooki `charge.dispute.created/updated/closed`
+  zapisują spór do `billing_disputes` w tej samej transakcji co
+  zdarzenie rozliczeniowe (`recordStripeDispute`); duplikat
+  zdarzenia nie tworzy duplikatu sporu. Organizacja jest ustawiana
+  tylko, gdy da się ją ustalić ze zdarzenia (metadata / klient /
+  subskrypcja) — inaczej `organization_id` zostaje puste, nigdy
+  zgadywane. Przy pierwszym zapisie powstaje 6 kroków procedury
+  (`billing_dispute_steps`).
+- **Kroki** (kolejność jest częścią procedury): 1) przyjęcie sporu
+  i właściciel sprawy, 2) zabezpieczenie zapisów (faktura, zdarzenia,
+  audyt), 3) zebranie dowodów (regulamin i cennik zaakceptowane przez
+  klienta, potwierdzenie świadczenia usługi, korespondencja),
+  4) złożenie dowodów w Stripe, 5) monitoring rozstrzygnięcia banku,
+  6) zamknięcie (przy `lost`: aktualizacja rozliczenia subskrypcji).
+- **Termin dowodowy**: `evidence_details.due_by` ze Stripe, w SALDO
+  typowany **official (urzędowy)** — wyznacza go Stripe w imieniu
+  banku wydawcy karty w konkretnej sprawie; nie jest ustawowy ani
+  przewidywany. Brak pola w zdarzeniu = brak terminu (null), nigdy
+  data wyliczona.
+- **Panel admina**: sekcja „Spory płatnicze (chargebacki)” — odhaczanie
+  kroków (akcja `dispute-step`, audyt platformy) i status wewnętrzny
+  `new → in_preparation → evidence_submitted → closed` (akcja
+  `dispute-status`). Przejście do `evidence_submitted` wymaga
+  odhaczonych kroków 1–3 (reguła `canSubmitEvidence` w
+  `src/domain/billingDisputes.ts`).
+- **Granica uczciwości**: dowody składa się w panelu Stripe przed
+  terminem — SALDO rejestruje procedurę i pilnuje kroków, ale nie
+  wysyła dowodów do Stripe (brak skonfigurowanej integracji
+  dowodowej; udawanie wysyłki byłoby fałszywym statusem).
+
 ## Co musi zrobić właściciel / prawnik
 
 - Konto Stripe (podmiot sprzedający), weryfikacja firmy, wypłaty.

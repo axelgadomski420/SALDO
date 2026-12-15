@@ -20,6 +20,28 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.15",
+    date: "2026-12-15",
+    titlePl: "Spokój i rozmowa: sterowanie aplikacją przez czat z mózgiem CORE",
+    titleEn: "Calm and conversation: running the app through chat with the CORE brain",
+    pointsPl: [
+      "Po zalogowaniu otwiera się ekran Spokój: linia płynności, dokładnie jedna najważniejsza sprawa na dziś i okno rozmowy. Cała aplikacja jest pod jednym wejściem „Więcej” — kombajn w środku, prostota na zewnątrz.",
+      "Okno rozmowy steruje aplikacją przez mózg CORE: pytania („co czeka na akceptację?”, „pokaż zaległości”, „jak wygląda płynność?”) odpowiadają liczbami z Twoich danych, a polecenia akcji stają się zadaniami mózgu i wracają jako propozycje do kolejki akceptacji. Czat niczego nie wykonuje i nie zatwierdza sam.",
+      "Bez skonfigurowanego mózgu okno działa w trybie zapytań lokalnych z jawnym statusem nad rozmową — polecenia akcji są wtedy niedostępne z podanym powodem, a nie po cichu ignorowane.",
+      "Publiczna strona startowa jest teraz minimalistyczna (jak działa SALDO, cztery profile z cenami, wejścia do statusu usług i dokumentów), a pod adresem /status działa publiczna strona statusu z bieżącymi kontrolami zdrowia — bez wymyślanych procentów dostępności.",
+      "Właściciel organizacji może przekazać ją innej osobie (Ustawienia → Członkowie): transfer wymaga akceptacji adresata własnym kontem i zostawia dokładnie jednego właściciela, z pełnym śladem w audycie.",
+      "Operator SALDO ma w panelu admina rejestr sporów płatniczych Stripe z procedurą krok po kroku i terminem dowodowym wyznaczonym przez Stripe (termin urzędowy) — spór z webhooka trafia do rejestru automatycznie.",
+    ],
+    pointsEn: [
+      "After sign-in the Calm screen opens: the liquidity line, exactly one most important matter for today and a chat window. The whole app sits behind a single “More” entry — a powerhouse inside, simplicity outside.",
+      "The chat window runs the app through the CORE brain: questions (“what is waiting for approval?”, “show me overdue items”, “how is liquidity?”) are answered with figures from your data, while action commands become brain tasks and return as proposals in the approval queue. The chat never executes or approves anything itself.",
+      "Without a configured brain the window runs in local query mode with an explicit status above the conversation — action commands are then unavailable with the reason stated, never silently ignored.",
+      "The public landing page is now minimalist (how SALDO works, the four profiles with prices, links to the service status and legal documents), and /status serves a public status page from live health checks — with no invented uptime percentages.",
+      "An organization owner can transfer the organization to another person (Settings → Members): the transfer requires the recipient's acceptance on their own account and leaves exactly one owner, fully audited.",
+      "The SALDO operator now has a Stripe payment-dispute register in the admin panel, with a step-by-step procedure and the evidence deadline set by Stripe (an official deadline) — a dispute from a webhook lands in the register automatically.",
+    ],
+  },
+  {
     version: "1.14",
     date: "2026-12-15",
     titlePl: "Mózg CORE domknięty: diagnostyka żywego CORE, kontrakt pod kontrolą",

@@ -276,3 +276,16 @@ w Tax Engine (dziś jawny no_scope), bilans otwarcia likwidacji jako
 pełne sprawozdanie z księgi (dziś pakiet danych), powiązanie
 uchwały likwidacyjnej z konkretnym rekordem Governance po dodaniu
 przedmiotu uchwały „rozwiązanie/likwidacja” w module Governance.
+
+PROGRAM PRODUKCYJNY (migracja 0059) — zbudowane 2026-12-15
+(docs/PRODUCTION_PROGRAM.md). Otwarte kroki właścicielskie, które
+odblokowują pełną wartość przyrostu: (1) klucz aplikacji SALDO
+w CORE jako SALDO_CORE_API_KEY + SALDO_CORE_URL na serwerze —
+bez niego czat działa w trybie zapytań lokalnych (akcje
+niedostępne z powodem, zgodnie z projektem); (2) SMTP produkcyjne
+— linki transferu własności i zaproszeń działają dziś po ręcznym
+przekazaniu linku z panelu; (3) zewnętrzny monitoring uptime —
+dopiero wtedy strona /status może uczciwie pokazać historię
+dostępności; (4) analityka behawioralna — decyzja o rewizji po
+pilocie, nie przed (dziś: brak trackerów, metryki operacyjne
+w panelu admina).

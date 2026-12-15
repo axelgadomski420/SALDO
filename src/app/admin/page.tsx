@@ -54,6 +54,14 @@ interface Overview {
     warnings: string[];
   };
   audit: { id: string; adminEmail: string; action: string; targetType: string | null; targetId: string | null; reason: string | null; createdAt: string }[];
+  disputes: {
+    id: string; stripeDisputeId: string; organizationId: string | null;
+    organizationName: string | null; amountMinor: number; currency: string;
+    reason: string | null; stripeStatus: string; internalStatus: string;
+    evidenceDueBy: string | null; evidenceDueDate: string | null;
+    deadlineKind: string; outcome: string | null; createdAt: string;
+    steps: { key: string; title: string; sortOrder: number; done: boolean; doneAt: string | null }[];
+  }[];
 }
 
 function money(minor: number): string {
@@ -302,6 +310,74 @@ export default function AdminPage() {
                 <li key={event.id}>{event.type} · {formatDate(event.processedAt)}</li>
               ))}
             </ul>
+          </section>
+
+          <section className="panel" aria-labelledby="admin-disputes-heading">
+            <h2 id="admin-disputes-heading">{ph("Spory płatnicze (chargebacki)")}</h2>
+            <p>
+              {ph("Spór trafia tu automatycznie z webhooka Stripe. Termin dowodowy wyznacza Stripe (rodzaj terminu: urzędowy) — dowody wysyła się w panelu Stripe przed jego upływem; tu zaznaczasz wykonane kroki procedury.")}
+            </p>
+            {data.disputes.length === 0 ? (
+              <p className="status-empty">{ph("Brak zarejestrowanych sporów płatniczych.")}</p>
+            ) : (
+              <ul className="list-rows">
+                {data.disputes.map((dispute) => (
+                  <li key={dispute.id}>
+                    <div>
+                      <strong>
+                        {dispute.organizationName ?? dispute.stripeDisputeId} ·{" "}
+                        {money(dispute.amountMinor)} {dispute.currency}
+                      </strong>
+                      <br />
+                      <small className="row-meta">
+                        {ph("Status Stripe")}: {dispute.stripeStatus} · {ph("Status wewnętrzny")}: {dispute.internalStatus}
+                        {dispute.evidenceDueBy
+                          ? ` · ${ph("Termin dowodowy (urzędowy)")}: ${formatDate(dispute.evidenceDueBy)}`
+                          : ` · ${ph("Stripe nie podał terminu dowodowego")}`}
+                        {dispute.reason ? ` · ${dispute.reason}` : ""}
+                      </small>
+                      <ul>
+                        {dispute.steps.map((step) => (
+                          <li key={step.key}>
+                            <label className="checkbox-field">
+                              <input
+                                type="checkbox"
+                                checked={step.done}
+                                disabled={busy !== null}
+                                onChange={(e) => void act({
+                                  action: "dispute-step",
+                                  disputeId: dispute.id,
+                                  stepKey: step.key,
+                                  done: e.target.checked,
+                                }, dispute.id)}
+                              />
+                              <span>{step.title}</span>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                      <label className="field">
+                        <span>{ph("Status wewnętrzny")}</span>
+                        <select
+                          value={dispute.internalStatus}
+                          disabled={busy !== null}
+                          onChange={(e) => void act({
+                            action: "dispute-status",
+                            disputeId: dispute.id,
+                            status: e.target.value,
+                          }, dispute.id)}
+                        >
+                          <option value="new">{ph("nowy")}</option>
+                          <option value="in_preparation">{ph("w opracowaniu")}</option>
+                          <option value="evidence_submitted">{ph("dowody wysłane")}</option>
+                          <option value="closed">{ph("zamknięty")}</option>
+                        </select>
+                      </label>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
 
           <section className="panel" aria-labelledby="admin-privacy-heading">

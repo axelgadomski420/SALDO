@@ -3679,7 +3679,7 @@ if (process.env.SALDO_E2E_STRIPE_FAKE_URL && process.env.SALDO_E2E_STRIPE_WEBHOO
   r = await anon.request("/");
   expectStatus(r, 200, "dashboard EN");
   assert.match(r.text, /Before a problem appears, SALDO already knows the solution/);
-  assert.match(r.text, /Invoices/);
+  assert.match(r.text, /How SALDO works/);
   r = await anon.request("/login");
   expectStatus(r, 200, "login EN");
   assert.match(r.text, /Welcome back/);
@@ -10520,6 +10520,79 @@ if (process.env.SALDO_E2E_CORE_FIXTURE === "1") {
   );
   assert.ok(r.status === 403 || r.status === 404, `package tenant isolation (got ${r.status})`);
   ok("LUMEN+: paczka miesiąca ZIP z manifestem, izolacja tenanta");
+}
+
+/* ---- PROGRAM PRODUKCYJNY (migracja 0059): landing, status, 404,
+   Spokój i czat sterujący ---- */
+{
+  // Landing publiczny: ceny z cennika, wejścia do statusu i pomocy,
+  // bez wymyślonych opinii/statystyk.
+  const anon = new Client();
+  r = await anon.request("/");
+  expectStatus(r, 200, "landing publiczny");
+  assert.match(r.text, /Jak działa SALDO/);
+  assert.match(r.text, /\/status/);
+  assert.match(r.text, /99/);
+  assert.doesNotMatch(r.text, /zaufało nam|opinie klientów|gwiazdek/i);
+  ok("PROD59: landing minimalistyczny z cenami z cennika, bez fikcji");
+
+  // Strona statusu: bieżący stan z kontroli zdrowia tej instancji.
+  r = await anon.request("/status");
+  expectStatus(r, 200, "strona statusu");
+  assert.match(r.text, /Status usług/);
+  assert.match(r.text, /Baza danych/);
+  assert.doesNotMatch(r.text, /99[.,]9/);
+  ok("PROD59: /status pokazuje bieżące kontrole zdrowia, bez uptime fiction");
+
+  // Własna strona 404 w stylu aplikacji.
+  r = await anon.request("/nie-ma-takiej-strony-prod59");
+  expectStatus(r, 404, "własna strona 404");
+  assert.match(r.text, /Nie ma takiej strony/);
+  ok("PROD59: własna strona 404");
+
+  // Czat: Spokój pokazuje dokładnie jedną rzecz główną; zapytanie
+  // odpowiada z danych; polecenie w trybie lokalnym jest odrzucane
+  // z powodem i niczego nie tworzy.
+  r = await alice.request(`/api/chat?organizationId=${orgId}`);
+  expectStatus(r, 200, "chat calm home");
+  assert.ok(r.data.calm, "calm payload");
+  assert.ok(
+    r.data.calm.focus === null || typeof r.data.calm.focus === "object",
+    "focus jest jedną pozycją albo null",
+  );
+  assert.equal(r.data.calm.mode.mode, "local");
+  r = await alice.request("/api/chat", {
+    method: "POST",
+    json: { organizationId: orgId, text: "Co czeka na akceptację?" },
+  });
+  expectStatus(r, 201, "chat read question");
+  assert.equal(r.data.assistantMessage.kind, "answer");
+  const conversationId = r.data.conversationId;
+  r = await alice.request("/api/chat", {
+    method: "POST",
+    json: {
+      organizationId: orgId,
+      conversationId,
+      text: "wystaw fakturę dla klienta za usługę",
+    },
+  });
+  expectStatus(r, 201, "chat action in local mode");
+  assert.equal(r.data.assistantMessage.kind, "status");
+  assert.match(r.data.assistantMessage.body, /Tryb lokalny/);
+  r = await alice.request(
+    `/api/chat?organizationId=${orgId}`,
+  );
+  expectStatus(r, 200, "chat history");
+  assert.ok(r.data.chat.messages.length >= 4, "historia rozmowy zapisana");
+  // Izolacja tenanta: bob nie czyta czatu organizacji alice.
+  r = await bob.request(`/api/chat?organizationId=${orgId}`);
+  assert.ok(r.status === 403 || r.status === 404, `chat tenant isolation (got ${r.status})`);
+  ok("PROD59: czat — Spokój z jedną rzeczą, odpowiedź z danych, akcja w trybie lokalnym odrzucona z powodem");
+
+  // Ekran /home istnieje dla zalogowanego użytkownika.
+  r = await alice.request("/home");
+  expectStatus(r, 200, "ekran Spokój /home");
+  ok("PROD59: ekran /home odpowiada");
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);
