@@ -21,6 +21,10 @@ import {
   type LifecycleKind,
   type StocktakeLine,
 } from "@/domain/lifecycle";
+import {
+  filingGuide,
+  type FilingGuide,
+} from "@/domain/lifecycle-guides";
 import { formatMoney, money } from "@/domain/money";
 import { appendAudit } from "@/server/audit";
 import { listStock } from "@/server/inventory/service";
@@ -86,23 +90,37 @@ interface OrgRow {
   kind: string;
   legalName: string;
   nip: string | null;
+  regon: string | null;
+  krs: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
   lifecycleState: string;
 }
 
 async function getOrg(pool: Pool, organizationId: string): Promise<OrgRow> {
   const { rows } = await pool.query(
-    `select kind::text as kind, legal_name, nip, lifecycle_state
+    `select kind::text as kind, legal_name, nip, regon, krs,
+            address_line1, address_line2, lifecycle_state
        from organizations where id = $1`,
     [organizationId],
   );
   const row = rows[0] as
-    | { kind: string; legal_name: string; nip: string | null; lifecycle_state: string }
+    | {
+        kind: string; legal_name: string; nip: string | null;
+        regon: string | null; krs: string | null;
+        address_line1: string | null; address_line2: string | null;
+        lifecycle_state: string;
+      }
     | undefined;
   if (!row) throw new LifecycleError(404, "Nie znaleziono organizacji.");
   return {
     kind: row.kind,
     legalName: row.legal_name,
     nip: row.nip,
+    regon: row.regon,
+    krs: row.krs,
+    addressLine1: row.address_line1,
+    addressLine2: row.address_line2,
     lifecycleState: row.lifecycle_state,
   };
 }
@@ -151,6 +169,8 @@ export interface FilingRow {
   submittedOn: string | null;
   reference: string | null;
   note: string | null;
+  /** Dokument z modułu dokumentów dołączony jako plik dowodu złożenia. */
+  evidenceDocumentId: string | null;
 }
 
 async function loadProcess(
@@ -241,7 +261,8 @@ async function loadArtifacts(
 async function loadFilings(pool: Pool, processId: string): Promise<FilingRow[]> {
   const { rows } = await pool.query(
     `select id, filing_kind, channel, status,
-            submitted_on::text as submitted_on, reference, note
+            submitted_on::text as submitted_on, reference, note,
+            evidence_document_id::text as evidence_document_id
        from lifecycle_filings
       where process_id = $1
       order by created_at`,
@@ -255,6 +276,7 @@ async function loadFilings(pool: Pool, processId: string): Promise<FilingRow[]> 
     submittedOn: (r.submitted_on as string | null) ?? null,
     reference: (r.reference as string | null) ?? null,
     note: (r.note as string | null) ?? null,
+    evidenceDocumentId: (r.evidence_document_id as string | null) ?? null,
   }));
 }
 
@@ -263,6 +285,9 @@ export interface ProcessDetail {
   stages: StageRow[];
   artifacts: ArtifactRow[];
   filings: FilingRow[];
+  /** Poradniki złożeń tego procesu ze zweryfikowanym statusem
+   * automatyzacji (src/domain/lifecycle-guides.ts). */
+  guides: FilingGuide[];
   organizationState: string;
 }
 
@@ -307,7 +332,20 @@ export async function getProcess(
     loadArtifacts(pool, process.id),
     loadFilings(pool, process.id),
   ]);
-  return { process, stages, artifacts, filings, organizationState: org.lifecycleState };
+  const guideKinds = [
+    ...new Set(
+      stageDefs(process.kind, process.subtype)
+        .map((d) => d.requiredFiling)
+        .filter((f): f is string => f != null),
+    ),
+  ];
+  const guides = guideKinds
+    .map((kind) => filingGuide(kind))
+    .filter((g): g is FilingGuide => g != null);
+  return {
+    process, stages, artifacts, filings, guides,
+    organizationState: org.lifecycleState,
+  };
 }
 
 /* --------------------------- tworzenie procesu --------------------------- */
@@ -934,6 +972,272 @@ export async function generateArtifact(
   }
 }
 
+/* --------------------- pisma do złożeń (z poradnikami) ------------------ */
+
+/**
+ * Pismo/wniosek sprawy: dokument z PRAWDZIWYMI danymi organizacji
+ * i parametrów sprawy, który człowiek składa oficjalnym kanałem
+ * (poradnik: src/domain/lifecycle-guides.ts). Brak danych wymaganych
+ * do pisma = blokada z powodem — SALDO nie dopisuje wartości;
+ * pola, których SALDO znać nie może (np. nazwa właściwego naczelnika
+ * urzędu skarbowego), są w piśmie oznaczone wprost jako do uzupełnienia
+ * przez składającego, nigdy wymyśloną wartością.
+ */
+export async function generateLetter(
+  pool: Pool,
+  input: {
+    organizationId: string; userId: string; processId: string;
+    filingKind: string;
+  },
+): Promise<{ id: string; artifactKind: string }> {
+  const process = await loadProcess(pool, input.organizationId, input.processId);
+  if (process.status !== "active") {
+    throw new LifecycleError(409, "Proces nie jest aktywny.");
+  }
+  if (!filingGuide(input.filingKind)) {
+    throw new LifecycleError(422, `Brak poradnika i pisma dla złożenia: ${input.filingKind}`);
+  }
+  const defs = stageDefs(process.kind, process.subtype);
+  const stage = defs.find((d) => d.requiredFiling === input.filingKind);
+  if (!stage) {
+    throw new LifecycleError(422, `Złożenie ${input.filingKind} nie należy do tego procesu.`);
+  }
+  const org = await getOrg(pool, input.organizationId);
+  const params = process.params;
+  const missing: string[] = [];
+  if (!org.nip) missing.push("NIP organizacji (uzupełnij dane organizacji)");
+  const address = [org.addressLine1, org.addressLine2]
+    .filter((x): x is string => !!x && !!x.trim())
+    .join(", ");
+  if (!address) missing.push("adres organizacji (uzupełnij dane organizacji)");
+  const liquidators = Array.isArray(params.liquidators)
+    ? (params.liquidators as string[]).filter((x) => typeof x === "string" && x.trim())
+    : [];
+  const needsKrs = input.filingKind.startsWith("krs-") || input.filingKind === "msig-announcement";
+  if (needsKrs && !org.krs) {
+    missing.push("numer KRS organizacji (uzupełnij dane organizacji)");
+  }
+  if (input.filingKind === "krs-liquidation-opening" && liquidators.length === 0) {
+    missing.push("likwidatorzy w parametrach sprawy (liquidators)");
+  }
+  if (missing.length > 0) {
+    throw new LifecycleError(
+      422,
+      `Pismo wymaga danych, których SALDO nie ma: ${missing.join("; ")}. Uzupełnij dane — SALDO nie dopisuje ich samo.`,
+    );
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const head = [
+    org.legalName,
+    address,
+    `NIP: ${org.nip}`,
+    ...(org.regon ? [`REGON: ${org.regon}`] : []),
+    ...(org.krs ? [`KRS: ${org.krs}`] : []),
+    "",
+    `Sprawa SALDO: ${process.caseNumber}. Data pisma: ${today}.`,
+    "Pismo wygenerowane z danych organizacji i sprawy zapisanych w SALDO — przed złożeniem zweryfikuj dane z rejestrem (CEIDG/KRS).",
+    "",
+  ];
+  const sign = [
+    "",
+    "………………………………………………",
+    "(podpis osoby uprawnionej do reprezentacji)",
+  ];
+  let title = "";
+  let body: string[] = [];
+
+  switch (input.filingKind) {
+    case "ceidg-suspension": {
+      title = "Dane do wniosku CEIDG-1 — zawieszenie działalności";
+      const start = strParam(params, "startDate") ?? "";
+      const end = strParam(params, "endDate");
+      const employees = numParam(params, "employeesOnEmploymentContracts");
+      body = [
+        "Składane do: CEIDG — Biznes.gov.pl (Konto Przedsiębiorcy) / urząd gminy / pocztą.",
+        "",
+        "DANE DO WNIOSKU CEIDG-1 (zawieszenie wykonywania działalności gospodarczej):",
+        `Przedsiębiorca: ${org.legalName}`,
+        `NIP: ${org.nip}${org.regon ? `, REGON: ${org.regon}` : ""}`,
+        `Adres (dane organizacji w SALDO): ${address}`,
+        `Data rozpoczęcia zawieszenia: ${start}`,
+        `Data wznowienia: ${end ?? "zawieszenie bezterminowe — bez daty wznowienia"}`,
+        employees != null
+          ? `Pracownicy na umowę o pracę: ${employees}${params.employeesAllOnProtectedLeave === true ? " (wszyscy na urlopach dopuszczonych przez art. 22 ust. 2 Prawa przedsiębiorców)" : ""}`
+          : "Pracownicy na umowę o pracę: brak danych w sprawie",
+        "",
+        "Wniosek jest bezpłatny. Po złożeniu wpisz w sprawie SALDO datę i sygnaturę/numer wniosku jako dowód złożenia.",
+      ];
+      break;
+    }
+    case "ceidg-resumption": {
+      title = "Dane do wniosku CEIDG-1 — wznowienie działalności";
+      const start = strParam(params, "startDate") ?? "";
+      const end = strParam(params, "endDate");
+      body = [
+        "Składane do: CEIDG — Biznes.gov.pl (Konto Przedsiębiorcy) / urząd gminy / pocztą.",
+        "Jeżeli data wznowienia była wskazana we wniosku o zawieszenie, wznowienie następuje automatycznie i ten wniosek nie jest potrzebny.",
+        "",
+        "DANE DO WNIOSKU CEIDG-1 (wznowienie wykonywania działalności gospodarczej):",
+        `Przedsiębiorca: ${org.legalName}`,
+        `NIP: ${org.nip}${org.regon ? `, REGON: ${org.regon}` : ""}`,
+        `Adres (dane organizacji w SALDO): ${address}`,
+        `Data zawieszenia: ${start}`,
+        end
+          ? `Data wznowienia: ${end}`
+          : "Data wznowienia: [uzupełnij — nie wcześniejsza niż 30 dni od daty zawieszenia]",
+        "",
+        "Wniosek jest bezpłatny. Po złożeniu wpisz w sprawie SALDO datę i sygnaturę/numer wniosku jako dowód złożenia.",
+      ];
+      break;
+    }
+    case "ceidg-closure": {
+      title = "Dane do wniosku CEIDG-1 — wykreślenie przedsiębiorcy";
+      const closure = strParam(params, "closureDate") ?? "";
+      body = [
+        "Składane do: CEIDG — Biznes.gov.pl (Konto Przedsiębiorcy) / urząd gminy / pocztą, w terminie 7 dni od trwałego zaprzestania działalności.",
+        "",
+        "DANE DO WNIOSKU CEIDG-1 (wykreślenie przedsiębiorcy z CEIDG):",
+        `Przedsiębiorca: ${org.legalName}`,
+        `NIP: ${org.nip}${org.regon ? `, REGON: ${org.regon}` : ""}`,
+        `Adres (dane organizacji w SALDO): ${address}`,
+        `Data trwałego zaprzestania wykonywania działalności: ${closure}`,
+        "",
+        "Wniosek jest bezpłatny. Po złożeniu wpisz w sprawie SALDO datę i sygnaturę/numer wniosku jako dowód złożenia.",
+      ];
+      break;
+    }
+    case "krs-liquidation-opening": {
+      title = "Dane do wniosku KRS — zgłoszenie otwarcia likwidacji";
+      const number = strParam(params, "resolutionNumber") ?? "";
+      const date = strParam(params, "resolutionDate") ?? "";
+      const representation = strParam(params, "representation");
+      body = [
+        "Składane do: sąd rejestrowy KRS za pośrednictwem Portalu Rejestrów Sądowych (e-formularze KRS); spółka ze wzorca S24 — także w systemie S24. Termin: 7 dni od uchwały. Opłata sądowa: 250 zł (PRS) / 200 zł (S24).",
+        "",
+        "DANE DO E-FORMULARZA (wniosek o zmianę danych podmiotu w rejestrze przedsiębiorców):",
+        `Podmiot: ${org.legalName}`,
+        `KRS: ${org.krs}, NIP: ${org.nip}${org.regon ? `, REGON: ${org.regon}` : ""}`,
+        `Siedziba i adres: ${address}`,
+        `Uchwała o rozwiązaniu i otwarciu likwidacji: nr ${number} z dnia ${date}`,
+        `Likwidatorzy: ${liquidators.join(", ")}`,
+        representation
+          ? `Sposób reprezentacji w likwidacji: ${representation}`
+          : "Sposób reprezentacji w likwidacji: [uzupełnij z uchwały/umowy spółki przed złożeniem — SALDO nie ma tej danej w sprawie]",
+        "Zgłaszane zmiany: otwarcie likwidacji i dopisanie oznaczenia „w likwidacji”, wpis likwidatorów, wykreślenie dotychczasowego zarządu i prokurentów.",
+        "",
+        "ZAŁĄCZNIKI: protokół zgromadzenia z uchwałą o rozwiązaniu, zgody likwidatorów na pełnienie funkcji, oświadczenie o sposobie reprezentacji.",
+      ];
+      break;
+    }
+    case "krs-removal": {
+      title = "Dane do wniosku KRS — wykreślenie podmiotu po likwidacji";
+      const filings = await loadFilings(pool, process.id);
+      const msig = filings.find((f) => f.filingKind === "msig-announcement");
+      const distributable = numParam(params, "distributableMinor");
+      body = [
+        "Składane do: sąd rejestrowy KRS za pośrednictwem Portalu Rejestrów Sądowych (e-formularze KRS). Opłata sądowa: 300 zł.",
+        "",
+        "DANE DO E-FORMULARZA (wniosek o wykreślenie podmiotu z rejestru przedsiębiorców):",
+        `Podmiot: ${org.legalName}`,
+        `KRS: ${org.krs}, NIP: ${org.nip}${org.regon ? `, REGON: ${org.regon}` : ""}`,
+        `Siedziba i adres: ${address}`,
+        `Uchwała o rozwiązaniu: nr ${strParam(params, "resolutionNumber") ?? "—"} z dnia ${strParam(params, "resolutionDate") ?? "—"}`,
+        msig?.status === "submitted_confirmed"
+          ? `Ogłoszenie w MSiG: opublikowane ${msig.submittedOn ?? ""}, sygnatura ${msig.reference ?? "—"}`
+          : "Ogłoszenie w MSiG: brak potwierdzonej publikacji w sprawie — wniosek o wykreślenie wymaga zakończonej likwidacji.",
+        distributable != null
+          ? `Majątek po likwidacji podzielony między wspólników: ${zl(distributable)} (plan podziału w dokumentach sprawy).`
+          : "Podział majątku: wg planu podziału w dokumentach sprawy.",
+        "",
+        "ZAŁĄCZNIKI: sprawozdanie likwidacyjne z uchwałą o zatwierdzeniu, końcowe sprawozdanie finansowe, oświadczenia likwidatorów o zakończeniu czynności likwidacyjnych i rozliczeniu zobowiązań, potwierdzenie ogłoszenia w MSiG.",
+      ];
+      break;
+    }
+    case "msig-announcement": {
+      title = "Dane zamówienia ogłoszenia w MSiG (formularz MSiG-M1 / moduł MSiG PRS)";
+      const office = strParam(params, "registeredOffice") ?? address;
+      body = [
+        "Kanał zamówienia: moduł MSiG Portalu Rejestrów Sądowych albo punkt przyjęć ogłoszeń przy sądzie rejestrowym (formularz MSiG-M1). Opłata: 0,70 zł za znak treści, nie mniej niż 60 zł.",
+        "",
+        `Zamawiający: ${org.legalName}, KRS: ${org.krs}, NIP: ${org.nip}`,
+        `Siedziba: ${office}`,
+        "",
+        "TREŚĆ OGŁOSZENIA (z danych sprawy, art. 279 KSH):",
+        `Likwidatorzy spółki ${org.legalName} (NIP: ${org.nip ?? "—"}, siedziba: ${office}) ogłaszają rozwiązanie spółki i otwarcie likwidacji oraz wzywają wierzycieli do zgłoszenia wierzytelności w terminie 3 miesięcy od dnia ukazania się tego ogłoszenia.`,
+        `Zgłoszenia należy kierować na adres: ${office}. Likwidatorzy: ${liquidators.join(", ") || "[brak likwidatorów w parametrach sprawy]"}.`,
+        "",
+        "Jako dowód w sprawie SALDO wpisz DATĘ PUBLIKACJI i numer MSiG — od publikacji biegną terminy ustawowe (3 i 6 miesięcy).",
+      ];
+      break;
+    }
+    case "zus-deregistration": {
+      title = "Dane do wyrejestrowania w ZUS (ZUS ZWUA / ZUS ZWPA)";
+      const closure = strParam(params, "closureDate") ?? "";
+      body = [
+        "Składane przez: eZUS (aplikacja ePłatnik) albo program Płatnik, w terminie 7 dni od zaprzestania działalności. Dla przedsiębiorcy z CEIDG ZUS sporządza ZWPA/ZWUA z urzędu na podstawie danych z CEIDG — w eZUS zweryfikuj, czy wyrejestrowanie nastąpiło.",
+        "",
+        "DANE WYREJESTROWANIA:",
+        `Płatnik: ${org.legalName}`,
+        `NIP: ${org.nip}${org.regon ? `, REGON: ${org.regon}` : ""}`,
+        `Adres: ${address}`,
+        `Data zaprzestania działalności (ustanie tytułu do ubezpieczeń): ${closure}`,
+        "Dokumenty: ZUS ZWUA — wyrejestrowanie osób ubezpieczonych (z kodem przyczyny wyrejestrowania), ZUS ZCNA — członkowie rodzin, ZUS ZWPA — wyrejestrowanie płatnika składek.",
+        "",
+        "Jako dowód w sprawie SALDO wpisz datę przekazania dokumentów i ich identyfikator z eZUS albo datę wyrejestrowania z urzędu.",
+      ];
+      break;
+    }
+    case "vat-z": {
+      title = "Dane do zgłoszenia VAT-Z(6) o zaprzestaniu wykonywania czynności opodatkowanych";
+      const closure = strParam(params, "closureDate") ?? "";
+      body = [
+        "Składane do: naczelnik urzędu skarbowego właściwy dla podatnika w ostatnim dniu wykonywania czynności opodatkowanych — osobiście, pocztą, w e-Urzędzie Skarbowym albo przez e-Deklaracje, w terminie 7 dni od zaprzestania czynności (art. 96 ust. 6 i 12 ustawy o VAT).",
+        "",
+        "DANE FORMULARZA VAT-Z(6):",
+        "Część A — miejsce składania: [nazwę właściwego naczelnika urzędu skarbowego uzupełnia składający — SALDO nie zna właściwości miejscowej i jej nie zgaduje]",
+        `Część B — NIP: ${org.nip}; pełna nazwa: ${org.legalName}; adres siedziby: ${address}`,
+        `Część C — data zaprzestania wykonywania czynności: ${closure}; przyczyna: likwidacja / zaprzestanie działalności (pole 17 formularza)`,
+        "Część D — osoba reprezentująca podatnika: podpisuje składający.",
+        "",
+        "Po złożeniu elektronicznie zachowaj UPO i wpisz jego numer oraz datę jako dowód w sprawie SALDO. Od 1 stycznia 2027 r. podatnicy wykreślani z CEIDG/KRS co do zasady nie składają VAT-Z (art. 96 ust. 6a–6b ustawy o VAT).",
+      ];
+      break;
+    }
+    default:
+      throw new LifecycleError(422, `Brak pisma dla złożenia: ${input.filingKind}`);
+  }
+
+  const content = [...head, title, "", ...body, ...sign].join("\n");
+  const artifactKind = `letter-${input.filingKind}`;
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const { rows } = await client.query(
+      `insert into lifecycle_artifacts
+         (organization_id, process_id, stage_key, artifact_kind, title, content, data, created_by)
+       values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+      [
+        input.organizationId, process.id, stage.key, artifactKind,
+        title, content,
+        JSON.stringify({ filingKind: input.filingKind, letter: true }),
+        input.userId,
+      ],
+    );
+    await caseEvent(client, input.organizationId, process.caseId, input.userId, "document",
+      "Wygenerowano pismo do złożenia z danych sprawy", `${title} (${artifactKind})`);
+    await audit(client, input.organizationId, input.userId, "lifecycle.letter_generated",
+      `lifecycle:${process.id}`, { filingKind: input.filingKind });
+    await client.query("commit");
+    return { id: (rows[0] as { id: string }).id, artifactKind };
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 /* ------------------------------- złożenia ------------------------------- */
 
 const FILING_CHANNELS: Record<string, string> = {
@@ -1010,6 +1314,17 @@ export async function confirmFiling(
   }
   if (!input.reference?.trim()) {
     throw new LifecycleError(422, "Podaj sygnaturę/UPO/numer wniosku — bez dowodu złożenie nie istnieje w SALDO.");
+  }
+  if (input.evidenceDocumentId) {
+    // Plik dowodu musi być dokumentem TEJ organizacji — cudzy dokument
+    // nie może domykać etapu sprawy.
+    const { rows: docRows } = await pool.query(
+      `select id from documents where id = $1 and organization_id = $2`,
+      [input.evidenceDocumentId, input.organizationId],
+    );
+    if (docRows.length === 0) {
+      throw new LifecycleError(422, "Wskazany dokument dowodu nie istnieje w tej organizacji — wgraj potwierdzenie do modułu dokumentów tej organizacji.");
+    }
   }
   await prepareFiling(pool, {
     organizationId: input.organizationId, userId: input.userId,

@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
+import {
+  FILING_GUIDES,
+  FILING_GUIDES_VERIFIED_ON,
+  automationLabelEn,
+  automationLabelPl,
+  filingGuide,
+} from "../src/domain/lifecycle-guides.ts";
 import {
   addMonths,
   canCompleteStage,
@@ -181,6 +190,62 @@ test("ostatni PIT: 30 kwietnia następnego roku; retencja 5 lat; CIT likwidacyjn
   assert.equal(finalPitDeadline("2026-09-30").dueDate, "2027-04-30");
   assert.equal(retentionUntil("2026-09-30").retentionUntil, "2031-12-31");
   assert.equal(citLiquidationScope().status, "no_scope");
+});
+
+test("poradniki złożeń: każde złożenie z definicji etapów ma poradnik ze zweryfikowanym statusem", () => {
+  const filingKinds = new Set<string>();
+  for (const kind of ["jdg_suspension", "jdg_closure", "company_liquidation", "foundation_dissolution"] as const) {
+    for (const subtype of [null, "foundation", "family_foundation"] as const) {
+      for (const def of stageDefs(kind, subtype)) {
+        if (def.requiredFiling) filingKinds.add(def.requiredFiling);
+      }
+    }
+  }
+  assert.ok(filingKinds.size >= 8, `oczekiwano >= 8 złożeń, jest ${filingKinds.size}`);
+  for (const filingKind of filingKinds) {
+    const guide = filingGuide(filingKind);
+    assert.ok(guide, `brak poradnika dla złożenia ${filingKind}`);
+    // Żadne złożenie nie jest „automatyczne” — weryfikacja 2026-12-15
+    // wykazała brak API składania po stronie CEIDG/KRS/ZUS/MF; status
+    // automatic wymagałby ponownej weryfikacji i zmiany tego testu.
+    assert.notEqual(guide.automation, "automatic", filingKind);
+    assert.ok(
+      guide.automation === "semi_letter" || guide.automation === "manual_guide",
+      filingKind,
+    );
+    assert.ok(guide.automationNotePl.length > 40 && guide.automationNoteEn.length > 40, filingKind);
+    assert.ok(guide.steps.length >= 3, filingKind);
+    for (const s of guide.steps) {
+      assert.ok(s.titlePl && s.titleEn && s.textPl && s.textEn, `${filingKind}: krok dwujęzyczny`);
+      if (s.screenshot) {
+        assert.ok(s.screenshotAltPl && s.screenshotAltEn, `${filingKind}: alt zrzutu`);
+        assert.ok(
+          existsSync(path.join(process.cwd(), "public", s.screenshot)),
+          `${filingKind}: zrzut ${s.screenshot} istnieje w public/`,
+        );
+      }
+    }
+  }
+  assert.equal(FILING_GUIDES_VERIFIED_ON, "2026-12-15");
+  assert.equal(Object.keys(FILING_GUIDES).length, filingKinds.size);
+});
+
+test("poradniki złożeń: linki prowadzą wyłącznie do oficjalnych domen gov.pl / ms.gov.pl / zus.pl", () => {
+  const allowed = [
+    "biznes.gov.pl", "prs.ms.gov.pl", "ekrs.ms.gov.pl",
+    "api-krs.ms.gov.pl", "wyszukiwarka-msig.ms.gov.pl",
+    "podatki.gov.pl", "www.podatki.gov.pl", "www.zus.pl",
+  ];
+  for (const guide of Object.values(FILING_GUIDES)) {
+    for (const url of [guide.formUrl, guide.sourceUrl]) {
+      const parsed = new URL(url);
+      assert.equal(parsed.protocol, "https:", url);
+      assert.ok(allowed.includes(parsed.hostname), `nieoficjalna domena: ${url}`);
+    }
+  }
+  assert.equal(automationLabelPl("semi_letter"), "Półautomatyczna — pismo z danymi SALDO");
+  assert.equal(automationLabelEn("manual_guide"), "Manual — with a step-by-step guide");
+  assert.equal(filingGuide("nie-istnieje"), null);
 });
 
 test("definicje etapów: każdy rodzaj ma etapy z bramkami; mapowanie typów organizacji", () => {

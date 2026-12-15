@@ -42,6 +42,7 @@ let scheduler: AnyService;
 let team: AnyService;
 let invoices: AnyService;
 let invoiceDomain: AnyService;
+let lifecycle: AnyService;
 
 const runId = `${Date.now().toString(36)}`;
 
@@ -78,6 +79,7 @@ before(async () => {
   scheduler = await import("../src/server/scheduler/service.ts");
   team = await import("../src/server/team/service.ts");
   invoices = await import("../src/server/invoices.ts");
+  lifecycle = await import("../src/server/lifecycle/service.ts");
   invoiceDomain = await import("../src/domain/invoices.ts");
 
   const { rows } = await pool.query(
@@ -254,4 +256,76 @@ test("d1/scheduler + team: zapytania po przepisaniu (row_number, tydzień warsza
   const showcase = await team.getTeamShowcase(pool, companyOrg, "internal");
   assert.equal(showcase.organization.id, companyOrg);
   assert.ok(Array.isArray(showcase.agents));
+});
+
+test("d1/lifecycle: pismo CEIDG z danych sprawy, poradnik w szczegółach, dowód z plikiem dokumentu", opts, async () => {
+  const jdgOrg = await makeOrg("jdg", "kpir", "D1 JDG Testowa", "8567346215");
+  await pool.query(
+    `insert into memberships (organization_id, user_id, role)
+     values ($1, $2, 'owner')`,
+    [jdgOrg, userId],
+  );
+  const created = await lifecycle.createProcess(pool, {
+    organizationId: jdgOrg, userId,
+    kind: "jdg_suspension",
+    params: {
+      startDate: "2026-04-01", endDate: "2026-06-30",
+      employeesOnEmploymentContracts: 0, employeesAllOnProtectedLeave: false,
+    },
+  });
+  // Poradnik złożenia jest częścią szczegółów sprawy, ze zweryfikowanym
+  // statusem automatyzacji (brak API składania CEIDG = semi_letter).
+  let detail = await lifecycle.getProcess(pool, jdgOrg, created.id);
+  const guide = (detail.guides as AnyService[]).find(
+    (g) => g.filingKind === "ceidg-suspension",
+  );
+  assert.ok(guide, "poradnik ceidg-suspension w szczegółach sprawy");
+  assert.equal(guide.automation, "semi_letter");
+  assert.ok(guide.steps.length >= 3);
+  // Pismo powstaje z prawdziwych danych organizacji i sprawy.
+  await lifecycle.generateLetter(pool, {
+    organizationId: jdgOrg, userId, processId: created.id,
+    filingKind: "ceidg-suspension",
+  });
+  detail = await lifecycle.getProcess(pool, jdgOrg, created.id);
+  const letter = (detail.artifacts as AnyService[]).find(
+    (a) => a.artifactKind === "letter-ceidg-suspension",
+  );
+  assert.ok(letter, "artefakt pisma do CEIDG");
+  assert.match(letter.content, /D1 JDG Testowa/);
+  assert.match(letter.content, /8567346215/);
+  assert.match(letter.content, /2026-04-01/);
+  assert.match(letter.content, /ul\. Testowa 1/);
+  // Dowód z dokumentem spoza organizacji jest odrzucany.
+  await assert.rejects(
+    lifecycle.confirmFiling(pool, {
+      organizationId: jdgOrg, userId, processId: created.id,
+      filingKind: "ceidg-suspension", submittedOn: "2026-03-30",
+      reference: "CEIDG/2026/1",
+      evidenceDocumentId: "00000000-0000-4000-8000-000000000000",
+    }),
+    /nie istnieje w tej organizacji/,
+  );
+  // Dokument tej organizacji domyka złożenie jako plik dowodu.
+  const { rows: docRows } = await pool.query(
+    `insert into documents
+       (organization_id, evidence_id, kind, original_filename, mime_type,
+        storage_key, sha256, source, uploaded_by)
+     values ($1, $2, 'other', 'potwierdzenie-ceidg.pdf', 'application/pdf',
+             'd1-test/potwierdzenie-ceidg.pdf', $3, 'upload', $4)
+     returning id`,
+    [jdgOrg, `d1-lifecycle-${runId}`, "a".repeat(64), userId],
+  );
+  const docId = (docRows[0] as { id: string }).id;
+  await lifecycle.confirmFiling(pool, {
+    organizationId: jdgOrg, userId, processId: created.id,
+    filingKind: "ceidg-suspension", submittedOn: "2026-03-30",
+    reference: "CEIDG/2026/1", evidenceDocumentId: docId,
+  });
+  detail = await lifecycle.getProcess(pool, jdgOrg, created.id);
+  const filing = (detail.filings as AnyService[]).find(
+    (f) => f.filingKind === "ceidg-suspension",
+  );
+  assert.equal(filing.status, "submitted_confirmed");
+  assert.equal(filing.evidenceDocumentId, docId);
 });

@@ -8677,8 +8677,8 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   // SAMOUK (0061): sekcja ekosystemu na /help i postęp z prawdziwych danych.
   assert.ok(helpHtml.includes("Jesteś w ekosystemie"), "help ecosystem section renders");
   assert.ok(helpHtml.includes("Mamy tu wszystko"), "help ecosystem summary renders");
-  assert.ok(helpHtml.includes("Wersja instrukcji: 1.17"), "help guide version 1.17");
-  ok("SAMOUK: /help pokazuje sekcję ekosystemu CORE i wersję instrukcji 1.17");
+  assert.ok(helpHtml.includes("Wersja instrukcji: 1.18"), "help guide version 1.18");
+  ok("SAMOUK: /help pokazuje sekcję ekosystemu CORE i wersję instrukcji 1.18");
 
   r = await helpClient.request("/api/organizations", {
     method: "POST",
@@ -10379,6 +10379,49 @@ if (process.env.SALDO_E2E_CORE_FIXTURE === "1") {
   expectStatus(r, 200, "lifecycle process detail");
   assert.equal(r.data.organizationState, "suspended");
   ok("CYKL ŻYCIA: złożenie tylko z dowodem; organizacja zawieszona po potwierdzeniu CEIDG");
+
+  // Poradnik złożenia w szczegółach sprawy: zweryfikowany status
+  // automatyzacji + kroki + oficjalne źródło (Biznes.gov.pl).
+  r = await alice.request(`/api/lifecycle?organizationId=${lcOrgId}&processId=${lcProcessId}`);
+  expectStatus(r, 200, "lifecycle detail with guides");
+  const lcGuide = (r.data.guides ?? []).find((g) => g.filingKind === "ceidg-suspension");
+  assert.ok(lcGuide, "przewodnik ceidg-suspension w szczegółach sprawy");
+  assert.equal(lcGuide.automation, "semi_letter");
+  assert.ok(lcGuide.steps.length >= 3, "poradnik ma kroki");
+  assert.ok(lcGuide.sourceUrl.includes("biznes.gov.pl"), "źródło poradnika to Biznes.gov.pl");
+  assert.ok(
+    lcGuide.steps.some((s) => s.screenshot && s.screenshot.startsWith("/guide/lifecycle/")),
+    "poradnik ma prawdziwy zrzut publicznej strony urzędowej",
+  );
+  ok("CYKL ŻYCIA: poradnik złożenia ze zweryfikowanym statusem automatyzacji w sprawie");
+
+  // Pismo bez adresu organizacji: uczciwa blokada zamiast dopisania danych.
+  r = await alice.request("/api/lifecycle", {
+    method: "POST",
+    json: {
+      organizationId: lcOrgId, action: "generate-letter",
+      processId: lcProcessId, filingKind: "ceidg-suspension",
+    },
+  });
+  expectStatus(r, 422, "letter blocked without organization address");
+  assert.ok(
+    String(r.data.error ?? "").includes("adres organizacji"),
+    "blokada pisma nazywa brakujący adres",
+  );
+  ok("CYKL ŻYCIA: pismo bez danych organizacji jest blokowane z powodem (brak dopisywania)");
+
+  // Dowód z plikiem spoza organizacji nie przechodzi.
+  r = await alice.request("/api/lifecycle", {
+    method: "POST",
+    json: {
+      organizationId: lcOrgId, action: "confirm-filing",
+      processId: lcProcessId, filingKind: "ceidg-suspension",
+      submittedOn: "2026-03-20", reference: "CEIDG/2026/E2E",
+      evidenceDocumentId: "00000000-0000-4000-8000-000000000000",
+    },
+  });
+  expectStatus(r, 422, "filing evidence from another organization rejected");
+  ok("CYKL ŻYCIA: plik dowodu spoza organizacji jest odrzucany");
 
   // Rodzaj procesu musi pasować do typu organizacji.
   r = await alice.request("/api/lifecycle", {

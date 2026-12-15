@@ -310,6 +310,25 @@ strażnik API zamraża zapisy (odczyt/eksport/billing otwarte).
 CIT likwidacyjny: jawny brak zakresu Tax Engine (no_scope).
 Docs: docs/COMPANY_LIFECYCLE.md. Instrukcja 1.11.
 
+Domknięcie cyklu życia — weryfikacja automatyzacji, pisma
+i poradniki (2026-12-15, bez nowej migracji): rejestr
+src/domain/lifecycle-guides.ts (FILING-GUIDES-2026.1, weryfikacja
+2026-12-15 w oficjalnych źródłach) — dla wszystkich 8 rodzajów
+złożeń status automatyzacji jest jawny i żaden nie jest
+automatyczny (brak API składania CEIDG/KRS/ZUS/MF dla programów
+księgowych; API KRS = tylko odpisy): 5× półautomatyczna z pismem
+(CEIDG zawieszenie/wznowienie/zamknięcie, MSiG, ZUS ZWPA/ZWUA,
+VAT-Z), 2× ręczna z poradnikiem (otwarcie likwidacji i wykreślenie
+KRS przez PRS/S24). Akcja generate-letter generuje pismo z danych
+organizacji i sprawy (blokada 422 z listą braków zamiast
+dopisywania; pola spoza SALDO oznaczone do uzupełnienia).
+Szczegóły sprawy zwracają poradniki (kroki PL/EN, portal, opłata,
+źródło) z prawdziwymi zrzutami publicznych stron urzędowych
+(public/guide/lifecycle/, 7 plików; ekrany po zalogowaniu opisane
+tekstowo). Dowód złożenia przyjmuje plik z archiwum organizacji
+(lifecycle_filings.evidence_document_id z 0057; walidacja własności
+dokumentu w serwisie). Instrukcja 1.18.
+
 LUMEN+ (migracja 0058, 2026-12-15): styl podkręcony (przepływ
 światła wzdłuż linii płynności tylko w dark i bez reduced-motion,
 przejścia View Transitions z graceful degradation, oddychające

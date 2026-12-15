@@ -1,7 +1,8 @@
 "use client";
 
-import { ph } from "@/app/i18n-client";
+import { currentPhraseLocale, ph } from "@/app/i18n-client";
 import HelpLink from "@/app/HelpLink";
+import { languageOf } from "@/domain/i18n";
 import { useCallback, useEffect, useState } from "react";
 
 interface Organization { id: string; legalName: string; kind: string }
@@ -22,12 +23,27 @@ interface ArtifactRow {
 interface FilingRow {
   id: string; filingKind: string; channel: string; status: string;
   submittedOn: string | null; reference: string | null; note: string | null;
+  evidenceDocumentId: string | null;
+}
+interface GuideStep {
+  titlePl: string; titleEn: string; textPl: string; textEn: string;
+  screenshot: string | null; screenshotAltPl: string; screenshotAltEn: string;
+}
+interface Guide {
+  filingKind: string; automation: string;
+  automationNotePl: string; automationNoteEn: string;
+  portalName: string; formUrl: string; formLabelPl: string; formLabelEn: string;
+  sourceName: string; sourceUrl: string;
+  feePl: string | null; feeEn: string | null;
+  steps: GuideStep[];
 }
 interface Detail {
   process: ProcessRow & { params: Record<string, unknown> };
   stages: StageRow[]; artifacts: ArtifactRow[]; filings: FilingRow[];
+  guides: Guide[];
   organizationState: string;
 }
+interface OrgDocument { id: string; originalFilename: string }
 interface Overview { processes: ProcessRow[] }
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -80,6 +96,8 @@ export default function LifecyclePage() {
 
   const [filingDate, setFilingDate] = useState<Record<string, string>>({});
   const [filingRef, setFilingRef] = useState<Record<string, string>>({});
+  const [filingEvidence, setFilingEvidence] = useState<Record<string, string>>({});
+  const [orgDocuments, setOrgDocuments] = useState<OrgDocument[]>([]);
   const [claimsText, setClaimsText] = useState("");
   const [sharesText, setSharesText] = useState("");
 
@@ -110,7 +128,23 @@ export default function LifecyclePage() {
     if (!organizationId) return;
     setDetail(null);
     load(organizationId).catch((e: Error) => setError(e.message));
+    fetchJson<{ documents?: OrgDocument[] }>(
+      `/api/documents?organizationId=${organizationId}&limit=100`,
+    )
+      .then((data) => setOrgDocuments(data.documents ?? []))
+      .catch(() => setOrgDocuments([]));
   }, [organizationId, load]);
+
+  const lang = languageOf(currentPhraseLocale());
+  const guideFor = (filingKind: string | null): Guide | null =>
+    detail?.guides.find((g) => g.filingKind === filingKind) ?? null;
+  const automationLabel = (automation: string): string => {
+    switch (automation) {
+      case "automatic": return ph("Automatyczna");
+      case "semi_letter": return ph("Półautomatyczna — pismo z danymi SALDO");
+      default: return ph("Ręczna — z poradnikiem krok po kroku");
+    }
+  };
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -355,6 +389,67 @@ export default function LifecyclePage() {
                 ))}
                 {s.requiredFiling ? (
                   <span>
+                    {(() => {
+                      const guide = guideFor(s.requiredFiling);
+                      if (!guide) return null;
+                      return (
+                        <>
+                          <p>
+                            <strong>{ph("Status automatyzacji")}: {automationLabel(guide.automation)}</strong>
+                            {" · "}{guide.portalName}
+                            {guide.feePl || guide.feeEn
+                              ? ` · ${ph("Opłata")}: ${lang === "en" ? guide.feeEn : guide.feePl}`
+                              : ""}
+                          </p>
+                          <p>{lang === "en" ? guide.automationNoteEn : guide.automationNotePl}</p>
+                          <p>
+                            <a href={guide.formUrl} target="_blank" rel="noreferrer">
+                              {lang === "en" ? guide.formLabelEn : guide.formLabelPl}
+                            </a>
+                            {" · "}{ph("Źródło weryfikacji")}:{" "}
+                            <a href={guide.sourceUrl} target="_blank" rel="noreferrer">
+                              {guide.sourceName}
+                            </a>
+                          </p>
+                          <details>
+                            <summary>{ph("Poradnik krok po kroku")}</summary>
+                            <ol>
+                              {guide.steps.map((gs, idx) => (
+                                <li key={idx}>
+                                  <strong>{lang === "en" ? gs.titleEn : gs.titlePl}</strong>
+                                  <p>{lang === "en" ? gs.textEn : gs.textPl}</p>
+                                  {gs.screenshot ? (
+                                    <img
+                                      src={gs.screenshot}
+                                      alt={lang === "en" ? gs.screenshotAltEn : gs.screenshotAltPl}
+                                      loading="lazy"
+                                      style={{ maxWidth: "100%", height: "auto" }}
+                                    />
+                                  ) : null}
+                                </li>
+                              ))}
+                            </ol>
+                          </details>
+                          <button
+                            type="button"
+                            disabled={busy || detail.process.status !== "active"}
+                            onClick={() =>
+                              run(async () => {
+                                await post({
+                                  organizationId, action: "generate-letter",
+                                  processId: detail.process.id,
+                                  filingKind: s.requiredFiling,
+                                });
+                                setNotice(ph("Pismo wygenerowane z danych sprawy."));
+                                await refreshDetail(detail.process.id);
+                              })
+                            }
+                          >
+                            {ph("Generuj pismo z danymi sprawy")}: {s.requiredFiling}
+                          </button>
+                        </>
+                      );
+                    })()}
                     <input
                       type="date"
                       aria-label={ph("Data faktycznego złożenia")}
@@ -371,6 +466,18 @@ export default function LifecyclePage() {
                         setFilingRef({ ...filingRef, [s.requiredFiling as string]: e.target.value })
                       }
                     />
+                    <select
+                      aria-label={ph("Plik dowodu złożenia (opcjonalnie)")}
+                      value={filingEvidence[s.requiredFiling] ?? ""}
+                      onChange={(e) =>
+                        setFilingEvidence({ ...filingEvidence, [s.requiredFiling as string]: e.target.value })
+                      }
+                    >
+                      <option value="">{ph("Bez pliku dowodu")}</option>
+                      {orgDocuments.map((d) => (
+                        <option key={d.id} value={d.id}>{d.originalFilename}</option>
+                      ))}
+                    </select>
                     <button
                       type="button"
                       disabled={busy || detail.process.status !== "active"}
@@ -382,6 +489,7 @@ export default function LifecyclePage() {
                             filingKind: s.requiredFiling,
                             submittedOn: filingDate[s.requiredFiling as string] ?? "",
                             reference: filingRef[s.requiredFiling as string] ?? "",
+                            evidenceDocumentId: filingEvidence[s.requiredFiling as string] || null,
                           });
                           setNotice(ph("Potwierdzono złożenie z dowodem."));
                           await refreshDetail(detail.process.id);
@@ -449,6 +557,7 @@ export default function LifecyclePage() {
                   <strong>{f.filingKind}</strong> · {f.channel} · {f.status}
                   {f.submittedOn ? ` · ${f.submittedOn}` : ""}
                   {f.reference ? ` · ${f.reference}` : ""}
+                  {f.evidenceDocumentId ? ` · ${ph("Dołączono plik dowodu")}` : ""}
                 </li>
               ))}
             </ul>

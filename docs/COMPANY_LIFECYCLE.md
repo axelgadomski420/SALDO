@@ -148,3 +148,60 @@ ustawa o PIT art. 14/22c/24/44/45, ustawa o systemie ubezpieczeń
 społecznych art. 36, ustawa o fundacjach art. 15, ustawa o fundacji
 rodzinnej art. 102–107, ustawa o rachunkowości art. 74).
 Dokumentacja modułu nie jest poradą prawną.
+
+## Weryfikacja automatyzacji urzędowej, pisma i poradniki (2026-12-15)
+
+Dla każdego rodzaju złożenia (`filingKind`) sprawdzono w oficjalnych
+źródłach, czy istnieje publiczne API albo integracja pozwalająca
+programowi księgowemu złożyć wniosek za podatnika. Werdykt jest
+jednoznaczny: **żadne złożenie nie jest automatyzowalne** — CEIDG,
+KRS, ZUS i MF nie udostępniają API składania programom księgowym.
+Publiczne API KRS (api-krs.ms.gov.pl) służy wyłącznie do pobierania
+odpisów i biuletynu informacyjnego, a usługi publiczne CEIDG tylko
+do pobierania danych. Rejestr poradników:
+`src/domain/lifecycle-guides.ts`, wersja `FILING-GUIDES-2026.1`,
+data weryfikacji 2026-12-15; każde złożenie ma jawny status
+(`semi_letter` = półautomatyczna z pismem, `manual_guide` = ręczna
+z poradnikiem), źródło weryfikacji i bezpośredni link do usługi.
+
+| Złożenie | Status | Kanał i opłata | Źródło weryfikacji |
+| --- | --- | --- | --- |
+| `ceidg-suspension` | półautomatyczna — pismo | Konto Przedsiębiorcy na biznes.gov.pl (kreator CEIDG-1), urząd gminy albo poczta; bez opłaty | biznes.gov.pl/pl/portal/00141 |
+| `ceidg-resumption` | półautomatyczna — pismo | jak wyżej; przy dacie wznowienia podanej przy zawieszeniu wznowienie następuje automatycznie, bez wniosku | biznes.gov.pl/pl/portal/00141 |
+| `ceidg-closure` | półautomatyczna — pismo | jak wyżej; bez opłaty | biznes.gov.pl/pl/portal/03155 |
+| `krs-liquidation-opening` | ręczna — poradnik | e-formularze PRS (250 zł) albo S24 dla spółek ze wzorca (200 zł) | prs.ms.gov.pl, ekrs.ms.gov.pl/s24 |
+| `krs-removal` | ręczna — poradnik | e-formularze PRS; 300 zł | prs.ms.gov.pl |
+| `msig-announcement` | półautomatyczna — pismo | moduł MSiG w PRS albo punkt przyjęć przy sądzie (formularz MSiG-M1); 0,70 zł/znak, min. 60 zł | wyszukiwarka-msig.ms.gov.pl |
+| `zus-deregistration` | półautomatyczna — pismo | ePłatnik na eZUS/PUE albo program Płatnik; wobec przedsiębiorcy CEIDG ZUS sporządza ZWPA/ZWUA z urzędu z danych CEIDG | zus.pl (poradnik „ABC płatnika składek") |
+| `vat-z` | półautomatyczna — pismo | e-Urząd Skarbowy / e-Deklaracje / papier VAT-Z(6); od 1.01.2027 podatnicy wykreślani z CEIDG/KRS co do zasady bez VAT-Z (art. 96 ust. 6a–6b ustawy o VAT) | podatki.gov.pl/poradniki-i-informatory/zakonczenie-dzialalnosci-gospodarczej |
+
+**Pisma.** Akcja `generate-letter` (API `/api/lifecycle`) generuje
+deterministyczne pismo/wniosek z prawdziwych danych organizacji
+(nazwa, NIP, REGON, KRS, adres) i parametrów sprawy, jako artefakt
+`letter-<filingKind>` w sprawie. Brak danych (np. adresu organizacji,
+KRS przy sprawach rejestrowych, likwidatorów przy otwarciu
+likwidacji) blokuje generowanie z listą braków (422) — SALDO nigdy
+nie dopisuje wartości. Pola, których SALDO nie przechowuje (np.
+nazwa naczelnika urzędu skarbowego w części A druku VAT-Z, sposób
+reprezentacji), są w piśmie oznaczone nawiasami do uzupełnienia
+przez użytkownika przed podpisaniem i wysyłką.
+
+**Poradniki.** Szczegóły sprawy (`getProcess`) zwracają pole
+`guides`: dla każdego wymaganego złożenia kroki PL/EN, status
+automatyzacji, portal, opłatę, notę weryfikacyjną oraz link do
+usługi i źródła. Ekran `/lifecycle` pokazuje poradnik przy etapie
+sprawy (zwijana sekcja „Poradnik krok po kroku") wraz z prawdziwymi
+zrzutami publicznych stron urzędowych pobranymi 2026-12-15
+(`public/guide/lifecycle/`: Biznes.gov.pl — opis zawieszenia
+i serwis CEIDG, PRS, S24, podatki.gov.pl, ZUS, wyszukiwarka MSiG).
+Ekrany dostępne dopiero po zalogowaniu do portali (kreator CEIDG-1,
+e-formularze PRS, ePłatnik) nie mają zrzutów — kroki opisują je
+tekstowo i poradnik oznacza to wprost (`screenshot: null`).
+
+**Dowód złożenia.** Potwierdzenie złożenia przyjmuje opcjonalny
+plik dowodu: `lifecycle_filings.evidence_document_id` (kolumna
+z migracji 0057 — bez nowej migracji) wskazuje dokument
+z archiwum tej samej organizacji; serwis waliduje własność
+dokumentu i odrzuca dokument spoza organizacji (422). Ekran sprawy
+pozwala wybrać plik z archiwum organizacji przy potwierdzaniu
+i pokazuje dołączony dowód na liście złożeń.

@@ -13,7 +13,7 @@
 
 /** Help-centre content version, shown on /help so users and support can
  * refer to the same edition of the instructions. Bump on content edits. */
-export const HELP_GUIDE_VERSION = "1.17";
+export const HELP_GUIDE_VERSION = "1.18";
 export const HELP_GUIDE_UPDATED_AT = "2026-12-15";
 
 export interface HelpTask {
@@ -801,6 +801,8 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
           "Rozpocznij sprawę na ekranie Cykl życia firmy, podając dane wejściowe (daty, liczbę pracowników, dane uchwały). Silnik od razu sprawdzi warunki: zawieszenie przy pracownikach na umowę o pracę poza dopuszczonymi urlopami jest blokowane z powodem, a okres krótszy niż 30 dni nie przejdzie.",
           "Dokumenty generuj z danych sprawy: remanent policzy się z sald Twojego magazynu co do grosza, wykaz składników majątku powstanie z magazynu i rejestru środków trwałych, a rozliczenie VAT remanentu (art. 14 ustawy o VAT) policzy silnik reguł.",
           "Wnioski do CEIDG, KRS, ZUS i urzędu skarbowego składasz sam oficjalnymi kanałami — SALDO nie ma kanału składania i tego nie udaje. Po złożeniu wpisz datę i sygnaturę/UPO: dopiero wtedy złożenie istnieje w sprawie i odblokowuje etap.",
+          "Przy każdym złożeniu sprawy zobaczysz zweryfikowany status automatyzacji (sprawdzony w oficjalnych dokumentacjach Biznes.gov.pl, Ministerstwa Sprawiedliwości, Ministerstwa Finansów i ZUS) oraz poradnik krok po kroku z bezpośrednim linkiem do usługi i prawdziwymi zrzutami publicznych stron urzędowych. Ekrany po zalogowaniu nie mają zrzutów — są opisane tekstowo.",
+          "Przyciskiem „Generuj pismo z danymi sprawy” utworzysz gotowe pismo albo wypełnione dane formularza (CEIDG-1, wniosek KRS, VAT-Z, ZWUA/ZWPA, zamówienie MSiG) z prawdziwych danych Twojej organizacji i sprawy. Braku danych SALDO nie dopisuje — pismo zablokuje się z powodem. Jako dowód złożenia możesz dodatkowo dołączyć plik potwierdzenia (np. UPO) wcześniej wgrany do modułu dokumentów.",
           "Przy likwidacji spółki terminy ustawowe biegną od publikacji ogłoszenia w MSiG: wierzyciele mają 3 miesiące na zgłoszenia, a podział majątku jest możliwy najwcześniej po 6 miesiącach i tylko, gdy suma udziałów równa się kwocie do podziału co do grosza.",
           "Po ukończeniu wszystkich etapów zamknięcia, likwidacji albo rozwiązania organizacja w SALDO przechodzi w tryb tylko do odczytu z eksportem danych, z retencją dokumentacji co najmniej 5 lat.",
         ],
@@ -808,13 +810,15 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
           "Start a case on the Company lifecycle screen with the input data (dates, employee count, resolution details). The engine checks the conditions immediately: suspension with employees on employment contracts beyond permitted leave is blocked with a reason, and a period shorter than 30 days will not pass.",
           "Generate documents from case data: the stocktake computes from your warehouse balances to the grosz, the asset list comes from the warehouse and the fixed-asset register, and the stocktake VAT settlement (Article 14 VAT Act) is computed by the rules engine.",
           "You file with CEIDG, the KRS, ZUS and the tax office yourself through official channels — SALDO has no filing channel and does not pretend otherwise. After filing, enter the date and the reference/UPO: only then does the filing exist in the case and unlock the stage.",
+          "Each filing in the case shows a verified automation status (checked against the official documentation of Biznes.gov.pl, the Ministry of Justice, the Ministry of Finance and ZUS) and a step-by-step guide with a direct link to the service and real screenshots of the public official pages. Post-login screens have no screenshots — they are described in text.",
+          "The “Generate the letter with case data” button creates a ready letter or completed form data (CEIDG-1, KRS application, VAT-Z, ZWUA/ZWPA, MSiG order) from your organisation's and case's real data. SALDO never fills in missing data — the letter blocks with a reason instead. As filing evidence you can also attach a confirmation file (e.g. the UPO) previously uploaded to the documents module.",
           "In a company liquidation the statutory deadlines run from the MSiG announcement: creditors have 3 months to report claims, and assets may be distributed no earlier than after 6 months and only when the shares sum to the distributable amount to the grosz.",
           "After all stages of a closure, liquidation or dissolution are complete, the organization in SALDO becomes read-only with data export, with records retained for at least 5 years.",
         ],
         screenshot: null,
         screenshotAltPl: "",
         screenshotAltEn: "",
-        keywords: ["cykl życia firmy", "zawieszenie działalności", "zamknięcie firmy", "likwidacja spółki", "rozwiązanie fundacji", "ceidg", "msig", "wierzyciele", "remanent likwidacyjny", "lifecycle", "suspension", "closure", "liquidation", "dissolution"],
+        keywords: ["cykl życia firmy", "zawieszenie działalności", "zamknięcie firmy", "likwidacja spółki", "rozwiązanie fundacji", "ceidg", "msig", "wierzyciele", "remanent likwidacyjny", "poradnik krok po kroku", "pismo do urzędu", "status automatyzacji", "dowód złożenia", "upo", "prs", "s24", "vat-z", "zwua", "lifecycle", "suspension", "closure", "liquidation", "dissolution", "step-by-step guide", "filing letter", "automation status", "filing evidence"],
       },
       {
         id: "team-showcase",

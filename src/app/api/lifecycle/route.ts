@@ -17,6 +17,7 @@ import {
   confirmFiling,
   createProcess,
   generateArtifact,
+  generateLetter,
   getProcess,
   listProcesses,
   prepareFiling,
@@ -26,9 +27,9 @@ import {
  * Cykl życia firmy.
  * GET  /api/lifecycle?organizationId=            procesy + definicje
  * GET  /api/lifecycle?organizationId=&processId= szczegóły procesu
- * POST actions: create-process | generate-artifact | prepare-filing |
- *      confirm-filing | complete-stage | complete-process |
- *      cancel-process
+ * POST actions: create-process | generate-artifact | generate-letter |
+ *      prepare-filing | confirm-filing | complete-stage |
+ *      complete-process | cancel-process
  *
  * SALDO prowadzi sprawę i przygotowuje dokumenty/dane. Złożenia do
  * CEIDG/KRS/ZUS wykonuje człowiek; status złożenia istnieje wyłącznie
@@ -89,6 +90,14 @@ export const POST = withApiErrors(async function POST(request: Request) {
         processId: str(body.processId),
         artifactKind: str(body.artifactKind),
         payload: (body.payload as Record<string, unknown>) ?? undefined,
+      });
+      return NextResponse.json(await localizePayload(created), { status: 201 });
+    }
+    if (action === "generate-letter") {
+      const created = await generateLetter(pool, {
+        organizationId, userId,
+        processId: str(body.processId),
+        filingKind: str(body.filingKind),
       });
       return NextResponse.json(await localizePayload(created), { status: 201 });
     }

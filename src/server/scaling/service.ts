@@ -1101,7 +1101,7 @@ const MANDATE_DELEGATION_SELECT = (now: Date) => `
              and u.created_at < ${WARSAW_DAY_END(now)}) as daily_used_minor,
          (select coalesce(sum(u.amount_minor), 0)::bigint
             from mandate_usage u
-           where u.mandate_id = m.id and u.period = $3
+           where u.mandate_id = m.id and u.period = $2
              and u.status in ('reserved', 'consumed')) as monthly_used_minor,
          (select count(*)::bigint
             from pcafe_operations o
@@ -1153,10 +1153,10 @@ export async function getScalingOverview(
 
   const { rows: mandateRows } = await pool.query(
     `${MANDATE_DELEGATION_SELECT(now)}
-      where m.organization_id = $2
+      where m.organization_id = $1
       order by m.created_at desc, m.id desc
       limit 100`,
-    [nowIso, organizationId, period],
+    [organizationId, period],
   );
 
   const { rows: executionRows } = await pool.query(
@@ -1460,8 +1460,8 @@ export async function updateMandateDelegation(
     const now = new Date();
     const { rows } = await pool.query(
       `${MANDATE_DELEGATION_SELECT(now)}
-        where m.organization_id = $2 and m.id = $4`,
-      [now.toISOString(), input.organizationId, usagePeriod(now), input.mandateId],
+        where m.organization_id = $1 and m.id = $3`,
+      [input.organizationId, usagePeriod(now), input.mandateId],
     );
     return toMandateDelegation(rows[0] as Record<string, unknown>);
   } catch (error) {

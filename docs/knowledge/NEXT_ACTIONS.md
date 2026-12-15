@@ -286,6 +286,18 @@ pełne sprawozdanie z księgi (dziś pakiet danych), powiązanie
 uchwały likwidacyjnej z konkretnym rekordem Governance po dodaniu
 przedmiotu uchwały „rozwiązanie/likwidacja” w module Governance.
 
+DOMKNIĘCIE CYKLU ŻYCIA — weryfikacja automatyzacji, pisma
+i poradniki zbudowane 2026-12-15 (docs/COMPANY_LIFECYCLE.md,
+sekcja końcowa; rejestr FILING-GUIDES-2026.1). Do okresowej
+re-weryfikacji (co najmniej raz w roku i przy każdej zmianie
+procedur): statusy automatyzacji i opłaty w poradnikach złożeń
+oraz zrzuty ekranu portali (public/guide/lifecycle/) — wprost
+z oficjalnych źródeł, z aktualizacją FILING_GUIDES_VERIFIED_ON.
+Znana zmiana na horyzoncie: od 1.01.2027 VAT-Z co do zasady
+zbędny przy wykreśleniu z CEIDG/KRS (art. 96 ust. 6a–6b ustawy
+o VAT) — poradnik vat-z już o tym mówi; przy wejściu w życie
+zweryfikować brzmienie i datę.
+
 PROGRAM PRODUKCYJNY (migracja 0059) — zbudowane 2026-12-15
 (docs/PRODUCTION_PROGRAM.md). Otwarte kroki właścicielskie, które
 odblokowują pełną wartość przyrostu: (1) klucz aplikacji SALDO
