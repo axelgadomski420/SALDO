@@ -86,6 +86,31 @@ export async function guardOrganization(
       ),
     };
   }
+  // Organization closed through the company-lifecycle module
+  // (migracja 0057): same freeze model as deletion grace — reads,
+  // privacy (export) and billing stay open, writes are frozen.
+  const lifecycle = await pool.query(
+    `select lifecycle_state from organizations where id = $1`,
+    [organizationId],
+  );
+  const lifecycleState = (
+    lifecycle.rows[0] as { lifecycle_state?: string } | undefined
+  )?.lifecycle_state;
+  if (
+    lifecycleState === "closed" &&
+    !permission.endsWith(":read") &&
+    !permission.startsWith("privacy:") &&
+    !permission.startsWith("billing:")
+  ) {
+    return {
+      ok: false,
+      response: await jsonError(
+        409,
+        "Organizacja została zamknięta w module cyklu życia firmy — zapisy są zamrożone. Możesz przeglądać i wyeksportować dane (ustawienia prywatności).",
+        { organizationClosed: true },
+      ),
+    };
+  }
   const policyBlock = await mfaPolicyBlock(pool, user, organizationId, role);
   if (policyBlock) {
     return {

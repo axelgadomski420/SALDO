@@ -55,6 +55,7 @@ let casesService: AnyService;
 let crm: AnyService;
 let pfron: AnyService;
 let mainstream: AnyService;
+let lifecycle: AnyService;
 
 const runId = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6)}`;
 let userId: string;
@@ -98,6 +99,7 @@ before(async () => {
   crm = (await import("../src/server/crm/service.ts")) as AnyService;
   pfron = (await import("../src/server/pfron/service.ts")) as AnyService;
   mainstream = (await import("../src/server/mainstream/service.ts")) as AnyService;
+  lifecycle = (await import("../src/server/lifecycle/service.ts")) as AnyService;
 
   const { rows } = await pool.query(
     `insert into users (email, display_name, password_hash, email_verified_at)
@@ -1738,4 +1740,284 @@ test("services/CORE-BRAIN: błąd CORE nie blokuje SALDO (degradacja jawna)", op
       body: JSON.stringify({ fail: false }),
     });
   }
+});
+
+/* ------------------------------ LIFECYCLE ------------------------------ */
+
+async function makeLifecycleOrg(
+  kind: string,
+  taxRegime: string,
+  legalName: string,
+  nip: string | null = null,
+): Promise<string> {
+  const orgId = await makeOrg(kind, taxRegime, legalName, nip);
+  await pool.query(
+    `insert into memberships (organization_id, user_id, role)
+     values ($1, $2, 'owner')`,
+    [orgId, userId],
+  );
+  return orgId;
+}
+
+test("services/lifecycle: zawieszenie JDG — warunek pracowników, bramka złożenia z dowodem, wznowienie", opts, async () => {
+  const jdgOrg = await makeLifecycleOrg("jdg", "kpir", "TEST-01 Zawieszenie JDG");
+  // Pracownik na umowę o pracę poza urlopami = blokada już przy tworzeniu.
+  await rejectsWithStatus(
+    lifecycle.createProcess(pool, {
+      organizationId: jdgOrg, userId,
+      kind: "jdg_suspension",
+      params: {
+        startDate: "2026-04-01", endDate: "2026-06-30",
+        employeesOnEmploymentContracts: 1, employeesAllOnProtectedLeave: false,
+      },
+    }),
+    422,
+  );
+  const created = await lifecycle.createProcess(pool, {
+    organizationId: jdgOrg, userId,
+    kind: "jdg_suspension",
+    params: {
+      startDate: "2026-04-01", endDate: "2026-06-30",
+      employeesOnEmploymentContracts: 0, employeesAllOnProtectedLeave: false,
+    },
+  });
+  // Bramka: etap warunków bez dokumentu jest zablokowany.
+  await rejectsWithStatus(
+    lifecycle.completeStage(pool, {
+      organizationId: jdgOrg, userId, processId: created.id, stageKey: "conditions",
+    }),
+    422,
+  );
+  await lifecycle.generateArtifact(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, artifactKind: "suspension-conditions",
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, stageKey: "conditions",
+  });
+  // Złożenie bez dowodu (sygnatury) nie istnieje.
+  await rejectsWithStatus(
+    lifecycle.confirmFiling(pool, {
+      organizationId: jdgOrg, userId, processId: created.id,
+      filingKind: "ceidg-suspension", submittedOn: "2026-03-20", reference: "",
+    }),
+    422,
+  );
+  await lifecycle.confirmFiling(pool, {
+    organizationId: jdgOrg, userId, processId: created.id,
+    filingKind: "ceidg-suspension", submittedOn: "2026-03-20", reference: "CEIDG/2026/123",
+  });
+  const { rows: stateRows } = await pool.query(
+    `select lifecycle_state from organizations where id = $1`, [jdgOrg],
+  );
+  assert.equal(stateRows[0].lifecycle_state, "suspended");
+  await lifecycle.completeStage(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, stageKey: "ceidg-filing",
+  });
+  await lifecycle.generateArtifact(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, artifactKind: "suspension-effects",
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, stageKey: "effects",
+  });
+  await lifecycle.confirmFiling(pool, {
+    organizationId: jdgOrg, userId, processId: created.id,
+    filingKind: "ceidg-resumption", submittedOn: "2026-06-25", reference: "CEIDG/2026/124",
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, stageKey: "resume",
+  });
+  const done = await lifecycle.completeProcess(pool, {
+    organizationId: jdgOrg, userId, processId: created.id,
+  });
+  assert.equal(done.organizationState, "active");
+  // Termin wznowienia trafił do sprawy jako termin URZĘDOWY (nie ustawowy).
+  const { rows: dl } = await pool.query(
+    `select kind from case_deadlines where case_id = $1`, [created.caseId],
+  );
+  assert.deepEqual(dl.map((r: { kind: string }) => r.kind), ["official"]);
+  // Izolacja tenanta.
+  await rejectsWithStatus(lifecycle.getProcess(pool, otherOrg, created.id), 404);
+});
+
+test("services/lifecycle: zamknięcie JDG — remanent z magazynu co do grosza, VAT art. 14, organizacja zamrożona po zamknięciu", opts, async () => {
+  const jdgOrg = await makeLifecycleOrg("jdg", "kpir", "TEST-01 Zamknięcie JDG");
+  const { rows: wh } = await pool.query(
+    `insert into warehouses (organization_id, code, name, is_default)
+     values ($1, 'M1', 'Magazyn główny', true) returning id`,
+    [jdgOrg],
+  );
+  const warehouseId = wh[0].id as string;
+  const { rows: prod } = await pool.query(
+    `insert into products (organization_id, sku, name, vat_rate)
+     values ($1, 'LC-1', 'Towar likwidacyjny', '23') returning id`,
+    [jdgOrg],
+  );
+  const productId = prod[0].id as string;
+  await pool.query(
+    `insert into stock_balances (organization_id, warehouse_id, product_id, quantity_milli, value_minor)
+     values ($1, $2, $3, 3000, 123456)`,
+    [jdgOrg, warehouseId, productId],
+  );
+  const created = await lifecycle.createProcess(pool, {
+    organizationId: jdgOrg, userId,
+    kind: "jdg_closure",
+    params: { closureDate: "2026-09-30" },
+  });
+  await lifecycle.generateArtifact(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, artifactKind: "stocktake",
+  });
+  const detail = await lifecycle.getProcess(pool, jdgOrg, created.id);
+  const stocktake = detail.artifacts.find(
+    (a: { artifactKind: string }) => a.artifactKind === "stocktake",
+  );
+  assert.equal(stocktake.data.totals.totalValueMinor, 123456);
+  await lifecycle.generateArtifact(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, artifactKind: "asset-list",
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, stageKey: "stocktake-assets",
+  });
+  await lifecycle.generateArtifact(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, artifactKind: "vat-settlement",
+  });
+  const detail2 = await lifecycle.getProcess(pool, jdgOrg, created.id);
+  const vat = detail2.artifacts.find(
+    (a: { artifactKind: string }) => a.artifactKind === "vat-settlement",
+  );
+  // 1234,56 zł × 23% = 283,9488 zł → 28395 gr (half-up od wartości wiersza)
+  assert.equal(vat.data.settlement.vatDueMinor, 28395);
+  await lifecycle.confirmFiling(pool, {
+    organizationId: jdgOrg, userId, processId: created.id,
+    filingKind: "vat-z", submittedOn: "2026-10-05", reference: "UPO-VATZ-1",
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, stageKey: "vat",
+  });
+  await lifecycle.generateArtifact(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, artifactKind: "zus-deregistration-data",
+  });
+  await lifecycle.confirmFiling(pool, {
+    organizationId: jdgOrg, userId, processId: created.id,
+    filingKind: "zus-deregistration", submittedOn: "2026-10-05", reference: "PUE-ZWUA-1",
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, stageKey: "zus",
+  });
+  await lifecycle.confirmFiling(pool, {
+    organizationId: jdgOrg, userId, processId: created.id,
+    filingKind: "ceidg-closure", submittedOn: "2026-10-05", reference: "CEIDG/2026/999",
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, stageKey: "ceidg-closure",
+  });
+  await lifecycle.generateArtifact(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, artifactKind: "final-tax-summary",
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, stageKey: "final-tax",
+  });
+  await lifecycle.generateArtifact(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, artifactKind: "archive-plan",
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: jdgOrg, userId, processId: created.id, stageKey: "archive",
+  });
+  const done = await lifecycle.completeProcess(pool, {
+    organizationId: jdgOrg, userId, processId: created.id,
+  });
+  assert.equal(done.organizationState, "closed");
+  const { rows: orgRows } = await pool.query(
+    `select lifecycle_state, lifecycle_retention_until::text as retention
+       from organizations where id = $1`,
+    [jdgOrg],
+  );
+  assert.equal(orgRows[0].lifecycle_state, "closed");
+  assert.equal(orgRows[0].retention, "2031-12-31");
+});
+
+test("services/lifecycle: likwidacja spółki — podział majątku zablokowany przed 6 miesiącami od MSiG", opts, async () => {
+  const liqOrg = await makeLifecycleOrg("company", "full-accounting", "TEST-01 Likwidacja Sp. z o.o.", "8567346215");
+  const created = await lifecycle.createProcess(pool, {
+    organizationId: liqOrg, userId,
+    kind: "company_liquidation",
+    params: {
+      resolutionNumber: "1/2026", resolutionDate: "2026-01-10",
+      liquidators: ["Anna Likwidator"],
+      registeredOffice: "ul. Testowa 1, 00-001 Warszawa",
+      custodian: "Anna Likwidator",
+      distributableMinor: 100000,
+    },
+  });
+  // Termin zgłoszenia do KRS: ustawowy, 2026-01-17.
+  const { rows: dl } = await pool.query(
+    `select due_date::text as due, kind from case_deadlines where case_id = $1`,
+    [created.caseId],
+  );
+  assert.equal(dl[0].kind, "statutory");
+  assert.equal(dl[0].due, "2026-01-17");
+  await lifecycle.generateArtifact(pool, {
+    organizationId: liqOrg, userId, processId: created.id, artifactKind: "resolution-record",
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: liqOrg, userId, processId: created.id, stageKey: "resolution",
+  });
+  await lifecycle.confirmFiling(pool, {
+    organizationId: liqOrg, userId, processId: created.id,
+    filingKind: "krs-liquidation-opening", submittedOn: "2026-01-15", reference: "PRS/KRS/1",
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: liqOrg, userId, processId: created.id, stageKey: "krs-opening",
+  });
+  await lifecycle.generateArtifact(pool, {
+    organizationId: liqOrg, userId, processId: created.id, artifactKind: "msig-announcement",
+  });
+  await lifecycle.confirmFiling(pool, {
+    organizationId: liqOrg, userId, processId: created.id,
+    filingKind: "msig-announcement", submittedOn: "2026-01-20", reference: "MSiG/2026/77",
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: liqOrg, userId, processId: created.id, stageKey: "msig",
+  });
+  // Terminy z ogłoszenia: wierzyciele 2026-04-20, podział od 2026-07-20.
+  const { rows: dl2 } = await pool.query(
+    `select due_date::text as due, kind from case_deadlines
+      where case_id = $1 order by due_date`,
+    [created.caseId],
+  );
+  assert.deepEqual(
+    dl2.map((r: { due: string; kind: string }) => `${r.due}:${r.kind}`),
+    ["2026-01-17:statutory", "2026-04-20:statutory", "2026-07-20:statutory"],
+  );
+  await lifecycle.generateArtifact(pool, {
+    organizationId: liqOrg, userId, processId: created.id, artifactKind: "opening-balance-data",
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: liqOrg, userId, processId: created.id, stageKey: "opening-balance",
+  });
+  await lifecycle.generateArtifact(pool, {
+    organizationId: liqOrg, userId, processId: created.id, artifactKind: "creditor-register",
+    payload: { claims: [{ creditor: "Dostawca X", amountMinor: 5000, status: "satisfied" }] },
+  });
+  await lifecycle.completeStage(pool, {
+    organizationId: liqOrg, userId, processId: created.id, stageKey: "creditors",
+  });
+  // Plan podziału z datą przed upływem 6 miesięcy = kontrola silnika blocked.
+  await lifecycle.generateArtifact(pool, {
+    organizationId: liqOrg, userId, processId: created.id, artifactKind: "distribution-plan",
+    payload: {
+      shares: [{ shareholder: "Wspólnik A", amountMinor: 100000 }],
+      plannedDate: "2026-03-01",
+    },
+  });
+  const detail = await lifecycle.getProcess(pool, liqOrg, created.id);
+  const plan = detail.artifacts.find(
+    (a: { artifactKind: string }) => a.artifactKind === "distribution-plan",
+  );
+  assert.equal(plan.data.check.status, "blocked");
+  await rejectsWithStatus(
+    lifecycle.completeStage(pool, {
+      organizationId: liqOrg, userId, processId: created.id, stageKey: "distribution",
+    }),
+    422,
+  );
 });

@@ -20,6 +20,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.11",
+    date: "2026-12-15",
+    titlePl: "Cykl życia firmy: zawieszenie, zamknięcie, likwidacja",
+    titleEn: "Company lifecycle: suspension, closure, liquidation",
+    pointsPl: [
+      "Nowy ekran „Cykl życia firmy”: zawieszenie i wznowienie JDG, zamknięcie JDG, likwidacja spółki z o.o. oraz rozwiązanie fundacji i fundacji rodzinnej jako sprawy z checklistą etapów i terminami typowanymi (ustawowy/urzędowy/wewnętrzny) ze źródłami prawnymi.",
+      "Etapy mają bramki: etapu nie ukończysz bez wymaganego dokumentu ani bez potwierdzonego złożenia. Dokumenty generują się z danych: remanent z sald magazynu co do grosza, wykaz składników majątku (art. 24 ust. 3a PIT), rozliczenie VAT remanentu (art. 14 ustawy o VAT), treść ogłoszenia MSiG, dane do wyrejestrowania ZUS.",
+      "Złożenia do CEIDG/KRS/ZUS wykonujesz sam oficjalnymi kanałami — SALDO nie składa wniosków i tego nie udaje; status „złożone” istnieje wyłącznie z dowodem (data + sygnatura/UPO). Przy likwidacji spółki silnik pilnuje terminów z ogłoszenia MSiG: 3 miesiące dla wierzycieli i zakaz podziału majątku przed 6 miesiącami, z sumą udziałów co do grosza.",
+      "Po zakończeniu zamknięcia/likwidacji/rozwiązania organizacja przechodzi w SALDO w tryb tylko do odczytu z eksportem danych i retencją dokumentacji co najmniej 5 lat. Zakres CIT przy likwidacji jest oznaczony wprost jako brak reguł Tax Engine — SALDO nie liczy podatku bez zweryfikowanych reguł.",
+    ],
+    pointsEn: [
+      "New “Company lifecycle” screen: sole-trader suspension and resumption, sole-trader closure, limited-company liquidation and foundation/family-foundation dissolution as cases with stage checklists and typed deadlines (statutory/official/internal) with legal sources.",
+      "Stages are gated: you cannot complete a stage without the required document or a confirmed filing. Documents generate from data: the stocktake from warehouse balances to the grosz, the asset list (Article 24(3a) PIT Act), the stocktake VAT settlement (Article 14 VAT Act), the MSiG announcement text and ZUS deregistration data.",
+      "You file with CEIDG/the KRS/ZUS yourself through official channels — SALDO does not file applications and does not pretend to; a “filed” status exists only with evidence (date + reference/UPO). In a company liquidation the engine guards the deadlines from the MSiG announcement: 3 months for creditors and no asset distribution before 6 months, with shares summing to the grosz.",
+      "After a closure, liquidation or dissolution completes, the organization in SALDO becomes read-only with data export and records retained for at least 5 years. The CIT scope in liquidation is explicitly marked as missing Tax Engine rules — SALDO does not compute a tax without verified rules.",
+    ],
+  },
+  {
     version: "1.10",
     date: "2026-12-15",
     titlePl: "Mózg CORE w SALDO",

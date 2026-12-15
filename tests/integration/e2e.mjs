@@ -10221,4 +10221,120 @@ if (process.env.SALDO_E2E_CORE_FIXTURE === "1") {
   console.log("skip - CORE BRAIN e2e pominięte (brak SALDO_E2E_CORE_FIXTURE=1)");
 }
 
+
+/* ------------------- CYKL ŻYCIA FIRMY (migracja 0057) ------------------- */
+{
+  r = await alice.request("/lifecycle");
+  expectStatus(r, 200, "lifecycle page renders");
+  assert.ok(r.text.includes("Cykl życia firmy"), "lifecycle page title");
+  ok("CYKL ŻYCIA: strona /lifecycle renderuje się");
+
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "jdg", legalName: `E2E Cykl Życia ${runId}`,
+      nip: randomNip(), taxRegime: "kpir",
+    },
+  });
+  expectStatus(r, 201, "create lifecycle jdg org");
+  const lcOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, lcOrgId);
+
+  // Warunek zawieszenia: pracownik na umowę o pracę = blokada 422.
+  r = await alice.request("/api/lifecycle", {
+    method: "POST",
+    json: {
+      organizationId: lcOrgId, action: "create-process", kind: "jdg_suspension",
+      params: {
+        startDate: "2026-04-01", endDate: "2026-06-30",
+        employeesOnEmploymentContracts: 1, employeesAllOnProtectedLeave: false,
+      },
+    },
+  });
+  expectStatus(r, 422, "suspension blocked with employees");
+  ok("CYKL ŻYCIA: zawieszenie z pracownikami na umowę o pracę jest blokowane");
+
+  r = await alice.request("/api/lifecycle", {
+    method: "POST",
+    json: {
+      organizationId: lcOrgId, action: "create-process", kind: "jdg_suspension",
+      params: {
+        startDate: "2026-04-01", endDate: "2026-06-30",
+        employeesOnEmploymentContracts: 0, employeesAllOnProtectedLeave: false,
+      },
+    },
+  });
+  expectStatus(r, 201, "create suspension process");
+  const lcProcessId = r.data.id;
+  ok("CYKL ŻYCIA: sprawa zawieszenia JDG utworzona jako sprawa z etapami");
+
+  // Bramka etapu: bez wymaganego dokumentu etap się nie zamknie.
+  r = await alice.request("/api/lifecycle", {
+    method: "POST",
+    json: {
+      organizationId: lcOrgId, action: "complete-stage",
+      processId: lcProcessId, stageKey: "conditions",
+    },
+  });
+  expectStatus(r, 422, "stage blocked without artifact");
+  ok("CYKL ŻYCIA: etap bez wymaganego dokumentu jest zablokowany");
+
+  r = await alice.request("/api/lifecycle", {
+    method: "POST",
+    json: {
+      organizationId: lcOrgId, action: "generate-artifact",
+      processId: lcProcessId, artifactKind: "suspension-conditions",
+    },
+  });
+  expectStatus(r, 201, "generate suspension conditions");
+  r = await alice.request("/api/lifecycle", {
+    method: "POST",
+    json: {
+      organizationId: lcOrgId, action: "complete-stage",
+      processId: lcProcessId, stageKey: "conditions",
+    },
+  });
+  expectStatus(r, 200, "complete conditions stage");
+  ok("CYKL ŻYCIA: dokument warunków odblokowuje etap");
+
+  // Złożenie bez dowodu (sygnatury) nie istnieje.
+  r = await alice.request("/api/lifecycle", {
+    method: "POST",
+    json: {
+      organizationId: lcOrgId, action: "confirm-filing",
+      processId: lcProcessId, filingKind: "ceidg-suspension",
+      submittedOn: "2026-03-20", reference: "",
+    },
+  });
+  expectStatus(r, 422, "filing without evidence rejected");
+  r = await alice.request("/api/lifecycle", {
+    method: "POST",
+    json: {
+      organizationId: lcOrgId, action: "confirm-filing",
+      processId: lcProcessId, filingKind: "ceidg-suspension",
+      submittedOn: "2026-03-20", reference: "CEIDG/2026/E2E",
+    },
+  });
+  expectStatus(r, 200, "confirm ceidg suspension filing");
+  r = await alice.request(`/api/lifecycle?organizationId=${lcOrgId}&processId=${lcProcessId}`);
+  expectStatus(r, 200, "lifecycle process detail");
+  assert.equal(r.data.organizationState, "suspended");
+  ok("CYKL ŻYCIA: złożenie tylko z dowodem; organizacja zawieszona po potwierdzeniu CEIDG");
+
+  // Rodzaj procesu musi pasować do typu organizacji.
+  r = await alice.request("/api/lifecycle", {
+    method: "POST",
+    json: {
+      organizationId: lcOrgId, action: "create-process", kind: "company_liquidation",
+      params: { resolutionNumber: "1/2026", resolutionDate: "2026-01-10" },
+    },
+  });
+  expectStatus(r, 422, "liquidation on jdg org rejected");
+  ok("CYKL ŻYCIA: likwidacja spółki na organizacji JDG odrzucona");
+
+  r = await bob.request(`/api/lifecycle?organizationId=${lcOrgId}`);
+  assert.ok(r.status === 403 || r.status === 404, `lifecycle tenant isolation (got ${r.status})`);
+  ok("CYKL ŻYCIA: izolacja tenanta na /api/lifecycle");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

@@ -254,3 +254,13 @@ czym jedno żywe zadanie testowe z panelu /core-brain. Następny
 przyrost SALDO w kolejce: cykl życia firmy (zawieszenie/
 wznowienie/zamknięcie JDG, likwidacja spółki, rozwiązanie
 fundacji) jako sprawy z checklistami i terminami typowanymi.
+
+CYKL ŻYCIA FIRMY (migracja 0057) — zbudowane 2026-12-15.
+Do zweryfikowania przed 2027 r.: ewentualne zmiany Prawa
+przedsiębiorców (zawieszenie) i stawek/procedur CEIDG oraz KSH;
+reguły LIFECYCLE-2026.1 zweryfikowane na 2026-12-15. Otwarte
+rozszerzenia, gdyby pojawiło się zapotrzebowanie: CIT likwidacyjny
+w Tax Engine (dziś jawny no_scope), bilans otwarcia likwidacji jako
+pełne sprawozdanie z księgi (dziś pakiet danych), powiązanie
+uchwały likwidacyjnej z konkretnym rekordem Governance po dodaniu
+przedmiotu uchwały „rozwiązanie/likwidacja” w module Governance.

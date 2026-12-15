@@ -276,3 +276,22 @@ połączenie na żywo NIE istnieje — CORE nie jest wdrożony na
 Cloudflare właściciela (konto połączone 2026-12-15, Worker/D1
 jeszcze nieutworzone), testy na fixture zgodnym z kontraktem.
 Docs: docs/CORE_BRAIN_INTEGRATION.md. Instrukcja 1.10.
+
+Cykl życia firmy (migracja 0057, 2026-12-15): sprawy cyklu życia —
+zawieszenie i wznowienie JDG (CEIDG), zamknięcie JDG, likwidacja
+spółki z o.o., rozwiązanie fundacji i fundacji rodzinnej. Ekran
+/lifecycle, API /api/lifecycle, uprawnienia lifecycle:read/manage,
+silnik reguł src/domain/lifecycle.ts (LIFECYCLE-2026.1). Etapy mają
+bramki dokumentów/złożeń (canCompleteStage); dokumenty generowane
+z danych (remanent z sald magazynu co do grosza, wykaz składników
+art. 24 ust. 3a PIT, VAT remanentu art. 14 ustawy o VAT, treść
+ogłoszenia MSiG, dane ZUS ZWUA/ZWPA). Złożenia do CEIDG/KRS/ZUS
+składa człowiek — status submitted_confirmed wyłącznie z dowodem
+(data + sygnatura/UPO). Terminy typowane w case_deadlines sprawy
+(KRS 7 dni ustawowy; wierzyciele 3 mies. i podział ≥6 mies. od
+ogłoszenia MSiG — art. 279 i 286 § 1 KSH; wznowienie JDG =
+urzędowy). Ukończenie zamknięcia/likwidacji/rozwiązania ustawia
+organizations.lifecycle_state='closed' + retencję (≥5 lat);
+strażnik API zamraża zapisy (odczyt/eksport/billing otwarte).
+CIT likwidacyjny: jawny brak zakresu Tax Engine (no_scope).
+Docs: docs/COMPANY_LIFECYCLE.md. Instrukcja 1.11.

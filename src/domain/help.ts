@@ -13,7 +13,7 @@
 
 /** Help-centre content version, shown on /help so users and support can
  * refer to the same edition of the instructions. Bump on content edits. */
-export const HELP_GUIDE_VERSION = "1.10";
+export const HELP_GUIDE_VERSION = "1.11";
 export const HELP_GUIDE_UPDATED_AT = "2026-12-15";
 
 export interface HelpTask {
@@ -763,6 +763,32 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         keywords: ["pojazdy", "paliwo", "kilometrówka", "delegacje", "dieta", "vat-26", "ewidencja przebiegu", "vehicles", "fuel", "mileage", "business trips", "per diem"],
       },
       {
+        id: "company-lifecycle",
+        screenPath: "/lifecycle",
+        titlePl: "Cykl życia firmy: zawieszenie, zamknięcie, likwidacja",
+        titleEn: "Company lifecycle: suspension, closure, liquidation",
+        summaryPl: "Zawieszenie i wznowienie JDG, zamknięcie JDG, likwidacja spółki i rozwiązanie fundacji jako sprawy z etapami, które mają bramki: bez wymaganego dokumentu albo potwierdzonego złożenia etap się nie zamknie.",
+        summaryEn: "Sole-trader suspension and resumption, sole-trader closure, company liquidation and foundation dissolution as cases whose stages are gated: without the required document or a confirmed filing a stage will not close.",
+        stepsPl: [
+          "Rozpocznij sprawę na ekranie Cykl życia firmy, podając dane wejściowe (daty, liczbę pracowników, dane uchwały). Silnik od razu sprawdzi warunki: zawieszenie przy pracownikach na umowę o pracę poza dopuszczonymi urlopami jest blokowane z powodem, a okres krótszy niż 30 dni nie przejdzie.",
+          "Dokumenty generuj z danych sprawy: remanent policzy się z sald Twojego magazynu co do grosza, wykaz składników majątku powstanie z magazynu i rejestru środków trwałych, a rozliczenie VAT remanentu (art. 14 ustawy o VAT) policzy silnik reguł.",
+          "Wnioski do CEIDG, KRS, ZUS i urzędu skarbowego składasz sam oficjalnymi kanałami — SALDO nie ma kanału składania i tego nie udaje. Po złożeniu wpisz datę i sygnaturę/UPO: dopiero wtedy złożenie istnieje w sprawie i odblokowuje etap.",
+          "Przy likwidacji spółki terminy ustawowe biegną od publikacji ogłoszenia w MSiG: wierzyciele mają 3 miesiące na zgłoszenia, a podział majątku jest możliwy najwcześniej po 6 miesiącach i tylko, gdy suma udziałów równa się kwocie do podziału co do grosza.",
+          "Po ukończeniu wszystkich etapów zamknięcia, likwidacji albo rozwiązania organizacja w SALDO przechodzi w tryb tylko do odczytu z eksportem danych, z retencją dokumentacji co najmniej 5 lat.",
+        ],
+        stepsEn: [
+          "Start a case on the Company lifecycle screen with the input data (dates, employee count, resolution details). The engine checks the conditions immediately: suspension with employees on employment contracts beyond permitted leave is blocked with a reason, and a period shorter than 30 days will not pass.",
+          "Generate documents from case data: the stocktake computes from your warehouse balances to the grosz, the asset list comes from the warehouse and the fixed-asset register, and the stocktake VAT settlement (Article 14 VAT Act) is computed by the rules engine.",
+          "You file with CEIDG, the KRS, ZUS and the tax office yourself through official channels — SALDO has no filing channel and does not pretend otherwise. After filing, enter the date and the reference/UPO: only then does the filing exist in the case and unlock the stage.",
+          "In a company liquidation the statutory deadlines run from the MSiG announcement: creditors have 3 months to report claims, and assets may be distributed no earlier than after 6 months and only when the shares sum to the distributable amount to the grosz.",
+          "After all stages of a closure, liquidation or dissolution are complete, the organization in SALDO becomes read-only with data export, with records retained for at least 5 years.",
+        ],
+        screenshot: null,
+        screenshotAltPl: "",
+        screenshotAltEn: "",
+        keywords: ["cykl życia firmy", "zawieszenie działalności", "zamknięcie firmy", "likwidacja spółki", "rozwiązanie fundacji", "ceidg", "msig", "wierzyciele", "remanent likwidacyjny", "lifecycle", "suspension", "closure", "liquidation", "dissolution"],
+      },
+      {
         id: "ngo-grants",
         screenPath: "/ngo",
         titlePl: "Rozliczaj projekty i granty (NGO/fundacja)",
@@ -870,6 +896,7 @@ export const HELP_LINKS_BY_SCREEN: Readonly<Record<string, string>> = {
   "/household": "household-budget",
   "/ngo": "ngo-grants",
   "/vehicles": "vehicles-trips",
+  "/lifecycle": "company-lifecycle",
 };
 
 function normalizeForSearch(value: string): string {
