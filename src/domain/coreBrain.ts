@@ -19,6 +19,244 @@
 
 export const CORE_BRAIN_CONTRACT = "radar-brain/1";
 
+/**
+ * Wersjonowana lista pól kontraktu Brain API — odczytana pole po polu
+ * z bieżącego kodu CORE (apps/cloudflare/src/brain.ts, findings.ts,
+ * missions.ts, index.ts; audyt 2026-12-15 po CF-17/CF-18/CF-19/CF-10).
+ * Test kontraktowy (tests/core-brain.test.ts) porównuje tę listę
+ * z odpowiedziami fixture zgodnego z CORE i z złotymi próbkami —
+ * dryf po którejkolwiek stronie (nowe pole w CORE, usunięte pole,
+ * zmiana kształtu) ma się wykryć w teście, nie na produkcji.
+ */
+export const CORE_BRAIN_CONTRACT_FIELDS = {
+  contract: CORE_BRAIN_CONTRACT,
+  envelope: ["contract", "request_id", "data", "provenance"],
+  provenance: [
+    "organization_id",
+    "application_id",
+    "sources",
+    "generated_by",
+    "verification",
+  ],
+  task: [
+    "id",
+    "template_key",
+    "template_version",
+    "goal",
+    "input_data_class",
+    "person_links",
+    "status",
+    "mission",
+    "findings",
+    "forecast",
+    "created_at",
+    "updated_at",
+  ],
+  taskCreateRequest: ["template_key", "goal", "title", "input", "person_links"],
+  feedbackRequest: [
+    "task_id",
+    "outcome",
+    "outcome_code",
+    "actual_result",
+    "person_updates",
+    "idempotency_key",
+  ],
+  feedbackResponse: [
+    "feedback_id",
+    "task_id",
+    "outcome",
+    "forecast_settlement",
+    "learning",
+  ],
+  forecast: [
+    "id",
+    "task_type",
+    "outcomes",
+    "consequences",
+    "risks",
+    "forecast_hash",
+    "calibration_status",
+    "history_sample",
+    "status",
+    "settled_outcome_key",
+    "brier_score",
+    "settled_at",
+    "created_at",
+  ],
+  forecastAccuracy: [
+    "by_task_type",
+    "total_settled",
+    "min_sample_for_calibration",
+    "note",
+  ],
+  forecastAccuracyByType: [
+    "task_type",
+    "settled_count",
+    "mean_brier_score",
+    "calibration_status",
+  ],
+  finding: [
+    "id",
+    "mission_id",
+    "step_id",
+    "agent_id",
+    "kind",
+    "title",
+    "detail",
+    "severity",
+    "confidence",
+    "status",
+    "evidence",
+    "dedupe_key",
+    "claim",
+    "producer_model",
+    "producer_tier",
+    "created_at",
+    "updated_at",
+  ],
+  healthz: ["status", "runtime", "version"],
+  readyz: ["status", "db", "schema_tables"],
+  missionStatuses: [
+    "queued",
+    "running",
+    "waiting_approval",
+    "blocked",
+    "done",
+    "failed",
+    "needs_reconciliation",
+  ],
+  feedbackOutcomes: ["success", "partial", "failure"],
+  calibrationStatuses: ["insufficient_data", "tracking"],
+} as const;
+
+/**
+ * Walidacja koperty Brain API. CORE zwraca na trasach /v1/brain/*
+ * kopertę {contract, request_id, data, provenance}. Niezgodna wersja
+ * kontraktu (albo jej brak) to jawny błąd kontraktu — klient NIE może
+ * wtedy po cichu mapować odpowiedzi na puste dane, bo dryf kontraktu
+ * wyglądałby jak „mózg nic nie znalazł”.
+ */
+export function validateBrainEnvelope(
+  parsed: unknown,
+): { ok: true } | { ok: false; receivedContract: string | null } {
+  if (!parsed || typeof parsed !== "object") {
+    return { ok: false, receivedContract: null };
+  }
+  const record = parsed as Record<string, unknown>;
+  const contract =
+    typeof record.contract === "string" ? record.contract : null;
+  if (contract !== CORE_BRAIN_CONTRACT) {
+    return { ok: false, receivedContract: contract };
+  }
+  if (!("data" in record) || record.data === undefined) {
+    return { ok: false, receivedContract: contract };
+  }
+  return { ok: true };
+}
+
+/* ------------------------- retry policy ------------------------- */
+
+/**
+ * Opóźnienie przed kolejną próbą wywołania Brain API: wykładniczy
+ * backoff 300 ms → 900 ms → 2700 ms (mnożnik 3), sufit 5 s. Funkcja
+ * czysta i deterministyczna — jitter nie jest potrzebny przy jednym
+ * kliencie na organizację, a determinizm ułatwia testy i audyt.
+ * attempt = numer próby, która właśnie się nie powiodła (1-based).
+ */
+export function brainRetryDelayMs(attempt: number, baseMs = 300): number {
+  const base = Number.isFinite(baseMs) && baseMs > 0 ? baseMs : 300;
+  const step = Math.max(1, Math.min(6, Math.floor(attempt)));
+  return Math.min(5000, Math.round(base * 3 ** (step - 1)));
+}
+
+/* ------------------------- diagnostyka wdrożenia ------------------------- */
+
+export type CoreDiagnosticsState =
+  | "core_not_configured"
+  | "core_url_invalid"
+  | "core_unreachable"
+  | "core_not_ready"
+  | "core_alive_key_missing"
+  | "core_key_rejected"
+  | "core_ready";
+
+export interface CoreDiagnosticsInput {
+  readonly url: string | null;
+  readonly urlProblem: string | null;
+  readonly keyPresent: boolean;
+  /** Wynik GET /healthz (bez klucza); null = nie próbowano. */
+  readonly healthz:
+    | { readonly ok: true; readonly status: string; readonly version: string | null }
+    | { readonly ok: false; readonly error: string }
+    | null;
+  /** Wynik GET /readyz (bez klucza); null = nie próbowano / błąd sieci. */
+  readonly readyz: {
+    readonly ready: boolean;
+    readonly db: boolean | null;
+    readonly schemaTables: number | null;
+  } | null;
+  /** Status HTTP sondy z kluczem (GET forecast/accuracy); null = bez sondy. */
+  readonly probeHttpStatus: number | null;
+}
+
+export interface CoreDiagnostics {
+  readonly state: CoreDiagnosticsState;
+  readonly coreVersion: string | null;
+  readonly healthzStatus: string | null;
+  readonly readyzReady: boolean | null;
+  readonly readyzDb: boolean | null;
+  readonly readyzSchemaTables: number | null;
+  readonly probeHttpStatus: number | null;
+}
+
+/**
+ * Klasyfikacja stanu żywego wdrożenia CORE z samych odczytów
+ * (healthz/readyz są publiczne; sonda używa klucza aplikacji SALDO,
+ * nigdy klucza osobistego właściciela). Kluczowe rozróżnienie:
+ * „CORE żyje, ale SALDO nie ma własnego klucza aplikacji”
+ * (core_alive_key_missing) kontra „CORE nieosiągalne”
+ * (core_unreachable) — to dwie różne akcje właścicielskie.
+ */
+export function classifyCoreDiagnostics(
+  input: CoreDiagnosticsInput,
+): CoreDiagnostics {
+  const base: Omit<CoreDiagnostics, "state"> = {
+    coreVersion:
+      input.healthz && input.healthz.ok ? input.healthz.version : null,
+    healthzStatus:
+      input.healthz && input.healthz.ok ? input.healthz.status : null,
+    readyzReady: input.readyz ? input.readyz.ready : null,
+    readyzDb: input.readyz ? input.readyz.db : null,
+    readyzSchemaTables: input.readyz ? input.readyz.schemaTables : null,
+    probeHttpStatus: input.probeHttpStatus,
+  };
+  if (!input.url) return { ...base, state: "core_not_configured" };
+  if (input.urlProblem) return { ...base, state: "core_url_invalid" };
+  if (!input.healthz || !input.healthz.ok) {
+    return { ...base, state: "core_unreachable" };
+  }
+  if (input.readyz && !input.readyz.ready) {
+    return { ...base, state: "core_not_ready" };
+  }
+  if (!input.keyPresent) {
+    return { ...base, state: "core_alive_key_missing" };
+  }
+  if (
+    input.probeHttpStatus === 401 ||
+    input.probeHttpStatus === 403
+  ) {
+    return { ...base, state: "core_key_rejected" };
+  }
+  if (input.probeHttpStatus !== null && input.probeHttpStatus >= 200 && input.probeHttpStatus < 300) {
+    return { ...base, state: "core_ready" };
+  }
+  // Klucz jest, ale sonda nie doszła (błąd sieci/5xx po drodze):
+  // healthz żyje, więc to nie jest „nieosiągalne” — raportujemy
+  // gotowość niepotwierdzoną jako key_missing? Nie: uczciwie
+  // oznaczamy jako nieosiągalne na warstwie API.
+  return { ...base, state: "core_unreachable" };
+}
+
 export interface CoreBrainTemplate {
   readonly key: string;
   readonly namePl: string;

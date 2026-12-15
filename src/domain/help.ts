@@ -13,7 +13,7 @@
 
 /** Help-centre content version, shown on /help so users and support can
  * refer to the same edition of the instructions. Bump on content edits. */
-export const HELP_GUIDE_VERSION = "1.13";
+export const HELP_GUIDE_VERSION = "1.14";
 export const HELP_GUIDE_UPDATED_AT = "2026-12-15";
 
 export interface HelpTask {
@@ -177,6 +177,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         summaryEn: "CORE is the application's brain: a case goes to the CORE agent pyramid and the result returns as a proposal for approval. The brain executes nothing by itself, and without configuration the screen shows an explicit core_not_configured status.",
         stepsPl: [
           "Otwórz ekran „Mózg CORE” i wybierz organizację. Jeśli widzisz status core_not_configured, integracja nie jest skonfigurowana po stronie serwera — SALDO działa wtedy samodzielnie.",
+          "Sprawdź linię „Diagnostyka wdrożenia CORE”: mówi, czy CORE żyje i jest gotowe oraz czy przyjmuje klucz aplikacji SALDO. Stan „CORE ŻYJE, ale SALDO nie ma własnego klucza aplikacji” oznacza, że wdrożenie działa — brakuje tylko klucza aplikacji SALDO (krok właściciela, opisany w dokumentacji integracji).",
           "Połącz organizację z mózgiem (przycisk „Połącz organizację z CORE”) — mapowanie potwierdzi się w pełni przy pierwszym zadaniu.",
           "Wybierz sprawę i szablon zadania (badanie firmy/kontrahenta albo skan rynku), po czym wyślij ją do mózgu. Do CORE wychodzi tylko kontekst zadania po usunięciu identyfikatorów osób.",
           "Odśwież statusy zadań — ukończone zadanie pojawi się jako propozycja w kolejce akceptacji na tym ekranie i w Centrum dowodzenia.",
@@ -185,6 +186,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         ],
         stepsEn: [
           "Open the “CORE brain” screen and pick an organization. If you see core_not_configured, the integration is not configured server-side — SALDO then works on its own.",
+          "Check the “CORE deployment diagnostics” line: it says whether CORE is alive and ready and whether it accepts the SALDO application key. “CORE IS ALIVE, but SALDO has no application key of its own” means the deployment works — only the SALDO application key is missing (an owner step described in the integration documentation).",
           "Link the organization to the brain (the “Link organization to CORE” button) — the mapping fully confirms itself with the first task.",
           "Pick a case and a task template (company/counterparty research or market scan), then send it to the brain. Only task context with personal identifiers removed leaves for CORE.",
           "Refresh task statuses — a completed task appears as a proposal in the approval queue on this screen and in the Command Center.",

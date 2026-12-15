@@ -271,11 +271,25 @@ prognoz mózgu (Brier) jako liczbę z CORE. Panel: status, zdrowie
 /healthz, mapowanie organizacji (potwierdzane z provenance),
 licznik zadań, kill switch; job core-brain-sync co 15 min; audyt
 każdego wywołania bez treści wrażliwych (core_brain_calls).
-Kontrakt zweryfikowany w kodzie CORE (brain.ts/index.ts);
-połączenie na żywo NIE istnieje — CORE nie jest wdrożony na
-Cloudflare właściciela (konto połączone 2026-12-15, Worker/D1
-jeszcze nieutworzone), testy na fixture zgodnym z kontraktem.
 Docs: docs/CORE_BRAIN_INTEGRATION.md. Instrukcja 1.10.
+
+Domknięcie Mózgu CORE (2026-12-15, bez nowej migracji): audyt
+kontraktu pole po polu wobec bieżącego kodu CORE po CF-17/CF-18/
+CF-19/CF-10 — kontrakt radar-brain/1 w częściach używanych przez
+SALDO bez zmian (lista punktów w docs/CORE_BRAIN_INTEGRATION.md).
+Klient waliduje wersję koperty (obca wersja = jawny contract_
+mismatch w panelu, nigdy ciche puste dane); pola kontraktu
+wersjonowane w CORE_BRAIN_CONTRACT_FIELDS z dwukierunkowym testem
+kontraktu na fixture zaktualizowanym do bieżącego kształtu CORE.
+Panel: diagnostyka żywego wdrożenia (healthz + readyz + sonda
+klucza; stany m.in. core_alive_key_missing vs core_unreachable)
+i obserwowalność wywołań (30 dni: wolumen, błędy, p50/p95 z
+core_brain_calls). Odczyty ponawiają się z backoffem (do 4 prób,
+408/429/502/503/504) bez duplikowania zadań. CORE JEST wdrożone
+na żywo (core.axelgadomski.workers.dev; healthz ok, readyz ready
+— zweryfikowane odczytami 2026-12-15); do żywego połączenia
+brakuje wyłącznie własnego klucza aplikacji SALDO w CORE (akcja
+właścicielska w docs/CORE_BRAIN_INTEGRATION.md). Instrukcja 1.14.
 
 Cykl życia firmy (migracja 0057, 2026-12-15): sprawy cyklu życia —
 zawieszenie i wznowienie JDG (CEIDG), zamknięcie JDG, likwidacja

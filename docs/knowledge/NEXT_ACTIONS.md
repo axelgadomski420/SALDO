@@ -251,13 +251,21 @@ decyzję człowieka, jak każda akceptacja PCAFE.
 
 MÓZG CORE — ZROBIONE 2026-12-15 (migracja 0056,
 docs/CORE_BRAIN_INTEGRATION.md): integracja SALDO ↔ CORE Brain
-API zbudowana i przetestowana na fixture zgodnym z kontraktem;
-kolejny krok właścicielski to wdrożenie CORE na połączonym koncie
-Cloudflare (Worker + D1 + sekrety + klucz aplikacji SALDO), po
-czym jedno żywe zadanie testowe z panelu /core-brain. Następny
-przyrost SALDO w kolejce: cykl życia firmy (zawieszenie/
-wznowienie/zamknięcie JDG, likwidacja spółki, rozwiązanie
-fundacji) jako sprawy z checklistami i terminami typowanymi.
+API zbudowana i przetestowana na fixture zgodnym z kontraktem.
+DOMKNIĘCIE 2026-12-15: audyt kontraktu po poprawkach CORE
+(CF-17/18/19/10) bez zmian kontraktu w używanych częściach;
+walidacja wersji koperty, diagnostyka żywego wdrożenia,
+obserwowalność wywołań, backoff odczytów, test kontraktowy.
+CORE jest WDROŻONE na żywo (core.axelgadomski.workers.dev,
+healthz/readyz zweryfikowane 2026-12-15). JEDYNA otwarta akcja
+właścicielska: utworzyć w CORE aplikację „saldo” i jej własny
+klucz API (scope'y brain:tasks:read/write, brain:feedback:write;
+klucze powstają na poziomie D1 — polecić utworzenie Muse'owi
+z kontem Cloudflare), wartość wkleić jednorazowo jako
+SALDO_CORE_API_KEY w env serwera SALDO (z SALDO_CORE_URL=
+https://core.axelgadomski.workers.dev), po czym jedno żywe
+zadanie testowe z panelu /core-brain. Klucz osobisty właściciela
+nie może zostać użyty jako klucz aplikacji.
 
 CYKL ŻYCIA FIRMY (migracja 0057) — zbudowane 2026-12-15.
 Do zweryfikowania przed 2027 r.: ewentualne zmiany Prawa

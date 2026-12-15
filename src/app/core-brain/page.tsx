@@ -11,6 +11,25 @@ interface BrainStatus {
   urlProblem: string | null;
   coreHost: string | null;
   health: { reachable: boolean; status: string | null; version: string | null; error: string | null };
+  diagnostics: {
+    state: string;
+    coreVersion: string | null;
+    healthzStatus: string | null;
+    readyzReady: boolean | null;
+    readyzDb: boolean | null;
+    readyzSchemaTables: number | null;
+    probeHttpStatus: number | null;
+  };
+  callStats: {
+    windowDays: number;
+    total: number;
+    errors: number;
+    errorRate: number;
+    byOperation: { operation: string; total: number; errors: number; errorRate: number; p50Ms: number | null; p95Ms: number | null; maxMs: number | null }[];
+    topErrors: { code: string; count: number; lastAt: string | null }[];
+    contractMismatches: number;
+    lastContractMismatchAt: string | null;
+  };
   link: {
     linked: boolean; coreOrganizationId: string | null;
     coreOrganizationConfirmed: boolean; enabled: boolean; linkedAt: string | null;
@@ -158,6 +177,34 @@ export default function CoreBrainPage() {
       {status ? (
         <section aria-label={ph("Status połączenia z CORE")}>
           <h2>{ph("Połączenie z mózgiem")}</h2>
+          {status.diagnostics.state !== "core_not_configured" ? (
+            <p>
+              <strong>{ph("Diagnostyka wdrożenia CORE:")}</strong>{" "}
+              {status.diagnostics.state === "core_ready"
+                ? ph("CORE gotowe — klucz aplikacji SALDO przyjęty przez sondę Brain API.")
+                : status.diagnostics.state === "core_alive_key_missing"
+                  ? ph("CORE ŻYJE, ale SALDO nie ma własnego klucza aplikacji. Ustaw SALDO_CORE_API_KEY na klucz aplikacji SALDO utworzony w CORE — osobisty klucz właściciela nie jest kluczem aplikacji i nie może tu trafić.")
+                  : status.diagnostics.state === "core_key_rejected"
+                    ? ph("CORE żyje, ale odrzuca klucz aplikacji SALDO (sonda Brain API: HTTP {0}). Sprawdź SALDO_CORE_API_KEY.", status.diagnostics.probeHttpStatus ?? "")
+                    : status.diagnostics.state === "core_not_ready"
+                      ? ph("CORE odpowiada, ale readyz zgłasza niegotowość (baza: {0}, tabele schematu: {1}).", status.diagnostics.readyzDb === null ? "?" : String(status.diagnostics.readyzDb), status.diagnostics.readyzSchemaTables ?? "?")
+                      : status.diagnostics.state === "core_url_invalid"
+                        ? ph("Adres CORE jest nieprawidłowy dla tego środowiska — zadania nie wyjdą, dopóki SALDO_CORE_URL nie będzie poprawny.")
+                        : ph("CORE nieosiągalne pod skonfigurowanym adresem — sprawdź SALDO_CORE_URL i dostępność wdrożenia.")}{" "}
+              {status.diagnostics.coreVersion
+                ? `${ph("Wersja CORE:")} ${status.diagnostics.coreVersion}.`
+                : ""}
+            </p>
+          ) : null}
+          {status.callStats.contractMismatches > 0 ? (
+            <p role="alert">
+              {ph(
+                "Ostrzeżenie o kontrakcie: {0} wywołań odrzucono z powodu niezgodnej wersji koperty Brain API (contract_mismatch), ostatnie: {1}. SALDO nie mapuje takich odpowiedzi na dane — to dryf kontraktu radar-brain/1, nie pusty wynik mózgu.",
+                status.callStats.contractMismatches,
+                status.callStats.lastContractMismatchAt ?? "",
+              )}
+            </p>
+          ) : null}
           {!status.configured ? (
             <p>
               <strong>{ph("Status: core_not_configured")}</strong> —{" "}
@@ -228,6 +275,35 @@ export default function CoreBrainPage() {
                       </li>
                     ))}
                   </ul>
+                </details>
+              ) : null}
+              {status.callStats.total > 0 ? (
+                <details>
+                  <summary>{ph("Obserwowalność wywołań Brain API (ostatnie 30 dni)")}</summary>
+                  <p>
+                    {ph(
+                      "Wywołań: {0}, błędów: {1} ({2}%). Percentyle czasu odpowiedzi liczone są z rozliczenia core_brain_calls — bez treści wywołań.",
+                      status.callStats.total,
+                      status.callStats.errors,
+                      Math.round(status.callStats.errorRate * 1000) / 10,
+                    )}
+                  </p>
+                  <ul>
+                    {status.callStats.byOperation.map((op) => (
+                      <li key={op.operation}>
+                        {`${op.operation} — ${ph("wywołań")} ${op.total}, ${ph("błędów")} ${op.errors}, p50 ${op.p50Ms ?? "—"} ms, p95 ${op.p95Ms ?? "—"} ms`}
+                      </li>
+                    ))}
+                  </ul>
+                  {status.callStats.topErrors.length > 0 ? (
+                    <ul>
+                      {status.callStats.topErrors.map((e) => (
+                        <li key={e.code}>
+                          {ph("{0} × {1} (ostatni: {2})", e.code, e.count, e.lastAt ?? "—")}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                 </details>
               ) : null}
             </>

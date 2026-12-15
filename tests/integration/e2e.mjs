@@ -10129,6 +10129,18 @@ if (process.env.SALDO_E2E_CORE_FIXTURE === "1") {
   assert.equal(r.data.forecastAccuracy.reason, "organization_not_linked");
   ok("MÓZG CORE: status połączenia i żywotność; trafność prognoz przed linkiem jawnie niedostępna");
 
+  assert.equal(r.data.status.diagnostics.state, "core_ready");
+  assert.equal(r.data.status.diagnostics.readyzReady, true);
+  assert.equal(r.data.status.diagnostics.readyzSchemaTables, 14);
+  assert.ok(r.data.status.diagnostics.coreVersion.includes("cf10"));
+  assert.ok(r.data.status.callStats.total >= 1);
+  assert.ok(
+    r.data.status.callStats.byOperation.some((o) => o.operation === "healthz" && o.p95Ms !== null),
+    "statystyki wywołań z percentylami",
+  );
+  assert.equal(r.data.status.callStats.contractMismatches, 0);
+  ok("MÓZG CORE: diagnostyka żywego wdrożenia (healthz/readyz/sonda klucza) i obserwowalność wywołań w panelu");
+
   r = await alice.request("/api/core-brain", {
     method: "POST",
     json: { organizationId: brainOrgId, action: "link" },

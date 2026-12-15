@@ -4,11 +4,13 @@ import type { Pool } from "pg";
 
 import {
   buildBrainProposal,
+  classifyCoreDiagnostics,
   coreBrainTemplate,
   isBrainTaskTerminal,
   mapBrainTaskStatus,
   scrubBrainText,
   type CoreBrainTaskStatus,
+  type CoreDiagnostics,
 } from "@/domain/coreBrain";
 import { appendAudit } from "@/server/audit";
 import {
@@ -18,6 +20,7 @@ import {
   coreForecastAccuracy,
   coreGetTask,
   coreHealth,
+  coreProbeDeployment,
   coreSendFeedback,
   type ForecastAccuracy,
 } from "@/server/coreBrain/client";
@@ -136,6 +139,51 @@ function assertConfiguredAndEnabled(
 export async function getCoreBrainStatus(pool: Pool, organizationId: string) {
   const config = coreBrainConfig();
   const link = await linkRow(pool, organizationId);
+  // Diagnostyka żywego wdrożenia NAJPIERW: jej wywołania (healthz,
+  // readyz, sonda klucza) zapisują się w core_brain_calls, więc
+  // statystyki i ostatnie wywołania poniżej obejmują także bieżącą
+  // sondę — panel nie pokazuje zer przy żywym połączeniu. healthz
+  // i readyz nie wymagają klucza, więc diagnostyka działa też przy
+  // samym SALDO_CORE_URL i odróżnia „CORE żyje, brak klucza
+  // aplikacji SALDO” od „CORE nieosiągalne”.
+  let diagnostics: CoreDiagnostics = classifyCoreDiagnostics({
+    url: config.url,
+    urlProblem: config.urlProblem,
+    keyPresent: config.keyPresent,
+    healthz: null,
+    readyz: null,
+    probeHttpStatus: null,
+  });
+  let health: { reachable: boolean; status: string | null; version: string | null; error: string | null } = {
+    reachable: false,
+    status: null,
+    version: null,
+    error: null,
+  };
+  if (config.url && !config.urlProblem) {
+    const probe = await coreProbeDeployment({ pool, organizationId });
+    diagnostics = classifyCoreDiagnostics({
+      url: config.url,
+      urlProblem: config.urlProblem,
+      keyPresent: config.keyPresent,
+      healthz: probe.healthz,
+      readyz: probe.readyz,
+      probeHttpStatus: probe.probeHttpStatus,
+    });
+    health = probe.healthz.ok
+      ? {
+          reachable: true,
+          status: probe.healthz.status,
+          version: probe.healthz.version,
+          error: null,
+        }
+      : {
+          reachable: false,
+          status: null,
+          version: null,
+          error: probe.healthz.error,
+        };
+  }
   const { rows: taskCounts } = await pool.query(
     `select status, count(*)::int as n from core_brain_tasks
       where organization_id = $1 group by status`,
@@ -152,25 +200,33 @@ export async function getCoreBrainStatus(pool: Pool, organizationId: string) {
       order by created_at desc limit 10`,
     [organizationId],
   );
-  let health: { reachable: boolean; status: string | null; version: string | null; error: string | null } = {
-    reachable: false,
-    status: null,
-    version: null,
-    error: null,
-  };
-  if (config.configured) {
-    try {
-      const h = await coreHealth({ pool, organizationId });
-      health = { reachable: true, status: h.status, version: h.version, error: null };
-    } catch (error) {
-      health = {
-        reachable: false,
-        status: null,
-        version: null,
-        error: error instanceof Error ? error.message : "CORE niedostępne.",
-      };
-    }
-  }
+  const { rows: statRows } = await pool.query(
+    `select operation,
+            count(*)::int as total,
+            count(*) filter (where error_code is not null)::int as errors,
+            percentile_cont(0.5) within group (order by latency_ms) as p50,
+            percentile_cont(0.95) within group (order by latency_ms) as p95,
+            max(latency_ms)::int as max_ms
+       from core_brain_calls
+      where organization_id = $1 and created_at > now() - interval '30 days'
+      group by operation order by operation`,
+    [organizationId],
+  );
+  const { rows: errorRows } = await pool.query(
+    `select error_code, count(*)::int as n, max(created_at) as last_at
+       from core_brain_calls
+      where organization_id = $1 and error_code is not null
+        and created_at > now() - interval '30 days'
+      group by error_code order by n desc limit 5`,
+    [organizationId],
+  );
+  const { rows: mismatchRows } = await pool.query(
+    `select count(*)::int as n, max(created_at) as last_at
+       from core_brain_calls
+      where organization_id = $1 and error_code = 'contract_mismatch'
+        and created_at > now() - interval '30 days'`,
+    [organizationId],
+  );
   let host: string | null = null;
   if (config.url) {
     try {
@@ -191,6 +247,51 @@ export async function getCoreBrainStatus(pool: Pool, organizationId: string) {
     urlProblem: config.urlProblem,
     coreHost: host,
     health,
+    diagnostics,
+    callStats: (() => {
+      const byOperation = (
+        statRows as {
+          operation: string;
+          total: number;
+          errors: number;
+          p50: number | null;
+          p95: number | null;
+          max_ms: number | null;
+        }[]
+      ).map((r) => ({
+        operation: r.operation,
+        total: r.total,
+        errors: r.errors,
+        errorRate: r.total > 0 ? Math.round((r.errors / r.total) * 1000) / 1000 : 0,
+        p50Ms: r.p50 === null ? null : Math.round(r.p50),
+        p95Ms: r.p95 === null ? null : Math.round(r.p95),
+        maxMs: r.max_ms,
+      }));
+      const total = byOperation.reduce((acc, r) => acc + r.total, 0);
+      const errors = byOperation.reduce((acc, r) => acc + r.errors, 0);
+      const topErrors = (
+        errorRows as { error_code: string; n: number; last_at: Date | string }[]
+      ).map((r) => ({
+        code: r.error_code,
+        count: r.n,
+        lastAt: iso(r.last_at),
+      }));
+      const mismatchRow = mismatchRows[0] as
+        | { n: number; last_at: Date | string | null }
+        | undefined;
+      return {
+        windowDays: 30,
+        total,
+        errors,
+        errorRate: total > 0 ? Math.round((errors / total) * 1000) / 1000 : 0,
+        byOperation,
+        topErrors,
+        contractMismatches: mismatchRow?.n ?? 0,
+        lastContractMismatchAt: mismatchRow?.last_at
+          ? iso(mismatchRow.last_at)
+          : null,
+      };
+    })(),
     link: link
       ? {
           linked: true,

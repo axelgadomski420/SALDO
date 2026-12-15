@@ -1750,6 +1750,39 @@ test("services/CORE-BRAIN: błąd CORE nie blokuje SALDO (degradacja jawna)", op
   }
 });
 
+test("services/CORE-BRAIN: diagnostyka żywego wdrożenia i obserwowalność wywołań", opts, async () => {
+  process.env.SALDO_CORE_URL = CORE_FIXTURE_BASE;
+  // Bez klucza aplikacji: CORE żyje (healthz/readyz publiczne), ale
+  // SALDO nie ma własnego klucza — to osobny, jawny stan diagnostyki,
+  // NIE „CORE nieosiągalne”.
+  delete process.env.SALDO_CORE_API_KEY;
+  let status = await coreBrain.getCoreBrainStatus(pool, brainOrg);
+  assert.equal(status.diagnostics.state, "core_alive_key_missing");
+  assert.equal(status.diagnostics.readyzReady, true);
+  assert.equal(status.diagnostics.readyzDb, true);
+  assert.equal(status.diagnostics.readyzSchemaTables, 14);
+  assert.ok(status.diagnostics.coreVersion?.includes("cf10"));
+
+  // Zły klucz aplikacji: CORE żyje, ale sonda Brain API dostaje 401.
+  process.env.SALDO_CORE_API_KEY = "wrong-key";
+  status = await coreBrain.getCoreBrainStatus(pool, brainOrg);
+  assert.equal(status.diagnostics.state, "core_key_rejected");
+  assert.equal(status.diagnostics.probeHttpStatus, 401);
+
+  // Dobry klucz: pełna gotowość + statystyki wywołań z percentylami
+  // liczonymi z core_brain_calls (bez nowej migracji).
+  process.env.SALDO_CORE_API_KEY = "e2e-core-key";
+  status = await coreBrain.getCoreBrainStatus(pool, brainOrg);
+  assert.equal(status.diagnostics.state, "core_ready");
+  assert.ok(status.callStats.total > 0);
+  const healthStats = status.callStats.byOperation.find(
+    (o: { operation: string }) => o.operation === "healthz",
+  );
+  assert.ok(healthStats && healthStats.total >= 1);
+  assert.ok(healthStats.p50Ms !== null && healthStats.p95Ms !== null);
+  assert.equal(status.callStats.contractMismatches, 0);
+});
+
 /* ------------------------------ LIFECYCLE ------------------------------ */
 
 async function makeLifecycleOrg(

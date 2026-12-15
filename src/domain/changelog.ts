@@ -20,6 +20,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.14",
+    date: "2026-12-15",
+    titlePl: "Mózg CORE domknięty: diagnostyka żywego CORE, kontrakt pod kontrolą",
+    titleEn: "The CORE brain, finished: live CORE diagnostics, contract under control",
+    pointsPl: [
+      "CORE jest już wdrożone na żywo, a panel „Mózg CORE” pokazuje prawdziwą diagnostykę wdrożenia: czy CORE żyje (healthz), czy jest gotowe (readyz: baza i tabele schematu) i czy przyjmuje klucz aplikacji SALDO. Stan „CORE żyje, ale SALDO nie ma własnego klucza aplikacji” jest odróżniony od „CORE nieosiągalne” — to dwie różne sprawy do załatwienia.",
+      "Klient Brain API sprawdza teraz wersję koperty kontraktu radar-brain/1 przy każdej odpowiedzi. Niezgodna wersja to jawny błąd kontraktu w panelu (z liczbą wystąpień), a nie ciche puste dane — dryf kontraktu nie udaje pustego wyniku mózgu.",
+      "Panel pokazuje obserwowalność wywołań z ostatnich 30 dni: liczbę wywołań i błędów per operacja oraz percentyle czasu odpowiedzi (p50/p95) liczone z rozliczenia wywołań — bez treści wywołań i bez klucza.",
+      "Odświeżanie statusów zadań mózgu ponawia się przy przejściowych błędach CORE z rosnącymi przerwami (backoff), bez duplikowania zadań — zadania i feedback są idempotentne po stronie CORE.",
+      "Do pełnego połączenia brakuje jednego kroku po stronie właściciela: własny klucz aplikacji SALDO w CORE (scope'y brain:tasks:read/write i brain:feedback:write), ustawiony jako SALDO_CORE_API_KEY. Osobisty klucz właściciela nie jest kluczem aplikacji i SALDO go nie użyje.",
+    ],
+    pointsEn: [
+      "CORE is now deployed live, and the “CORE brain” panel shows real deployment diagnostics: whether CORE is alive (healthz), ready (readyz: database and schema tables) and accepting the SALDO application key. “CORE is alive but SALDO has no application key of its own” is distinguished from “CORE unreachable” — they need different fixes.",
+      "The Brain API client now verifies the radar-brain/1 envelope contract version on every response. A mismatched version is an explicit contract error in the panel (with an occurrence count), never silent empty data — contract drift cannot masquerade as an empty brain result.",
+      "The panel shows call observability for the last 30 days: call and error counts per operation and response-time percentiles (p50/p95) computed from the call accounting — with no call contents and no key.",
+      "Brain task status refreshes now retry transient CORE errors with growing delays (backoff) without duplicating tasks — tasks and feedback are idempotent on the CORE side.",
+      "One owner-side step remains for a full connection: a dedicated SALDO application key in CORE (scopes brain:tasks:read/write and brain:feedback:write), set as SALDO_CORE_API_KEY. The owner's personal key is not an application key and SALDO will not use it.",
+    ],
+  },
+  {
     version: "1.13",
     date: "2026-12-15",
     titlePl: "LUMEN Ultimate Pro — wspólny standard SALDO i CORE",
