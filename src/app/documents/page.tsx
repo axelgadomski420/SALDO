@@ -6,6 +6,7 @@ import HelpLink from "@/app/HelpLink";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import EmptyState from "../EmptyState";
+import ShowMore from "../ShowMore";
 import Skeleton from "../Skeleton";
 import VirtualList from "../VirtualList";
 
@@ -182,7 +183,7 @@ export default function DocumentsPage() {
       <h1>{ph("Dokumenty i dowody")}</h1>
       <HelpLink taskId="add-document" />
       <p className="lede">
-        {ph("Każdy przyjęty dokument otrzymuje Evidence ID — trwały identyfikator dowodu, do którego odwołują się księgowania i audyt. SALDO przyjmuje pliki PDF, JPEG, PNG, WebP i XML do 25 MB i rozpoznaje typ po zawartości, nie po nazwie. Ten sam plik wgrany ponownie nie tworzy duplikatu.")}</p>
+        {ph("Wgraj dokument, a SALDO go rozpozna i przygotuje do potwierdzenia. Ten sam plik wgrany ponownie nie tworzy kopii.")}</p>
 
       {error && (
         <div className="form-error" role="alert" style={{ marginTop: 24 }}>
@@ -234,6 +235,18 @@ export default function DocumentsPage() {
         </form>
       )}
 
+      {organizations.length > 0 && (
+        <ShowMore
+          prefKey="documents.verification-help"
+          organizationId={organizationId}
+          label={ph("Jak działa rozpoznawanie?")}
+        >
+          <p className="status-empty">
+            {ph("Każdy dokument dostaje trwały numer dowodu (Evidence ID). SALDO czyta faktury zakupowe automatycznie, ale niczego nie księguje samo: odczytane dane czekają w kolejce weryfikacji, aż je potwierdzisz. Przyjmujemy pliki PDF, JPEG, PNG, WebP i XML do 25 MB; typ pliku rozpoznajemy po zawartości, nie po nazwie.")}
+          </p>
+        </ShowMore>
+      )}
+
       {organizations.length > 0 && loading && !error && (
         <div style={{ marginTop: 28 }}>
           <Skeleton rows={5} />
@@ -244,7 +257,7 @@ export default function DocumentsPage() {
         <div style={{ marginTop: 28 }}>
           <EmptyState
             title={ph("Nie ma jeszcze żadnego dokumentu")}
-            description={ph("Dodaj pierwszą fakturę zakupową (PDF/XML) formularzem powyżej, połącz KSeF, aby pobierać faktury automatycznie, albo zaimportuj historyczne faktury z pliku CSV w kreatorze onboardingu. Każdy dokument otrzyma Evidence ID.")}
+            description={ph("Wgraj pierwszą fakturę zakupową formularzem powyżej — SALDO ją rozpozna i przygotuje do potwierdzenia.")}
             actionHref="/onboarding?step=data"
             actionLabel={ph("Import historycznych faktur CSV")}
             secondaryHref="/integrations/ksef"
@@ -257,6 +270,14 @@ export default function DocumentsPage() {
         <section aria-label={ph("Dokumenty organizacji")} style={{ marginTop: 28 }}>
           <h2 className="section-title" style={{ marginTop: 0 }}>
             {ph("Przyjęte dokumenty")}</h2>
+          <p>
+            <strong>
+              {ph("Do potwierdzenia: {0}", documents.filter(
+                (doc) => doc.extractionStatus === "extracted" || doc.extractionStatus === "needs_review",
+              ).length)}
+            </strong>
+            {" · "}{ph("Wszystkie: {0}", documents.length)}
+          </p>
           <VirtualList
             items={documents}
             className="modules lumen-sheets"

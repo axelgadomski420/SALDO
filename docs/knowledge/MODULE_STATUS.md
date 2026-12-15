@@ -361,3 +361,25 @@ konfiguracji CORE, historia per użytkownik/organizacja, status
 zadania i propozycji przy wiadomości, przyciski-pytania, wysyłka
 tylko jawnym submittem. Cała aplikacja pod wejściem „Więcej”.
 Docs: docs/PRODUCTION_PROGRAM.md. Instrukcja 1.15.
+
+PRZEGLĄD UPRASZCZAJĄCY UI (migracja 0060, 2026-12-15): zasada
+właściciela „mało na widoku, dużo w aplikacji” wdrożona na
+głównych powierzchniach roboczych. Komponent ShowMore (treść
+nierenderowana w DOM, dopóki zwinięta) ze stanem zapamiętanym
+per użytkownik/organizacja (tabela user_view_preferences, API
+/api/preferences, katalog 22 kluczy w src/domain/simplicity.ts):
+faktury, dokumenty, Centrum dowodzenia, CRM, magazyn, kadry
+i płace. Pomiar (scripts/simplicity-audit.mjs): widok domyślny
+232 → 83 elementy interaktywne (−64%), nic nie usunięto (149
+przeniesionych pod „Pokaż więcej”). Autofill formularza faktury:
+GET /api/invoices/defaults — termin z karty CRM (payment_terms_days)
+albo mediana z historii faktur nabywcy, waluta dominująca
+z historii, adres sprzedawcy z danych organizacji; każda sugestia
+z widocznym źródłem, bez nadpisywania pól dotkniętych przez
+użytkownika (src/domain/simplicity.ts: suggestInvoiceDefaults).
+Akceptacje i bezpieczeństwo nigdy ukryte (kolejka zatwierdzeń,
+kill switch, potwierdzenia korekt, zatwierdzanie listy płac) —
+kontrakty w tests/simplicity.test.ts. Wstępy ekranów przepisane
+na prosty język PL/EN. Wspólny standard z CORE zapisany
+w docs/LUMEN_STYLE.md („Zasada prostoty SALDO × CORE”).
+Docs: docs/SIMPLICITY_REVIEW.md. Instrukcja 1.16.

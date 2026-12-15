@@ -1,6 +1,7 @@
 "use client";
 
 import { ph } from "@/app/i18n-client";
+import ShowMore from "@/app/ShowMore";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { formatMoney } from "@/domain/money";
@@ -154,7 +155,7 @@ export default function InventoryPage() {
 
       <h1>{ph("Magazyn i zaliczki")}</h1>
       <p>
-        {ph("Produkty, magazyny i dokumenty PZ/WZ/RW/PW/MM oraz korekty inwentaryzacyjne z wyceną FIFO albo średnią ważoną. Zamówienia, faktury zaliczkowe ZAL i rozliczeniowe ROZ w FA(3) z wysyłką do KSeF. Księgowanie kosztu własnego i zaliczek wymaga zatwierdzenia propozycji albo mandatu.")}
+        {ph("Widać, co masz na stanie i ile jest warte. Przyjęcia, wydania i zamówienia dodasz jednym przyciskiem poniżej.")}
       </p>
       {organizations.length > 1 ? (
         <label>
@@ -186,6 +187,7 @@ export default function InventoryPage() {
       {settings ? (
         <section>
           <h2>{ph("Ustawienia magazynu")}</h2>
+          <ShowMore prefKey="inventory.settings" organizationId={organizationId} label={ph("Zmień ustawienia magazynu")}>
           <label>
             {ph("Metoda wyceny")}{" "}
             <select value={settings.valuationMethod} onChange={(e) => setSettings({ ...settings, valuationMethod: e.target.value })}>
@@ -205,6 +207,7 @@ export default function InventoryPage() {
             {ph("Zapisz ustawienia")}
           </button>
           <p>{ph("Zmiana metody wyceny wpływa na kolejne wydania; istniejące warstwy FIFO i wartości stanów nie są przeliczane wstecznie.")}</p>
+          </ShowMore>
         </section>
       ) : null}
 
@@ -241,6 +244,7 @@ export default function InventoryPage() {
             </tbody>
           </table>
         )}
+        <ShowMore prefKey="inventory.product-form" organizationId={organizationId} label={ph("Dodaj produkt")}>
         <h3>{ph("Nowy produkt")}</h3>
         <label>SKU <input value={productForm.sku} onChange={(e) => setProductForm({ ...productForm, sku: e.target.value })} /></label>{" "}
         <label>{ph("Nazwa")} <input value={productForm.name} onChange={(e) => setProductForm({ ...productForm, name: e.target.value })} /></label>{" "}
@@ -272,6 +276,7 @@ export default function InventoryPage() {
         <button type="button" onClick={() => void act({ action: "products-import", csv }, ph("Import produktów zakończony; szczegóły błędów wierszy zwraca API."))}>
           {ph("Importuj produkty")}
         </button>
+        </ShowMore>
       </section>
 
       <section>
@@ -281,11 +286,13 @@ export default function InventoryPage() {
         ) : (
           <ul>{warehouses.map((w) => (<li key={w.id}>{w.code} · {w.name}{w.isDefault ? ` (${ph("domyślny")})` : ""}</li>))}</ul>
         )}
+        <ShowMore prefKey="inventory.warehouse-form" organizationId={organizationId} label={ph("Dodaj magazyn")}>
         <label>{ph("Kod magazynu")} <input value={warehouseForm.code} onChange={(e) => setWarehouseForm({ ...warehouseForm, code: e.target.value })} /></label>{" "}
         <label>{ph("Nazwa")} <input value={warehouseForm.name} onChange={(e) => setWarehouseForm({ ...warehouseForm, name: e.target.value })} /></label>{" "}
         <button type="button" onClick={() => void act({ action: "warehouse-create", ...warehouseForm }, ph("Magazyn dodany."))}>
           {ph("Dodaj magazyn")}
         </button>
+        </ShowMore>
       </section>
 
       <section>
@@ -305,6 +312,7 @@ export default function InventoryPage() {
       </section>
 
       <section>
+        <ShowMore prefKey="inventory.movement-form" organizationId={organizationId} label={ph("Nowy dokument magazynowy")}>
         <h2>{ph("Dokument magazynowy")}</h2>
         <label>{ph("Typ dokumentu")}{" "}
           <select value={movementForm.movementType} onChange={(e) => setMovementForm({ ...movementForm, movementType: e.target.value })}>
@@ -413,9 +421,11 @@ export default function InventoryPage() {
         }, ph("WZ zapisane; koszt własny sprzedaży czeka jako propozycja dekretacji."))}>
           {ph("Wydaj z magazynu")}
         </button>
+        </ShowMore>
       </section>
 
       <section>
+        <ShowMore prefKey="inventory.movements" organizationId={organizationId} label={ph("Ruchy magazynowe")}>
         <h2>{ph("Ruchy magazynowe")}</h2>
         {movements.length === 0 ? <p>{ph("Brak ruchów magazynowych.")}</p> : (
           <table>
@@ -430,6 +440,7 @@ export default function InventoryPage() {
             </tbody>
           </table>
         )}
+        </ShowMore>
       </section>
 
       <section>
@@ -472,6 +483,7 @@ export default function InventoryPage() {
           </div>
         ) : null}
 
+        <ShowMore prefKey="inventory.order-forms" organizationId={organizationId} label={ph("Nowe zamówienie, zaliczka i rozliczenie")}>
         <h3>{ph("Nowe zamówienie")}</h3>
         <label>{ph("Nabywca")} <input value={orderForm.buyerName} onChange={(e) => setOrderForm({ ...orderForm, buyerName: e.target.value })} /></label>{" "}
         <label>NIP <input value={orderForm.buyerNip} onChange={(e) => setOrderForm({ ...orderForm, buyerNip: e.target.value })} /></label>{" "}
@@ -557,6 +569,7 @@ export default function InventoryPage() {
         }, ph("Faktura rozliczeniowa ROZ utworzona jako szkic; wyślij ją do KSeF z listy zamówienia albo ekranu Faktury."))}>
           {ph("Wystaw ROZ")}
         </button>
+        </ShowMore>
       </section>
     </main>
   );

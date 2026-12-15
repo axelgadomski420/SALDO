@@ -10595,4 +10595,58 @@ if (process.env.SALDO_E2E_CORE_FIXTURE === "1") {
   ok("PROD59: ekran /home odpowiada");
 }
 
+/* ---- PRZEGLĄD UPRASZCZAJĄCY (migracja 0060): preferencje widoku
+   „Pokaż więcej” i autofill formularza faktury ---- */
+{
+  // Preferencje widoku: zapis, odczyt, walidacja klucza, izolacja.
+  r = await alice.request(`/api/preferences?organizationId=${orgId}`);
+  expectStatus(r, 200, "preferences get");
+  assert.equal(typeof r.data.preferences, "object");
+  r = await alice.request("/api/preferences", {
+    method: "PUT",
+    json: { organizationId: orgId, viewKey: "crm.pipeline", expanded: true },
+  });
+  expectStatus(r, 200, "preferences put");
+  assert.equal(r.data.preference.expanded, true);
+  r = await alice.request(`/api/preferences?organizationId=${orgId}`);
+  expectStatus(r, 200, "preferences get after put");
+  assert.equal(r.data.preferences["crm.pipeline"], true);
+  r = await alice.request("/api/preferences", {
+    method: "PUT",
+    json: { organizationId: orgId, viewKey: "dowolny.klucz", expanded: true },
+  });
+  expectStatus(r, 400, "preferences unknown key rejected");
+  r = await bob.request(`/api/preferences?organizationId=${orgId}`);
+  assert.ok(r.status === 403 || r.status === 404, `preferences tenant isolation (got ${r.status})`);
+  ok("SIMPLICITY: preferencje widoku zapisują się per użytkownik, nieznany klucz 400, izolacja tenanta");
+
+  // Autofill: kontrahent z terminem 21 dni w CRM → sugestia z karty;
+  // zły NIP → 400; brak karty i historii → puste sugestie.
+  const simplNip = randomNip();
+  r = await alice.request("/api/crm", {
+    method: "POST",
+    json: {
+      organizationId: orgId, action: "create",
+      name: "E2E Klient Prostota", nip: simplNip, kind: "customer",
+      paymentTermsDays: 21,
+    },
+  });
+  expectStatus(r, 201, "crm create for defaults");
+  r = await alice.request(
+    `/api/invoices/defaults?organizationId=${orgId}&buyerNip=${simplNip}`,
+  );
+  expectStatus(r, 200, "invoice defaults");
+  assert.equal(r.data.defaults.suggestion.paymentTermDays, 21);
+  assert.equal(r.data.defaults.suggestion.paymentTermSource, "crm");
+  r = await alice.request(
+    `/api/invoices/defaults?organizationId=${orgId}&buyerNip=123`,
+  );
+  expectStatus(r, 400, "invoice defaults bad nip");
+  r = await bob.request(
+    `/api/invoices/defaults?organizationId=${orgId}&buyerNip=${simplNip}`,
+  );
+  assert.ok(r.status === 403 || r.status === 404, `defaults tenant isolation (got ${r.status})`);
+  ok("SIMPLICITY: autofill faktury — termin z karty CRM ze źródłem, walidacja NIP, izolacja tenanta");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

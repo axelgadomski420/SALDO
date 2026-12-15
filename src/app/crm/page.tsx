@@ -1,6 +1,7 @@
 "use client";
 
 import { ph } from "@/app/i18n-client";
+import ShowMore from "@/app/ShowMore";
 import { useCallback, useEffect, useState } from "react";
 import { formatMoney } from "@/domain/money";
 
@@ -305,7 +306,7 @@ export default function CrmPage() {
     <main id="main" tabIndex={-1}>
       <h1>{ph("CRM i kontrahenci")}</h1>
       <p>
-        {ph("Kartoteka kontrahentów z pobieraniem danych po NIP z GUS REGON (nazwa, forma prawna, adres, PKD, status działalności — zapis dopiero po akceptacji podglądu różnic), weryfikacją łączoną REGON + biała lista VAT + VIES + KRS + CEIDG z oceną kompletności i alertami GUARDIAN oraz scoringiem płatniczym.")}
+        {ph("Twoi klienci i dostawcy w jednym miejscu. Dane firmy pobierzesz z GUS po NIP, a SALDO pokaże, kto płaci w terminie, a kto zalega.")}
       </p>
       <label>
         {ph("Organizacja")}
@@ -378,6 +379,11 @@ export default function CrmPage() {
         </tbody>
       </table>
 
+      <ShowMore
+        prefKey="crm.counterparty-form"
+        organizationId={organizationId}
+        label={ph("Dodaj kontrahenta")}
+      >
       <h3>{ph("Nowy kontrahent")}</h3>
       <label>{ph("Nazwa")}<input value={form.name}
         onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
@@ -459,6 +465,7 @@ export default function CrmPage() {
       )}>
         {ph("Importuj CSV")}
       </button>
+      </ShowMore>
 
       {card && (
         <section>
@@ -556,6 +563,11 @@ export default function CrmPage() {
               )}
             </div>
           )}
+          <ShowMore
+            prefKey="crm.card-details"
+            organizationId={organizationId}
+            label={ph("Szczegóły karty: weryfikacje, historia i dokumenty")}
+          >
           <h3>{ph("Weryfikacje (dowody)")}</h3>
           {card.verifications.length === 0 && <p>{ph("Brak weryfikacji.")}</p>}
           <ul>
@@ -679,9 +691,15 @@ export default function CrmPage() {
           )}>
             {ph("Scal")}
           </button>
+          </ShowMore>
         </section>
       )}
 
+      <ShowMore
+        prefKey="crm.pipeline"
+        organizationId={organizationId}
+        label={ph("Pipeline ofert")}
+      >
       <h2>{ph("Pipeline ofert")}</h2>
       <p>
         {ph("Otwarte szanse")}: {pipeline.openCount} · {money(pipeline.openMinor)}
@@ -742,7 +760,13 @@ export default function CrmPage() {
       }, ph("Szansa dodana do pipeline."))}>
         {ph("Dodaj szansę")}
       </button>
+      </ShowMore>
 
+      <ShowMore
+        prefKey="crm.tasks"
+        organizationId={organizationId}
+        label={ph("Zadania i przypomnienia")}
+      >
       <h2>{ph("Zadania i przypomnienia")}</h2>
       <ul>
         {activities.filter((a) => a.status === "open").map((a) => (
@@ -759,6 +783,7 @@ export default function CrmPage() {
           </li>
         ))}
       </ul>
+      </ShowMore>
     </main>
   );
 }

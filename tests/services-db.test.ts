@@ -2553,3 +2553,101 @@ test("services/production-0059: czat z CORE — polecenie tworzy zadanie i propo
     delete process.env.SALDO_CORE_API_KEY;
   }
 });
+
+/* ------------------------------------------------------------------ */
+/* PRZEGLĄD UPRASZCZAJĄCY (migracja 0060): preferencje widoku          */
+/* („Pokaż więcej” zapamiętane per użytkownik) i autofill faktury      */
+/* z karty CRM / historii kontrahenta.                                 */
+/* ------------------------------------------------------------------ */
+
+let preferencesSvc: AnyService;
+let invoiceDefaultsSvc: AnyService;
+
+before(async () => {
+  if (!DB_URL) return;
+  preferencesSvc = (await import("../src/server/preferences/service.ts")) as AnyService;
+  invoiceDefaultsSvc = (await import("../src/server/invoices/defaults.ts")) as AnyService;
+});
+
+test("services/simplicity-0060: preferencja widoku zapisuje się, aktualizuje i jest izolowana per organizacja", opts, async () => {
+  const orgId = await makeMemberOrg(`SIMPL Prefs ${runId}`);
+  const otherOrgId = await makeMemberOrg(`SIMPL Prefs Inna ${runId}`);
+
+  assert.deepEqual(await preferencesSvc.listViewPreferences(pool, orgId, userId), {});
+
+  const saved = await preferencesSvc.setViewPreference(
+    pool, orgId, userId, "inventory.settings", true,
+  );
+  assert.deepEqual(saved, { viewKey: "inventory.settings", expanded: true });
+  assert.deepEqual(
+    await preferencesSvc.listViewPreferences(pool, orgId, userId),
+    { "inventory.settings": true },
+  );
+
+  // Aktualizacja tego samego klucza nie tworzy drugiego wiersza.
+  await preferencesSvc.setViewPreference(pool, orgId, userId, "inventory.settings", false);
+  assert.deepEqual(
+    await preferencesSvc.listViewPreferences(pool, orgId, userId),
+    { "inventory.settings": false },
+  );
+  const { rows } = await pool.query(
+    `select count(*)::int as n from user_view_preferences
+      where organization_id = $1 and user_id = $2`,
+    [orgId, userId],
+  );
+  assert.equal(rows[0].n, 1);
+
+  // Izolacja: inna organizacja tego samego użytkownika nie widzi preferencji.
+  assert.deepEqual(await preferencesSvc.listViewPreferences(pool, otherOrgId, userId), {});
+});
+
+test("services/simplicity-0060: nieznany klucz widoku i zły typ są odrzucane 400", opts, async () => {
+  const orgId = await makeMemberOrg(`SIMPL Prefs Walidacja ${runId}`);
+  await rejectsWithStatus(
+    preferencesSvc.setViewPreference(pool, orgId, userId, "nieznany.klucz", true),
+    400,
+  );
+  await rejectsWithStatus(
+    preferencesSvc.setViewPreference(pool, orgId, userId, "crm.pipeline", "tak"),
+    400,
+  );
+});
+
+test("services/simplicity-0060: autofill faktury — termin z karty CRM, waluta z historii, adres z organizacji", opts, async () => {
+  const orgId = await makeMemberOrg(`SIMPL Autofill ${runId}`);
+  const nip = "5261040828";
+  // Karta CRM z jawnym terminem 30 dni.
+  await pool.query(
+    `insert into counterparties (organization_id, kind, name, nip, payment_terms_days)
+     values ($1, 'customer', 'Klient Testowy', $2, 30)`,
+    [orgId, nip],
+  );
+  // Historia: dwie faktury EUR z terminem 14 dni.
+  for (const [number, issue, due] of [
+    ["FV/2026/1", "2026-01-05", "2026-01-19"],
+    ["FV/2026/2", "2026-02-05", "2026-02-19"],
+  ] as const) {
+    await pool.query(
+      `insert into sales_invoices
+         (organization_id, number, issue_year, seller_name, buyer_name, buyer_nip,
+          issue_date, payment_due_date, currency, net_minor, vat_minor, gross_minor, status)
+       values ($1, $2, 2026, 'Sprzedawca', 'Klient Testowy', $3, $4, $5, 'EUR',
+               10000, 2300, 12300, 'accepted')`,
+      [orgId, number, nip, issue, due],
+    );
+  }
+
+  const defaults = await invoiceDefaultsSvc.getInvoiceDefaults(pool, orgId, nip);
+  assert.equal(defaults.suggestion.paymentTermDays, 30, "termin z karty CRM wygrywa");
+  assert.equal(defaults.suggestion.paymentTermSource, "crm");
+  assert.equal(defaults.suggestion.currency, "EUR");
+  assert.equal(defaults.suggestion.currencySampleCount, 2);
+  // Adres sprzedawcy z danych organizacji (makeOrg wpisuje address_line1).
+  assert.equal(defaults.sellerAddress?.line1, "ul. Testowa 1");
+  assert.equal(defaults.sellerAddress?.source, "organization");
+
+  // Nabywca bez historii i karty: puste sugestie, bez zgadywania.
+  const empty = await invoiceDefaultsSvc.getInvoiceDefaults(pool, orgId, "5252642433");
+  assert.equal(empty.suggestion.paymentTermDays, null);
+  assert.equal(empty.suggestion.currency, null);
+});

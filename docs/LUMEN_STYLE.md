@@ -20,6 +20,39 @@ profilu/organizacji (system 0051) zostaje jedynym kolorem marki —
 LUMEN dokłada światło: poświatę, świetlną typografię kwot i jedną
 żywą linię, która jest znakiem SALDO.
 
+## Zasada prostoty SALDO × CORE (wspólny standard, 2026-12-15)
+
+Decyzja właściciela: jeden standard prostoty dla SALDO i CORE —
+„mało na widoku, dużo w aplikacji; klient nie zastanawia się nad
+niczym; bez wpisywania i zaznaczania; proste, łatwe i potężne;
+kombajn ukryty w środku, natłoku nie widać na starcie; sterowanie
+przez okno czatu/CORE”. CORE stosuje tę samą zasadę w swojej PWA
+(por. przegląd CF-19/20); SALDO wdrożyło ją przeglądem
+upraszczającym (migracja 0060, docs/SIMPLICITY_REVIEW.md):
+
+- **Mało na widoku:** widok domyślny pokazuje tylko to, co
+  potrzebne dziś — najważniejsze liczby i jedną oczywistą akcję
+  główną. Reszta (formularze, szczegóły, ustawienia) mieszka pod
+  „Pokaż więcej” ze stanem zapamiętanym per użytkownik
+  (`user_view_preferences`). Żadna funkcja nie znika.
+- **Zero wpisywania:** formularze wypełniają się z danych, które
+  aplikacja już ma (kontrahent po NIP, termin z karty CRM albo
+  mediany historii, waluta z historii, adres z danych
+  organizacji). Każda automatyczna wartość jest widoczna,
+  edytowalna i ma podpisane źródło — nigdy ukryta magia. Wybory
+  (listy, przełączniki, gotowe okresy) zamiast pisania, gdzie się da.
+- **Zero zastanawiania:** jeden oczywisty następny krok na ekranie,
+  puste stany z pojedynczym przyciskiem, komunikaty prostym
+  językiem bez żargonu na powierzchniach klienta.
+- **Nigdy nie ukrywamy decyzji:** akceptacje, kolejki zatwierdzeń,
+  kill switch, mandaty i akcje wymagane prawnie zostają zawsze
+  w widoku domyślnym — pilnują tego testy kontraktowe
+  (`tests/simplicity.test.ts`) i budżety elementów interaktywnych
+  per powierzchnia.
+- **Wspólny język z CORE:** duże elementy dotykowe (min. 44 px),
+  proste etykiety PL/EN, ta sama hierarchia „jedna myśl na ekran”
+  co ekran Spokój i PWA CORE.
+
 ## 1. Żywa linia płynności (sygnatura)
 
 - Linia na dashboardzie każdego profilu i na `/future` to **prawdziwy

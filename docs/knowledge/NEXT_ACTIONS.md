@@ -289,3 +289,13 @@ dopiero wtedy strona /status może uczciwie pokazać historię
 dostępności; (4) analityka behawioralna — decyzja o rewizji po
 pilocie, nie przed (dziś: brak trackerów, metryki operacyjne
 w panelu admina).
+
+PRZEGLĄD UPRASZCZAJĄCY (migracja 0060) — zbudowane 2026-12-15
+(docs/SIMPLICITY_REVIEW.md). Naturalne rozszerzenia, gdyby
+właściciel chciał pogłębić zasadę: (1) podpowiedzi kont
+księgowych z wcześniejszych dekretacji w kolejce weryfikacji
+dokumentów zakupowych (ten sam wzorzec źródła co termin/waluta);
+(2) objęcie ShowMore pozostałych ekranów roboczych (bankowość,
+podatki, raporty) tym samym pomiarem; (3) synchronizacja
+preferencji „Pokaż więcej” w czasie rzeczywistym między
+urządzeniami (dziś: zapis na serwerze + stan lokalny na starcie).

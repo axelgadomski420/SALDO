@@ -3,6 +3,7 @@
 import { ph } from "@/app/i18n-client";
 import HelpLink from "@/app/HelpLink";
 import LumenLine from "@/app/LumenLine";
+import ShowMore from "@/app/ShowMore";
 import Skeleton from "@/app/Skeleton";
 import {
   ORG_COLOR_VARIANTS,
@@ -321,6 +322,11 @@ export default function CommandPage() {
             )}
           </section>
 
+          <ShowMore
+            prefKey="command.dashboard"
+            organizationId={organizationId}
+            label={ph("Pulpit profilu i prognoza")}
+          >
           <section className="panel dash-profile" data-dash={data.dashboard.profile} aria-labelledby="dashboard-heading">
             <h2 id="dashboard-heading">
               {ph("Dashboard profilu")} {data.dashboard.profile} · {data.organization.legalName}
@@ -377,6 +383,8 @@ export default function CommandPage() {
               }
             />
           </section>
+
+          </ShowMore>
 
           <section className="panel" aria-labelledby="proposals-heading">
             <h2 id="proposals-heading">{ph("Sugestie z rozmowy")}</h2>
@@ -522,6 +530,11 @@ export default function CommandPage() {
             </ul>
           </section>
 
+          <ShowMore
+            prefKey="command.work"
+            organizationId={organizationId}
+            label={ph("Sprawy, zadania i terminy")}
+          >
           <section className="panel" aria-labelledby="work-heading">
             <h2 id="work-heading">{ph("Sprawy, zadania i terminy")}</h2>
             <h3>{ph("Aktywne sprawy")}</h3>
@@ -599,6 +612,8 @@ export default function CommandPage() {
             </ul>
           </section>
 
+          </ShowMore>
+
           <section className="panel" aria-labelledby="autonomy-heading">
             <h2 id="autonomy-heading">{ph("Autonomia i kill switch")}</h2>
             <p role={data.autonomy.killSwitch ? "alert" : "status"}>
@@ -635,6 +650,11 @@ export default function CommandPage() {
                 ))}
               </select>
             </label>
+            <ShowMore
+              prefKey="command.autonomy-details"
+              organizationId={organizationId}
+              label={ph("Co znaczą poziomy autonomii?")}
+            >
             <ul className="list-rows">
               {data.autonomy.levels.map((level) => (
                 <li key={level.level}>
@@ -645,6 +665,7 @@ export default function CommandPage() {
                 </li>
               ))}
             </ul>
+            </ShowMore>
             <h3>{ph("Mandaty")}</h3>
             {data.autonomy.mandates.length === 0 ? (
               <p>{ph("Brak mandatów. Mandat tworzy właściciel z MFA na ekranie Autonomia.")}</p>
@@ -675,7 +696,11 @@ export default function CommandPage() {
                 ))}
               </ul>
             )}
-            <h3>{ph("Historia działań agentów")}</h3>
+            <ShowMore
+              prefKey="command.agent-history"
+              organizationId={organizationId}
+              label={ph("Historia działań agentów")}
+            >
             <ul className="list-rows">
               {data.agentHistory.map((run) => (
                 <li key={run.id}>
@@ -687,10 +712,16 @@ export default function CommandPage() {
                 </li>
               ))}
             </ul>
+            </ShowMore>
           </section>
 
           <section className="panel" aria-labelledby="notifications-heading">
             <h2 id="notifications-heading">{ph("Centrum powiadomień")}</h2>
+            <ShowMore
+              prefKey="command.notifications"
+              organizationId={organizationId}
+              label={ph("Ustawienia i lista powiadomień")}
+            >
             <p>{data.smsNotePl}</p>
             {prefs ? (
               <>
@@ -775,6 +806,7 @@ export default function CommandPage() {
                 </li>
               ))}
             </ul>
+            </ShowMore>
           </section>
         </>
       ) : noOrgs ? (

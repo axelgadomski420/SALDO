@@ -2,10 +2,12 @@
 
 import { ph } from "@/app/i18n-client";
 import HelpLink from "@/app/HelpLink";
+import ShowMore from "@/app/ShowMore";
 import VirtualList from "@/app/VirtualList";
+import { dueDateFromTerm } from "@/domain/simplicity";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   computeCorrection,
   computeInvoice,
@@ -42,6 +44,7 @@ interface Invoice {
   buyerNip: string | null;
   buyerAddressLine1?: string | null;
   issueDate: string;
+  paymentDueDate?: string | null;
   netMinor?: number;
   vatMinor?: number;
   grossMinor: number;
@@ -231,6 +234,95 @@ export default function InvoicesPage() {
 
   const organization = organizations.find((org) => org.id === organizationId);
 
+  // Autofill (PRZEGLĄD UPRASZCZAJĄCY): po wpisaniu NIP nabywcy formularz
+  // sam podpowiada termin płatności i walutę z karty CRM / historii
+  // faktur oraz adres sprzedawcy z danych organizacji. Każda wartość
+  // ma widoczne źródło i pozostaje edytowalna; pola dotknięte ręcznie
+  // przez użytkownika nie są nadpisywane.
+  const dueTouchedRef = useRef(false);
+  const currencyTouchedRef = useRef(false);
+  const [autoHints, setAutoHints] = useState<{
+    due?: string;
+    currency?: string;
+    seller?: string;
+  }>({});
+
+  useEffect(() => {
+    const nip = buyerNip.replace(/[\s-]/g, "");
+    if (!organizationId || !/^\d{10}$/.test(nip)) return;
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const response = await fetch(
+            `/api/invoices/defaults?organizationId=${encodeURIComponent(organizationId)}&buyerNip=${encodeURIComponent(nip)}`,
+          );
+          if (!response.ok) return;
+          const data = (await response.json().catch(() => ({}))) as {
+            defaults?: {
+              suggestion: {
+                paymentTermDays: number | null;
+                paymentTermSource: "crm" | "history" | null;
+                currency: string | null;
+                termSampleCount: number;
+                currencySampleCount: number;
+              };
+              sellerAddress: { line1: string | null; line2: string | null } | null;
+            };
+          };
+          const defaults = data.defaults;
+          if (!defaults) return;
+          const hints: { due?: string; currency?: string; seller?: string } = {};
+          const { suggestion } = defaults;
+          if (suggestion.paymentTermDays !== null && !dueTouchedRef.current) {
+            const due = dueDateFromTerm(issueDate, suggestion.paymentTermDays);
+            if (due) {
+              setPaymentDueDate(due);
+              hints.due =
+                suggestion.paymentTermSource === "crm"
+                  ? ph("Termin z karty kontrahenta w CRM ({0} dni) — możesz zmienić.", suggestion.paymentTermDays)
+                  : ph("Termin z historii kontrahenta ({0} dni, mediana z {1} faktur) — możesz zmienić.", suggestion.paymentTermDays, suggestion.termSampleCount);
+            }
+          }
+          if (suggestion.currency && !currencyTouchedRef.current) {
+            setCurrency(suggestion.currency);
+            hints.currency = ph(
+              "Waluta z historii kontrahenta ({0} z {1} faktur) — możesz zmienić.",
+              suggestion.currency,
+              suggestion.currencySampleCount,
+            );
+          }
+          if (defaults.sellerAddress) {
+            setSellerAddressLine1((current) => current || (defaults.sellerAddress?.line1 ?? ""));
+            setSellerAddressLine2((current) => current || (defaults.sellerAddress?.line2 ?? ""));
+            hints.seller = ph("Adres sprzedawcy z danych organizacji — możesz zmienić.");
+          }
+          setAutoHints(hints);
+        } catch {
+          /* podpowiedzi są wygodą — ich brak nie blokuje formularza */
+        }
+      })();
+    }, 400);
+    return () => clearTimeout(timer);
+    // issueDate celowo poza zależnościami: termin przelicza się przy
+    // zmianie NIP, a nie przy każdej zmianie daty wystawienia.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buyerNip, organizationId]);
+
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  const summary = useMemo(() => {
+    const monthInvoices = invoices.filter((invoice) =>
+      invoice.issueDate.startsWith(thisMonth),
+    );
+    return {
+      drafts: invoices.filter((invoice) => invoice.status === "draft").length,
+      monthCount: monthInvoices.length,
+      monthGrossMinor: monthInvoices.reduce(
+        (sum, invoice) => sum + invoice.grossMinor,
+        0,
+      ),
+    };
+  }, [invoices, thisMonth]);
+
   const parsedLines = useMemo(
     () =>
       lines.map((line) => ({
@@ -360,6 +452,9 @@ export default function InvoicesPage() {
       setNotice(ph("Faktura {0} zapisana jako szkic.", data.invoice.number));
       setBuyerName("");
       setBuyerNip("");
+      dueTouchedRef.current = false;
+      currencyTouchedRef.current = false;
+      setAutoHints({});
       setLines([emptyLine()]);
       await loadInvoices(organizationId);
     } catch {
@@ -635,7 +730,7 @@ export default function InvoicesPage() {
       <h1>{ph("Faktury i KSeF")}</h1>
       <HelpLink taskId="create-invoice" />
       <p className="lede">
-        {ph("Wystaw fakturę w strukturze FA(3) i wyślij ją do KSeF w sesji interaktywnej. SALDO zapisuje status przed wysyłką i nigdy nie wysyła tej samej faktury dwa razy — przy niejednoznacznym wyniku uzgadnia ją z KSeF po referencji. Po przyjęciu pobiera UPO do dokumentów.")}</p>
+        {ph("Wystawiasz fakturę, a SALDO wysyła ją do KSeF i pilnuje potwierdzenia. Formularz wypełnia się sam tym, co SALDO już wie o Tobie i kontrahencie.")}</p>
 
       {error && (
         <div className="form-error" role="alert" style={{ marginTop: 24 }}>
@@ -658,7 +753,22 @@ export default function InvoicesPage() {
           {ph(", aby wystawiać faktury.")}</div>
       )}
 
+      {organizations.length > 0 && invoices.length > 0 && (
+        <section aria-label={ph("Podsumowanie faktur")} className="card" style={{ marginTop: 24 }}>
+          <p style={{ margin: 0 }}>
+            <strong>{ph("Szkice do wysłania: {0}", summary.drafts)}</strong>
+            {" · "}{ph("Faktury w tym miesiącu: {0}", summary.monthCount)}
+            {" · "}{ph("Razem brutto: {0} zł", formatMinor(summary.monthGrossMinor))}
+          </p>
+        </section>
+      )}
+
       {organizations.length > 0 && (
+        <ShowMore
+          prefKey="invoices.create-form"
+          organizationId={organizationId}
+          label={ph("Wystaw fakturę")}
+        >
         <form className="card" onSubmit={onCreate}>
           <label className="field">
             <span>{ph("Organizacja (sprzedawca)")}</span>
@@ -680,6 +790,9 @@ export default function InvoicesPage() {
           {organization && !organization.nip && (
             <div className="form-error" role="alert">
               {ph("Ta organizacja nie ma zapisanego NIP — faktura FA(3) wymaga NIP sprzedawcy. Uzupełnij go w danych organizacji.")}</div>
+          )}
+          {autoHints.seller && (
+            <p className="status-empty">{autoHints.seller}</p>
           )}
           <label className="field">
             <span>{ph("Adres sprzedawcy (ulica i numer)")}</span>
@@ -759,12 +872,21 @@ export default function InvoicesPage() {
           </label>
           <label className="field">
             <span>{ph("Waluta faktury")}</span>
-            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            <select
+              value={currency}
+              onChange={(e) => {
+                currencyTouchedRef.current = true;
+                setCurrency(e.target.value);
+              }}
+            >
               <option value="PLN">PLN</option>
               <option value="EUR">EUR</option>
               <option value="USD">USD</option>
             </select>
           </label>
+          {autoHints.currency && (
+            <p className="status-empty">{autoHints.currency}</p>
+          )}
           {currency !== "PLN" && (
             <p className="status-empty">
               {ph("Kwoty pozycji podaj w")}{" "}{currency}{ph(". VAT i księgowość przeliczymy na PLN kursem NBP (tabela A) z ostatniego dnia roboczego przed wcześniejszą z dat: wystawienia i sprzedaży (art. 31a ustawy o VAT). Brak kursu w cache = jawny błąd, bez zgadywania.")}</p>
@@ -791,9 +913,15 @@ export default function InvoicesPage() {
             <input
               type="date"
               value={paymentDueDate}
-              onChange={(e) => setPaymentDueDate(e.target.value)}
+              onChange={(e) => {
+                dueTouchedRef.current = true;
+                setPaymentDueDate(e.target.value);
+              }}
             />
           </label>
+          {autoHints.due && (
+            <p className="status-empty">{autoHints.due}</p>
+          )}
 
           <h2 className="section-title" style={{ margin: 0 }}>
             {ph("Pozycje")}</h2>
@@ -957,6 +1085,7 @@ export default function InvoicesPage() {
             {busy === "create" ? "Zapisywanie…" : ph("Zapisz fakturę jako szkic")}
           </button>
         </form>
+        </ShowMore>
       )}
 
       {invoices.length > 0 && (
@@ -1123,6 +1252,11 @@ export default function InvoicesPage() {
         </section>
       )}
       {chain && (
+        <ShowMore
+          prefKey="invoices.corrections-chain"
+          organizationId={organizationId}
+          label={ph("Łańcuch korekt")}
+        >
         <section aria-label={ph("Łańcuch korekt")} style={{ marginTop: 28 }}>
           <h2 className="section-title" style={{ marginTop: 0 }}>
             {ph("Łańcuch korekt: {0}", chain.root.number)}
@@ -1159,6 +1293,7 @@ export default function InvoicesPage() {
             </ul>
           )}
         </section>
+        </ShowMore>
       )}
 
       {correctionFor && (

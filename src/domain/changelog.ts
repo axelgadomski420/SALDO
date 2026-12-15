@@ -20,6 +20,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.16",
+    date: "2026-12-15",
+    titlePl: "Mniej na widoku, więcej w środku: przegląd upraszczający",
+    titleEn: "Less on screen, more inside: the simplicity review",
+    pointsPl: [
+      "Główne ekrany robocze pokazują teraz tylko to, co potrzebne dziś: na fakturach widzisz podsumowanie (szkice do wysłania, faktury w tym miesiącu, razem brutto) i listę, a formularze, szczegóły i ustawienia mieszkają pod przyciskiem „Pokaż więcej”. Aplikacja pamięta, co rozwinąłeś — na każdym urządzeniu po zalogowaniu.",
+      "Formularz faktury wypełnia się sam: po wpisaniu NIP nabywcy SALDO podpowiada termin płatności z karty kontrahenta w CRM albo z historii Waszych faktur, walutę z historii i adres sprzedawcy z danych Twojej organizacji. Przy każdej podpowiedzi widać jej źródło i każdą możesz zmienić — to sugestia, nie ukryta magia.",
+      "Nic nie zniknęło i nic ważnego nie jest schowane: kolejka zatwierdzeń, potwierdzenia korekt, zatwierdzanie listy płac i wyłącznik agentów (kill switch) zostają zawsze na widoku. Liczba przycisków i pól na głównych ekranach spadła o prawie dwie trzecie.",
+      "Wstępy ekranów mówią prostym językiem: co tu zrobisz i co SALDO zrobi za Ciebie — bez żargonu księgowego i programistycznego.",
+    ],
+    pointsEn: [
+      "The main work screens now show only what you need today: on invoices you see a summary (drafts to send, invoices this month, gross total) and the list, while forms, details and settings live behind a “Show more” button. The app remembers what you expanded — on every device once you sign in.",
+      "The invoice form fills itself in: after you type the buyer's NIP, SALDO suggests the payment term from the counterparty card in CRM or from the history of your invoices, the currency from history and the seller address from your organization data. Every suggestion shows its source and every one can be changed — a suggestion, never hidden magic.",
+      "Nothing disappeared and nothing important is hidden: the approval queue, correction confirmations, payroll approval and the agent kill switch always stay in view. The number of buttons and fields on the main screens dropped by almost two thirds.",
+      "Screen introductions speak plainly: what you can do here and what SALDO does for you — no accounting or programming jargon.",
+    ],
+  },
+  {
     version: "1.15",
     date: "2026-12-15",
     titlePl: "Spokój i rozmowa: sterowanie aplikacją przez czat z mózgiem CORE",

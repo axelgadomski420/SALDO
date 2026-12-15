@@ -2,6 +2,7 @@
 
 import HelpLink from "@/app/HelpLink";
 import PfronSection from "@/app/payroll/PfronSection";
+import ShowMore from "@/app/ShowMore";
 import { ph } from "@/app/i18n-client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -130,7 +131,7 @@ export default function PayrollPage() {
         <h1>{ph("Kadry i płace")}</h1>
         <HelpLink taskId="payroll-basics" />
         <p className="lede">
-          {ph("Pracownicy, umowy i miesięczne listy płac liczone deterministycznie wg parametrów ZUS/PIT. PESEL i IBAN są szyfrowane i pokazywane wyłącznie w masce; odczyty trafiają do audytu. SALDO przygotowuje dane do DRA, PIT-4R i PIT-11, ale nie wysyła deklaracji do ZUS ani urzędu skarbowego.")}
+          {ph("Pracownicy i listy płac w jednym miejscu. SALDO samo liczy składki i podatki oraz przygotowuje dane do deklaracji.")}
         </p>
       </section>
       {error ? <p className="error" role="alert">{error}</p> : null}
@@ -166,6 +167,7 @@ export default function PayrollPage() {
             </tbody>
           </table>
         )}
+        <ShowMore prefKey="payroll.employee-form" organizationId={organizationId} label={ph("Dodaj pracownika")}>
         <form onSubmit={(e) => {
           e.preventDefault();
           void post({ action: "create-employee", ...emp, iban: emp.iban || null, email: emp.email || null },
@@ -183,6 +185,7 @@ export default function PayrollPage() {
             onChange={(e) => setEmp({ ...emp, email: e.target.value })} /></label>
           <button type="submit">{ph("Dodaj pracownika")}</button>
         </form>
+        </ShowMore>
       </section>
 
       <section className="panel">
@@ -203,6 +206,7 @@ export default function PayrollPage() {
             </tbody>
           </table>
         )}
+        <ShowMore prefKey="payroll.contract-form" organizationId={organizationId} label={ph("Dodaj umowę")}>
         <form onSubmit={(e) => {
           e.preventDefault();
           void post({
@@ -282,8 +286,10 @@ export default function PayrollPage() {
           ))}
           <button type="submit">{ph("Dodaj umowę")}</button>
         </form>
+        </ShowMore>
       </section>
 
+      <ShowMore prefKey="payroll.absences" organizationId={organizationId} label={ph("Nieobecności")}>
       <section className="panel">
         <h2>{ph("Nieobecności")}</h2>
         <p>{ph("Model uproszczony: urlop płatny bez wpływu na płacę, nieobecność bezpłatna obniża brutto proporcjonalnie, chorobowe 80% podstawy dzielonej przez 30. Bez pełnej ewidencji czasu pracy i zasiłków ZUS.")}</p>
@@ -325,6 +331,7 @@ export default function PayrollPage() {
           <button type="submit">{ph("Zapisz nieobecność")}</button>
         </form>
       </section>
+      </ShowMore>
 
       <section className="panel">
         <h2>{ph("Lista płac")}</h2>
@@ -392,6 +399,7 @@ export default function PayrollPage() {
         period={period}
       />
 
+      <ShowMore prefKey="payroll.declarations" organizationId={organizationId} label={ph("Zestawienia do deklaracji")}>
       <section className="panel">
         <h2>{ph("Zestawienia do deklaracji")}</h2>
         <p>{ph("Eksport przygotowawczy CSV/JSON. SALDO nie wysyła deklaracji — DRA złóż w PUE ZUS, PIT-4R/PIT-11 przez e-Deklaracje.")}</p>
@@ -404,6 +412,7 @@ export default function PayrollPage() {
             {ph("Dane PIT-11 (CSV, PESEL w masce)")}</a></li>
         </ul>
       </section>
+      </ShowMore>
     </main>
   );
 }
