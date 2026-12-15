@@ -204,3 +204,11 @@ użytkownika: świeże screeny desktop+mobile (04, 08, 18, 19, 23)
 oraz nowe dashboardy COMPANY/FOUNDATION/PRIVATE i ekran
 /financing, potem regeneracja src/guide-images
 (scripts/generate-guide-images.mjs) i aktywów instrukcji.
+
+PREMIUM MASTERPIECE domknięte (migracja 0054): paleta, dzień
+w SALDO, budżet wydajności i wirtualizacja są w kodzie i testach.
+Pilnować przy kolejnych przyrostach: `node scripts/perf-budget.mjs`
+po buildzie — przekroczenie progu First Load JS wymaga świadomej
+zmiany perf-budget.json razem z docs/PREMIUM_EXPERIENCE.md.
+Wirtualizacja obejmuje dokumenty, faktury i transakcje; kolejne
+długie listy podłączać przez src/app/VirtualList.tsx.

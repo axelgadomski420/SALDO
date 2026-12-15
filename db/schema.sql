@@ -3976,3 +3976,12 @@ create table hr_lifecycle_flows (
 );
 create index hr_lifecycle_flows_org_idx
   on hr_lifecycle_flows (organization_id, created_at desc);
+
+-- Migracja 0054: kolejka offline przyjmuje także zadania
+-- (Premium Masterpiece, docs/PREMIUM_EXPERIENCE.md). Operacje
+-- finansowe pozostają offline zabronione — patrz src/domain/pwa.ts.
+alter table offline_queue_items
+  drop constraint if exists offline_queue_items_kind_check;
+alter table offline_queue_items
+  add constraint offline_queue_items_kind_check
+  check (kind in ('note', 'document-draft', 'task'));

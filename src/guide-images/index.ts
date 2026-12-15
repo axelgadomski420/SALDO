@@ -4,6 +4,7 @@ import img_04_command_center from "./04-command-center.ts";
 import img_05_onboarding from "./05-onboarding.ts";
 import img_06_dokumenty from "./06-dokumenty.ts";
 import img_07_faktury from "./07-faktury.ts";
+import img_08_faktury_lista from "./08-faktury-lista.ts";
 import img_09_ksiegowosc from "./09-ksiegowosc.ts";
 import img_10_podatki from "./10-podatki.ts";
 import img_11_sprawy from "./11-sprawy.ts";
@@ -17,6 +18,11 @@ import img_20_mobile_dokumenty from "./20-mobile-dokumenty.ts";
 import img_21_kolory_command from "./21-kolory-command.ts";
 import img_22_kolory_ustawienia from "./22-kolory-ustawienia.ts";
 import img_23_magazyn_base from "./23-magazyn-base.ts";
+import img_24_command_company from "./24-command-company.ts";
+import img_25_command_foundation from "./25-command-foundation.ts";
+import img_26_command_private from "./26-command-private.ts";
+import img_27_finansowanie from "./27-finansowanie.ts";
+import img_28_automatyzacja from "./28-automatyzacja.ts";
 
 /** Screenshot file name (public/guide/…) → embedded data URI. */
 export const GUIDE_IMAGE_DATA: Readonly<Record<string, string>> = {
@@ -25,6 +31,7 @@ export const GUIDE_IMAGE_DATA: Readonly<Record<string, string>> = {
   "/guide/05-onboarding.png": img_05_onboarding,
   "/guide/06-dokumenty.png": img_06_dokumenty,
   "/guide/07-faktury.png": img_07_faktury,
+  "/guide/08-faktury-lista.png": img_08_faktury_lista,
   "/guide/09-ksiegowosc.png": img_09_ksiegowosc,
   "/guide/10-podatki.png": img_10_podatki,
   "/guide/11-sprawy.png": img_11_sprawy,
@@ -38,4 +45,9 @@ export const GUIDE_IMAGE_DATA: Readonly<Record<string, string>> = {
   "/guide/21-kolory-command.png": img_21_kolory_command,
   "/guide/22-kolory-ustawienia.png": img_22_kolory_ustawienia,
   "/guide/23-magazyn-base.png": img_23_magazyn_base,
+  "/guide/24-command-company.png": img_24_command_company,
+  "/guide/25-command-foundation.png": img_25_command_foundation,
+  "/guide/26-command-private.png": img_26_command_private,
+  "/guide/27-finansowanie.png": img_27_finansowanie,
+  "/guide/28-automatyzacja.png": img_28_automatyzacja,
 };

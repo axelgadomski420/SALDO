@@ -15,6 +15,7 @@ import {
   type NotificationPreferences,
   type NotificationPriority,
 } from "../../domain/command.ts";
+import { buildDayBrief } from "../../domain/dayBrief.ts";
 import type { OrganizationKind } from "../../domain/organizations.ts";
 import { appendAudit } from "../audit.ts";
 import {
@@ -359,6 +360,47 @@ export async function getCommandCenter(
       order by started_at desc limit 10`,
     [organizationId],
   );
+  // „Dzień w SALDO” inputs: nearest open statutory deadlines and the
+  // overdue-receivables aggregate with the open balance computed the
+  // same way as in collections (gross incl. corrections, minus
+  // confirmed bank matches and manual principal allocations).
+  const { rows: statutoryDeadlines } = await pool.query(
+    `select d.id, d.title, d.due_date::text as due_date, c.number as case_number
+       from case_deadlines d join cases c on c.id = d.case_id
+      where d.organization_id = $1 and d.status = 'open' and d.kind = 'statutory'
+        and c.status not in ('completed','rejected')
+      order by d.due_date asc limit 5`,
+    [organizationId],
+  );
+  const { rows: overdueRows } = await pool.query(
+    `select count(*)::int as n, coalesce(sum(open_minor), 0)::bigint as total
+       from (
+         select greatest(
+                  coalesce(i.base_gross_minor, i.gross_minor)
+                  + coalesce((select sum(coalesce(c.base_gross_minor, c.gross_minor))
+                                from sales_invoices c
+                               where c.organization_id = i.organization_id
+                                 and c.correction_root_invoice_id = i.id
+                                 and c.status in ('accepted','issued_offline','imported')), 0)
+                  - coalesce((select sum(t.amount_minor) from transaction_matches m
+                                join bank_transactions t on t.id = m.transaction_id
+                               where m.sales_invoice_id = i.id
+                                 and m.status = 'confirmed' and t.amount_minor > 0), 0)
+                  - coalesce((select sum((p.allocation->>'principalMinor')::bigint)
+                                from collection_payments p
+                               where p.sales_invoice_id = i.id), 0),
+                  0) as open_minor
+           from sales_invoices i
+          where i.organization_id = $1
+            and i.document_type in ('invoice', 'settlement')
+            and i.status in ('sent', 'accepted', 'imported', 'issued_offline')
+            and coalesce(i.payment_due_date, i.issue_date + 14) < current_date
+       ) overdue
+      where open_minor > 0`,
+    [organizationId],
+  );
+  const overdueAgg = overdueRows[0] as { n: number; total: string } | undefined;
+
   const notifications = await listNotifications(pool, organizationId, userId);
   const preferences = await getNotificationPreferences(pool, organizationId, userId);
   const sms = (await signSmsStatus()).justsend;
@@ -444,6 +486,28 @@ export async function getCommandCenter(
       error: r.error, startedAt: iso(r.started_at), finishedAt: r.finished_at ? iso(r.finished_at) : null,
     })),
     forecast,
+    dayBrief: buildDayBrief({
+      today: new Date().toISOString().slice(0, 10),
+      statutoryDeadlines: statutoryDeadlines.map((r: Record<string, unknown>) => ({
+        id: r.id as string,
+        title: r.title as string,
+        dueDate: r.due_date as string,
+        caseNumber: r.case_number as string,
+      })),
+      approvals,
+      forecast: forecast
+        ? {
+            startingKnown: Boolean(forecast.startingKnown),
+            firstNegativeDate: (forecast.firstNegativeDate as string | null) ?? null,
+            baseMinMinor: (forecast.baseMinMinor as number | null) ?? null,
+            freeCashMinor: (forecast.freeCashMinor as number | null) ?? null,
+          }
+        : null,
+      overdue: {
+        count: Number(overdueAgg?.n ?? 0),
+        totalOpenMinor: Number(overdueAgg?.total ?? 0),
+      },
+    }),
     notifications,
     notificationPreferences: preferences,
     smsStatus: sms.status,

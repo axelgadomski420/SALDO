@@ -2,6 +2,7 @@
 
 import { ph } from "@/app/i18n-client";
 import HelpLink from "@/app/HelpLink";
+import VirtualList from "@/app/VirtualList";
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
@@ -962,8 +963,12 @@ export default function InvoicesPage() {
         <section aria-label={ph("Faktury organizacji")} style={{ marginTop: 28 }}>
           <h2 className="section-title" style={{ marginTop: 0 }}>
             {ph("Faktury")}</h2>
-          <ul className="modules">
-            {invoices.map((invoice) => (
+          <VirtualList
+            items={invoices}
+            getKey={(invoice) => invoice.id}
+            estimatedRowHeight={190}
+            ariaLabel={ph("Faktury organizacji")}
+            renderItem={(invoice) => (
               <li key={invoice.id} style={{ alignItems: "flex-start" }}>
                 <div>
                   <strong>
@@ -1103,8 +1108,8 @@ export default function InvoicesPage() {
                   {STATUS_LABELS[invoice.status] ?? invoice.status}
                 </span>
               </li>
-            ))}
-          </ul>
+            )}
+          />
         </section>
       )}
       {chain && (

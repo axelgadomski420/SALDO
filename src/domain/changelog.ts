@@ -20,6 +20,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.7",
+    date: "2026-12-15",
+    titlePl: "Premium: wyszukiwarka, Dzień w SALDO i płynność",
+    titleEn: "Premium: search, Your Day in SALDO and smoothness",
+    pointsPl: [
+      "Wyszukiwarka globalna pod Ctrl+K (przycisk „Szukaj w SALDO” u góry): znajdziesz fakturę, kontrahenta, sprawę, zadanie i dokument z własnej organizacji oraz szybko przejdziesz do ekranów.",
+      "Centrum dowodzenia otwiera „Dzień w SALDO”: najważniejsze dziś według stałych reguł — najbliższy termin ustawowy, oczekująca akceptacja, ryzyko płynności z prognozy i przeterminowane należności — każda pozycja z liczbą, źródłem i linkiem.",
+      "Ekrany ładują się szkieletami zamiast pustych paneli, długie listy (powyżej 200 pozycji) przewijają się płynnie dzięki wirtualizacji, a samouczek pokazuje aktualne zrzuty ekranu po redesignie.",
+      "Kolejka offline przyjmuje teraz także zadania — ze statusem „oczekuje na synchronizację”. Operacje finansowe nadal nie działają offline i nie są kolejkowane.",
+    ],
+    pointsEn: [
+      "Global search under Ctrl+K (the “Search SALDO” button at the top): find an invoice, counterparty, case, task or document from your own organization and jump to screens quickly.",
+      "The Command Center opens with “Your day in SALDO”: today's most important items by fixed rules — the nearest statutory deadline, a pending approval, liquidity risk from the forecast and overdue receivables — each with its number, source and link.",
+      "Screens load with skeletons instead of blank panels, long lists (over 200 items) scroll smoothly thanks to virtualization, and the guide shows current screenshots from after the redesign.",
+      "The offline queue now also accepts tasks — labelled “waiting to sync”. Financial operations still do not work offline and are never queued.",
+    ],
+  },
+  {
     version: "1.6",
     date: "2026-12-15",
     titlePl: "Automatyzacja klasy mainstream",

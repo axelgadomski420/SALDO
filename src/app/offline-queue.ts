@@ -2,16 +2,20 @@
 
 /**
  * Browser offline queue (IndexedDB). Only safe items live here — a
- * note or a document-draft title — never financial writes or data.
- * Items sync to POST /api/offline/sync when connectivity returns;
- * the server is idempotent by client mutation id and reports
- * conflicts instead of overwriting, so a conflicted item stays in
- * the queue flagged for the user's decision.
+ * note, a document-draft title or a task — never financial writes or
+ * data: financial operations are forbidden offline by product rule
+ * and are rejected server-side with an explicit message
+ * (src/domain/pwa.ts), never queued or faked. Items sync to
+ * POST /api/offline/sync when connectivity returns; the server is
+ * idempotent by client mutation id and reports conflicts instead of
+ * overwriting, so a conflicted item stays in the queue flagged for
+ * the user's decision. Until synced, the UI labels every item
+ * „Oczekuje na synchronizację”.
  */
 
 export interface QueuedItem {
   id: string;
-  kind: "note" | "document-draft";
+  kind: "note" | "document-draft" | "task";
   text: string;
   createdAt: string;
   conflict?: boolean;

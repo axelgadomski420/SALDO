@@ -6,6 +6,8 @@ import HelpLink from "@/app/HelpLink";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import EmptyState from "../EmptyState";
+import Skeleton from "../Skeleton";
+import VirtualList from "../VirtualList";
 
 interface Organization {
   id: string;
@@ -55,12 +57,15 @@ export default function DocumentsPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const loadDocuments = useCallback(async (orgId: string) => {
     if (!orgId) {
       setDocuments([]);
+      setLoading(false);
       return;
     }
+    setLoading(true);
     try {
       const response = await fetch(
         `/api/documents?organizationId=${encodeURIComponent(orgId)}`,
@@ -76,6 +81,8 @@ export default function DocumentsPage() {
       setDocuments(data.documents ?? []);
     } catch {
       setError(ph("Brak połączenia z serwerem SALDO."));
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -89,6 +96,7 @@ export default function DocumentsPage() {
         };
         if (!response.ok) {
           setError(data.error ?? ph("Nie udało się pobrać organizacji."));
+          setLoading(false);
           return;
         }
         const orgs = data.organizations ?? [];
@@ -96,9 +104,12 @@ export default function DocumentsPage() {
         if (orgs[0]) {
           setOrganizationId(orgs[0].id);
           await loadDocuments(orgs[0].id);
+        } else {
+          setLoading(false);
         }
       } catch {
         setError(ph("Brak połączenia z serwerem SALDO."));
+        setLoading(false);
       }
     })();
   }, [loadDocuments]);
@@ -139,7 +150,16 @@ export default function DocumentsPage() {
           : ph("Dokument przyjęty. Evidence ID: {0}. Jeśli to faktura zakupowa, wynik odczytu czeka w kolejce weryfikacji.", data.document.evidenceId),
       );
       setFile(null);
-      await loadDocuments(organizationId);
+      // The server response is authoritative — insert the accepted
+      // document locally instead of refetching the whole list. A
+      // duplicate keeps the existing list untouched.
+      if (!data.duplicate) {
+        const accepted = data.document;
+        setDocuments((current) => [
+          accepted,
+          ...current.filter((doc) => doc.id !== accepted.id),
+        ]);
+      }
     } catch {
       setError(ph("Brak połączenia z serwerem SALDO. Spróbuj ponownie."));
     } finally {
@@ -214,7 +234,13 @@ export default function DocumentsPage() {
         </form>
       )}
 
-      {organizations.length > 0 && documents.length === 0 && !error && (
+      {organizations.length > 0 && loading && !error && (
+        <div style={{ marginTop: 28 }}>
+          <Skeleton rows={5} />
+        </div>
+      )}
+
+      {organizations.length > 0 && !loading && documents.length === 0 && !error && (
         <div style={{ marginTop: 28 }}>
           <EmptyState
             title={ph("Nie ma jeszcze żadnego dokumentu")}
@@ -231,8 +257,12 @@ export default function DocumentsPage() {
         <section aria-label={ph("Dokumenty organizacji")} style={{ marginTop: 28 }}>
           <h2 className="section-title" style={{ marginTop: 0 }}>
             {ph("Przyjęte dokumenty")}</h2>
-          <ul className="modules">
-            {documents.map((doc) => (
+          <VirtualList
+            items={documents}
+            getKey={(doc) => doc.id}
+            estimatedRowHeight={72}
+            ariaLabel={ph("Dokumenty organizacji")}
+            renderItem={(doc) => (
               <li key={doc.id}>
                 <div>
                   <strong>{doc.evidenceId}</strong>
@@ -248,8 +278,8 @@ export default function DocumentsPage() {
                     : (STATUS_LABELS[doc.status] ?? doc.status)}
                 </span>
               </li>
-            ))}
-          </ul>
+            )}
+          />
         </section>
       )}
     </main>

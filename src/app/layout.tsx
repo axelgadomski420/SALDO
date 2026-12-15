@@ -7,6 +7,7 @@ import { translatePhrase } from "@/domain/phrase";
 import { getPool } from "@/server/db";
 import { requestLocale } from "@/server/i18n";
 import AnnouncementBanner from "./AnnouncementBanner";
+import CommandPalette from "./CommandPalette";
 import CookieConsent from "./CookieConsent";
 import { LocaleProvider } from "./i18n-client";
 import ProfileBar, { activeProfileContext } from "./ProfileBar";
@@ -68,7 +69,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </a>
         <ProfileBar />
         <AnnouncementBanner />
-        <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
+        <LocaleProvider initialLocale={locale}>
+          {children}
+          <CommandPalette />
+        </LocaleProvider>
         <SiteFooter />
         <CookieConsent />
         <PwaClient />

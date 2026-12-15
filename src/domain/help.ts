@@ -13,7 +13,7 @@
 
 /** Help-centre content version, shown on /help so users and support can
  * refer to the same edition of the instructions. Bump on content edits. */
-export const HELP_GUIDE_VERSION = "1.6";
+export const HELP_GUIDE_VERSION = "1.7";
 export const HELP_GUIDE_UPDATED_AT = "2026-12-15";
 
 export interface HelpTask {
@@ -143,6 +143,30 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         screenshotAltPl: "Centrum dowodzenia SALDO (dane przykładowe)",
         screenshotAltEn: "SALDO Command Center (example data)",
         keywords: ["centrum dowodzenia", "command center", "ekran główny", "akceptacja", "approval"],
+      },
+      {
+        id: "global-search",
+        screenPath: "/command",
+        titlePl: "Szukaj globalnie i zacznij dzień od „Dnia w SALDO”",
+        titleEn: "Search globally and start from “Your day in SALDO”",
+        summaryPl: "Ctrl+K otwiera wyszukiwarkę faktur, kontrahentów, spraw, zadań i dokumentów; sekcja „Dzień w SALDO” układa najważniejsze sprawy dnia według stałych reguł.",
+        summaryEn: "Ctrl+K opens search over invoices, counterparties, cases, tasks and documents; the “Your day in SALDO” section arranges the day's top matters by fixed rules.",
+        stepsPl: [
+          "Naciśnij Ctrl+K (albo przycisk „Szukaj w SALDO”) na dowolnym ekranie.",
+          "Wpisz co najmniej 2 znaki — wyniki pochodzą tylko z Twojej organizacji.",
+          "Strzałkami wybierz wynik i potwierdź Enterem, aby przejść do ekranu.",
+          "W Centrum dowodzenia sekcja „Dzień w SALDO” pokazuje kolejno: najbliższy termin ustawowy, najważniejszą oczekującą akceptację, ryzyko płynności z prognozy i przeterminowane należności — z liczbą, źródłem i linkiem.",
+        ],
+        stepsEn: [
+          "Press Ctrl+K (or the “Search SALDO” button) on any screen.",
+          "Type at least 2 characters — results come only from your organization.",
+          "Use the arrow keys to pick a result and press Enter to open its screen.",
+          "In the Command Center, “Your day in SALDO” shows, in order: the nearest statutory deadline, the most important pending approval, liquidity risk from the forecast and overdue receivables — each with its number, source and link.",
+        ],
+        screenshot: "/guide/04-command-center.png",
+        screenshotAltPl: "Centrum dowodzenia SALDO (dane przykładowe)",
+        screenshotAltEn: "SALDO Command Center (example data)",
+        keywords: ["szukaj", "wyszukiwarka", "ctrl+k", "command palette", "dzień w saldo", "search", "your day"],
       },
     ],
   },

@@ -2,6 +2,7 @@
 
 import { ph } from "@/app/i18n-client";
 import HelpLink from "@/app/HelpLink";
+import Skeleton from "@/app/Skeleton";
 import {
   ORG_COLOR_VARIANTS,
   PROFILE_THEMES,
@@ -24,8 +25,14 @@ interface Approval {
   source: string; id: string; title: string; state: string;
   createdAt: string; href: string;
 }
+interface DayBriefItem {
+  kind: string; ruleRank: number; titlePl: string; detailPl: string;
+  amountMinor: number | null; date: string | null; href: string;
+  sourcePl: string;
+}
 interface Center {
   organization: { id: string; kind: string; legalName: string; profile: string };
+  dayBrief: DayBriefItem[];
   profiles: Profile[];
   dashboard: {
     profile: string;
@@ -112,6 +119,41 @@ export default function CommandPage() {
       setNotice(okMessage);
       await load(reloadOrg ?? organizationId);
     } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
+   * Optimistic task completion: the row leaves the list immediately,
+   * the server confirms, and any failure restores the previous state
+   * with the error shown. Tasks are not financial writes — postings
+   * and payments never use this pattern (always server-first).
+   */
+  async function completeTaskOptimistic(taskId: string) {
+    const previous = data;
+    if (!previous) return;
+    setData({
+      ...previous,
+      tasks: previous.tasks.filter((task) => task.id !== taskId),
+    });
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      await fetchJson("/api/command", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          organizationId,
+          action: "task-complete",
+          id: taskId,
+          status: "done",
+        }),
+      });
+      setNotice(ph("Oznaczono zadanie jako wykonane."));
+      await load(organizationId);
+    } catch (e) {
+      setData(previous);
       setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -222,6 +264,31 @@ export default function CommandPage() {
 
       {data ? (
         <>
+          <section className="panel day-brief" aria-labelledby="day-brief-heading">
+            <h2 id="day-brief-heading">{ph("Dzień w SALDO")}</h2>
+            <p>
+              {ph("Najważniejsze dziś według stałych reguł: termin ustawowy, akceptacja, ryzyko płynności, przeterminowane należności. Bez losowości i bez modeli językowych.")}
+            </p>
+            {data.dayBrief.length === 0 ? (
+              <p>{ph("Dziś bez pilnych pozycji: brak terminów ustawowych, oczekujących akceptacji, ryzyka płynności i przeterminowanych należności.")}</p>
+            ) : (
+              <ol className="list-rows">
+                {data.dayBrief.map((item) => (
+                  <li key={item.kind}>
+                    <span className="chip" data-tone="accent">{item.ruleRank}</span>
+                    <span className="row-main">
+                      <a href={item.href}>{item.titlePl}</a>
+                      <br />
+                      <small className="row-meta">
+                        {item.detailPl} · {ph("Źródło")}: {item.sourcePl}
+                      </small>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
           <section className="panel dash-profile" data-dash={data.dashboard.profile} aria-labelledby="dashboard-heading">
             <h2 id="dashboard-heading">
               {ph("Dashboard profilu")} {data.dashboard.profile} · {data.organization.legalName}
@@ -381,10 +448,7 @@ export default function CommandPage() {
                       className="button-secondary button-sm"
                       type="button"
                       disabled={busy}
-                      onClick={() => act(
-                        { action: "task-complete", id: task.id, status: "done" },
-                        ph("Oznaczono zadanie jako wykonane."),
-                      )}
+                      onClick={() => void completeTaskOptimistic(task.id)}
                     >
                       {ph("Wykonane")}
                     </button>
@@ -609,7 +673,9 @@ export default function CommandPage() {
           </section>
         </>
       ) : (
-        <section className="panel"><p>{ph("Wczytywanie centrum dowodzenia…")}</p></section>
+        <section className="panel">
+          <Skeleton rows={6} label={ph("Wczytywanie centrum dowodzenia…")} />
+        </section>
       )}
     </main>
   );

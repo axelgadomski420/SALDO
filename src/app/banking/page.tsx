@@ -1,6 +1,7 @@
 "use client";
 
 import HelpLink from "@/app/HelpLink";
+import VirtualList from "@/app/VirtualList";
 import { ph, currentPhraseLocale } from "@/app/i18n-client";
 
 import Link from "next/link";
@@ -815,8 +816,12 @@ export default function BankingPage() {
         {transactions.length === 0 ? (
           <p className="status-empty">{ph("Brak transakcji.")}</p>
         ) : (
-          <ul className="modules">
-            {transactions.map((tx) => (
+          <VirtualList
+            items={transactions}
+            getKey={(tx) => tx.id}
+            estimatedRowHeight={120}
+            ariaLabel={ph("Transakcje bankowe")}
+            renderItem={(tx) => (
               <li key={tx.id}>
                 <div>
                   <strong>
@@ -858,8 +863,8 @@ export default function BankingPage() {
                   </select>
                 </label>
               </li>
-            ))}
-          </ul>
+            )}
+          />
         )}
       </section>
     </main>

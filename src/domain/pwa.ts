@@ -260,7 +260,38 @@ export function isCacheableResponse(
 // Kolejka mutacji offline
 // ---------------------------------------------------------------------------
 
-export type OfflineMutationKind = "note" | "document-draft";
+export type OfflineMutationKind = "note" | "document-draft" | "task";
+
+/**
+ * Kinds that must NEVER enter the offline queue: financial writes are
+ * forbidden offline by product rule (Premium Masterpiece) — they are
+ * rejected with an explicit message, never silently queued or faked.
+ */
+export const OFFLINE_FORBIDDEN_KINDS: readonly string[] = [
+  "payment",
+  "transfer",
+  "posting",
+  "invoice",
+  "invoice-issue",
+  "ksef-submit",
+  "payroll",
+  "tax-filing",
+];
+
+/**
+ * Why a kind cannot be queued offline, or null when it can. Financial
+ * kinds get the explicit product message; anything else unknown gets
+ * the list of allowed kinds.
+ */
+export function offlineKindRejection(kind: unknown): string | null {
+  if (kind === "note" || kind === "document-draft" || kind === "task") {
+    return null;
+  }
+  if (typeof kind === "string" && OFFLINE_FORBIDDEN_KINDS.includes(kind)) {
+    return "Operacje finansowe nie działają offline i nigdy nie trafiają do kolejki — wykonasz je po powrocie połączenia, zawsze z potwierdzeniem serwera.";
+  }
+  return "Nieprawidłowy rodzaj mutacji offline: dozwolone „note”, „document-draft” albo „task”.";
+}
 
 export interface OfflineMutation {
   id: string;
@@ -294,10 +325,9 @@ export function validateOfflineMutation(input: unknown): OfflineMutation {
   }
 
   const kind = candidate.kind;
-  if (kind !== "note" && kind !== "document-draft") {
-    throw new Error(
-      "Nieprawidłowy rodzaj mutacji offline: dozwolone „note” albo „document-draft”.",
-    );
+  const rejection = offlineKindRejection(kind);
+  if (rejection !== null) {
+    throw new Error(rejection);
   }
 
   const rawText = candidate.text;
@@ -328,7 +358,7 @@ export function validateOfflineMutation(input: unknown): OfflineMutation {
     throw new Error("Nieprawidłowa data mutacji offline: oczekiwano znacznika ISO 8601.");
   }
 
-  return { id, kind, text, createdAt: parsed.toISOString() };
+  return { id, kind: kind as OfflineMutationKind, text, createdAt: parsed.toISOString() };
 }
 
 /** Usuwa duplikaty po id; pierwszy wpis wygrywa, kolejność zachowana. */

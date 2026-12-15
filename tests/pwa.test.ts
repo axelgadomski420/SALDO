@@ -171,7 +171,10 @@ test("validateOfflineMutation: normalizacja i błędy PL", () => {
     () => validateOfflineMutation({ ...validMutation, id: "a".repeat(65) }),
     /identyfikator/,
   );
-  assert.throws(() => validateOfflineMutation({ ...validMutation, kind: "payment" }), /rodzaj/);
+  // Financial kinds are forbidden offline with the explicit ban
+  // message (Premium Masterpiece) — never a generic kind error.
+  assert.throws(() => validateOfflineMutation({ ...validMutation, kind: "payment" }), /nie działają offline/);
+  assert.throws(() => validateOfflineMutation({ ...validMutation, kind: "magic" }), /rodzaj/);
   assert.throws(() => validateOfflineMutation({ ...validMutation, text: "   " }), /Tekst/);
   assert.throws(
     () => validateOfflineMutation({ ...validMutation, text: "x".repeat(2001) }),

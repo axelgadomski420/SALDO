@@ -175,3 +175,10 @@ i `npm run test:integration`.
 Klucze dostawców (KSeF token, Salt Edge, AI) celowo **nie** są ustawiane —
 test sprawdza uczciwe stany „niepołączony/nieskonfigurowany”. Testy
 jednostkowe (`npm test`) nie wymagają bazy.
+
+PREMIUM MASTERPIECE (migracja 0054): /api/search — świeża organizacja
+pusto, zapytanie <2 znaków odrzucone, kontrahent z CRM znajdowany po
+nazwie, izolacja tenanta (drugi użytkownik 403/404); dayBrief pusty dla
+świeżej organizacji, po propozycji komendy pokazuje akceptację
+(ruleRank 2) z href i źródłem; offline sync: kind=task utworzony,
+kind=payment odrzucony 400 (finanse offline zabronione).

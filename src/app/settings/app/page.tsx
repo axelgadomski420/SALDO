@@ -301,6 +301,11 @@ export default function AppSettingsPage() {
               "Notatka lub szkic dokumentu zapisany offline. Synchronizacja po powrocie połączenia; konflikt tej samej pozycji jest zgłaszany, nigdy nadpisywany po cichu.",
             )}
           </p>
+          <p>
+            {ph(
+              "Operacje finansowe (płatności, dekretacje, wysyłka do KSeF) nie działają offline i nie są kolejkowane.",
+            )}
+          </p>
           <form onSubmit={addToQueue} className="settings-grid">
             <label className="field">
               <span>{ph("Rodzaj pozycji")}</span>
@@ -314,6 +319,7 @@ export default function AppSettingsPage() {
                 <option value="document-draft">
                   {ph("Szkic dokumentu")}
                 </option>
+                <option value="task">{ph("Zadanie")}</option>
               </select>
             </label>
             <label className="field">
@@ -352,9 +358,12 @@ export default function AppSettingsPage() {
                     <strong>
                       {item.kind === "note"
                         ? ph("Notatka")
-                        : ph("Szkic dokumentu")}
+                        : item.kind === "task"
+                          ? ph("Zadanie")
+                          : ph("Szkic dokumentu")}
                     </strong>
                     <span>{item.text}</span>
+                    <span className="chip">{ph("Oczekuje na synchronizację")}</span>
                     {item.conflict && (
                       <span role="alert">
                         {ph("Konflikt — pozycja wymaga decyzji")}

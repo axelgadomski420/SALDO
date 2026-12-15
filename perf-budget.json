@@ -1,0 +1,1 @@
+{"comment":"First Load JS caps (kB, gzip, as reported by next build) per route. Measured 2026-12-15 after the Premium Masterpiece build; caps = measured + ~12% headroom. Raising a cap requires updating docs/PREMIUM_EXPERIENCE.md in the same change.","routes":{"/":130,"/banking":134,"/command":125,"/documents":127,"/financing":127,"/invoices":137}}

@@ -9748,4 +9748,93 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   }
 }
 
+
+/* ------------- PREMIUM MASTERPIECE (wyszukiwarka, Dzień w SALDO, offline) ------------- */
+{
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company", legalName: `E2E Premium ${runId}`,
+      nip: randomNip(), taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create premium org");
+  const premiumOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, premiumOrgId);
+
+  // Wyszukiwarka globalna: świeża organizacja = pusty wynik, nie błąd.
+  r = await alice.request(`/api/search?organizationId=${premiumOrgId}&q=premium`);
+  expectStatus(r, 200, "search on empty org");
+  assert.deepEqual(r.data.results, []);
+  ok("PREMIUM: wyszukiwarka globalna odpowiada pustym wynikiem dla świeżej organizacji");
+
+  // Krótke zapytanie (<2 znaki) nie skanuje danych — pusty wynik.
+  r = await alice.request(`/api/search?organizationId=${premiumOrgId}&q=p`);
+  expectStatus(r, 200, "search too-short query");
+  assert.deepEqual(r.data.results, []);
+  ok("PREMIUM: zapytanie poniżej 2 znaków zwraca pusty wynik");
+
+  // Kontrahent utworzony w CRM jest znajdowany po nazwie i po fragmencie.
+  r = await alice.request("/api/crm", {
+    method: "POST",
+    json: { organizationId: premiumOrgId, action: "create", name: `Premium Szukana ${runId}`, kind: "customer" },
+  });
+  expectStatus(r, 201, "create searchable counterparty");
+  r = await alice.request(`/api/search?organizationId=${premiumOrgId}&q=Szukana`);
+  expectStatus(r, 200, "search finds counterparty");
+  assert.ok(
+    r.data.results.some((item) => item.category === "counterparty" && item.title.includes("Premium Szukana")),
+    `counterparty in results: ${JSON.stringify(r.data.results)}`,
+  );
+  assert.equal(r.data.counts.counterparty >= 1, true);
+  ok("PREMIUM: wyszukiwarka znajduje kontrahenta z własnej organizacji");
+
+  // Izolacja tenanta: obcy użytkownik nie przeszukuje cudzej organizacji.
+  r = await bob.request(`/api/search?organizationId=${premiumOrgId}&q=Szukana`);
+  assert.ok(r.status === 403 || r.status === 404, `search tenant isolation (got ${r.status})`);
+  ok("PREMIUM: izolacja tenanta na /api/search");
+
+  // Dzień w SALDO: świeża organizacja bez danych = pusta lista wg reguł.
+  r = await alice.request(`/api/command?organizationId=${premiumOrgId}`);
+  expectStatus(r, 200, "command center with day brief");
+  assert.ok(Array.isArray(r.data.dayBrief), "dayBrief present in command payload");
+  assert.deepEqual(r.data.dayBrief, []);
+  ok("PREMIUM: Dzień w SALDO pusty bez danych — nic nie jest wymyślane");
+
+  // Propozycja z rozmowy tworzy oczekującą akceptację — dzień ją pokazuje
+  // jako pozycję reguły 2 (akceptacja), z linkiem i źródłem.
+  r = await alice.request("/api/command", {
+    method: "POST",
+    json: {
+      organizationId: premiumOrgId, action: "propose", kind: "case",
+      text: "Dostałem pismo z urzędu skarbowego w sprawie podatku VAT za listopad",
+    },
+  });
+  expectStatus(r, 201, "command proposal for day brief");
+  r = await alice.request(`/api/command?organizationId=${premiumOrgId}`);
+  expectStatus(r, 200, "command center after proposal");
+  const approvalItem = (r.data.dayBrief ?? []).find((item) => item.kind === "approval");
+  assert.ok(approvalItem, `day brief approval item: ${JSON.stringify(r.data.dayBrief)}`);
+  assert.equal(approvalItem.ruleRank, 2);
+  assert.ok(approvalItem.href && approvalItem.sourcePl, "approval item has link and source");
+  ok("PREMIUM: Dzień w SALDO pokazuje oczekującą akceptację jako regułę 2 ze źródłem i linkiem");
+
+  // Kolejka offline: zadanie jest bezpieczne i synchronizuje się;
+  // operacja finansowa jest odrzucana z jawnym zakazem.
+  const offlineBase = { text: "Zadanie z kolejki offline e2e", createdAt: new Date().toISOString() };
+  r = await alice.request("/api/offline/sync", {
+    method: "POST",
+    json: { items: [{ ...offlineBase, id: `e2e-task-${runId}`, kind: "task" }] },
+  });
+  expectStatus(r, 200, "offline task sync");
+  assert.equal(r.data.results[0].outcome, "created");
+  ok("PREMIUM: kolejka offline przyjmuje zadanie (bezpieczna operacja)");
+  r = await alice.request("/api/offline/sync", {
+    method: "POST",
+    json: { items: [{ ...offlineBase, id: `e2e-pay-${runId}`, kind: "payment" }] },
+  });
+  expectStatus(r, 400, "offline payment refused");
+  ok("PREMIUM: operacja finansowa offline odrzucona — nigdy nie jest kolejkowana");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

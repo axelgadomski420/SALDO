@@ -17,7 +17,8 @@ import { withApiErrors } from "@/server/apiErrors";
 
 /**
  * Sync the browser offline queue. Only safe items exist (note /
- * document-draft title) — never financial writes. Each item is
+ * document-draft title / task) — never financial writes; the domain
+ * validator rejects financial kinds with an explicit message. Each item is
  * idempotent by (user, clientMutationId): a replay is a duplicate, a
  * replay with different content is an explicit conflict the client
  * keeps flagged; the server copy is never silently overwritten.

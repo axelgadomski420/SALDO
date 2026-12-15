@@ -208,3 +208,17 @@ Harness: 843 testy (812 zaliczonych, 0 fail), services-db 31/31,
 e2e 394 kroki PASS, a11y 67 stron 0 naruszeń, First Load JS bez
 zmian (shared 103 kB). Instrukcja 1.5 (HELP_GUIDE_VERSION,
 changelog, HTML+PDF użytkownika).
+
+PREMIUM MASTERPIECE (migracja 0054, docs/PREMIUM_EXPERIENCE.md):
+Command Palette Ctrl/Cmd+K z prawdziwym API /api/search (org-scoped,
+command:read), „Dzień w SALDO” w Centrum dowodzenia (deterministyczne
+reguły: termin ustawowy > akceptacja > ryzyko płynności > należności,
+zero LLM), skeletony, optymistyczne odświeżanie tylko zadań
+i dokumentów (finanse zawsze z serwera), wirtualizacja list >200
+(dokumenty, faktury, transakcje), budżet First Load JS egzekwowany
+skryptem scripts/perf-budget.mjs (progi w perf-budget.json; pomiary
+bez wzrostu: / 116,3, /command 111,4, /invoices 122,4 kB), offline
+kolejka + rodzaj task i jawny zakaz operacji finansowych offline,
+guide-images 1:1 z odświeżenia screenów, instrukcja 1.7.
+Harness: 885 testów (846 zaliczonych, 0 fail), services-db 39/39,
+e2e 443 kroki PASS, a11y 68 stron 0 naruszeń.
