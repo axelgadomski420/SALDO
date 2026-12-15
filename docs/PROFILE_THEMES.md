@@ -1,9 +1,15 @@
 # PROFILE THEMES — tożsamości wizualne profili i poziomów autonomii
 
-Źródło prawdy: `src/domain/profileThemes.ts` (`PROFILE_THEMES`,
-`AUTONOMY_LEVEL_THEMES`). Weryfikacja: `tests/profile-themes.test.ts`.
-Pasek profilu: `src/app/ProfileBar.tsx`; atrybut `data-profile` na
-`<html>` ustawia `src/app/layout.tsx`; reguły CSS na końcu
+LUMEN X (2026-12-15): źródłem prawdy o tożsamościach jest centralny
+rejestr `src/domain/identity.ts` (`IDENTITY_REGISTRY`); ten dokument
+opisuje jego projekcję na profile. `src/domain/profileThemes.ts`
+(`PROFILE_THEMES`, `AUTONOMY_LEVEL_THEMES`) musi być zgodny
+z rejestrem co do wartości — pilnuje tego `tests/identity.test.ts`
+(porównuje rejestr, profileThemes i bloki CSS w `globals.css`).
+Weryfikacja: `tests/profile-themes.test.ts`, `tests/org-colors.test.ts`,
+`tests/identity.test.ts`. Pasek profilu: `src/app/ProfileBar.tsx`
+(niesie też `data-identity`); atrybut `data-profile` na `<html>`
+ustawia `src/app/layout.tsx`; reguły CSS w sekcji LUMEN X
 `src/app/globals.css`.
 
 ## Zasady
@@ -25,10 +31,10 @@ Pasek profilu: `src/app/ProfileBar.tsx`; atrybut `data-profile` na
 
 | Profil | kind | Ikona | Etykieta PL | Akcent jasny | Akcent ciemny | Rodzina |
 |---|---|---|---|---|---|---|
-| PRIVATE | personal | ● | Osoba prywatna | `#0a6e61` | `#4fd8c8` | turkus |
-| JDG | jdg | ▲ | Jednoosobowa działalność gospodarcza | `#0a5cb0` | `#79b8ff` | błękit |
-| COMPANY | company | ■ | Spółka | `#7a5c00` | `#e3b341` | grafitowo-złoty |
-| FOUNDATION | ngo | ◆ | Fundacja | `#136f2f` | `#6fdc8c` | zieleń |
+| PRIVATE | personal | ● | Osoba prywatna | `#0b4fa8` | `#93d4ff` | szafir i lód |
+| JDG | jdg | ▲ | Jednoosobowa działalność gospodarcza | `#0a6e61` | `#4fd8c8` | elektryczny turkus |
+| COMPANY | company | ■ | Spółka | `#5e2b97` | `#c9a7ff` | głęboki fiolet / ultrafiolet |
+| FOUNDATION | ngo | ◆ | Fundacja | `#0a6e4f` | `#3fe0a8` | szmaragd i nefryt |
 
 `accentOnLight` = akcent jasny (na białej powierzchni `#ffffff`),
 `accentOnDark` = akcent ciemny (na ciemnej powierzchni `#0a0c10`) —
@@ -39,10 +45,10 @@ te same wartości, zweryfikowane osobno na obu tłach. `softLight` /
 
 | Profil | jasny na `#f6f7f9` | jasny na `#ffffff` | ciemny na `#0a0c10` | ciemny na `#000000` |
 |---|---|---|---|---|
-| PRIVATE `#0a6e61` / `#4fd8c8` | 5.74 | 6.15 | 11.17 | 11.99 |
-| JDG `#0a5cb0` / `#79b8ff` | 6.18 | 6.62 | 9.43 | 10.11 |
-| COMPANY `#7a5c00` / `#e3b341` | 5.83 | 6.25 | 10.06 | 10.79 |
-| FOUNDATION `#136f2f` / `#6fdc8c` | 5.86 | 6.28 | 11.46 | 12.29 |
+| PRIVATE `#0b4fa8` / `#93d4ff` | 7.26 | 7.78 | 12.21 | 13.10 |
+| JDG `#0a6e61` / `#4fd8c8` | 5.74 | 6.15 | 11.17 | 11.99 |
+| COMPANY `#5e2b97` / `#c9a7ff` | 8.64 | 9.26 | 9.74 | 10.45 |
+| FOUNDATION `#0a6e4f` / `#3fe0a8` | 5.84 | 6.26 | 11.59 | 12.44 |
 
 ## Charakter dashboardu per profil (redesign premium, 2026-12-15)
 
@@ -88,10 +94,17 @@ prywatne.
 
 | Rodzina | Warianty (id, nazwa PL, akcent jasny / ciemny) |
 |---|---|
-| PRIVATE | `private-morski` Morski `#065a6e`/`#5ec8dc`; `private-szmaragd` Szmaragd `#0a5c2e`/`#5ed88a`; `private-petrol` Petrol `#084c61`/`#4fc3d8` |
-| JDG | `jdg-granat` Granat `#0a3d91`/`#8fb0ff`; `jdg-stal` Stal `#33566e`/`#9cc4d8`; `jdg-indygo` Indygo `#3d348b`/`#a5a0ff` |
-| COMPANY | `company-miedz` Miedź `#8a3c00`/`#f0955a`; `company-platyna` Platyna `#4d5665`/`#c0c8d4`; `company-grafit` Grafit-błękit `#1d4e6e`/`#6fb6d9` |
-| FOUNDATION | `foundation-lesna` Leśna `#0a4d3a`/`#4fd8ae`; `foundation-oliwka` Oliwka `#5c5c00`/`#d8d44f`; `foundation-mieta` Mięta `#0a6e4f`/`#5ee8b5` |
+| PRIVATE | `private-morski` Morski `#083d7a`/`#7ab8ff`; `private-szafir` Szafir `#0a3d91`/`#8fb0ff`; `private-lodowy` Lodowy `#0e6394`/`#a8dcff` |
+| JDG | `jdg-turkus` Turkus `#076e7e`/`#5adce8`; `jdg-morski` Morski `#065a6e`/`#5ec8dc`; `jdg-petrol` Petrol `#084c61`/`#4fc3d8` |
+| COMPANY | `company-ametyst` Ametyst `#6d28a8`/`#d3a6ff`; `company-ultrafiolet` Ultrafiolet `#4a1e8f`/`#b79aff`; `company-sliwka` Śliwka `#73266d`/`#e8a0d8` |
+| FOUNDATION | `foundation-lesna` Leśna `#0a4d3a`/`#4fd8ae`; `foundation-nefryt` Nefryt `#0b7263`/`#5ee8c8`; `foundation-mieta` Mięta `#0d7a5f`/`#5ee8b5` |
+
+LUMEN X: warianty, których odcień opuścił rodzinę po zmianie palet,
+dostały nowe identyfikatory w nowej rodzinie; zapisane wartości
+`organizations.color_variant` przemapowała migracja 0062 (PG) / 0002
+(D1) wg `ORG_VARIANT_REMAP` z rejestru tożsamości. Odcień każdego
+wariantu musi zostać w oknie odcienia HSL swojej rodziny — pilnuje
+tego `tests/identity.test.ts`.
 
 Zasady:
 

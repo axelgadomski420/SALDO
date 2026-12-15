@@ -53,10 +53,10 @@ test("every variant accent passes WCAG AA as text on app backgrounds", () => {
 });
 
 test("a variant is valid only inside its own profile family", () => {
-  assert.equal(isOrgColorVariantFor("company-miedz", "COMPANY"), true);
-  assert.equal(isOrgColorVariantFor("company-miedz", "FOUNDATION"), false);
+  assert.equal(isOrgColorVariantFor("company-ametyst", "COMPANY"), true);
+  assert.equal(isOrgColorVariantFor("company-ametyst", "FOUNDATION"), false);
   assert.equal(isOrgColorVariantFor("foundation-lesna", "FOUNDATION"), true);
   assert.equal(isOrgColorVariantFor("nie-istnieje", "COMPANY"), false);
   assert.equal(orgColorVariant(null), null);
-  assert.equal(orgColorVariant("jdg-granat")?.profile, "JDG");
+  assert.equal(orgColorVariant("jdg-turkus")?.profile, "JDG");
 });

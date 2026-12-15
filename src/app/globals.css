@@ -11,6 +11,8 @@
   --danger: #ff9d94;
   --warning: #f2c94c;
   --success: #6fdc8c;
+  --info: #9cc4d8;
+  --pending: #9aa3b2;
   --focus: #7de8db;
   color-scheme: dark;
 
@@ -194,6 +196,8 @@ body {
     --danger: #b42318;
     --warning: #7a4d00;
     --success: #136f2f;
+    --info: #33566e;
+    --pending: #4d5665;
     --focus: #0a6e61;
     color-scheme: light;
     --surface-2: #ffffff;
@@ -220,6 +224,8 @@ body {
   --danger: #b42318;
   --warning: #7a4d00;
   --success: #136f2f;
+  --info: #33566e;
+  --pending: #4d5665;
   --focus: #0a6e61;
   color-scheme: light;
   --surface-2: #ffffff;
@@ -243,6 +249,8 @@ body {
   --danger: #ff8080;
   --warning: #ffff66;
   --success: #66ff99;
+  --info: #9cc4d8;
+  --pending: #c0c8d4;
   --focus: #ffff00;
   color-scheme: dark;
   /* High contrast carries structure with borders, never shadows. */
@@ -747,175 +755,183 @@ h1, h2, h3, p, li, td, th { overflow-wrap: break-word; }
 }
 
 /* ------------------------------------------------------------------ */
-/* Profile visual identity (docs/PROFILE_THEMES.md)                    */
+/* LUMEN X — adaptive context color identity (docs/LUMEN_STYLE.md)    */
 /*                                                                     */
-/* data-profile on <html> (set in layout.tsx from the active           */
-/* organization) re-skins --accent per profile. Every accent is a      */
-/* text colour with WCAG 2.2 AA contrast ≥ 4.5:1 on its theme          */
-/* backgrounds, and identity is never colour-only: the profile bar     */
-/* pairs the accent with a text-symbol icon and a text label.          */
+/* Central registry: src/domain/identity.ts; the profile projection   */
+/* lives in src/domain/profileThemes.ts. data-profile /               */
+/* data-org-variant on <html> (set in layout.tsx from the active      */
+/* organization) re-skin --accent from the ACTIVE CONTEXT ONLY — no   */
+/* component hardcodes an identity colour. Every accent is a text     */
+/* colour with WCAG 2.2 AA contrast >= 4.5:1 on its theme             */
+/* backgrounds, and identity is never colour-only: the profile bar    */
+/* pairs the accent with a text-symbol icon, the entity name and its  */
+/* legal type. Semantic colours (--success/--warning/--danger/       */
+/* --info/--pending) are fixed and never reused as identity colours. */
+/* tests/identity.test.ts parses this section and fails on drift.    */
 /* ------------------------------------------------------------------ */
 
 /* Dark theme is the :root default; these values also serve the
    explicit dark choice. */
 :root[data-profile="PRIVATE"] {
+  --accent: #93d4ff;
+  --accent-dim: rgba(147, 212, 255, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #93d4ff;
+}
+:root[data-profile="JDG"] {
   --accent: #4fd8c8;
   --accent-dim: rgba(79, 216, 200, 0.12);
   --on-accent: #0a0c10;
   --focus: #4fd8c8;
 }
-:root[data-profile="JDG"] {
-  --accent: #79b8ff;
-  --accent-dim: rgba(121, 184, 255, 0.14);
-  --on-accent: #0a0c10;
-  --focus: #79b8ff;
-}
 :root[data-profile="COMPANY"] {
-  --accent: #e3b341;
-  --accent-dim: rgba(227, 179, 65, 0.14);
+  --accent: #c9a7ff;
+  --accent-dim: rgba(201, 167, 255, 0.14);
   --on-accent: #0a0c10;
-  --focus: #e3b341;
+  --focus: #c9a7ff;
 }
 :root[data-profile="FOUNDATION"] {
-  --accent: #6fdc8c;
-  --accent-dim: rgba(111, 220, 140, 0.12);
+  --accent: #3fe0a8;
+  --accent-dim: rgba(63, 224, 168, 0.12);
   --on-accent: #0a0c10;
-  --focus: #6fdc8c;
+  --focus: #3fe0a8;
 }
 
 /* Light theme via the OS preference. */
 @media (prefers-color-scheme: light) {
   :root[data-profile="PRIVATE"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #0b4fa8;
+    --accent-dim: rgba(11, 79, 168, 0.1);
+    --on-accent: #ffffff;
+    --focus: #0b4fa8;
+  }
+  :root[data-profile="JDG"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
     --accent: #0a6e61;
     --accent-dim: rgba(10, 110, 97, 0.1);
     --on-accent: #ffffff;
     --focus: #0a6e61;
   }
-  :root[data-profile="JDG"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
-    --accent: #0a5cb0;
-    --accent-dim: rgba(10, 92, 176, 0.1);
-    --on-accent: #ffffff;
-    --focus: #0a5cb0;
-  }
   :root[data-profile="COMPANY"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
-    --accent: #7a5c00;
-    --accent-dim: rgba(122, 92, 0, 0.1);
+    --accent: #5e2b97;
+    --accent-dim: rgba(94, 43, 151, 0.1);
     --on-accent: #ffffff;
-    --focus: #7a5c00;
+    --focus: #5e2b97;
   }
   :root[data-profile="FOUNDATION"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
-    --accent: #136f2f;
-    --accent-dim: rgba(19, 111, 47, 0.1);
+    --accent: #0a6e4f;
+    --accent-dim: rgba(10, 110, 79, 0.1);
     --on-accent: #ffffff;
-    --focus: #136f2f;
+    --focus: #0a6e4f;
   }
 }
 
 /* Light theme via the explicit theme choice. */
 :root[data-theme="light"][data-profile="PRIVATE"] {
+  --accent: #0b4fa8;
+  --accent-dim: rgba(11, 79, 168, 0.1);
+  --on-accent: #ffffff;
+  --focus: #0b4fa8;
+}
+:root[data-theme="light"][data-profile="JDG"] {
   --accent: #0a6e61;
   --accent-dim: rgba(10, 110, 97, 0.1);
   --on-accent: #ffffff;
   --focus: #0a6e61;
 }
-:root[data-theme="light"][data-profile="JDG"] {
-  --accent: #0a5cb0;
-  --accent-dim: rgba(10, 92, 176, 0.1);
-  --on-accent: #ffffff;
-  --focus: #0a5cb0;
-}
 :root[data-theme="light"][data-profile="COMPANY"] {
-  --accent: #7a5c00;
-  --accent-dim: rgba(122, 92, 0, 0.1);
+  --accent: #5e2b97;
+  --accent-dim: rgba(94, 43, 151, 0.1);
   --on-accent: #ffffff;
-  --focus: #7a5c00;
+  --focus: #5e2b97;
 }
 :root[data-theme="light"][data-profile="FOUNDATION"] {
-  --accent: #136f2f;
-  --accent-dim: rgba(19, 111, 47, 0.1);
+  --accent: #0a6e4f;
+  --accent-dim: rgba(10, 110, 79, 0.1);
   --on-accent: #ffffff;
-  --focus: #136f2f;
+  --focus: #0a6e4f;
 }
 
 /* Contrast theme: dark accents sit on pure black (#000000). */
 :root[data-theme="contrast"][data-profile="PRIVATE"] {
+  --accent: #93d4ff;
+  --accent-dim: rgba(147, 212, 255, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-profile="JDG"] {
   --accent: #4fd8c8;
   --accent-dim: rgba(79, 216, 200, 0.25);
   --on-accent: #000000;
 }
-:root[data-theme="contrast"][data-profile="JDG"] {
-  --accent: #79b8ff;
-  --accent-dim: rgba(121, 184, 255, 0.25);
-  --on-accent: #000000;
-}
 :root[data-theme="contrast"][data-profile="COMPANY"] {
-  --accent: #e3b341;
-  --accent-dim: rgba(227, 179, 65, 0.25);
+  --accent: #c9a7ff;
+  --accent-dim: rgba(201, 167, 255, 0.25);
   --on-accent: #000000;
 }
 :root[data-theme="contrast"][data-profile="FOUNDATION"] {
-  --accent: #6fdc8c;
-  --accent-dim: rgba(111, 220, 140, 0.25);
+  --accent: #3fe0a8;
+  --accent-dim: rgba(63, 224, 168, 0.25);
   --on-accent: #000000;
 }
 
 /* Per-organization colour variants (data-org-variant on <html>,
-   set in layout.tsx from organizations.color_variant). These rules
-   come after the profile rules and override --accent inside the
-   profile family; accents pass the same AA contract as profiles. */
+  set in layout.tsx from organizations.color_variant). These rules
+  come after the profile rules and override --accent with a shade
+  INSIDE the profile family — the organization may restyle its hue,
+  never leave its entity identity. Accents pass the same AA
+  contract as profiles. */
 :root[data-org-variant="private-morski"] {
-  --accent: #5ec8dc;
-  --accent-dim: rgba(94, 200, 220, 0.14);
+  --accent: #7ab8ff;
+  --accent-dim: rgba(122, 184, 255, 0.14);
   --on-accent: #0a0c10;
-  --focus: #5ec8dc;
+  --focus: #7ab8ff;
 }
-:root[data-org-variant="private-szmaragd"] {
-  --accent: #5ed88a;
-  --accent-dim: rgba(94, 216, 138, 0.14);
-  --on-accent: #0a0c10;
-  --focus: #5ed88a;
-}
-:root[data-org-variant="private-petrol"] {
-  --accent: #4fc3d8;
-  --accent-dim: rgba(79, 195, 216, 0.14);
-  --on-accent: #0a0c10;
-  --focus: #4fc3d8;
-}
-:root[data-org-variant="jdg-granat"] {
+:root[data-org-variant="private-szafir"] {
   --accent: #8fb0ff;
   --accent-dim: rgba(143, 176, 255, 0.14);
   --on-accent: #0a0c10;
   --focus: #8fb0ff;
 }
-:root[data-org-variant="jdg-stal"] {
-  --accent: #9cc4d8;
-  --accent-dim: rgba(156, 196, 216, 0.14);
+:root[data-org-variant="private-lodowy"] {
+  --accent: #a8dcff;
+  --accent-dim: rgba(168, 220, 255, 0.14);
   --on-accent: #0a0c10;
-  --focus: #9cc4d8;
+  --focus: #a8dcff;
 }
-:root[data-org-variant="jdg-indygo"] {
-  --accent: #a5a0ff;
-  --accent-dim: rgba(165, 160, 255, 0.14);
+:root[data-org-variant="jdg-turkus"] {
+  --accent: #5adce8;
+  --accent-dim: rgba(90, 220, 232, 0.14);
   --on-accent: #0a0c10;
-  --focus: #a5a0ff;
+  --focus: #5adce8;
 }
-:root[data-org-variant="company-miedz"] {
-  --accent: #f0955a;
-  --accent-dim: rgba(240, 149, 90, 0.14);
+:root[data-org-variant="jdg-morski"] {
+  --accent: #5ec8dc;
+  --accent-dim: rgba(94, 200, 220, 0.14);
   --on-accent: #0a0c10;
-  --focus: #f0955a;
+  --focus: #5ec8dc;
 }
-:root[data-org-variant="company-platyna"] {
-  --accent: #c0c8d4;
-  --accent-dim: rgba(192, 200, 212, 0.14);
+:root[data-org-variant="jdg-petrol"] {
+  --accent: #4fc3d8;
+  --accent-dim: rgba(79, 195, 216, 0.14);
   --on-accent: #0a0c10;
-  --focus: #c0c8d4;
+  --focus: #4fc3d8;
 }
-:root[data-org-variant="company-grafit"] {
-  --accent: #6fb6d9;
-  --accent-dim: rgba(111, 182, 217, 0.14);
+:root[data-org-variant="company-ametyst"] {
+  --accent: #d3a6ff;
+  --accent-dim: rgba(211, 166, 255, 0.14);
   --on-accent: #0a0c10;
-  --focus: #6fb6d9;
+  --focus: #d3a6ff;
+}
+:root[data-org-variant="company-ultrafiolet"] {
+  --accent: #b79aff;
+  --accent-dim: rgba(183, 154, 255, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #b79aff;
+}
+:root[data-org-variant="company-sliwka"] {
+  --accent: #e8a0d8;
+  --accent-dim: rgba(232, 160, 216, 0.14);
+  --on-accent: #0a0c10;
+  --focus: #e8a0d8;
 }
 :root[data-org-variant="foundation-lesna"] {
   --accent: #4fd8ae;
@@ -923,11 +939,11 @@ h1, h2, h3, p, li, td, th { overflow-wrap: break-word; }
   --on-accent: #0a0c10;
   --focus: #4fd8ae;
 }
-:root[data-org-variant="foundation-oliwka"] {
-  --accent: #d8d44f;
-  --accent-dim: rgba(216, 212, 79, 0.14);
+:root[data-org-variant="foundation-nefryt"] {
+  --accent: #5ee8c8;
+  --accent-dim: rgba(94, 232, 200, 0.14);
   --on-accent: #0a0c10;
-  --focus: #d8d44f;
+  --focus: #5ee8c8;
 }
 :root[data-org-variant="foundation-mieta"] {
   --accent: #5ee8b5;
@@ -937,58 +953,58 @@ h1, h2, h3, p, li, td, th { overflow-wrap: break-word; }
 }
 @media (prefers-color-scheme: light) {
   :root[data-org-variant="private-morski"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
-    --accent: #065a6e;
-    --accent-dim: rgba(6, 90, 110, 0.1);
+    --accent: #083d7a;
+    --accent-dim: rgba(8, 61, 122, 0.1);
     --on-accent: #ffffff;
-    --focus: #065a6e;
+    --focus: #083d7a;
   }
-  :root[data-org-variant="private-szmaragd"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
-    --accent: #0a5c2e;
-    --accent-dim: rgba(10, 92, 46, 0.1);
-    --on-accent: #ffffff;
-    --focus: #0a5c2e;
-  }
-  :root[data-org-variant="private-petrol"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
-    --accent: #084c61;
-    --accent-dim: rgba(8, 76, 97, 0.1);
-    --on-accent: #ffffff;
-    --focus: #084c61;
-  }
-  :root[data-org-variant="jdg-granat"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+  :root[data-org-variant="private-szafir"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
     --accent: #0a3d91;
     --accent-dim: rgba(10, 61, 145, 0.1);
     --on-accent: #ffffff;
     --focus: #0a3d91;
   }
-  :root[data-org-variant="jdg-stal"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
-    --accent: #33566e;
-    --accent-dim: rgba(51, 86, 110, 0.1);
+  :root[data-org-variant="private-lodowy"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #0e6394;
+    --accent-dim: rgba(14, 99, 148, 0.1);
     --on-accent: #ffffff;
-    --focus: #33566e;
+    --focus: #0e6394;
   }
-  :root[data-org-variant="jdg-indygo"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
-    --accent: #3d348b;
-    --accent-dim: rgba(61, 52, 139, 0.1);
+  :root[data-org-variant="jdg-turkus"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #076e7e;
+    --accent-dim: rgba(7, 110, 126, 0.1);
     --on-accent: #ffffff;
-    --focus: #3d348b;
+    --focus: #076e7e;
   }
-  :root[data-org-variant="company-miedz"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
-    --accent: #8a3c00;
-    --accent-dim: rgba(138, 60, 0, 0.1);
+  :root[data-org-variant="jdg-morski"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #065a6e;
+    --accent-dim: rgba(6, 90, 110, 0.1);
     --on-accent: #ffffff;
-    --focus: #8a3c00;
+    --focus: #065a6e;
   }
-  :root[data-org-variant="company-platyna"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
-    --accent: #4d5665;
-    --accent-dim: rgba(77, 86, 101, 0.1);
+  :root[data-org-variant="jdg-petrol"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #084c61;
+    --accent-dim: rgba(8, 76, 97, 0.1);
     --on-accent: #ffffff;
-    --focus: #4d5665;
+    --focus: #084c61;
   }
-  :root[data-org-variant="company-grafit"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
-    --accent: #1d4e6e;
-    --accent-dim: rgba(29, 78, 110, 0.1);
+  :root[data-org-variant="company-ametyst"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #6d28a8;
+    --accent-dim: rgba(109, 40, 168, 0.1);
     --on-accent: #ffffff;
-    --focus: #1d4e6e;
+    --focus: #6d28a8;
+  }
+  :root[data-org-variant="company-ultrafiolet"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #4a1e8f;
+    --accent-dim: rgba(74, 30, 143, 0.1);
+    --on-accent: #ffffff;
+    --focus: #4a1e8f;
+  }
+  :root[data-org-variant="company-sliwka"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #73266d;
+    --accent-dim: rgba(115, 38, 109, 0.1);
+    --on-accent: #ffffff;
+    --focus: #73266d;
   }
   :root[data-org-variant="foundation-lesna"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
     --accent: #0a4d3a;
@@ -996,72 +1012,72 @@ h1, h2, h3, p, li, td, th { overflow-wrap: break-word; }
     --on-accent: #ffffff;
     --focus: #0a4d3a;
   }
-  :root[data-org-variant="foundation-oliwka"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
-    --accent: #5c5c00;
-    --accent-dim: rgba(92, 92, 0, 0.1);
+  :root[data-org-variant="foundation-nefryt"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --accent: #0b7263;
+    --accent-dim: rgba(11, 114, 99, 0.1);
     --on-accent: #ffffff;
-    --focus: #5c5c00;
+    --focus: #0b7263;
   }
   :root[data-org-variant="foundation-mieta"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
-    --accent: #0a6e4f;
-    --accent-dim: rgba(10, 110, 79, 0.1);
+    --accent: #0d7a5f;
+    --accent-dim: rgba(13, 122, 95, 0.1);
     --on-accent: #ffffff;
-    --focus: #0a6e4f;
+    --focus: #0d7a5f;
   }
 }
 :root[data-theme="light"][data-org-variant="private-morski"] {
-  --accent: #065a6e;
-  --accent-dim: rgba(6, 90, 110, 0.1);
+  --accent: #083d7a;
+  --accent-dim: rgba(8, 61, 122, 0.1);
   --on-accent: #ffffff;
-  --focus: #065a6e;
+  --focus: #083d7a;
 }
-:root[data-theme="light"][data-org-variant="private-szmaragd"] {
-  --accent: #0a5c2e;
-  --accent-dim: rgba(10, 92, 46, 0.1);
-  --on-accent: #ffffff;
-  --focus: #0a5c2e;
-}
-:root[data-theme="light"][data-org-variant="private-petrol"] {
-  --accent: #084c61;
-  --accent-dim: rgba(8, 76, 97, 0.1);
-  --on-accent: #ffffff;
-  --focus: #084c61;
-}
-:root[data-theme="light"][data-org-variant="jdg-granat"] {
+:root[data-theme="light"][data-org-variant="private-szafir"] {
   --accent: #0a3d91;
   --accent-dim: rgba(10, 61, 145, 0.1);
   --on-accent: #ffffff;
   --focus: #0a3d91;
 }
-:root[data-theme="light"][data-org-variant="jdg-stal"] {
-  --accent: #33566e;
-  --accent-dim: rgba(51, 86, 110, 0.1);
+:root[data-theme="light"][data-org-variant="private-lodowy"] {
+  --accent: #0e6394;
+  --accent-dim: rgba(14, 99, 148, 0.1);
   --on-accent: #ffffff;
-  --focus: #33566e;
+  --focus: #0e6394;
 }
-:root[data-theme="light"][data-org-variant="jdg-indygo"] {
-  --accent: #3d348b;
-  --accent-dim: rgba(61, 52, 139, 0.1);
+:root[data-theme="light"][data-org-variant="jdg-turkus"] {
+  --accent: #076e7e;
+  --accent-dim: rgba(7, 110, 126, 0.1);
   --on-accent: #ffffff;
-  --focus: #3d348b;
+  --focus: #076e7e;
 }
-:root[data-theme="light"][data-org-variant="company-miedz"] {
-  --accent: #8a3c00;
-  --accent-dim: rgba(138, 60, 0, 0.1);
+:root[data-theme="light"][data-org-variant="jdg-morski"] {
+  --accent: #065a6e;
+  --accent-dim: rgba(6, 90, 110, 0.1);
   --on-accent: #ffffff;
-  --focus: #8a3c00;
+  --focus: #065a6e;
 }
-:root[data-theme="light"][data-org-variant="company-platyna"] {
-  --accent: #4d5665;
-  --accent-dim: rgba(77, 86, 101, 0.1);
+:root[data-theme="light"][data-org-variant="jdg-petrol"] {
+  --accent: #084c61;
+  --accent-dim: rgba(8, 76, 97, 0.1);
   --on-accent: #ffffff;
-  --focus: #4d5665;
+  --focus: #084c61;
 }
-:root[data-theme="light"][data-org-variant="company-grafit"] {
-  --accent: #1d4e6e;
-  --accent-dim: rgba(29, 78, 110, 0.1);
+:root[data-theme="light"][data-org-variant="company-ametyst"] {
+  --accent: #6d28a8;
+  --accent-dim: rgba(109, 40, 168, 0.1);
   --on-accent: #ffffff;
-  --focus: #1d4e6e;
+  --focus: #6d28a8;
+}
+:root[data-theme="light"][data-org-variant="company-ultrafiolet"] {
+  --accent: #4a1e8f;
+  --accent-dim: rgba(74, 30, 143, 0.1);
+  --on-accent: #ffffff;
+  --focus: #4a1e8f;
+}
+:root[data-theme="light"][data-org-variant="company-sliwka"] {
+  --accent: #73266d;
+  --accent-dim: rgba(115, 38, 109, 0.1);
+  --on-accent: #ffffff;
+  --focus: #73266d;
 }
 :root[data-theme="light"][data-org-variant="foundation-lesna"] {
   --accent: #0a4d3a;
@@ -1069,61 +1085,61 @@ h1, h2, h3, p, li, td, th { overflow-wrap: break-word; }
   --on-accent: #ffffff;
   --focus: #0a4d3a;
 }
-:root[data-theme="light"][data-org-variant="foundation-oliwka"] {
-  --accent: #5c5c00;
-  --accent-dim: rgba(92, 92, 0, 0.1);
+:root[data-theme="light"][data-org-variant="foundation-nefryt"] {
+  --accent: #0b7263;
+  --accent-dim: rgba(11, 114, 99, 0.1);
   --on-accent: #ffffff;
-  --focus: #5c5c00;
+  --focus: #0b7263;
 }
 :root[data-theme="light"][data-org-variant="foundation-mieta"] {
-  --accent: #0a6e4f;
-  --accent-dim: rgba(10, 110, 79, 0.1);
+  --accent: #0d7a5f;
+  --accent-dim: rgba(13, 122, 95, 0.1);
   --on-accent: #ffffff;
-  --focus: #0a6e4f;
+  --focus: #0d7a5f;
 }
 :root[data-theme="contrast"][data-org-variant="private-morski"] {
-  --accent: #5ec8dc;
-  --accent-dim: rgba(94, 200, 220, 0.25);
+  --accent: #7ab8ff;
+  --accent-dim: rgba(122, 184, 255, 0.25);
   --on-accent: #000000;
 }
-:root[data-theme="contrast"][data-org-variant="private-szmaragd"] {
-  --accent: #5ed88a;
-  --accent-dim: rgba(94, 216, 138, 0.25);
-  --on-accent: #000000;
-}
-:root[data-theme="contrast"][data-org-variant="private-petrol"] {
-  --accent: #4fc3d8;
-  --accent-dim: rgba(79, 195, 216, 0.25);
-  --on-accent: #000000;
-}
-:root[data-theme="contrast"][data-org-variant="jdg-granat"] {
+:root[data-theme="contrast"][data-org-variant="private-szafir"] {
   --accent: #8fb0ff;
   --accent-dim: rgba(143, 176, 255, 0.25);
   --on-accent: #000000;
 }
-:root[data-theme="contrast"][data-org-variant="jdg-stal"] {
-  --accent: #9cc4d8;
-  --accent-dim: rgba(156, 196, 216, 0.25);
+:root[data-theme="contrast"][data-org-variant="private-lodowy"] {
+  --accent: #a8dcff;
+  --accent-dim: rgba(168, 220, 255, 0.25);
   --on-accent: #000000;
 }
-:root[data-theme="contrast"][data-org-variant="jdg-indygo"] {
-  --accent: #a5a0ff;
-  --accent-dim: rgba(165, 160, 255, 0.25);
+:root[data-theme="contrast"][data-org-variant="jdg-turkus"] {
+  --accent: #5adce8;
+  --accent-dim: rgba(90, 220, 232, 0.25);
   --on-accent: #000000;
 }
-:root[data-theme="contrast"][data-org-variant="company-miedz"] {
-  --accent: #f0955a;
-  --accent-dim: rgba(240, 149, 90, 0.25);
+:root[data-theme="contrast"][data-org-variant="jdg-morski"] {
+  --accent: #5ec8dc;
+  --accent-dim: rgba(94, 200, 220, 0.25);
   --on-accent: #000000;
 }
-:root[data-theme="contrast"][data-org-variant="company-platyna"] {
-  --accent: #c0c8d4;
-  --accent-dim: rgba(192, 200, 212, 0.25);
+:root[data-theme="contrast"][data-org-variant="jdg-petrol"] {
+  --accent: #4fc3d8;
+  --accent-dim: rgba(79, 195, 216, 0.25);
   --on-accent: #000000;
 }
-:root[data-theme="contrast"][data-org-variant="company-grafit"] {
-  --accent: #6fb6d9;
-  --accent-dim: rgba(111, 182, 217, 0.25);
+:root[data-theme="contrast"][data-org-variant="company-ametyst"] {
+  --accent: #d3a6ff;
+  --accent-dim: rgba(211, 166, 255, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-org-variant="company-ultrafiolet"] {
+  --accent: #b79aff;
+  --accent-dim: rgba(183, 154, 255, 0.25);
+  --on-accent: #000000;
+}
+:root[data-theme="contrast"][data-org-variant="company-sliwka"] {
+  --accent: #e8a0d8;
+  --accent-dim: rgba(232, 160, 216, 0.25);
   --on-accent: #000000;
 }
 :root[data-theme="contrast"][data-org-variant="foundation-lesna"] {
@@ -1131,15 +1147,117 @@ h1, h2, h3, p, li, td, th { overflow-wrap: break-word; }
   --accent-dim: rgba(79, 216, 174, 0.25);
   --on-accent: #000000;
 }
-:root[data-theme="contrast"][data-org-variant="foundation-oliwka"] {
-  --accent: #d8d44f;
-  --accent-dim: rgba(216, 212, 79, 0.25);
+:root[data-theme="contrast"][data-org-variant="foundation-nefryt"] {
+  --accent: #5ee8c8;
+  --accent-dim: rgba(94, 232, 200, 0.25);
   --on-accent: #000000;
 }
 :root[data-theme="contrast"][data-org-variant="foundation-mieta"] {
   --accent: #5ee8b5;
   --accent-dim: rgba(94, 232, 181, 0.25);
   --on-accent: #000000;
+}
+
+/* LUMEN X context transition: when the active entity changes, the
+   identity accents and the ambient tint cross-fade instead of
+   snapping (docs/LUMEN_STYLE.md §6; UI_SYSTEM §11 — a real context
+   switch is a real event, so the transition may fire; reduced motion
+   gets the static end state). @property registration is what makes
+   the custom properties transitionable; without it the change is
+   instant, never broken. */
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #4fd8c8;
+}
+@property --accent-dim {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgba(79, 216, 200, 0.12);
+}
+:root {
+  transition: --accent 450ms ease, --accent-dim 450ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { transition: none; }
+}
+
+/* Identity chip (e.g. the CORE panel): icon + text label in the
+   identity colour of a NON-entity app context. Colours arrive via
+   the --idn / --idn-dark inline variables from the registry, exactly
+   like the autonomy chip; the chip never replaces the entity's
+   profile bar. */
+.identity-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--idn-dark, var(--idn, var(--accent)));
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not([data-theme="contrast"]) .identity-chip {
+    color: var(--idn, var(--accent));
+  }
+}
+:root[data-theme="light"] .identity-chip {
+  color: var(--idn, var(--accent));
+}
+:root[data-theme="contrast"] .identity-chip {
+  color: var(--idn-dark, var(--idn, var(--accent)));
+}
+
+/* Module accent dot (MODULE_ACCENTS in src/domain/identity.ts): a
+   subordinate marker in module navigation. It sits NEXT TO the text
+   label and never colours the label itself — the entity identity
+   (--accent) stays primary. Variables arrive inline per module. */
+.module-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: 1px;
+  background: var(--mod-dark, var(--mod, var(--accent)));
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not([data-theme="contrast"]) .module-dot {
+    background: var(--mod, var(--accent));
+  }
+}
+:root[data-theme="light"] .module-dot { background: var(--mod, var(--accent)); }
+:root[data-theme="contrast"] .module-dot {
+  background: var(--mod-dark, var(--mod, var(--accent)));
+}
+
+/* Context-switch confirmation (ContextNotice.tsx): a short, one-time
+   confirmation shown only after a REAL change of the active entity
+   (UI_SYSTEM §11 — no decorative motion). It names the new context in
+   text; the colour is a redundant cue. */
+.context-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 20px;
+  padding: 8px 14px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-dim);
+  font-size: 14px;
+  animation: context-notice-in 300ms ease-out;
+}
+@keyframes context-notice-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .context-notice { animation: none; }
+}
+@media print {
+  .context-notice { display: none !important; }
 }
 
 /* Organization switcher colour dot (command center): the dot is a

@@ -8677,8 +8677,8 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   // SAMOUK (0061): sekcja ekosystemu na /help i postęp z prawdziwych danych.
   assert.ok(helpHtml.includes("Jesteś w ekosystemie"), "help ecosystem section renders");
   assert.ok(helpHtml.includes("Mamy tu wszystko"), "help ecosystem summary renders");
-  assert.ok(helpHtml.includes("Wersja instrukcji: 1.18"), "help guide version 1.18");
-  ok("SAMOUK: /help pokazuje sekcję ekosystemu CORE i wersję instrukcji 1.18");
+  assert.ok(helpHtml.includes("Wersja instrukcji: 1.19"), "help guide version 1.19");
+  ok("SAMOUK: /help pokazuje sekcję ekosystemu CORE i wersję instrukcji 1.19");
 
   r = await helpClient.request("/api/organizations", {
     method: "POST",
@@ -9512,11 +9512,11 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   expectStatus(r, 400, "variant from another family refused");
   r = await alice.request(`/api/organizations/${secondOrgId}/settings`, {
     method: "PUT",
-    json: { colorVariant: "company-platyna" },
+    json: { colorVariant: "company-ultrafiolet" },
   });
   expectStatus(r, 200, "set organization colour variant");
   r = await alice.request(`/api/organizations/${secondOrgId}/settings`);
-  assert.equal(r.data.settings.colorVariant, "company-platyna");
+  assert.equal(r.data.settings.colorVariant, "company-ultrafiolet");
   assert.ok(r.data.settings.colorVariants.length === 3, "family variants listed");
   ok("KOLORY: kolor organizacji zmienialny w ustawieniach, obca rodzina odrzucona");
 }

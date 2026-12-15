@@ -5,7 +5,8 @@ import HelpLink from "@/app/HelpLink";
 import LumenLine from "@/app/LumenLine";
 import Skeleton from "@/app/Skeleton";
 import { CHAT_QUICK_COMMANDS } from "@/domain/chat";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { moduleAccentForHref } from "@/domain/identity";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
 /**
  * Ekran Spokój + okno rozmowy (PROGRAM PRODUKCYJNY, migracja 0059).
@@ -317,11 +318,28 @@ export default function HomePage() {
             <details>
               <summary>{ph("Więcej — cała aplikacja")}</summary>
               <ul className="list-rows">
-                {moreLinks().map((link) => (
-                  <li key={link.href}>
-                    <a href={link.href}>{link.label}</a>
-                  </li>
-                ))}
+                {moreLinks().map((link) => {
+                  const moduleAccent = moduleAccentForHref(link.href);
+                  return (
+                    <li key={link.href}>
+                      <a href={link.href}>
+                        {moduleAccent ? (
+                          <span
+                            className="module-dot"
+                            aria-hidden="true"
+                            style={
+                              {
+                                "--mod": moduleAccent.accentLight,
+                                "--mod-dark": moduleAccent.accentDark,
+                              } as CSSProperties
+                            }
+                          />
+                        ) : null}
+                        {link.label}
+                      </a>
+                    </li>
+                  );
+                })}
               </ul>
             </details>
           </section>

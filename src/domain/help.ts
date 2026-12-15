@@ -13,7 +13,7 @@
 
 /** Help-centre content version, shown on /help so users and support can
  * refer to the same edition of the instructions. Bump on content edits. */
-export const HELP_GUIDE_VERSION = "1.18";
+export const HELP_GUIDE_VERSION = "1.19";
 export const HELP_GUIDE_UPDATED_AT = "2026-12-15";
 
 export interface HelpTask {
@@ -99,21 +99,25 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         screenPath: "/settings",
         titlePl: "Rozpoznaj organizację po kolorze interfejsu",
         titleEn: "Recognize the organization by the interface colour",
-        summaryPl: "Każdy profil ma własną rodzinę kolorów, a każda organizacja może mieć własny kolor w tej rodzinie — trzy spółki to trzy różne kolory.",
-        summaryEn: "Each profile has its own colour family and each organization can have its own colour inside it — three companies means three different colours.",
+        summaryPl: "LUMEN X: jeden język wyglądu, wiele rozpoznawalnych tożsamości. Każdy profil ma własną rodzinę kolorów, a każda organizacja może mieć własny odcień w tej rodzinie — trzy spółki to trzy różne kolory.",
+        summaryEn: "LUMEN X: one design language, many recognizable identities. Each profile has its own colour family and each organization can have its own shade inside it — three companies means three different colours.",
         stepsPl: [
-          "Spójrz na pasek profilu pod górną krawędź strony: pokazuje ikonę i nazwę profilu, nazwę organizacji oraz nazwę jej koloru.",
-          "Kolory profili: PRIVATE — turkus, JDG — błękit, COMPANY — grafit i złoto, FOUNDATION — zieleń.",
+          "Spójrz na pasek profilu pod górną krawędź strony: pokazuje ikonę i nazwę profilu, nazwę organizacji oraz nazwę jej koloru. Ten pasek to wskaźnik kontekstu — widać go na każdej stronie, także przy fakturach, dokumentach i w panelu Mózgu CORE.",
+          "Kolory profili LUMEN X: PRIVATE — szafir i lód, JDG — elektryczny turkus, COMPANY — głęboki fiolet i ultrafiolet, FOUNDATION — szmaragd i nefryt. Panel Mózgu CORE ma własny kolor: kosmiczne indygo.",
+          "Po przełączeniu organizacji kolory i światło aplikacji przechodzą płynnie do nowej tożsamości, a pod paskiem profilu pojawia się krótkie potwierdzenie aktywnego kontekstu z nazwą organizacji.",
           "Nowe organizacje tego samego typu dostają przy tworzeniu kolejne kolory z rodziny profilu, więc Twoje spółki różnią się od pierwszego logowania.",
           "Kolor własnej organizacji zmienisz w Ustawieniach, w polu „Kolor organizacji (wygląd aplikacji)” — do wyboru są warianty z rodziny Twojego profilu.",
           "W Centrum dowodzenia lista organizacji pokazuje kropkę koloru przy każdej nazwie; kolor nigdy nie jest jedyną informacją — nazwa organizacji jest zawsze widoczna.",
+          "Kolory stanu (zielony sukces, żółte ostrzeżenie, czerwony błąd) znaczą to samo w każdej organizacji i nigdy nie są kolorami organizacji.",
         ],
         stepsEn: [
-          "Look at the profile bar under the top of the page: it shows the profile icon and name, the organization name and its colour name.",
-          "Profile colours: PRIVATE — turquoise, JDG — blue, COMPANY — graphite and gold, FOUNDATION — green.",
+          "Look at the profile bar under the top of the page: it shows the profile icon and name, the organization name and its colour name. That bar is the context indicator — visible on every page, including invoices, documents and the CORE Brain panel.",
+          "LUMEN X profile colours: PRIVATE — sapphire & ice, JDG — electric teal, COMPANY — deep violet & ultraviolet, FOUNDATION — emerald & jade. The CORE Brain panel has its own colour: cosmic indigo.",
+          "After switching organizations, the app's colours and light cross-fade to the new identity, and a short active-context confirmation with the organization name appears under the profile bar.",
           "New organizations of the same type receive the next colours of the profile family on creation, so your companies differ from the first sign-in.",
           "Change your organization's colour in Settings, in the “Organization colour (app appearance)” field — variants come from your profile family.",
           "In the Command Center the organization list shows a colour dot next to each name; colour is never the only signal — the organization name is always visible.",
+          "Status colours (green success, yellow warning, red error) mean the same in every organization and are never organization colours.",
         ],
         screenshot: "/guide/21-kolory-command.png",
         screenshotAltPl: "Centrum dowodzenia: trzy spółki w trzech kolorach i fundacja (dane przykładowe konta szkoleniowego)",

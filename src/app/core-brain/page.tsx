@@ -2,7 +2,10 @@
 
 import { ph } from "@/app/i18n-client";
 import HelpLink from "@/app/HelpLink";
-import { useCallback, useEffect, useState } from "react";
+import { identityTheme } from "@/domain/identity";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
+
+const CORE_IDENTITY = identityTheme("CORE");
 
 interface Organization { id: string; legalName: string; kind: string }
 interface BrainStatus {
@@ -147,6 +150,21 @@ export default function CoreBrainPage() {
   return (
     <main id="main" tabIndex={-1}>
       <h1>{ph("Mózg CORE")}</h1>
+      <p>
+        <span
+          className="identity-chip"
+          data-identity={CORE_IDENTITY.id}
+          style={
+            {
+              "--idn": CORE_IDENTITY.accentLight,
+              "--idn-dark": CORE_IDENTITY.accentDark,
+            } as CSSProperties
+          }
+        >
+          <span aria-hidden="true">{CORE_IDENTITY.icon}</span>{" "}
+          {ph("CORE · mózg ekosystemu")}
+        </span>
+      </p>
       <p>
         {ph(
           "CORE jest mózgiem aplikacji: sprawy SALDO mogą trafić do piramidy agentów CORE, a wynik wraca wyłącznie jako propozycja do Twojej akceptacji. Mózg niczego w SALDO nie wykonuje sam.",

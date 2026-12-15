@@ -3,13 +3,16 @@ import type { ProfileId } from "./pricing.ts";
 
 /**
  * Visual identity of the four SALDO profiles and the six autonomy
- * levels (docs/PROFILE_THEMES.md).
+ * levels (docs/PROFILE_THEMES.md). LUMEN X (2026-12-15): this module
+ * is the profile projection of the central identity registry in
+ * ./identity.ts — values must match the registry exactly (enforced
+ * by tests/identity.test.ts).
  *
  * Premium palette, one hue family per profile:
- *  - PRIVATE    — turquoise
- *  - JDG        — blue
- *  - COMPANY    — graphite-gold
- *  - FOUNDATION — green
+ *  - PRIVATE    — sapphire / ice blue
+ *  - JDG        — electric teal / turquoise
+ *  - COMPANY    — deep violet / ultraviolet
+ *  - FOUNDATION — emerald / jade
  *
  * WCAG 2.2 AA contract: every accent below is used as text on the
  * app backgrounds, so each light accent reaches ≥ 4.5:1 on the light
@@ -50,12 +53,12 @@ export const PROFILE_THEMES: Readonly<Record<ProfileId, ProfileTheme>> = {
     labelEn: "Private individual",
     shortPl: "Prywatny",
     icon: "●",
-    accentLight: "#0a6e61",
-    accentDark: "#4fd8c8",
-    accentOnLight: "#0a6e61",
-    accentOnDark: "#4fd8c8",
-    softLight: "rgba(10, 110, 97, 0.1)",
-    softDark: "rgba(79, 216, 200, 0.12)",
+    accentLight: "#0b4fa8",
+    accentDark: "#93d4ff",
+    accentOnLight: "#0b4fa8",
+    accentOnDark: "#93d4ff",
+    softLight: "rgba(11, 79, 168, 0.1)",
+    softDark: "rgba(147, 212, 255, 0.14)",
   },
   JDG: {
     profile: "JDG",
@@ -64,12 +67,12 @@ export const PROFILE_THEMES: Readonly<Record<ProfileId, ProfileTheme>> = {
     labelEn: "Sole proprietorship",
     shortPl: "JDG",
     icon: "▲",
-    accentLight: "#0a5cb0",
-    accentDark: "#79b8ff",
-    accentOnLight: "#0a5cb0",
-    accentOnDark: "#79b8ff",
-    softLight: "rgba(10, 92, 176, 0.1)",
-    softDark: "rgba(121, 184, 255, 0.14)",
+    accentLight: "#0a6e61",
+    accentDark: "#4fd8c8",
+    accentOnLight: "#0a6e61",
+    accentOnDark: "#4fd8c8",
+    softLight: "rgba(10, 110, 97, 0.1)",
+    softDark: "rgba(79, 216, 200, 0.12)",
   },
   COMPANY: {
     profile: "COMPANY",
@@ -78,12 +81,12 @@ export const PROFILE_THEMES: Readonly<Record<ProfileId, ProfileTheme>> = {
     labelEn: "Company",
     shortPl: "Spółka",
     icon: "■",
-    accentLight: "#7a5c00",
-    accentDark: "#e3b341",
-    accentOnLight: "#7a5c00",
-    accentOnDark: "#e3b341",
-    softLight: "rgba(122, 92, 0, 0.1)",
-    softDark: "rgba(227, 179, 65, 0.14)",
+    accentLight: "#5e2b97",
+    accentDark: "#c9a7ff",
+    accentOnLight: "#5e2b97",
+    accentOnDark: "#c9a7ff",
+    softLight: "rgba(94, 43, 151, 0.1)",
+    softDark: "rgba(201, 167, 255, 0.14)",
   },
   FOUNDATION: {
     profile: "FOUNDATION",
@@ -92,12 +95,12 @@ export const PROFILE_THEMES: Readonly<Record<ProfileId, ProfileTheme>> = {
     labelEn: "Foundation",
     shortPl: "Fundacja",
     icon: "◆",
-    accentLight: "#136f2f",
-    accentDark: "#6fdc8c",
-    accentOnLight: "#136f2f",
-    accentOnDark: "#6fdc8c",
-    softLight: "rgba(19, 111, 47, 0.1)",
-    softDark: "rgba(111, 220, 140, 0.12)",
+    accentLight: "#0a6e4f",
+    accentDark: "#3fe0a8",
+    accentOnLight: "#0a6e4f",
+    accentOnDark: "#3fe0a8",
+    softLight: "rgba(10, 110, 79, 0.1)",
+    softDark: "rgba(63, 224, 168, 0.12)",
   },
 };
 
@@ -130,7 +133,9 @@ export function themeForKind(kind: OrganizationKind): ProfileTheme {
  * family (docs/PROFILE_THEMES.md): three companies of one owner are
  * three different colours, likewise foundations. The variant id is
  * stored on organizations.color_variant; null means the profile
- * default (the base PROFILE_THEMES accent). Every variant accent
+ * default (the base PROFILE_THEMES accent). LUMEN X renamed the ids
+ * whose hue left the re-hued families — stored values are remapped
+ * by migration 0062 (ORG_VARIANT_REMAP in ./identity.ts). Every variant accent
  * passes the same WCAG 2.2 AA contract as the profile accents
  * (≥ 4.5:1 as text on the light and dark backgrounds), verified by
  * tests/profile-themes.test.ts. Colour is never the only signal: the
@@ -146,22 +151,22 @@ export interface OrgColorVariant {
 }
 
 export const ORG_COLOR_VARIANTS: readonly OrgColorVariant[] = [
-  // PRIVATE — turquoise family
-  { id: "private-morski", profile: "PRIVATE", namePl: "Morski", nameEn: "Marine", accentLight: "#065a6e", accentDark: "#5ec8dc" },
-  { id: "private-szmaragd", profile: "PRIVATE", namePl: "Szmaragd", nameEn: "Emerald", accentLight: "#0a5c2e", accentDark: "#5ed88a" },
-  { id: "private-petrol", profile: "PRIVATE", namePl: "Petrol", nameEn: "Petrol", accentLight: "#084c61", accentDark: "#4fc3d8" },
-  // JDG — blue family
-  { id: "jdg-granat", profile: "JDG", namePl: "Granat", nameEn: "Navy", accentLight: "#0a3d91", accentDark: "#8fb0ff" },
-  { id: "jdg-stal", profile: "JDG", namePl: "Stalowy", nameEn: "Steel", accentLight: "#33566e", accentDark: "#9cc4d8" },
-  { id: "jdg-indygo", profile: "JDG", namePl: "Indygo", nameEn: "Indigo", accentLight: "#3d348b", accentDark: "#a5a0ff" },
-  // COMPANY — graphite-gold family
-  { id: "company-miedz", profile: "COMPANY", namePl: "Miedź", nameEn: "Copper", accentLight: "#8a3c00", accentDark: "#f0955a" },
-  { id: "company-platyna", profile: "COMPANY", namePl: "Platyna", nameEn: "Platinum", accentLight: "#4d5665", accentDark: "#c0c8d4" },
-  { id: "company-grafit", profile: "COMPANY", namePl: "Grafit-błękit", nameEn: "Graphite blue", accentLight: "#1d4e6e", accentDark: "#6fb6d9" },
-  // FOUNDATION — green family
+  // PRIVATE — sapphire / ice blue family (LUMEN X)
+  { id: "private-morski", profile: "PRIVATE", namePl: "Morski", nameEn: "Marine", accentLight: "#083d7a", accentDark: "#7ab8ff" },
+  { id: "private-szafir", profile: "PRIVATE", namePl: "Szafir", nameEn: "Sapphire", accentLight: "#0a3d91", accentDark: "#8fb0ff" },
+  { id: "private-lodowy", profile: "PRIVATE", namePl: "Lodowy", nameEn: "Ice", accentLight: "#0e6394", accentDark: "#a8dcff" },
+  // JDG — electric teal / turquoise family (LUMEN X)
+  { id: "jdg-turkus", profile: "JDG", namePl: "Turkus", nameEn: "Turquoise", accentLight: "#076e7e", accentDark: "#5adce8" },
+  { id: "jdg-morski", profile: "JDG", namePl: "Morski", nameEn: "Marine", accentLight: "#065a6e", accentDark: "#5ec8dc" },
+  { id: "jdg-petrol", profile: "JDG", namePl: "Petrol", nameEn: "Petrol", accentLight: "#084c61", accentDark: "#4fc3d8" },
+  // COMPANY — deep violet / ultraviolet family (LUMEN X)
+  { id: "company-ametyst", profile: "COMPANY", namePl: "Ametyst", nameEn: "Amethyst", accentLight: "#6d28a8", accentDark: "#d3a6ff" },
+  { id: "company-ultrafiolet", profile: "COMPANY", namePl: "Ultrafiolet", nameEn: "Ultraviolet", accentLight: "#4a1e8f", accentDark: "#b79aff" },
+  { id: "company-sliwka", profile: "COMPANY", namePl: "Śliwka", nameEn: "Plum", accentLight: "#73266d", accentDark: "#e8a0d8" },
+  // FOUNDATION — emerald / jade family (LUMEN X)
   { id: "foundation-lesna", profile: "FOUNDATION", namePl: "Leśna", nameEn: "Forest", accentLight: "#0a4d3a", accentDark: "#4fd8ae" },
-  { id: "foundation-oliwka", profile: "FOUNDATION", namePl: "Oliwka", nameEn: "Olive", accentLight: "#5c5c00", accentDark: "#d8d44f" },
-  { id: "foundation-mieta", profile: "FOUNDATION", namePl: "Mięta", nameEn: "Mint", accentLight: "#0a6e4f", accentDark: "#5ee8b5" },
+  { id: "foundation-nefryt", profile: "FOUNDATION", namePl: "Nefryt", nameEn: "Jade", accentLight: "#0b7263", accentDark: "#5ee8c8" },
+  { id: "foundation-mieta", profile: "FOUNDATION", namePl: "Mięta", nameEn: "Mint", accentLight: "#0d7a5f", accentDark: "#5ee8b5" },
 ];
 
 export function orgColorVariant(id: string | null | undefined): OrgColorVariant | null {

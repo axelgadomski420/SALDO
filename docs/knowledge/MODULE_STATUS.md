@@ -359,6 +359,22 @@ standard Ultimate. Wysoki kontrast usuwa szkło i poświatę,
 reduced-motion zatrzymuje wejścia, puls i timer przepływu.
 Docs: docs/LUMEN_STYLE.md. Instrukcja 1.13.
 
+LUMEN X — Adaptive Context Color Identity (migracja 0062,
+2026-12-15): centralny rejestr tożsamości src/domain/identity.ts
+(7 tożsamości: 4 profile SALDO w nowych paletach — PRIVATE szafir/
+lód, JDG elektryczny turkus, COMPANY fiolet/ultrafiolet, FOUNDATION
+szmaragd/nefryt — kontekst CORE w indygo oraz rezerwowe RADAR
+i MUSE), profileThemes i bloki CSS jako projekcje rejestru
+(test zgodności trzech warstw), kolory semantyczne stałe
+i zarezerwowane (dodane tokeny --info/--pending), akcenty modułów
+jako podrzędne kropki w nawigacji /home, pasek profilu jako
+wskaźnik kontekstu z data-identity + jednorazowe potwierdzenie
+przełączenia kontekstu (ContextNotice), chip tożsamości CORE
+w /core-brain, płynne przejście akcentów (@property, 450 ms,
+reduced-motion = statyka), remap identyfikatorów wariantów
+organizacji (PG 0062 + D1 0002). Docs: docs/LUMEN_STYLE.md,
+docs/PROFILE_THEMES.md. Instrukcja 1.19.
+
 PROGRAM PRODUKCYJNY (migracja 0059, 2026-12-15): etap kodowy
 zamknięcia braków z audytu 30x + minimalistyczne sterowanie przez
 czat/CORE. Landing publiczny `/` (LUMEN, ceny z PLANS, zero fikcji

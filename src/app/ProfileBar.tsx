@@ -1,7 +1,9 @@
 import { cache, type CSSProperties } from "react";
+import { identityForProfile } from "@/domain/identity";
 import { languageOf } from "@/domain/i18n";
 import { translatePhrase } from "@/domain/phrase";
 import type { ProfileId } from "@/domain/pricing";
+import ContextNotice from "./ContextNotice";
 import {
   autonomyLevelTheme,
   orgColorVariant,
@@ -62,6 +64,11 @@ export const activeProfileContext = cache(
  * icon + text label (never colour alone), the organization name and,
  * when autonomy_settings exist, the autonomy level chip. Links to the
  * Command Center, where the profile switcher lives.
+ *
+ * LUMEN X: this bar is the always-visible entity context indicator
+ * (docs/LUMEN_STYLE.md). It carries data-identity from the central
+ * registry (src/domain/identity.ts) and is followed by a one-time
+ * ContextNotice after a real context switch.
  */
 export default async function ProfileBar() {
   const active = await activeProfileContext();
@@ -78,8 +85,15 @@ export default async function ProfileBar() {
     active.autonomyLevel !== null
       ? autonomyLevelTheme(active.autonomyLevel)
       : null;
+  const identity = identityForProfile(active.profile);
+  const typeLabel = language === "en" ? theme.labelEn : theme.labelPl;
   return (
-    <div className="profile-bar" data-profile={active.profile}>
+    <>
+    <div
+      className="profile-bar"
+      data-profile={active.profile}
+      data-identity={identity.id}
+    >
       <span className="profile-chip">
         <span aria-hidden="true">{theme.icon}</span>{" "}
         {active.profile} · {language === "en" ? theme.labelEn : theme.labelPl}
@@ -109,5 +123,10 @@ export default async function ProfileBar() {
         {translatePhrase(language, "Zmień profil")}
       </a>
     </div>
+    <ContextNotice
+      contextKey={`${active.profile}:${active.organizationName}`}
+      message={`${theme.icon} ${translatePhrase(language, "Aktywny kontekst")}: ${active.organizationName} · ${typeLabel}`}
+    />
+    </>
   );
 }

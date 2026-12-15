@@ -1,4 +1,68 @@
-# LUMEN ULTIMATE PRO — autorski styl wizualny SALDO (2026-12-15)
+# LUMEN X — autorski styl wizualny SALDO (2026-12-15)
+
+## LUMEN X — Adaptive Context Color Identity
+
+Dyrektywa właściciela (2026-12-15 12:35): **ONE DESIGN LANGUAGE.
+MULTIPLE RECOGNIZABLE IDENTITIES.** Jeden język wizualny (typografia,
+układ, geometria, szkło, światło, ikonografia, język animacji,
+interakcje) w całym ekosystemie, a na nim adaptacyjny system
+tożsamości kolorystycznej: użytkownik natychmiast rozpoznaje
+(1) aplikację, (2) podmiot, (3) moduł.
+
+- **Rejestr centralny:** `src/domain/identity.ts`
+  (`IDENTITY_REGISTRY`) — jedyne źródło prawdy o tożsamościach.
+  `src/domain/profileThemes.ts` jest projekcją rejestru na profile,
+  a bloki `data-profile`/`data-org-variant` w `globals.css` są
+  projekcją do CSS; `tests/identity.test.ts` porównuje wszystkie
+  trzy warstwy i wykrywa dryf. Komponenty nie hardkodują kolorów
+  tożsamości — biorą je z aktywnego kontekstu (`--accent`).
+- **Tożsamości:** PRIVATE — szafir i lód `#0b4fa8`/`#93d4ff`;
+  JDG — elektryczny turkus `#0a6e61`/`#4fd8c8`; COMPANY — głęboki
+  fiolet i ultrafiolet `#5e2b97`/`#c9a7ff`; FOUNDATION — szmaragd
+  i nefryt `#0a6e4f`/`#3fe0a8`; kontekst CORE — kosmiczne indygo
+  `#3d348b`/`#a5a0ff`. RADAR (bursztyn/pomarańcz sygnałowa) i MUSE
+  (magenta) są wpisane do rejestru jako tożsamości **rezerwowe** —
+  bez produktów, żeby przyszła aplikacja nie wymyślała koloru.
+  Każdy akcent ma kontrast ≥ 4,5:1 (WCAG 2.2 AA) w trybie jasnym,
+  ciemnym i wysokiego kontrastu; kolor nigdy nie jest jedynym
+  nośnikiem (ikona + etykieta tekstowa + nazwa podmiotu).
+- **Warianty organizacji (0051)** żyją jako dane rejestru: organizacja
+  może wybrać odcień wyłącznie w rodzinie swojego typu podmiotu
+  (kontrola odcienia testem odcienia HSL). Migracja 0062 (PG) / 0002
+  (D1) przemapowała identyfikatory wariantów, których odcień opuścił
+  rodzinę po zmianie palet (`ORG_VARIANT_REMAP` w rejestrze).
+- **Hierarchia (nigdy odwracana):** tożsamość główna (podmiot)
+  > akcent modułu (`MODULE_ACCENTS` — podrzędny znacznik: kropka
+  `.module-dot` przy nazwie modułu w nawigacji ekranu Spokój, kolor
+  podawany zmiennymi `--mod`/`--mod-dark` z rejestru; moduł CORE
+  świadomie pożycza tożsamość CORE) > kolory semantyczne
+  (`SEMANTIC_COLORS`: sukces/ostrzeżenie/błąd/info/oczekujące) —
+  stałe, odzwierciedlone w tokenach `--success`/`--warning`/
+  `--danger`/`--info`/`--pending` i **nigdy** niereużywane jako
+  kolory tożsamości ani modułów (test pilnuje odrębności heksów
+  i minimalnej odległości RGB od rodzin szmaragdowej i bursztynowej).
+- **Wskaźnik kontekstu:** pasek profilu (`ProfileBar.tsx`) jest
+  widoczny zawsze i niesie nazwę podmiotu, typ prawny, ikonę oraz
+  `data-identity` z rejestru. Kontekst jest tym samym oznaczony na
+  operacjach finansowych, dokumentach i w panelu CORE (chip
+  tożsamości CORE w `/core-brain`); niebezpieczne operacje na innym
+  podmiocie przechodzą istniejącą bramkę akceptacji PCAFE — LUMEN X
+  jej nie dubluje, tylko oznacza kontekst.
+- **Przejście kontekstu:** zmiana podmiotu to prawdziwe zdarzenie
+  (katalog ruchu UI_SYSTEM §11): akcenty i ambient przechodzą
+  płynnie (rejestracja `@property --accent` + transition 450 ms;
+  bez wsparcia przeglądarki zmiana jest natychmiastowa, nigdy
+  błędna), a `ContextNotice` pokazuje jednorazowe, krótkie
+  potwierdzenie „Aktywny kontekst: <nazwa> · <typ>” — wyłącznie po
+  faktycznej zmianie (klucz kontekstu w sessionStorage), nigdy przy
+  pierwszym wejściu ani zwykłej nawigacji. `prefers-reduced-motion`
+  = wersja statyczna bez animacji.
+- **Bez kontekstu:** neutralna marka SALDO (turkus ikony PWA
+  i powłoki offline) zostaje bez zmian — tożsamości LUMEN X dotyczą
+  aktywnego kontekstu podmiotu/aplikacji.
+
+Poniżej: wcześniejszy standard LUMEN ULTIMATE PRO (linia, światło,
+pieczęć), który LUMEN X przejmuje w całości jako język formy.
 
 Dyrektywa właściciela (2026-12-15): SALDO ma własny, rozpoznawalny
 styl zamiast języka wizualnego zapożyczonego od Apple. Nazwa i koncept:
