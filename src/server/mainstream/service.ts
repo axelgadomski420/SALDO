@@ -27,6 +27,10 @@ import {
   type TakeoverProposed,
   type TakeoverSourceResult,
 } from "@/domain/mainstream";
+import {
+  BUILTIN_CHASE_TEMPLATES,
+  renderChaseTemplate,
+} from "@/domain/lumenPlus";
 import { parsePit11Text } from "@/domain/personal-tax";
 import {
   allowedTaxRegimes,
@@ -1722,16 +1726,183 @@ async function sendReminderEmail(input: {
   }
 }
 
+/* --------------------- chase reply templates ----------------------- */
+
+export interface ChaseTemplateView {
+  readonly id: string;
+  readonly name: string;
+  readonly language: string;
+  readonly subject: string;
+  readonly body: string;
+  readonly builtin: boolean;
+  readonly createdAt: string | null;
+}
+
+/**
+ * Quick-reply templates for document chasing (LUMEN+): built-in
+ * PL/EN templates plus the office user's own library. Templates are
+ * the office's text — SALDO only substitutes the case fields
+ * ({klient}, {okres}, {pozycja}, {biuro}) at send time.
+ */
+export async function listChaseTemplates(
+  pool: Pool,
+  userId: string,
+): Promise<ChaseTemplateView[]> {
+  const { rows } = await pool.query(
+    `select * from chase_reply_templates
+      where user_id = $1 order by created_at desc`,
+    [userId],
+  );
+  const own = (rows as Record<string, unknown>[]).map((row) => ({
+    id: row.id as string,
+    name: row.name as string,
+    language: row.language as string,
+    subject: row.subject as string,
+    body: row.body as string,
+    builtin: false,
+    createdAt: new Date(row.created_at as string | Date).toISOString(),
+  }));
+  const builtins = BUILTIN_CHASE_TEMPLATES.map((template) => ({
+    id: template.id,
+    name: template.name,
+    language: template.language,
+    subject: template.subject,
+    body: template.body,
+    builtin: true,
+    createdAt: null,
+  }));
+  return [...own, ...builtins];
+}
+
+export async function createChaseTemplate(
+  pool: Pool,
+  userId: string,
+  input: Record<string, unknown>,
+): Promise<ChaseTemplateView> {
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  const body = typeof input.body === "string" ? input.body.trim() : "";
+  const subject = typeof input.subject === "string" ? input.subject.trim() : "";
+  const language = input.language === "en" ? "en" : "pl";
+  if (!name || !body) {
+    throw new AutomationError(400, "Szablon wymaga nazwy i treści.");
+  }
+  if (name.length > 120 || body.length > 4000 || subject.length > 200) {
+    throw new AutomationError(400, "Szablon jest za długi (nazwa 120, temat 200, treść 4000 znaków).");
+  }
+  const { rows } = await pool.query(
+    `insert into chase_reply_templates (user_id, name, language, subject, body)
+     values ($1,$2,$3,$4,$5) returning *`,
+    [userId, name, language, subject, body],
+  );
+  const row = rows[0] as Record<string, unknown>;
+  return {
+    id: row.id as string,
+    name: row.name as string,
+    language: row.language as string,
+    subject: row.subject as string,
+    body: row.body as string,
+    builtin: false,
+    createdAt: new Date(row.created_at as string | Date).toISOString(),
+  };
+}
+
+export async function updateChaseTemplate(
+  pool: Pool,
+  userId: string,
+  templateId: string,
+  input: Record<string, unknown>,
+): Promise<ChaseTemplateView> {
+  const current = (await listChaseTemplates(pool, userId)).find(
+    (template) => template.id === templateId && !template.builtin,
+  );
+  if (!current) throw new AutomationError(404, "Szablon nie istnieje.");
+  const name =
+    typeof input.name === "string" && input.name.trim()
+      ? input.name.trim()
+      : current.name;
+  const body =
+    typeof input.body === "string" && input.body.trim()
+      ? input.body.trim()
+      : current.body;
+  const subject =
+    typeof input.subject === "string" ? input.subject.trim() : current.subject;
+  const language =
+    input.language === "en" || input.language === "pl"
+      ? input.language
+      : current.language;
+  const { rows } = await pool.query(
+    `update chase_reply_templates
+        set name = $3, language = $4, subject = $5, body = $6, updated_at = now()
+      where id = $1 and user_id = $2 returning *`,
+    [templateId, userId, name, language, subject, body],
+  );
+  const row = rows[0] as Record<string, unknown>;
+  return {
+    id: row.id as string,
+    name: row.name as string,
+    language: row.language as string,
+    subject: row.subject as string,
+    body: row.body as string,
+    builtin: false,
+    createdAt: new Date(row.created_at as string | Date).toISOString(),
+  };
+}
+
+export async function deleteChaseTemplate(
+  pool: Pool,
+  userId: string,
+  templateId: string,
+): Promise<void> {
+  // Builtin ids ("builtin:…") and any non-UUID id are not deletable —
+  // answer a clean 404 instead of leaking a database type error.
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      templateId,
+    )
+  ) {
+    throw new AutomationError(404, "Szablon nie istnieje.");
+  }
+  const { rowCount } = await pool.query(
+    `delete from chase_reply_templates where id = $1 and user_id = $2`,
+    [templateId, userId],
+  );
+  if (!rowCount) throw new AutomationError(404, "Szablon nie istnieje.");
+}
+
+async function resolveChaseTemplate(
+  pool: Pool,
+  userId: string,
+  templateId: string,
+): Promise<{ subject: string; body: string } | null> {
+  const builtin = BUILTIN_CHASE_TEMPLATES.find((t) => t.id === templateId);
+  if (builtin) return { subject: builtin.subject, body: builtin.body };
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(templateId)) {
+    return null;
+  }
+  const { rows } = await pool.query(
+    `select subject, body from chase_reply_templates
+      where id = $1 and user_id = $2`,
+    [templateId, userId],
+  );
+  const row = rows[0] as Record<string, unknown> | undefined;
+  return row
+    ? { subject: row.subject as string, body: row.body as string }
+    : null;
+}
+
 /**
  * Send (or draft) a reminder for one missing item. Without a
  * configured channel the reminder is stored as a DRAFT with its text —
- * reported honestly as not sent.
+ * reported honestly as not sent. With a templateId the text comes
+ * from the office's quick-reply library (fields substituted from the
+ * case); without one the built-in reminder text is used, as before.
  */
 export async function sendOfficeReminder(
   pool: Pool,
   userId: string,
   requestId: string,
   channel: "email" | "manual",
+  templateId?: string,
 ): Promise<OfficeRequestView> {
   const { rows } = await pool.query(
     `select r.*, o.legal_name as client_name,
@@ -1760,12 +1931,33 @@ export async function sendOfficeReminder(
     : null;
   const nextCount = view.reminderCount + 1;
   const escalation = escalationFor(nextCount, daysSinceFirst);
-  const text = reminderDraftText({
+  let text = reminderDraftText({
     clientName: row.client_name as string,
     period: view.period,
     items: [view.label],
     escalationLevel: escalation,
   });
+  let subject = `Braki w dokumentach za ${view.period}: ${view.label}`;
+  if (templateId) {
+    const template = await resolveChaseTemplate(pool, userId, templateId);
+    if (!template) {
+      throw new AutomationError(404, "Szablon szybkiej odpowiedzi nie istnieje.");
+    }
+    const { rows: senderRows } = await pool.query(
+      `select display_name from users where id = $1`,
+      [userId],
+    );
+    const fields = {
+      clientName: row.client_name as string,
+      period: view.period,
+      itemLabel: view.label,
+      officeName: (senderRows[0]?.display_name as string | undefined) ?? "",
+    };
+    text = renderChaseTemplate(template.body, fields);
+    subject = template.subject
+      ? renderChaseTemplate(template.subject, fields)
+      : subject;
+  }
 
   let status: "sent" | "draft" | "failed" = "draft";
   let note = "Kanał ręczny: szkic zapisany do wysyłki poza SALDO.";
@@ -1777,7 +1969,7 @@ export async function sendOfficeReminder(
     } else {
       const sent = await sendReminderEmail({
         to: ownerEmail,
-        subject: `Braki w dokumentach za ${view.period}: ${view.label}`,
+        subject,
         text,
       });
       status = sent.status;

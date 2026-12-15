@@ -226,7 +226,8 @@ async function loadRecipients(
   const { rows } = await pool.query(
     `select m.user_id,
             p.in_app, p.email, p.push, p.sms, p.quiet_from_hour,
-            p.quiet_to_hour, p.cooldown_minutes, p.min_priority
+            p.quiet_to_hour, p.cooldown_minutes, p.min_priority,
+            p.digest_enabled, p.digest_hour, p.break_quiet_categories
        from memberships m
        left join notification_preferences p
          on p.organization_id = m.organization_id and p.user_id = m.user_id
@@ -248,6 +249,10 @@ async function loadRecipients(
             quietToHour: Number(row.quiet_to_hour),
             cooldownMinutes: Number(row.cooldown_minutes),
             minPriority: row.min_priority as NotificationPreferences["minPriority"],
+            digestEnabled: (row.digest_enabled as boolean | null) ?? false,
+            digestHour: Number(row.digest_hour ?? 8),
+            breakQuietCategories: (row.break_quiet_categories as string[] | null) ??
+              [...DEFAULT_NOTIFICATION_PREFERENCES.breakQuietCategories],
           },
   }));
 }

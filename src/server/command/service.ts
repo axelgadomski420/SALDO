@@ -16,6 +16,12 @@ import {
   type NotificationPriority,
 } from "../../domain/command.ts";
 import { buildDayBrief } from "../../domain/dayBrief.ts";
+import {
+  categoryBreaksQuiet,
+  categoryForDeadlineKind,
+  focusQueueOrder,
+  type NotificationCategory,
+} from "../../domain/lumenPlus.ts";
 import type { OrganizationKind } from "../../domain/organizations.ts";
 import { appendAudit } from "../audit.ts";
 import {
@@ -449,7 +455,13 @@ export async function getCommandCenter(
       counts,
     },
     autonomy,
-    approvals: { items: approvals, summary: summarizeApprovals(approvals) },
+    approvals: {
+      items: approvals,
+      // Focus mode (LUMEN+): the same items, decision-first order —
+      // reordered, never filtered (pinned by tests).
+      focusItems: focusQueueOrder(approvals),
+      summary: summarizeApprovals(approvals),
+    },
     operations,
     operationStates: OPERATION_STATE_LABELS_PL,
     cases: cases.map((r: Record<string, unknown>) => ({
@@ -873,6 +885,10 @@ export async function getNotificationPreferences(
     quietToHour: Number(row.quiet_to_hour),
     cooldownMinutes: Number(row.cooldown_minutes),
     minPriority: row.min_priority as NotificationPriority,
+    digestEnabled: (row.digest_enabled as boolean | null) ?? false,
+    digestHour: Number(row.digest_hour ?? 8),
+    breakQuietCategories: (row.break_quiet_categories as string[] | null) ??
+      [...DEFAULT_NOTIFICATION_PREFERENCES.breakQuietCategories],
     smsStatus,
   };
 }
@@ -891,6 +907,14 @@ export async function setNotificationPreferences(
     return Number.isInteger(value) && value >= 0 && value <= 23 ? value : fallback;
   };
   const cooldown = Number(input.cooldownMinutes);
+  const digestHour = Number(input.digestHour);
+  const breakCats = Array.isArray(input.breakQuietCategories)
+    ? (input.breakQuietCategories as unknown[]).filter(
+        (value): value is string =>
+          typeof value === "string" &&
+          ["statutory_deadline", "approval", "security", "finding", "digest", "general"].includes(value),
+      )
+    : current.breakQuietCategories;
   const prefs: NotificationPreferences = {
     inApp: bool("inApp", current.inApp),
     email: bool("email", current.email),
@@ -905,22 +929,34 @@ export async function setNotificationPreferences(
     minPriority: ["low", "normal", "high", "critical"].includes(input.minPriority as string)
       ? (input.minPriority as NotificationPriority)
       : current.minPriority,
+    digestEnabled: bool("digestEnabled", current.digestEnabled),
+    digestHour:
+      Number.isInteger(digestHour) && digestHour >= 0 && digestHour <= 23
+        ? digestHour
+        : current.digestHour,
+    breakQuietCategories: breakCats,
   };
   await pool.query(
     `insert into notification_preferences
        (organization_id, user_id, in_app, email, push, sms, quiet_from_hour,
-        quiet_to_hour, cooldown_minutes, min_priority)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        quiet_to_hour, cooldown_minutes, min_priority, digest_enabled,
+        digest_hour, break_quiet_categories)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
      on conflict (organization_id, user_id) do update set
        in_app=excluded.in_app, email=excluded.email, push=excluded.push,
        sms=excluded.sms, quiet_from_hour=excluded.quiet_from_hour,
        quiet_to_hour=excluded.quiet_to_hour,
        cooldown_minutes=excluded.cooldown_minutes,
-       min_priority=excluded.min_priority, updated_at=now()`,
+       min_priority=excluded.min_priority,
+       digest_enabled=excluded.digest_enabled,
+       digest_hour=excluded.digest_hour,
+       break_quiet_categories=excluded.break_quiet_categories,
+       updated_at=now()`,
     [
       organizationId, userId, prefs.inApp, prefs.email, prefs.push, prefs.sms,
       prefs.quietFromHour, prefs.quietToHour, prefs.cooldownMinutes,
-      prefs.minPriority,
+      prefs.minPriority, prefs.digestEnabled, prefs.digestHour,
+      prefs.breakQuietCategories,
     ],
   );
   return getNotificationPreferences(pool, organizationId, userId);
@@ -932,7 +968,7 @@ export async function listNotifications(
   userId: string,
 ) {
   const { rows } = await pool.query(
-    `select id, dedupe_key, priority, title, body, href, status,
+    `select id, dedupe_key, priority, category, title, body, href, status,
             suppressed_reason, channels, created_at, read_at
        from notifications
       where organization_id = $1 and user_id = $2
@@ -940,7 +976,8 @@ export async function listNotifications(
     [organizationId, userId],
   );
   return rows.map((r: Record<string, unknown>) => ({
-    id: r.id, dedupeKey: r.dedupe_key, priority: r.priority, title: r.title,
+    id: r.id, dedupeKey: r.dedupe_key, priority: r.priority,
+    category: r.category, title: r.title,
     body: r.body, href: r.href, status: r.status,
     suppressedReason: r.suppressed_reason, channels: r.channels,
     createdAt: iso(r.created_at), readAt: r.read_at ? iso(r.read_at) : null,
@@ -971,6 +1008,7 @@ export async function refreshNotifications(
   const signals: {
     dedupeKey: string;
     priority: NotificationPriority;
+    category: NotificationCategory;
     title: string;
     body: string;
     href: string;
@@ -988,6 +1026,7 @@ export async function refreshNotifications(
     signals.push({
       dedupeKey: `deadline:${row.id}:${row.due_date}`,
       priority: overdue ? "critical" : "high",
+      category: categoryForDeadlineKind(row.kind as string),
       title: overdue ? "Termin minął" : "Zbliża się termin",
       body: `${row.number}: ${row.title} — ${row.due_date} (${row.kind})`,
       href: "/cases",
@@ -1003,6 +1042,7 @@ export async function refreshNotifications(
     signals.push({
       dedupeKey: `finding:${row.id}`,
       priority: "critical",
+      category: "finding",
       title: "Krytyczne ustalenie agenta",
       body: row.title as string,
       href: "/agents",
@@ -1013,6 +1053,7 @@ export async function refreshNotifications(
     signals.push({
       dedupeKey: `approvals:${approvals.length}:${approvals[0].id}`,
       priority: "normal",
+      category: "approval",
       title: "Oczekujące zatwierdzenia",
       body: `W kolejce: ${approvals.length} pozycji wymaga decyzji.`,
       href: "/command",
@@ -1039,6 +1080,10 @@ export async function refreshNotifications(
     );
     const minutesAgo =
       last[0]?.minutes == null ? null : Number(last[0].minutes);
+    const breaksQuiet = categoryBreaksQuiet(
+      signal.category,
+      prefs.breakQuietCategories,
+    );
     const decision = notificationDecision({
       priority: signal.priority,
       prefs,
@@ -1047,10 +1092,27 @@ export async function refreshNotifications(
       emailConfigured: Boolean(emailCfg),
       pushConfigured: pushCfg.configured,
       smsConfigured,
+      categoryBreaksQuiet: breaksQuiet,
     });
     const channels: { channel: string; status: string }[] = decision.channels.map(
       (c) => ({ channel: c.channel, status: c.status }),
     );
+    // LUMEN+ digest: with the daily digest on, non-critical signals
+    // that do not break quiet hours are batched — in-app still lands
+    // immediately, external channels wait for the one daily digest
+    // instead of serial alerts. Their status says "digest", honestly.
+    if (
+      prefs.digestEnabled &&
+      decision.deliver &&
+      signal.priority !== "critical" &&
+      !breaksQuiet
+    ) {
+      for (const channel of channels) {
+        if (channel.channel !== "in_app" && channel.status === "deliver") {
+          channel.status = "digest";
+        }
+      }
+    }
     if (decision.deliver) {
       for (const channel of channels) {
         if (channel.status !== "deliver") continue;
@@ -1092,12 +1154,13 @@ export async function refreshNotifications(
     }
     const inserted = await pool.query(
       `insert into notifications
-         (organization_id, user_id, dedupe_key, priority, title, body, href,
-          status, suppressed_reason, channels)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)
+         (organization_id, user_id, dedupe_key, priority, category, title,
+          body, href, status, suppressed_reason, channels)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)
        returning id`,
       [
         organizationId, userId, signal.dedupeKey, signal.priority,
+        signal.category,
         signal.title, signal.body, signal.href,
         decision.deliver ? "unread" : "suppressed",
         decision.suppressedReasonPl,

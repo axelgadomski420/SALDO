@@ -63,6 +63,10 @@ interface OfficeClient {
   organizationId: string; legalName: string; kind: string; role: string;
   ownerEmail: string | null; requests: OfficeRequest[];
 }
+interface ChaseTemplate {
+  id: string; name: string; language: string; subject: string;
+  body: string; builtin: boolean; createdAt: string | null;
+}
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
@@ -118,6 +122,13 @@ export default function AutomationPage() {
     const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
     return prev.toISOString().slice(0, 7);
   });
+  const [chaseTemplates, setChaseTemplates] = useState<ChaseTemplate[]>([]);
+  const [chaseTemplateId, setChaseTemplateId] = useState("");
+  const [tplName, setTplName] = useState("");
+  const [tplLanguage, setTplLanguage] = useState("pl");
+  const [tplSubject, setTplSubject] = useState("");
+  const [tplBody, setTplBody] = useState("");
+  const [tplEditingId, setTplEditingId] = useState("");
 
   const load = useCallback(async (orgId: string) => {
     if (!orgId) return;
@@ -139,6 +150,15 @@ export default function AutomationPage() {
     setOffice(data);
   }, []);
 
+  const loadTemplates = useCallback(async () => {
+    const data = await fetchJson<{ templates: ChaseTemplate[] }>("/api/automation", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "template-list" }),
+    });
+    setChaseTemplates(data.templates ?? []);
+  }, []);
+
   useEffect(() => {
     fetch("/api/organizations")
       .then((r) => r.json())
@@ -153,7 +173,8 @@ export default function AutomationPage() {
       })
       .catch((e: Error) => setError(e.message));
     loadTakeovers().catch(() => undefined);
-  }, [load, loadTakeovers]);
+    loadTemplates().catch(() => undefined);
+  }, [load, loadTakeovers, loadTemplates]);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -831,9 +852,30 @@ export default function AutomationPage() {
         >
           {ph("Odśwież braki")}
         </button>
+        <label className="field">
+          <span>{ph("Szablon szybkiej odpowiedzi do przypomnień")}</span>
+          <select value={chaseTemplateId} onChange={(e) => setChaseTemplateId(e.target.value)}>
+            <option value="">{ph("Domyślny tekst SALDO")}</option>
+            {chaseTemplates.map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.name} ({template.language})
+              </option>
+            ))}
+          </select>
+        </label>
+        <p>{ph("Wybrany szablon podstawia pola sprawy: {klient}, {okres}, {pozycja}, {biuro}. Bez wyboru przypomnienie używa dotychczasowego tekstu SALDO.")}</p>
         {(office?.clients ?? []).map((client) => (
           <article className="offer-card" key={client.organizationId}>
             <h3>{client.legalName} <small>({client.role})</small></h3>
+            <p>
+              <a
+                className="button-secondary button-sm"
+                href={`/api/automation/package?organizationId=${client.organizationId}&period=${officePeriod}`}
+                download
+              >
+                {ph("Pobierz paczkę miesiąca (ZIP z manifestem)")}
+              </a>
+            </p>
             <ul>
               {client.requests.map((request) => (
                 <li key={request.id}>
@@ -847,7 +889,10 @@ export default function AutomationPage() {
                       <button
                         className="button-secondary button-sm" type="button" disabled={busy}
                         onClick={() => run(async () => {
-                          await post({ action: "office-remind", requestId: request.id, channel: "email" }, false);
+                          await post({
+                            action: "office-remind", requestId: request.id, channel: "email",
+                            ...(chaseTemplateId ? { templateId: chaseTemplateId } : {}),
+                          }, false);
                           await loadOffice(officePeriod);
                         })}
                       >
@@ -875,6 +920,95 @@ export default function AutomationPage() {
             </ul>
           </article>
         ))}
+      </section>
+
+      <section aria-label={ph("Biblioteka szablonów szybkich odpowiedzi")}>
+        <h2>{ph("Biblioteka szablonów szybkich odpowiedzi")}</h2>
+        <p>{ph("Szablony biura do ścigania dokumentów: treść jest Twoja, SALDO podstawia tylko pola sprawy ({klient}, {okres}, {pozycja}, {biuro}) i wysyła dotychczasowymi kanałami. Szablony wbudowane są tylko do odczytu; własne możesz dodawać, edytować i usuwać.")}</p>
+        <ul>
+          {chaseTemplates.map((template) => (
+            <li key={template.id}>
+              <strong>{template.name}</strong> ({template.language})
+              {template.builtin ? ` · ${ph("wbudowany")}` : ""}
+              {template.subject ? <><br />{template.subject}</> : null}
+              <details>
+                <summary>{ph("Treść szablonu")}</summary>
+                <pre>{template.body}</pre>
+              </details>
+              {!template.builtin && (
+                <>
+                  <button
+                    className="button-secondary button-sm" type="button" disabled={busy}
+                    onClick={() => {
+                      setTplEditingId(template.id);
+                      setTplName(template.name);
+                      setTplLanguage(template.language);
+                      setTplSubject(template.subject);
+                      setTplBody(template.body);
+                    }}
+                  >
+                    {ph("Edytuj")}
+                  </button>{" "}
+                  <button
+                    className="button-secondary button-sm" type="button" disabled={busy}
+                    onClick={() => run(async () => {
+                      await post({ action: "template-delete", templateId: template.id }, false);
+                      await loadTemplates();
+                      setNotice(ph("Usunięto szablon."));
+                    })}
+                  >
+                    {ph("Usuń")}
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+        <h3>{tplEditingId ? ph("Edytuj szablon") : ph("Nowy szablon")}</h3>
+        <label className="field">
+          <span>{ph("Nazwa szablonu")}</span>
+          <input value={tplName} onChange={(e) => setTplName(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>{ph("Język szablonu")}</span>
+          <select value={tplLanguage} onChange={(e) => setTplLanguage(e.target.value)}>
+            <option value="pl">PL</option>
+            <option value="en">EN</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>{ph("Temat wiadomości")}</span>
+          <input value={tplSubject} onChange={(e) => setTplSubject(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>{ph("Treść szablonu")}</span>
+          <textarea rows={8} value={tplBody} onChange={(e) => setTplBody(e.target.value)} />
+        </label>
+        <button
+          className="button" type="button" disabled={busy}
+          onClick={() => run(async () => {
+            if (tplEditingId) {
+              await post({
+                action: "template-update", templateId: tplEditingId,
+                name: tplName, language: tplLanguage, subject: tplSubject, body: tplBody,
+              }, false);
+              setNotice(ph("Zapisano zmiany szablonu."));
+            } else {
+              await post({
+                action: "template-create",
+                name: tplName, language: tplLanguage, subject: tplSubject, body: tplBody,
+              }, false);
+              setNotice(ph("Dodano szablon do biblioteki."));
+            }
+            setTplEditingId("");
+            setTplName("");
+            setTplSubject("");
+            setTplBody("");
+            await loadTemplates();
+          })}
+        >
+          {tplEditingId ? ph("Zapisz szablon") : ph("Dodaj szablon")}
+        </button>
       </section>
     </main>
   );

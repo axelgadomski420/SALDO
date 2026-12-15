@@ -187,6 +187,11 @@ export default function LumenLine({
 
   return (
     <figure className="lumen-figure">
+      {/* LUMEN+: a beam of light travels along the line (transform /
+          opacity only, frozen under reduced-motion, no glow outside
+          the dark theme — globals.css .lumen-flow-beam). Decorative:
+          the data story stays in the SVG and the caption. */}
+      <span className="lumen-flow-beam" aria-hidden="true" />
       <svg
         className="lumen-svg"
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}

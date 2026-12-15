@@ -32,12 +32,16 @@ import {
   postOpeningBalance,
   prefillAnnualPit,
   prepareMonthClosePackage,
+  createChaseTemplate,
+  deleteChaseTemplate,
+  listChaseTemplates,
   refreshOfficeRequests,
   rejectMonthClosePackage,
   rejectTakeover,
   runReverification,
   runWatchChecks,
   sendOfficeReminder,
+  updateChaseTemplate,
   updateFormation,
   waiveOfficeRequest,
 } from "@/server/mainstream/service";
@@ -141,6 +145,10 @@ const USER_ACTIONS = new Set([
   "takeover-reject",
   "office-remind",
   "office-waive",
+  "template-list",
+  "template-create",
+  "template-update",
+  "template-delete",
 ]);
 
 export const POST = withApiErrors(async function POST(request: Request) {
@@ -180,8 +188,34 @@ export const POST = withApiErrors(async function POST(request: Request) {
           pool, user.id,
           typeof body.requestId === "string" ? body.requestId : "",
           body.channel === "manual" ? "manual" : "email",
+          typeof body.templateId === "string" && body.templateId
+            ? body.templateId
+            : undefined,
         );
         return NextResponse.json(await localizePayload({ request: view }));
+      }
+      if (action === "template-list") {
+        const templates = await listChaseTemplates(pool, user.id);
+        return NextResponse.json(await localizePayload({ templates }));
+      }
+      if (action === "template-create") {
+        const template = await createChaseTemplate(pool, user.id, body);
+        return NextResponse.json(await localizePayload({ template }), { status: 201 });
+      }
+      if (action === "template-update") {
+        const template = await updateChaseTemplate(
+          pool, user.id,
+          typeof body.templateId === "string" ? body.templateId : "",
+          body,
+        );
+        return NextResponse.json(await localizePayload({ template }));
+      }
+      if (action === "template-delete") {
+        await deleteChaseTemplate(
+          pool, user.id,
+          typeof body.templateId === "string" ? body.templateId : "",
+        );
+        return NextResponse.json(await localizePayload({ ok: true }));
       }
       if (action === "office-waive") {
         await waiveOfficeRequest(

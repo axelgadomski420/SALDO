@@ -45,7 +45,7 @@ interface Center {
     levels: { level: number; name: string; descriptionPl: string; consequencePl: string }[];
     mandates: { id: string; name: string; status: string; actions: string[] }[];
   };
-  approvals: { items: Approval[]; summary: { total: number; byState: Record<string, number> } };
+  approvals: { items: Approval[]; focusItems: Approval[]; summary: { total: number; byState: Record<string, number> } };
   operations: { source: string; id: string; title: string; state: string; stateLabelPl: string; error: string | null; at: string }[];
   cases: { id: string; number: string; title: string; status: string; institution: string | null }[];
   deadlines: { id: string; title: string; dueDate: string; kind: string; confirmed: boolean; caseNumber: string }[];
@@ -93,6 +93,25 @@ export default function CommandPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Focus mode (LUMEN+): one approval at a time from the SAME queue
+  // (focusItems is the full queue, decision-first) — nothing hidden.
+  const [focusMode, setFocusMode] = useState(false);
+  const [focusIndex, setFocusIndex] = useState(0);
+
+  useEffect(() => {
+    if (!focusMode) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setFocusMode(false);
+      if (event.key === "ArrowRight") {
+        setFocusIndex((index) => index + 1);
+      }
+      if (event.key === "ArrowLeft") {
+        setFocusIndex((index) => Math.max(0, index - 1));
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [focusMode]);
 
   const load = useCallback(async (orgId: string) => {
     setData(await fetchJson<Center>(`/api/command?organizationId=${orgId}`));
@@ -420,15 +439,74 @@ export default function CommandPage() {
             </h2>
             {data.approvals.items.length === 0 ? (
               <p>{ph("Kolejka pusta — nic nie czeka na Twoją decyzję.")}</p>
+            ) : focusMode ? (
+              (() => {
+                const items = data.approvals.focusItems;
+                const index = Math.min(focusIndex, items.length - 1);
+                const item = items[index];
+                return (
+                  <div className="focus-mode" role="group" aria-label={ph("Tryb skupienia")}>
+                    <p className="focus-progress">
+                      {ph("Pozycja {0} z {1}", index + 1, items.length)}
+                    </p>
+                    <p className="focus-title">{item.title}</p>
+                    <p className="focus-meta">
+                      {item.source} · {item.state} · {item.createdAt.slice(0, 10)}
+                    </p>
+                    <div className="focus-actions">
+                      <a className="btn" href={item.href}>
+                        {ph("Przejdź do decyzji")}
+                      </a>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={index === 0}
+                        onClick={() => setFocusIndex(index - 1)}
+                      >
+                        {ph("Poprzednia")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={index >= items.length - 1}
+                        onClick={() => setFocusIndex(index + 1)}
+                      >
+                        {ph("Następna")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => setFocusMode(false)}
+                      >
+                        {ph("Wyjdź z trybu skupienia")}
+                      </button>
+                    </div>
+                    <p className="focus-meta">
+                      {ph("Strzałki ← → przechodzą między pozycjami, Esc wychodzi z trybu. Tryb skupienia pokazuje całą kolejkę — po jednej pozycji, niczego nie ukrywa.")}
+                    </p>
+                  </div>
+                );
+              })()
             ) : (
-              <ul className="list-rows">
-                {data.approvals.items.map((item) => (
-                  <li key={`${item.source}-${item.id}`}>
-                    <span className="chip" data-tone="accent">{item.source} · {item.state}</span>
-                    <span className="row-main"><a href={item.href}>{item.title}</a></span>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <p>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => { setFocusIndex(0); setFocusMode(true); }}
+                  >
+                    {ph("Tryb skupienia: jedna decyzja naraz")}
+                  </button>
+                </p>
+                <ul className="list-rows">
+                  {data.approvals.items.map((item) => (
+                    <li key={`${item.source}-${item.id}`}>
+                      <span className="chip" data-tone="accent">{item.source} · {item.state}</span>
+                      <span className="row-main"><a href={item.href}>{item.title}</a></span>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
             <h3>{ph("Ostatnie operacje")}</h3>
             <ul className="list-rows">

@@ -56,6 +56,10 @@ let crm: AnyService;
 let pfron: AnyService;
 let mainstream: AnyService;
 let lifecycle: AnyService;
+let commandSvc: AnyService;
+let notificationsSvc: AnyService;
+let teamSvc: AnyService;
+let officePackageSvc: AnyService;
 
 const runId = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6)}`;
 let userId: string;
@@ -100,6 +104,10 @@ before(async () => {
   pfron = (await import("../src/server/pfron/service.ts")) as AnyService;
   mainstream = (await import("../src/server/mainstream/service.ts")) as AnyService;
   lifecycle = (await import("../src/server/lifecycle/service.ts")) as AnyService;
+  commandSvc = (await import("../src/server/command/service.ts")) as AnyService;
+  notificationsSvc = (await import("../src/server/notifications/service.ts")) as AnyService;
+  teamSvc = (await import("../src/server/team/service.ts")) as AnyService;
+  officePackageSvc = (await import("../src/server/officePackage/service.ts")) as AnyService;
 
   const { rows } = await pool.query(
     `insert into users (email, display_name, password_hash, email_verified_at)
@@ -2020,4 +2028,242 @@ test("services/lifecycle: likwidacja spółki — podział majątku zablokowany 
     }),
     422,
   );
+});
+
+/* ----------------------------- LUMEN-PLUS ----------------------------- */
+
+async function makeMemberOrg(legalName: string): Promise<string> {
+  const orgId = await makeOrg("company", "full-accounting", legalName);
+  await pool.query(
+    `insert into memberships (organization_id, user_id, role)
+     values ($1, $2, 'owner')`,
+    [orgId, userId],
+  );
+  return orgId;
+}
+
+test("services/lumen-plus: preferencje powiadomień — roundtrip pól digestu i walidacja kategorii", opts, async () => {
+  const orgId = await makeMemberOrg(`LUMEN+ Prefs ${runId}`);
+  const before = await commandSvc.getNotificationPreferences(pool, orgId, userId);
+  assert.equal(before.digestEnabled, false);
+  assert.equal(before.digestHour, 8);
+  assert.deepEqual(before.breakQuietCategories, ["security", "statutory_deadline"]);
+  await commandSvc.setNotificationPreferences(pool, orgId, userId, {
+    digestEnabled: true,
+    digestHour: 7,
+    breakQuietCategories: ["security", "bogus-category", "approval"],
+  });
+  const after = await commandSvc.getNotificationPreferences(pool, orgId, userId);
+  assert.equal(after.digestEnabled, true);
+  assert.equal(after.digestHour, 7);
+  assert.deepEqual(after.breakQuietCategories, ["security", "approval"]);
+});
+
+test("services/lumen-plus: digest dzienny buduje się z istniejących powiadomień i jest idempotentny per dzień", opts, async () => {
+  const orgId = await makeMemberOrg(`LUMEN+ Digest ${runId}`);
+  for (const [suffix, priority] of [["a", "normal"], ["b", "high"]] as const) {
+    await pool.query(
+      `insert into notifications
+         (organization_id, user_id, dedupe_key, priority, category, title, body, status, channels)
+       values ($1, $2, $3, $4, 'general', $5, '', 'unread', '[]'::jsonb)`,
+      [orgId, userId, `lumenplus-${runId}-${suffix}`, priority, `Alert ${suffix}`],
+    );
+  }
+  const first = await notificationsSvc.buildDailyDigest(pool, orgId, userId);
+  assert.equal(first.created, true);
+  assert.equal(first.digest.itemCount, 2);
+  const second = await notificationsSvc.buildDailyDigest(pool, orgId, userId);
+  assert.equal(second.created, false);
+  assert.equal(second.digest.id, first.digest.id);
+  const digests = await notificationsSvc.listDigests(pool, orgId, userId);
+  assert.equal(digests.length, 1);
+});
+
+test("services/lumen-plus: szablony chase — CRUD własnych, wbudowane tylko do odczytu, przypomnienie podstawia pola sprawy", opts, async () => {
+  const created = await mainstream.createChaseTemplate(pool, userId, {
+    name: `Szablon ${runId}`,
+    language: "pl",
+    subject: "Braki {okres}: {pozycja}",
+    body: "Dzień dobry, dla {klient} za {okres} brakuje: {pozycja}. — {biuro}",
+  });
+  const list = await mainstream.listChaseTemplates(pool, userId);
+  assert.ok(list.some((t: any) => t.id === created.id && t.builtin === false));
+  assert.ok(list.some((t: any) => t.id === "builtin:pl-polite" && t.builtin === true));
+  await rejectsWithStatus(
+    mainstream.updateChaseTemplate(pool, userId, "builtin:pl-polite", { name: "X" }),
+    404,
+  );
+  await rejectsWithStatus(
+    mainstream.deleteChaseTemplate(pool, userId, "builtin:pl-polite"),
+    404,
+  );
+
+  const { rows: reqRows } = await pool.query(
+    `insert into office_document_requests
+       (client_organization_id, requested_by, period, item_kind, status)
+     values ($1, $2, '2026-11', 'bank-statement', 'missing')
+     returning id`,
+    [otherOrg, userId],
+  );
+  const reminded = await mainstream.sendOfficeReminder(
+    pool, userId, reqRows[0].id, "manual", created.id,
+  );
+  assert.equal(reminded.reminderCount, 1);
+  assert.ok(reminded.draftText.includes("TEST-01 Inna Sp. z o.o."));
+  assert.ok(reminded.draftText.includes("2026-11"));
+  assert.ok(!reminded.draftText.includes("{klient}"));
+
+  const updated = await mainstream.updateChaseTemplate(pool, userId, created.id, {
+    name: `Szablon ${runId} v2`,
+  });
+  assert.equal(updated.name, `Szablon ${runId} v2`);
+  await mainstream.deleteChaseTemplate(pool, userId, created.id);
+  const afterDelete = await mainstream.listChaseTemplates(pool, userId);
+  assert.ok(!afterDelete.some((t: any) => t.id === created.id));
+});
+
+test("services/lumen-plus: eskalacja bez skonfigurowanego CORE — status voice_not_configured i fallback, zero połączeń", opts, async () => {
+  const orgId = await makeMemberOrg(`LUMEN+ Eskalacja ${runId}`);
+  // Neutralise the call quiet hours so the test is time-independent.
+  await notificationsSvc.setEscalationPolicy(pool, orgId, userId, {
+    callQuietFromHour: 0,
+    callQuietToHour: 0,
+  });
+  const policy = await notificationsSvc.getEscalationPolicy(pool, orgId);
+  assert.equal(policy.statutoryHours, 24);
+  const { rows: caseRows } = await pool.query(
+    `insert into cases (organization_id, number, title, category, status)
+     values ($1, $2, 'Zaległy podatek', 'taxes', 'in_progress')
+     returning id`,
+    [orgId, `LP/${runId}`],
+  );
+  await pool.query(
+    `insert into case_deadlines
+       (organization_id, case_id, title, due_date, kind, status, created_by)
+     values ($1, $2, 'Termin ustawowy dziś', current_date, 'statutory', 'open', $3)`,
+    [orgId, caseRows[0].id, userId],
+  );
+  const result = await notificationsSvc.evaluateEscalations(pool, orgId);
+  assert.ok(result.escalated >= 1, `escalated=${result.escalated}`);
+  const event = result.events.find((e: any) => e.triggerKind === "statutory_deadline");
+  assert.ok(event, "statutory escalation event exists");
+  assert.equal(event.status, "voice_not_configured");
+  assert.equal(event.voiceStatus, "not_configured");
+  const { rows: notifRows } = await pool.query(
+    `select count(*)::int as n from notifications
+      where organization_id = $1 and user_id = $2
+        and title = 'Eskalacja alertu krytycznego'`,
+    [orgId, userId],
+  );
+  assert.ok(notifRows[0].n >= 1, "fallback notification delivered to owner");
+});
+
+function readStoredZip(zip: Buffer): Map<string, Buffer> {
+  const entries = new Map<string, Buffer>();
+  let offset = 0;
+  while (offset + 30 <= zip.length && zip.readUInt32LE(offset) === 0x04034b50) {
+    const nameLength = zip.readUInt16LE(offset + 26);
+    const extraLength = zip.readUInt16LE(offset + 28);
+    const size = zip.readUInt32LE(offset + 18);
+    const name = zip
+      .subarray(offset + 30, offset + 30 + nameLength)
+      .toString("utf8");
+    const dataStart = offset + 30 + nameLength + extraLength;
+    entries.set(name, zip.subarray(dataStart, dataStart + size));
+    offset = dataStart + size;
+  }
+  return entries;
+}
+
+test("services/lumen-plus: paczka miesiąca — manifest z sumami kontrolnymi, tylko dane organizacji, audyt", opts, async () => {
+  const orgId = await makeMemberOrg(`LUMEN+ Paczka ${runId}`);
+  const result = await officePackageSvc.buildMonthPackage(pool, {
+    organizationId: orgId,
+    userId,
+    period: "2026-11",
+  });
+  const files = readStoredZip(result.zip);
+  assert.ok(files.has("manifest.json"), "ZIP zawiera manifest.json");
+  const manifest = JSON.parse(files.get("manifest.json")!.toString("utf8"));
+  assert.equal(manifest.organizationId, orgId);
+  assert.equal(manifest.period, "2026-11");
+  assert.equal(manifest.fileCount, manifest.files.length);
+  const { createHash } = await import("node:crypto");
+  for (const entry of manifest.files) {
+    const data = files.get(entry.path);
+    assert.ok(data, `manifest entry ${entry.path} exists in ZIP`);
+    assert.equal(data!.length, entry.sizeBytes);
+    assert.equal(
+      createHash("sha256").update(data!).digest("hex"),
+      entry.sha256,
+      `sha256 of ${entry.path}`,
+    );
+  }
+  assert.ok(
+    manifest.files.some((f: any) => f.path.endsWith("rejestr-sprzedazy.csv")),
+  );
+  const { rows: auditRows } = await pool.query(
+    `select count(*)::int as n from audit_events
+      where organization_id = $1 and action = 'office_package.exported'`,
+    [orgId],
+  );
+  assert.equal(auditRows[0].n, 1);
+
+  const { rows: strangerRows } = await pool.query(
+    `insert into users (email, display_name, password_hash, email_verified_at)
+     values ($1, 'LUMEN+ Stranger', 'scrypt$test-only', now()) returning id`,
+    [`lumenplus-stranger-${runId}@example.invalid`],
+  );
+  await rejectsWithStatus(
+    officePackageSvc.buildMonthPackage(pool, {
+      organizationId: orgId,
+      userId: strangerRows[0].id,
+      period: "2026-11",
+    }),
+    403,
+  );
+  await rejectsWithStatus(
+    officePackageSvc.buildMonthPackage(pool, {
+      organizationId: orgId,
+      userId,
+      period: "2026/11",
+    }),
+    400,
+  );
+});
+
+test("services/lumen-plus: zespół — zerowy stan jawny, maskowanie kwot w trybie pokazu, link tylko do odczytu", opts, async () => {
+  const orgId = await makeMemberOrg(`LUMEN+ Zespół ${runId}`);
+  const empty = await teamSvc.getTeamShowcase(pool, orgId, "internal");
+  assert.equal(empty.agents.length, 21);
+  assert.equal(empty.totals.findings, 0);
+  assert.equal(empty.totals.runs, 0);
+  assert.ok(empty.agents.every((a: any) => a.hasActivity === false));
+
+  await pool.query(
+    `insert into agent_findings
+       (organization_id, agent_id, type, severity, title, description,
+        recommendation, dedupe_key, status)
+     values ($1, 'tax', 'deadline-risk', 'warning',
+             'Ryzyko: należność 1 234,56 zł po terminie', 'opis', 'zalecenie',
+             $2, 'open')`,
+    [orgId, `lumenplus-${runId}`],
+  );
+  const internal = await teamSvc.getTeamShowcase(pool, orgId, "internal");
+  const taxInternal = internal.agents.find((a: any) => a.id === "tax");
+  assert.equal(taxInternal.weekFindings, 1);
+  assert.ok(taxInternal.latestFindings[0].title.includes("1 234,56 zł"));
+  const presentation = await teamSvc.getTeamShowcase(pool, orgId, "presentation");
+  const taxShown = presentation.agents.find((a: any) => a.id === "tax");
+  assert.ok(!taxShown.latestFindings[0].title.includes("1 234,56"));
+  assert.ok(taxShown.latestFindings[0].title.includes("•••"));
+
+  const { token, link } = await teamSvc.createTeamShowLink(pool, orgId, userId);
+  assert.ok(link.active);
+  const resolved = await teamSvc.resolveTeamShowLink(pool, token);
+  assert.equal(resolved?.organizationId, orgId);
+  await teamSvc.revokeTeamShowLink(pool, orgId, userId, link.id);
+  const afterRevoke = await teamSvc.resolveTeamShowLink(pool, token);
+  assert.equal(afterRevoke, null);
+  await rejectsWithStatus(teamSvc.getTeamShowcase(pool, "00000000-0000-0000-0000-000000000000", "internal"), 404);
 });

@@ -295,3 +295,19 @@ organizations.lifecycle_state='closed' + retencję (≥5 lat);
 strażnik API zamraża zapisy (odczyt/eksport/billing otwarte).
 CIT likwidacyjny: jawny brak zakresu Tax Engine (no_scope).
 Docs: docs/COMPANY_LIFECYCLE.md. Instrukcja 1.11.
+
+LUMEN+ (migracja 0058, 2026-12-15): styl podkręcony (przepływ
+światła wzdłuż linii płynności tylko w dark i bez reduced-motion,
+przejścia View Transitions z graceful degradation, oddychające
+skeletony, tryb skupienia kolejki akceptacji — przestawia, nigdy
+nie filtruje), centrum powiadomień z kategoriami przebijającymi
+ciszę i opt-in digestem dziennym (idempotentny per dzień, budowany
+tylko z istniejących powiadomień), ekran /team „Zespół SALDO”
+(21 agentów na prawdziwych danych tygodnia, zerowy stan jawny,
+tryb pokazu z maskowaniem kwot i linkiem tylko do odczytu —
+token SHA-256, 7 dni, odwoływalny), paczka miesiąca ZIP
+z manifestem SHA-256 i audytem, szablony szybkich odpowiedzi
+w ściganiu dokumentów (PL/EN, pola sprawy), polityka eskalacji
+alertów krytycznych z jawnym statusem kanału głosowego
+(CORE_VOICE_BRIDGE_AVAILABLE=false do czasu mostka CF-14;
+fallback push/SMS). Docs: docs/LUMEN_PLUS.md. Instrukcja 1.12.

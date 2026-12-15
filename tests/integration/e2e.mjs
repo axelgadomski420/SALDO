@@ -10337,4 +10337,177 @@ if (process.env.SALDO_E2E_CORE_FIXTURE === "1") {
   ok("CYKL ŻYCIA: izolacja tenanta na /api/lifecycle");
 }
 
+/* ------------------- LUMEN+ (migracja 0058) ------------------- */
+{
+  r = await alice.request("/team");
+  expectStatus(r, 200, "team page renders");
+  assert.ok(r.text.includes("Zespół SALDO"), "team page title");
+  ok("LUMEN+: strona /team renderuje się");
+
+  r = await alice.request("/notifications");
+  expectStatus(r, 200, "notifications page renders");
+  assert.ok(r.text.includes("Centrum powiadomień"), "notifications page title");
+  ok("LUMEN+: strona /notifications renderuje się");
+
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company", legalName: `E2E Lumen Plus ${runId}`,
+      nip: randomNip(), taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create lumen+ org");
+  const lpOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, lpOrgId);
+
+  // Centrum powiadomień: preferencje z polami digestu + status głosu.
+  r = await alice.request(`/api/notifications?organizationId=${lpOrgId}`);
+  expectStatus(r, 200, "notifications center");
+  assert.equal(r.data.preferences.digestEnabled, false);
+  assert.deepEqual(
+    [...r.data.preferences.breakQuietCategories].sort(),
+    ["security", "statutory_deadline"],
+  );
+  assert.equal(r.data.escalation.voice.code, "not_configured");
+  assert.equal(r.data.escalation.policy.statutoryHours, 24);
+  ok("LUMEN+: centrum powiadomień — domyślny digest wyłączony, kanał głosowy jawnie nieskonfigurowany");
+
+  r = await alice.request("/api/notifications", {
+    method: "POST",
+    json: {
+      organizationId: lpOrgId, action: "preferences",
+      digestEnabled: true, digestHour: 7,
+      breakQuietCategories: ["security", "approval"],
+    },
+  });
+  expectStatus(r, 200, "save notification preferences");
+  r = await alice.request(`/api/notifications?organizationId=${lpOrgId}`);
+  assert.equal(r.data.preferences.digestEnabled, true);
+  assert.equal(r.data.preferences.digestHour, 7);
+  assert.deepEqual(
+    [...r.data.preferences.breakQuietCategories].sort(),
+    ["approval", "security"],
+  );
+  ok("LUMEN+: preferencje digestu i kategorii przebijających ciszę zapisują się");
+
+  // Digest buduje się z istniejących powiadomień i jest idempotentny.
+  r = await alice.request("/api/notifications", {
+    method: "POST",
+    json: { organizationId: lpOrgId, action: "refresh" },
+  });
+  expectStatus(r, 200, "refresh notifications");
+  r = await alice.request("/api/notifications", {
+    method: "POST",
+    json: { organizationId: lpOrgId, action: "build-digest" },
+  });
+  expectStatus(r, 201, "build digest");
+  const digestId = r.data.digest.id;
+  r = await alice.request("/api/notifications", {
+    method: "POST",
+    json: { organizationId: lpOrgId, action: "build-digest" },
+  });
+  expectStatus(r, 200, "rebuild digest");
+  assert.equal(r.data.digest.id, digestId);
+  assert.equal(r.data.created, false);
+  ok("LUMEN+: digest dzienny idempotentny per dzień");
+
+  // Eskalacja: polityka zapisywalna, ewaluacja bez wyzwalaczy = zero zdarzeń.
+  r = await alice.request("/api/notifications", {
+    method: "POST",
+    json: {
+      organizationId: lpOrgId, action: "escalation-policy",
+      statutoryHours: 12, pcafeWaitHours: 4,
+    },
+  });
+  expectStatus(r, 200, "save escalation policy");
+  assert.equal(r.data.statutoryHours, 12);
+  r = await alice.request("/api/notifications", {
+    method: "POST",
+    json: { organizationId: lpOrgId, action: "evaluate-escalations" },
+  });
+  expectStatus(r, 200, "evaluate escalations");
+  assert.equal(r.data.escalated, 0);
+  ok("LUMEN+: eskalacja — polityka zapisana, brak wyzwalaczy to zero zdarzeń (bez udawanych połączeń)");
+
+  // Zespół SALDO: 21 agentów, zerowy stan jawny.
+  r = await alice.request(`/api/team?organizationId=${lpOrgId}`);
+  expectStatus(r, 200, "team showcase");
+  assert.equal(r.data.agents.length, 21);
+  assert.equal(r.data.totals.findings, 0);
+  assert.ok(r.data.agents.every((a) => a.hasActivity === false));
+  ok("LUMEN+: /team pokazuje 21 agentów i jawny zerowy stan tygodnia");
+
+  // Link pokazu: tylko do odczytu, tryb prezentacyjny, odwoływalny.
+  r = await alice.request("/api/team", {
+    method: "POST",
+    json: { organizationId: lpOrgId, action: "create-link" },
+  });
+  expectStatus(r, 201, "create team show link");
+  const showToken = r.data.token;
+  const showLinkId = r.data.link.id;
+  assert.ok(showToken && showLinkId, "show link token + id");
+  r = await bob.request(`/api/team?token=${showToken}`);
+  expectStatus(r, 200, "resolve team show link without session org");
+  assert.equal(r.data.mode, "presentation");
+  assert.equal(r.data.organization.id, lpOrgId);
+  r = await alice.request("/api/team", {
+    method: "POST",
+    json: { organizationId: lpOrgId, action: "revoke-link", linkId: showLinkId },
+  });
+  expectStatus(r, 200, "revoke team show link");
+  r = await bob.request(`/api/team?token=${showToken}`);
+  expectStatus(r, 404, "revoked team show link rejected");
+  ok("LUMEN+: link pokazu działa bez członkostwa, po odwołaniu zwraca 404");
+
+  r = await bob.request(`/api/team?organizationId=${lpOrgId}`);
+  assert.ok(r.status === 403 || r.status === 404, `team tenant isolation (got ${r.status})`);
+  ok("LUMEN+: izolacja tenanta na /api/team");
+
+  // Szablony szybkich odpowiedzi: CRUD przez API, wbudowane chronione.
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: {
+      organizationId: lpOrgId, action: "template-create",
+      name: `E2E szablon ${runId}`, language: "pl",
+      subject: "Braki {okres}", body: "Dla {klient} brakuje: {pozycja}. — {biuro}",
+    },
+  });
+  expectStatus(r, 201, "create chase template");
+  const templateId = r.data.template.id;
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: { organizationId: lpOrgId, action: "template-list" },
+  });
+  expectStatus(r, 200, "list chase templates");
+  assert.ok(r.data.templates.some((t) => t.id === templateId && t.builtin === false));
+  assert.ok(r.data.templates.some((t) => t.id === "builtin:pl-polite" && t.builtin === true));
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: {
+      organizationId: lpOrgId, action: "template-delete",
+      templateId: "builtin:pl-polite",
+    },
+  });
+  expectStatus(r, 404, "builtin template delete rejected");
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: { organizationId: lpOrgId, action: "template-delete", templateId },
+  });
+  expectStatus(r, 200, "delete own chase template");
+  ok("LUMEN+: szablony chase — własne CRUD, wbudowane tylko do odczytu");
+
+  // Paczka miesiąca: ZIP z manifestem, tylko własna organizacja.
+  r = await alice.request(
+    `/api/automation/package?organizationId=${lpOrgId}&period=2026-11`,
+  );
+  expectStatus(r, 200, "month package download");
+  assert.ok(r.text.includes("manifest.json"), "package contains manifest.json");
+  assert.ok(r.text.includes("rejestr-sprzedazy.csv"), "package contains sales register");
+  r = await bob.request(
+    `/api/automation/package?organizationId=${lpOrgId}&period=2026-11`,
+  );
+  assert.ok(r.status === 403 || r.status === 404, `package tenant isolation (got ${r.status})`);
+  ok("LUMEN+: paczka miesiąca ZIP z manifestem, izolacja tenanta");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

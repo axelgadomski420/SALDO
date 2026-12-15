@@ -361,6 +361,11 @@ export interface NotificationPreferences {
   readonly quietToHour: number; // exclusive; may wrap midnight
   readonly cooldownMinutes: number;
   readonly minPriority: NotificationPriority;
+  /** Daily digest instead of serial external alerts (LUMEN+, 0058). */
+  readonly digestEnabled: boolean;
+  readonly digestHour: number; // Europe/Warsaw
+  /** Categories that break quiet hours (LUMEN+, 0058). */
+  readonly breakQuietCategories: readonly string[];
 }
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
@@ -372,6 +377,9 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   quietToHour: 7,
   cooldownMinutes: 60,
   minPriority: "normal",
+  digestEnabled: false,
+  digestHour: 8,
+  breakQuietCategories: ["security", "statutory_deadline"],
 };
 
 export function inQuietHours(hourWarsaw: number, prefs: NotificationPreferences): boolean {
@@ -406,6 +414,12 @@ export function notificationDecision(input: {
   emailConfigured: boolean;
   pushConfigured: boolean;
   smsConfigured?: boolean;
+  /**
+   * LUMEN+: the caller resolved the signal's category against the
+   * user's break-quiet list — a breaking category delivers on the
+   * enabled channels even inside quiet hours (critical always did).
+   */
+  categoryBreaksQuiet?: boolean;
 }): NotificationDecision {
   const { prefs } = input;
   if (PRIORITY_RANK[input.priority] < PRIORITY_RANK[prefs.minPriority]) {
@@ -427,7 +441,8 @@ export function notificationDecision(input: {
     };
   }
   const quiet = inQuietHours(input.hourWarsaw, prefs);
-  const defer = quiet && input.priority !== "critical";
+  const defer =
+    quiet && input.priority !== "critical" && !input.categoryBreaksQuiet;
   const channels: NotificationDecision["channels"][number][] = [
     {
       channel: "in_app",

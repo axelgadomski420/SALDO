@@ -66,6 +66,8 @@ export default async function HomePage() {
           <a href="/vehicles">{translatePhrase(languageOf(locale), "Pojazdy i paliwo")}</a>
           <a href="/core-brain">{translatePhrase(languageOf(locale), "Mózg CORE")}</a>
           <a href="/lifecycle">{translatePhrase(languageOf(locale), "Cykl życia firmy")}</a>
+          <a href="/team">{translatePhrase(languageOf(locale), "Zespół SALDO")}</a>
+          <a href="/notifications">{translatePhrase(languageOf(locale), "Centrum powiadomień")}</a>
           <a href="/trips">{translatePhrase(languageOf(locale), "Delegacje")}</a>
           <a href="/ecommerce">{translatePhrase(languageOf(locale), "E-commerce i OSS")}</a>
           <a href="/reports">{tr("nav.reports")}</a>

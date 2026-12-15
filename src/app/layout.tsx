@@ -12,6 +12,7 @@ import CookieConsent from "./CookieConsent";
 import { LocaleProvider } from "./i18n-client";
 import ProfileBar, { activeProfileContext } from "./ProfileBar";
 import PwaClient from "./PwaClient";
+import ViewTransitions from "./ViewTransitions";
 import SiteFooter from "./SiteFooter";
 import "./globals.css";
 
@@ -72,6 +73,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <LocaleProvider initialLocale={locale}>
           {children}
           <CommandPalette />
+          <ViewTransitions />
         </LocaleProvider>
         <SiteFooter />
         <CookieConsent />

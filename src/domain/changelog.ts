@@ -20,6 +20,30 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.12",
+    date: "2026-12-15",
+    titlePl: "LUMEN+: zespół agentów, centrum powiadomień i tryb skupienia",
+    titleEn: "LUMEN+: agent team, notification centre and focus mode",
+    pointsPl: [
+      "Nowy ekran „Zespół SALDO”: wszyscy agenci kolektywu (21) jako żywa wizytówka na prawdziwych danych organizacji — rola, znaleziska bieżącego tygodnia, przebiegi, weryfikacje RED TEAM i decyzje GUARDIAN. Brak aktywności to jawny stan, nie wymyślona liczba. Tryb pokazu dla klienta maskuje kwoty, a link pokazu jest tylko do odczytu i wygasa po 7 dniach.",
+      "Centrum powiadomień z regułami „nie przeszkadzać”: godziny ciszy per użytkownik, kategorie przebijające ciszę (domyślnie bezpieczeństwo i termin ustawowy) oraz opcjonalne podsumowanie dzienne zamiast seryjnych alertów — digest buduje się wyłącznie z istniejących powiadomień.",
+      "Eskalacja alertów krytycznych: polityka z progami (termin ustawowy < 24 h, oczekująca akceptacja PCAFE, zdarzenia bezpieczeństwa), ciszą nocną połączeń i dziennym limitem prób. Kanał głosowy przez CORE pokaże status „nieskonfigurowany”, dopóki mostek głosowy CORE nie ruszy — SALDO nie udaje połączenia; do tego czasu działa fallback push/SMS.",
+      "Tryb skupienia na kolejce akceptacji: jedna decyzja naraz, duże liczby, nawigacja strzałkami i wyjście Esc — pokazuje całą kolejkę, niczego nie ukrywa.",
+      "Paczka miesiąca dla klienta biura jednym kliknięciem: rejestry faktur (CSV + XML FA(3)), transakcje bankowe, dokumenty okresu i obowiązki podatkowe jako jeden ZIP z manifestem i sumami SHA-256; operacja trafia do audytu.",
+      "Biblioteka szablonów szybkich odpowiedzi w ściganiu dokumentów (PL/EN) z polami sprawy {klient}, {okres}, {pozycja}, {biuro} — wysyłka dotychczasowymi kanałami.",
+      "Styl LUMEN+: delikatny przepływ światła wzdłuż linii płynności (tylko tryb ciemny, zamrożony przy ograniczonym ruchu), świetlne przejścia między ekranami tam, gdzie platforma je wspiera, oddychające skeletony i wyrównany rytm mikrotypografii głównych tras.",
+    ],
+    pointsEn: [
+      "New “SALDO Team” screen: all collective agents (21) as a live showcase on the organization's real data — role, this week's findings, runs, RED TEAM verifications and GUARDIAN decisions. No activity is an explicit state, never an invented number. The client showcase mode masks amounts, and a showcase link is read-only and expires after 7 days.",
+      "Notification centre with do-not-disturb rules: per-user quiet hours, categories that break the quiet (security and statutory deadlines by default) and an optional daily digest instead of serial alerts — the digest is built only from existing notifications.",
+      "Critical-alert escalation: a policy with thresholds (statutory deadline < 24 h, a waiting PCAFE approval, security events), call quiet hours and a daily attempt limit. The voice channel through CORE shows “not configured” until the CORE voice bridge goes live — SALDO never fakes a call; until then the push/SMS fallback works.",
+      "Focus mode on the approval queue: one decision at a time, large numbers, arrow-key navigation and Esc to exit — it shows the whole queue and hides nothing.",
+      "Month package for an office client in one click: invoice registers (CSV + FA(3) XML), bank transactions, period documents and tax duties as one ZIP with a manifest and SHA-256 checksums; the operation lands in the audit log.",
+      "Quick-reply template library for document chasing (PL/EN) with the case fields {klient}, {okres}, {pozycja}, {biuro} — sent through the existing channels.",
+      "LUMEN+ style: a gentle flow of light along the liquidity line (dark mode only, frozen under reduced motion), light transitions between screens where the platform supports them, breathing skeletons and an even micro-typography rhythm on the main routes.",
+    ],
+  },
+  {
     version: "1.11",
     date: "2026-12-15",
     titlePl: "Cykl życia firmy: zawieszenie, zamknięcie, likwidacja",

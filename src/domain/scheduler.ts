@@ -186,6 +186,30 @@ export const SYSTEM_JOBS: readonly SystemJob[] = [
     missedPolicy: "skip",
     timeoutSeconds: 300,
   },
+  {
+    // LUMEN+ (0058): the daily digest is built per user at their own
+    // digest hour — the hourly sweep builds only for users whose
+    // Warsaw hour matches, and the per-day unique key makes a repeat
+    // sweep a no-op. Digest content comes only from existing
+    // notifications of that user and organization.
+    id: "notification-digest",
+    label: "Podsumowanie dzienne powiadomień (digest użytkowników)",
+    schedule: { kind: "interval", minutes: 60 },
+    missedPolicy: "run-once-late",
+    timeoutSeconds: 300,
+  },
+  {
+    // LUMEN+ (0058): critical-alert escalation watch. Evaluates the
+    // statutory-deadline / PCAFE-wait / security triggers of every
+    // organization. It NEVER places a voice call while the CORE
+    // voice bridge is down — events record the true channel status
+    // and the push/SMS fallback.
+    id: "escalation-watch",
+    label: "Eskalacja alertów krytycznych (nadzór wyzwalaczy)",
+    schedule: { kind: "interval", minutes: 15 },
+    missedPolicy: "skip",
+    timeoutSeconds: 300,
+  },
 ];
 
 export function systemJob(id: string): SystemJob | null {

@@ -229,9 +229,13 @@ pojemności) i podbić wersje reguł. Rozliczenie delegacji przyjmuje
 zaliczkę w walucie delegacji — wielowalutowe zaliczki to osobny
 krok, gdyby pojawiło się realne zapotrzebowanie.
 
-ESKALACJA GŁOSOWA ALERTÓW KRYTYCZNYCH — do zbudowania w KOLEJNYM
-przyroście (decyzja właściciela 2026-12-15, tu wyłącznie zapisana,
-niezbudowana): alerty krytyczne i wymagane zatwierdzenia eskalują
+ESKALACJA GŁOSOWA ALERTÓW KRYTYCZNYCH — ZBUDOWANA 2026-12-15
+w przyroście LUMEN+ (migracja 0058, docs/LUMEN_PLUS.md): polityka
+eskalacji per organizacja, wyzwalacze z prawdziwych rejestrów,
+zdarzenia ze statusem kanału i fallback push/SMS działają; kanał
+głosowy czeka na mostek CF-14 po stronie CORE
+(CORE_VOICE_BRIDGE_AVAILABLE=false). Oryginalna decyzja właściciela
+2026-12-15: alerty krytyczne i wymagane zatwierdzenia eskalują
 do połączenia telefonicznego do użytkownika, gdy: (a) termin
 ustawowy upływa za mniej niż 24 godziny i nadal brakuje wymaganej
 akceptacji albo działania, (b) akceptacja PCAFE oczekuje dłużej

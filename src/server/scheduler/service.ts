@@ -25,6 +25,10 @@ import { processDueWebhookDeliveries } from "@/server/publicApi/service";
 import { refreshAllBrainOrganizations } from "@/server/coreBrain/service";
 import { coreBrainConfig } from "@/server/coreBrain/client";
 import {
+  runDigestCron,
+  runEscalationCron,
+} from "@/server/notifications/service";
+import {
   prepareMonthClosePackage,
   previousPeriod,
   runOfficeChase,
@@ -239,6 +243,14 @@ const HANDLERS: Record<string, JobHandler> = {
   },
   "core-brain-sync": async (pool) => {
     const result = await refreshAllBrainOrganizations(pool);
+    return { ...result };
+  },
+  "notification-digest": async (pool, now) => {
+    const result = await runDigestCron(pool, now);
+    return { ...result };
+  },
+  "escalation-watch": async (pool, now) => {
+    const result = await runEscalationCron(pool, now);
     return { ...result };
   },
 };

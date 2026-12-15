@@ -13,7 +13,7 @@
 
 /** Help-centre content version, shown on /help so users and support can
  * refer to the same edition of the instructions. Bump on content edits. */
-export const HELP_GUIDE_VERSION = "1.11";
+export const HELP_GUIDE_VERSION = "1.12";
 export const HELP_GUIDE_UPDATED_AT = "2026-12-15";
 
 export interface HelpTask {
@@ -789,6 +789,54 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         keywords: ["cykl życia firmy", "zawieszenie działalności", "zamknięcie firmy", "likwidacja spółki", "rozwiązanie fundacji", "ceidg", "msig", "wierzyciele", "remanent likwidacyjny", "lifecycle", "suspension", "closure", "liquidation", "dissolution"],
       },
       {
+        id: "team-showcase",
+        screenPath: "/team",
+        titlePl: "Zespół SALDO: księgowa na agentach",
+        titleEn: "SALDO Team: an accountant on agents",
+        summaryPl: "Ekran Zespół SALDO pokazuje wszystkich 21 agentów kolektywu na prawdziwych danych Twojej organizacji: rolę, znaleziska bieżącego tygodnia, przebiegi oraz weryfikacje RED TEAM i GUARDIAN. Tryb pokazu dla klienta maskuje kwoty, a link pokazu jest tylko do odczytu i wygasa po 7 dniach.",
+        summaryEn: "The SALDO Team screen shows all 21 collective agents on your organization's real data: the role, this week's findings, runs, and RED TEAM and GUARDIAN verifications. The client showcase mode masks amounts, and a showcase link is read-only and expires after 7 days.",
+        stepsPl: [
+          "Otwórz ekran Zespół SALDO i wybierz organizację. Każdy agent ma kartę z rolą oraz liczbami z bieżącego tygodnia (poniedziałek–dziś, czas warszawski): ustalenia, otwarte, krytyczne i przebiegi — wszystko z rejestrów agentów, nie z generatora.",
+          "Agent bez aktywności pokazuje jawny stan „brak zdarzeń w tym tygodniu”. SALDO nie dopisuje zerowej aktywności do wymyślonych statystyk.",
+          "Na spotkaniu z klientem przełącz na „Tryb pokazu dla klienta”: kwoty w tekstach ustaleń są zamaskowane, a widok obejmuje wyłącznie tę organizację. Szczegóły techniczne (kontrakty agentów, przebiegi) zostają na ekranie Agenci.",
+          "Link pokazu utworzysz przyciskiem na dole ekranu — token pokazuje się tylko raz, link działa 7 dni i możesz go odwołać w każdej chwili. Link nie daje dostępu do żadnych innych ekranów ani danych.",
+        ],
+        stepsEn: [
+          "Open the SALDO Team screen and pick an organization. Each agent has a card with its role and this week's numbers (Monday to today, Warsaw time): findings, open, critical and runs — all from the agent registries, not a generator.",
+          "An agent with no activity shows the explicit state “no events this week”. SALDO never pads zero activity into invented statistics.",
+          "For a client meeting switch to “Client showcase mode”: amounts in finding texts are masked and the view covers only this organization. Technical details (agent contracts, runs) stay on the Agents screen.",
+          "Create a showcase link with the button at the bottom of the screen — the token is shown only once, the link works for 7 days and you can revoke it at any time. The link grants no access to any other screens or data.",
+        ],
+        screenshot: null,
+        screenshotAltPl: "",
+        screenshotAltEn: "",
+        keywords: ["zespół saldo", "agenci", "kolektyw", "pokaz dla klienta", "red team", "guardian", "team", "agents", "showcase"],
+      },
+      {
+        id: "notification-center",
+        screenPath: "/notifications",
+        titlePl: "Centrum powiadomień: cisza, podsumowanie dzienne i eskalacja",
+        titleEn: "Notification centre: quiet hours, daily digest and escalation",
+        summaryPl: "Centrum powiadomień trzyma reguły „nie przeszkadzać” (godziny ciszy i kategorie, które ją przebijają), opcjonalne podsumowanie dzienne zamiast seryjnych alertów oraz politykę eskalacji alertów krytycznych z prawdziwym statusem kanału głosowego.",
+        summaryEn: "The notification centre holds the do-not-disturb rules (quiet hours and the categories that break them), an optional daily digest instead of serial alerts, and the critical-alert escalation policy with the true voice-channel status.",
+        stepsPl: [
+          "W Centrum powiadomień ustaw kanały (aplikacja, e-mail, push, SMS) i godziny ciszy. Kategorie zaznaczone jako przebijające ciszę — domyślnie bezpieczeństwo i termin ustawowy — dostarczają alert na włączonych kanałach także w nocy; alerty krytyczne przebijają ciszę zawsze.",
+          "Włącz podsumowanie dzienne i ustaw jego godzinę, jeśli chcesz jedno podsumowanie zamiast seryjnych alertów: alerty niekrytyczne trafiają do aplikacji od razu, a kanały zewnętrzne dostają jeden digest dziennie, budowany wyłącznie z powiadomień, które już istnieją.",
+          "Polityka eskalacji (sekcja Eskalacja alertów krytycznych) określa progi: termin ustawowy bliżej niż 24 h, akceptacja PCAFE czekająca dłużej niż ustawiona liczba godzin oraz zdarzenia bezpieczeństwa. Eskalacja ma ciszę nocną dla połączeń i dzienny limit prób.",
+          "Kanał głosowy przez CORE zadziała dopiero, gdy mostek głosowy CORE będzie aktywny. Do tego czasu ekran pokazuje status „kanał głosowy nieskonfigurowany”, a eskalacja wysyła powiadomienie krytyczne (push/SMS) — SALDO nigdy nie udaje wykonanego połączenia, a połączenie i tak tylko informowałoby i zbierało decyzję, bez wykonywania akcji.",
+        ],
+        stepsEn: [
+          "In the notification centre set the channels (app, e-mail, push, SMS) and the quiet hours. Categories marked as breaking the quiet — security and statutory deadlines by default — deliver on the enabled channels at night too; critical alerts always break quiet hours.",
+          "Enable the daily digest and set its hour if you want one summary instead of serial alerts: non-critical alerts land in the app immediately, while external channels receive one digest a day, built only from notifications that already exist.",
+          "The escalation policy (Critical-alert escalation section) sets the thresholds: a statutory deadline closer than 24 hours, a PCAFE approval waiting longer than the configured hours, and security events. Escalation has call quiet hours and a daily attempt limit.",
+          "The voice channel through CORE will work only once the CORE voice bridge is active. Until then the screen shows “voice channel not configured” and the escalation sends a critical notification (push/SMS) — SALDO never fakes a placed call, and a call would only inform and collect a decision anyway, performing no action.",
+        ],
+        screenshot: null,
+        screenshotAltPl: "",
+        screenshotAltEn: "",
+        keywords: ["powiadomienia", "cisza nocna", "nie przeszkadzać", "podsumowanie dzienne", "digest", "eskalacja", "połączenie głosowe", "notifications", "quiet hours", "escalation", "voice call"],
+      },
+      {
         id: "ngo-grants",
         screenPath: "/ngo",
         titlePl: "Rozliczaj projekty i granty (NGO/fundacja)",
@@ -897,6 +945,8 @@ export const HELP_LINKS_BY_SCREEN: Readonly<Record<string, string>> = {
   "/ngo": "ngo-grants",
   "/vehicles": "vehicles-trips",
   "/lifecycle": "company-lifecycle",
+  "/team": "team-showcase",
+  "/notifications": "notification-center",
 };
 
 function normalizeForSearch(value: string): string {

@@ -1854,3 +1854,194 @@ tbody tr:hover { background: var(--accent-dim); }
   .lumen-pulse { animation: none; }
   .shell > .panel, .auth-shell > .card { animation: none; }
 }
+
+/* ===================================================================== */
+/* LUMEN+ (0058, docs/LUMEN_PLUS.md)                                     */
+/* Podkręcenie stylu: przepływ światła wzdłuż linii, świetlne przejścia  */
+/* między ekranami, oddychające stany oczekiwania, rytm mikrotypografii  */
+/* głównych tras i tryb skupienia kolejki akceptacji. Cały ruch to       */
+/* wyłącznie transform/opacity; prefers-reduced-motion zamraża wszystko, */
+/* a poświata (blend/glow) istnieje tylko w trybie ciemnym.              */
+/* ===================================================================== */
+
+/* ---- Przepływ światła wzdłuż żywej linii ---------------------------- */
+.lumen-figure { position: relative; }
+.lumen-flow-beam {
+  position: absolute;
+  top: 0;
+  bottom: 22px;
+  left: 0;
+  width: 30%;
+  pointer-events: none;
+  background: linear-gradient(90deg,
+    transparent,
+    color-mix(in srgb, var(--accent) 16%, transparent) 45%,
+    color-mix(in srgb, var(--accent) 34%, transparent) 55%,
+    transparent);
+  opacity: 0;
+  animation: lumen-flow-sweep 7.5s linear infinite;
+}
+:root[data-theme="dark"] .lumen-flow-beam {
+  mix-blend-mode: screen;
+  background: linear-gradient(90deg,
+    transparent,
+    color-mix(in srgb, var(--accent) 30%, transparent) 45%,
+    color-mix(in srgb, var(--accent) 55%, transparent) 55%,
+    transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .lumen-flow-beam {
+    mix-blend-mode: screen;
+    background: linear-gradient(90deg,
+      transparent,
+      color-mix(in srgb, var(--accent) 30%, transparent) 45%,
+      color-mix(in srgb, var(--accent) 55%, transparent) 55%,
+      transparent);
+  }
+}
+:root[data-theme="contrast"] .lumen-flow-beam { display: none; }
+@keyframes lumen-flow-sweep {
+  0% { transform: translateX(-110%); opacity: 0; }
+  12% { opacity: 0.85; }
+  46% { transform: translateX(360%); opacity: 0.85; }
+  58%, 100% { transform: translateX(360%); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lumen-flow-beam { animation: none; opacity: 0; }
+}
+@media (forced-colors: active) {
+  .lumen-flow-beam { display: none; }
+}
+
+/* ---- Świetlne przejścia między ekranami ------------------------------ */
+/* Aktywne tylko, gdy platforma wspiera View Transitions i komponent
+   ViewTransitions przechwyci nawigację; bez wsparcia nawigacja działa
+   jak dotąd (graceful degradation), a przy reduced-motion przejście
+   jest natychmiastowe. */
+::view-transition-old(root) { animation: lumen-vt-out 160ms ease-out; }
+::view-transition-new(root) { animation: lumen-vt-in 300ms var(--ease-out); }
+@keyframes lumen-vt-out {
+  to { opacity: 0; }
+}
+@keyframes lumen-vt-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}
+
+/* ---- Oddychające stany oczekiwania ----------------------------------- */
+/* Szkielet oddycha światłem: smuga świetlna przesuwa się po belkach
+   (transform), a całość pulsuje opacity — jak linia w spoczynku. */
+.skeleton-line {
+  position: relative;
+  overflow: hidden;
+  animation: skeleton-breathe 2.4s ease-in-out infinite;
+}
+.skeleton-line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg,
+    transparent,
+    color-mix(in srgb, var(--accent) 22%, transparent),
+    transparent);
+  transform: translateX(-100%);
+  animation: skeleton-sheen 2.4s ease-in-out infinite;
+}
+@keyframes skeleton-breathe {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.95; }
+}
+@keyframes skeleton-sheen {
+  0% { transform: translateX(-100%); }
+  60%, 100% { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-line { animation: none; }
+  .skeleton-line::after { animation: none; transform: none; opacity: 0; }
+}
+
+/* ---- Rytm mikrotypografii głównych tras ------------------------------- */
+/* Dashboard, kolejka akceptacji, faktury i /future dzielą jeden rytm:
+   ciasny tracking nagłówków, tabularne cyfry w liczbach i równy oddech
+   sekcji. Reguły celowo ograniczone do wnętrza .shell. */
+.shell h1 { letter-spacing: -0.02em; }
+.shell h2 { letter-spacing: -0.012em; }
+.shell .money, .shell .amount, .shell td.num, .shell .num {
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.01em;
+}
+.shell .page-stack { gap: 12px; }
+.shell .page-stack > section { padding-block: 6px; }
+
+/* ---- Tryb skupienia kolejki akceptacji -------------------------------- */
+/* Jeden dokument naraz, duże liczby, zero rozpraszaczy. Tryb zmienia
+   tylko prezentację tej samej kolejki — pozycji nie ubywa (kontrakt
+   w tests/lumen-plus.test.ts). */
+.focus-mode {
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 16px;
+  padding: 28px;
+  background: var(--panel);
+  box-shadow: var(--shadow-1), var(--lumen-halo);
+}
+.focus-mode .focus-title {
+  font-size: clamp(22px, 3.4vw, 30px);
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.focus-mode .focus-meta {
+  color: var(--muted);
+  font-size: 15px;
+  margin-top: 8px;
+}
+.focus-mode .focus-progress {
+  font-variant-numeric: tabular-nums;
+  font-weight: 640;
+}
+.focus-mode .focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 22px;
+}
+.focus-mode .focus-actions .btn, .focus-mode .focus-actions button {
+  min-height: 48px;
+  padding-inline: 20px;
+  font-size: 16px;
+}
+
+/* ---- Zespół SALDO (pokaz agentów) -------------------------------------- */
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+.team-card {
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  padding: 18px;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--surface-3) 45%, transparent),
+    var(--panel));
+  box-shadow: inset 0 1px 0 var(--hairline), var(--shadow-1);
+}
+.team-card h3 { margin: 0 0 6px; font-size: 17px; letter-spacing: -0.01em; }
+.team-card .team-role { color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.team-card .team-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.team-card .team-zero {
+  margin-top: 12px;
+  color: var(--muted);
+  font-style: italic;
+  font-size: 13.5px;
+}
