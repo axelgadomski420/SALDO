@@ -221,16 +221,16 @@ export default function WarehouseSyncPage() {
         {conflicts.filter((c) => c.status === "open").length === 0 && (
           <p>{ph("Brak otwartych konfliktów stanów.")}</p>
         )}
-        <ul>
+        <ul className="list-rows">
           {conflicts.filter((c) => c.status === "open").map((conflict) => (
             <li key={conflict.id}>
               {conflict.sku} — {ph("Stan w SALDO")}: {qty(conflict.saldoQuantityMilli)} ·{" "}
               {ph("Stan w Base")}: {qty(conflict.baseQuantityMilli)}{" "}
-              <button type="button" disabled={busy}
+              <button className="button-secondary button-sm" type="button" disabled={busy}
                 onClick={() => void act({ action: "conflict-resolve", conflictId: conflict.id, resolution: "saldo" }, ph("Rozstrzygnięto konflikt stanów."))}>
                 {ph("Rozstrzygnij na korzyść SALDO")}
               </button>{" "}
-              <button type="button" disabled={busy}
+              <button className="button-secondary button-sm" type="button" disabled={busy}
                 onClick={() => void act({ action: "conflict-resolve", conflictId: conflict.id, resolution: "base" }, ph("Rozstrzygnięto konflikt stanów."))}>
                 {ph("Rozstrzygnij na korzyść Base")}
               </button>
@@ -262,7 +262,7 @@ export default function WarehouseSyncPage() {
               {ph("Podgląd importu")}: {preview.rows.length} {ph("poprawnych wierszy")},{" "}
               {preview.batch.report.length} {ph("błędów")}
             </p>
-            <ul>
+            <ul className="list-rows">
               {preview.batch.report.map((rowError, index) => (
                 <li key={index}>{rowError.line}: {rowError.message}</li>
               ))}
@@ -277,7 +277,7 @@ export default function WarehouseSyncPage() {
         )}
 
         <h2>{ph("Ostatnie synchronizacje i importy")}</h2>
-        <ul>
+        <ul className="list-rows">
           {runs.map((run) => (
             <li key={run.id}>
               {run.kind} · {run.status} · {run.created}/{run.fetched}

@@ -78,3 +78,15 @@ orzeczeń modułu PFRON albo oświadczenia podatnika, wyłącza limit
 z art. 27f ust. 1 zgodnie z ust. 2e; testy w tests/pfron.test.ts.
 Pozostałość F-11C bez zmian: dochód do limitu bez dochodów
 liniowych (art. 30c), bo formularz ich nie zbiera.
+
+2026-12-15 (redesign premium): zrzuty ekranu w public/guide/
+i w /help (src/guide-images) pokazują poprzedni wygląd aplikacji.
+Próba odświeżenia w środowisku budowania nie powiodła się:
+lokalna instancja Chromium odrzuca nawigację do http://127.0.0.1
+(ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS) niezależnie od flag
+i polityk; pliki nadpisane stroną błędu przywrócono z kopii
+~/workspace/user-guide/assets. Odświeżenie wymaga przeglądarki
+z prawem dostępu do localhost (sesja użytkownika) — patrz
+NEXT_ACTIONS. Ekrany zbudowane z gołej semantyki bez klas
+wspólnych (poza przebudowanymi w tym przyroście) dostały tylko
+globalną typografię i styl tabel, bez indywidualnego projektu.

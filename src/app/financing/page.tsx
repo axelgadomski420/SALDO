@@ -190,14 +190,14 @@ export default function FinancingPage() {
   };
 
   return (
-    <main id="main" tabIndex={-1} className="shell">
+    <main id="main" tabIndex={-1} className="shell page-stack">
       <h1>{ph("Finansowanie: faktoring, pożyczka, ubezpieczenia")}</h1>
       <HelpLink taskId="financing-calculator" />
       <p>{ph("Kalkulator liczy z opublikowanych taryf dostawców i odsyła na ich strony. SALDO nie zawiera umów finansowania i nie składa wniosków w Twoim imieniu.")}</p>
       <p><small>{overview?.legalNote}</small></p>
 
-      <label>
-        {ph("Organizacja")}
+      <label className="field">
+        <span>{ph("Organizacja")}</span>
         <select
           value={organizationId}
           onChange={async (e) => {
@@ -215,8 +215,8 @@ export default function FinancingPage() {
         </select>
       </label>
 
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {notice && <p className="form-ok" role="status">{notice}</p>}
 
       {overview?.suggestion.suggested && (
         <section aria-label={ph("Sugestia faktoringu")}>
@@ -228,8 +228,8 @@ export default function FinancingPage() {
 
       <section aria-label={ph("Kalkulator faktoringu")}>
         <h2>{ph("Kalkulator faktoringu")}</h2>
-        <label>
-          {ph("Faktura z należności")}
+        <label className="field">
+          <span>{ph("Faktura z należności")}</span>
           <select value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}>
             <option value="">{ph("— kwota ręczna —")}</option>
             {(overview?.receivables ?? []).map((r) => (
@@ -241,31 +241,31 @@ export default function FinancingPage() {
         </label>
         {!invoiceId && (
           <>
-            <label>
-              {ph("Kwota faktury (zł)")}
+            <label className="field">
+              <span>{ph("Kwota faktury (zł)")}</span>
               <input inputMode="decimal" value={manualAmount} onChange={(e) => setManualAmount(e.target.value)} />
             </label>
-            <label>
-              {ph("Termin płatności (dni)")}
+            <label className="field">
+              <span>{ph("Termin płatności (dni)")}</span>
               <input inputMode="numeric" value={manualDays} onChange={(e) => setManualDays(e.target.value)} />
             </label>
           </>
         )}
-        <label>
+        <label className="checkbox-field">
           <input type="checkbox" checked={firstInvoice} onChange={(e) => setFirstInvoice(e.target.checked)} />
           {ph("To moja pierwsza faktura u dostawcy")}
         </label>
-        <button type="button" disabled={busy || !organizationId} onClick={runFactoring}>
+        <button className="button" type="button" disabled={busy || !organizationId} onClick={runFactoring}>
           {ph("Policz faktoring")}
         </button>
 
         {factoringOffers.map((offer) => (
-          <article key={offer.providerId}>
+          <article className="offer-card" key={offer.providerId}>
             <h3>{offer.productName}</h3>
             <p>{statusLabel(offer.status)}{offer.statusNote ? ` — ${offer.statusNote}` : ""}</p>
             {offer.costMinor !== null && (
               <>
-                <p>{ph("Koszt całkowity")}: <strong>{zl(offer.costMinor)}</strong></p>
+                <p className="offer-cost"><span className="offer-cost-label">{ph("Koszt całkowity")}</span> <strong className="money">{zl(offer.costMinor)}</strong></p>
                 <ul>
                   {offer.costBreakdown.map((part) => (
                     <li key={part.label}>{part.label}: {zl(part.minor)}</li>
@@ -285,7 +285,7 @@ export default function FinancingPage() {
               </ul>
             )}
             <p><small>{ph("Źródło taryfy")}: {offer.source.name} ({ph("weryfikacja")} {offer.source.verifiedAt})</small></p>
-            <button type="button" onClick={() => goToProvider(offer.providerId, "factoring", offer.redirectUrl)}>
+            <button className="button-secondary button-sm" type="button" onClick={() => goToProvider(offer.providerId, "factoring", offer.redirectUrl)}>
               {ph("Przejdź do dostawcy")} ↗
             </button>
           </article>
@@ -294,24 +294,24 @@ export default function FinancingPage() {
 
       <section aria-label={ph("Kalkulator pożyczki")}>
         <h2>{ph("Kalkulator pożyczki")}</h2>
-        <label>
-          {ph("Kwota pożyczki (zł)")}
+        <label className="field">
+          <span>{ph("Kwota pożyczki (zł)")}</span>
           <input inputMode="decimal" value={loanAmount} onChange={(e) => setLoanAmount(e.target.value)} />
         </label>
-        <label>
-          {ph("Okres (miesiące)")}
+        <label className="field">
+          <span>{ph("Okres (miesiące)")}</span>
           <input inputMode="numeric" value={loanMonths} onChange={(e) => setLoanMonths(e.target.value)} />
         </label>
-        <button type="button" disabled={busy || !organizationId} onClick={runLoan}>
+        <button className="button" type="button" disabled={busy || !organizationId} onClick={runLoan}>
           {ph("Policz pożyczkę")}
         </button>
         {loanOffers.map((offer) => (
-          <article key={offer.providerId}>
+          <article className="offer-card" key={offer.providerId}>
             <h3>{offer.productName}</h3>
             <p>{statusLabel(offer.status)}{offer.statusNote ? ` — ${offer.statusNote}` : ""}</p>
             {offer.totalCostMinor !== null && (
               <>
-                <p>{ph("Koszt całkowity")}: <strong>{zl(offer.totalCostMinor)}</strong>; {ph("razem do spłaty")}: {offer.totalRepaymentMinor !== null ? zl(offer.totalRepaymentMinor) : "—"}</p>
+                <p className="offer-cost"><span className="offer-cost-label">{ph("Koszt całkowity")}</span> <strong className="money">{zl(offer.totalCostMinor)}</strong><span>{ph("razem do spłaty")}: {offer.totalRepaymentMinor !== null ? zl(offer.totalRepaymentMinor) : "—"}</span></p>
                 <table>
                   <thead>
                     <tr><th>{ph("Miesiąc")}</th><th>{ph("Kapitał")}</th><th>{ph("Koszt")}</th><th>{ph("Rata")}</th><th>{ph("Saldo po racie")}</th></tr>
@@ -327,7 +327,7 @@ export default function FinancingPage() {
               </>
             )}
             <p><small>{ph("Źródło taryfy")}: {offer.source.name} ({ph("weryfikacja")} {offer.source.verifiedAt})</small></p>
-            <button type="button" onClick={() => goToProvider(offer.providerId, "loan", offer.redirectUrl)}>
+            <button className="button-secondary button-sm" type="button" onClick={() => goToProvider(offer.providerId, "loan", offer.redirectUrl)}>
               {ph("Przejdź do dostawcy")} ↗
             </button>
           </article>
@@ -340,7 +340,7 @@ export default function FinancingPage() {
         {(overview?.insuranceProducts ?? [])
           .filter((p) => orgKind === "" || p.relevantProfiles.includes(orgKind))
           .map((product) => (
-            <article key={product.id}>
+            <article className="offer-card" key={product.id}>
               <h3>{product.name}</h3>
               <p>{product.scope}</p>
               <p>{ph("Składka")}: {ph("wycena u dostawcy")}</p>
@@ -348,7 +348,7 @@ export default function FinancingPage() {
                 {product.providers.map((provider) => (
                   <li key={provider.name}>
                     {provider.name}{" "}
-                    <button type="button" onClick={() => goToProvider(provider.name, "insurance", provider.url)}>
+                    <button className="button-secondary button-sm" type="button" onClick={() => goToProvider(provider.name, "insurance", provider.url)}>
                       {ph("Przejdź do dostawcy")} ↗
                     </button>
                   </li>
@@ -359,7 +359,7 @@ export default function FinancingPage() {
         {overview && (
           <p>
             {overview.insuranceComparisonPortal.name}:{" "}
-            <button type="button" onClick={() => goToProvider(overview.insuranceComparisonPortal.name, "insurance", overview.insuranceComparisonPortal.url)}>
+            <button className="button-secondary button-sm" type="button" onClick={() => goToProvider(overview.insuranceComparisonPortal.name, "insurance", overview.insuranceComparisonPortal.url)}>
               {ph("Przejdź do dostawcy")} ↗
             </button>
           </p>
@@ -369,26 +369,26 @@ export default function FinancingPage() {
       <section aria-label={ph("Zarejestruj poniesiony koszt finansowania")}>
         <h2>{ph("Zarejestruj poniesiony koszt finansowania")}</h2>
         <p>{ph("Po faktycznym skorzystaniu z finansowania wpisz koszt z dokumentu dostawcy — powstanie propozycja dekretacji Wn 751 / Ma 130 do zatwierdzenia w księgowości.")}</p>
-        <label>
-          {ph("Dostawca")}
+        <label className="field">
+          <span>{ph("Dostawca")}</span>
           <input value={costProvider} onChange={(e) => setCostProvider(e.target.value)} />
         </label>
-        <label>
-          {ph("Rodzaj")}
+        <label className="field">
+          <span>{ph("Rodzaj")}</span>
           <select value={costKind} onChange={(e) => setCostKind(e.target.value)}>
             <option value="factoring">{ph("Faktoring")}</option>
             <option value="loan">{ph("Pożyczka")}</option>
           </select>
         </label>
-        <label>
-          {ph("Kwota kosztu (zł)")}
+        <label className="field">
+          <span>{ph("Kwota kosztu (zł)")}</span>
           <input inputMode="decimal" value={costAmount} onChange={(e) => setCostAmount(e.target.value)} />
         </label>
-        <label>
-          {ph("Data kosztu")}
+        <label className="field">
+          <span>{ph("Data kosztu")}</span>
           <input type="date" value={costDate} onChange={(e) => setCostDate(e.target.value)} />
         </label>
-        <button type="button" disabled={busy || !organizationId} onClick={recordCost}>
+        <button className="button" type="button" disabled={busy || !organizationId} onClick={recordCost}>
           {ph("Zapisz propozycję dekretacji")}
         </button>
       </section>

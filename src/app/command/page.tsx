@@ -141,8 +141,8 @@ export default function CommandPage() {
           {ph("Opisz sprawę własnymi słowami. SALDO rozpozna intencję i instytucję z dowodami i zaproponuje sprawę — nic nie wykona bez Twojej zgody.")}
         </p>
         {data ? (
-          <label>
-            {ph("Aktywny profil")}
+          <label className="field">
+            <span>{ph("Aktywny profil")}</span>
             <select
               value={organizationId}
               onChange={async (e) => {
@@ -188,22 +188,23 @@ export default function CommandPage() {
             })}
           </ul>
         ) : null}
-        <label>
-          {ph("Polecenie dla SALDO")}
+        <label className="field">
+          <span>{ph("Polecenie dla SALDO")}</span>
           <textarea
             value={command}
             onChange={(e) => setCommand(e.target.value)}
             placeholder={ph("Np. Dostałem pismo z ZUS o zasiłku i nie wiem, co robić")}
           />
         </label>
-        <label>
-          {ph("Rodzaj propozycji")}
+        <label className="field">
+          <span>{ph("Rodzaj propozycji")}</span>
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="case">{ph("Sprawa")}</option>
             <option value="task">{ph("Zadanie")}</option>
           </select>
         </label>
         <button
+          className="button"
           type="button"
           disabled={busy || !organizationId || command.trim().length < 3}
           onClick={() =>
@@ -221,7 +222,7 @@ export default function CommandPage() {
 
       {data ? (
         <>
-          <section className="panel" aria-labelledby="dashboard-heading">
+          <section className="panel dash-profile" data-dash={data.dashboard.profile} aria-labelledby="dashboard-heading">
             <h2 id="dashboard-heading">
               {ph("Dashboard profilu")} {data.dashboard.profile} · {data.organization.legalName}
             </h2>
@@ -235,18 +236,33 @@ export default function CommandPage() {
               ))}
             </div>
             {data.forecast ? (
-              <p>
-                {ph("Prognoza płynności (scenariusz bazowy)")}:{" "}
-                {data.forecast.startingKnown
-                  ? `${zl(data.forecast.freeCashMinor)} → ${zl(data.forecast.baseEndingMinor)}`
-                  : ph("brak salda początkowego — wgraj wyciąg albo podłącz bank")}
-                {data.forecast.firstNegativeDate
-                  ? ` · ${ph("pierwsze ujemne saldo")}: ${data.forecast.firstNegativeDate}`
-                  : ""}
-                {data.forecast.restrictedCashMinor > 0
-                  ? ` · ${ph("środki ograniczone (Grant Firewall)")}: ${zl(data.forecast.restrictedCashMinor)}`
-                  : ""}
-              </p>
+              <div className="hero-metric">
+                <p className="hero-metric-label">
+                  {ph("Prognoza płynności (scenariusz bazowy)")}
+                </p>
+                {data.forecast.startingKnown ? (
+                  <>
+                    <p className="money-hero">
+                      {zl(data.forecast.freeCashMinor)} → {zl(data.forecast.baseEndingMinor)}
+                    </p>
+                    {data.forecast.firstNegativeDate ? (
+                      <p className="hero-metric-note">
+                        {ph("pierwsze ujemne saldo")}: <strong>{data.forecast.firstNegativeDate}</strong>
+                      </p>
+                    ) : null}
+                    {data.forecast.restrictedCashMinor > 0 ? (
+                      <p className="hero-metric-note">
+                        {ph("środki ograniczone (Grant Firewall)")}:{" "}
+                        <strong>{zl(data.forecast.restrictedCashMinor)}</strong>
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="hero-metric-note">
+                    {ph("brak salda początkowego — wgraj wyciąg albo podłącz bank")}
+                  </p>
+                )}
+              </div>
             ) : (
               <p>{ph("Prognoza niedostępna — brak danych Digital Twin.")}</p>
             )}
@@ -257,22 +273,25 @@ export default function CommandPage() {
             {data.proposals.length === 0 ? (
               <p>{ph("Brak sugestii. Opisz sprawę powyżej, aby SALDO zaproponowało plan.")}</p>
             ) : (
-              <ul>
+              <ul className="list-rows">
                 {data.proposals.map((proposal) => (
                   <li key={proposal.id}>
-                    <strong>{proposal.suggestedTitle}</strong> [{proposal.state} · {proposal.intent} · {ph("pewność")} {proposal.confidence}%]
-                    <br />{proposal.inputText}
-                    <br />
-                    <small>
-                      {proposal.institution ?? ph("instytucja do ustalenia")} · {proposal.evidence.join("; ")}
-                      {proposal.detectedDates.length > 0
-                        ? ` · ${ph("wykryte daty")}: ${proposal.detectedDates.join(", ")}`
-                        : ""}
-                    </small>
+                    <span className="row-main">
+                      <strong>{proposal.suggestedTitle}</strong>{" "}
+                      <span className="chip">{proposal.state} · {proposal.intent} · {ph("pewność")} {proposal.confidence}%</span>
+                      <br />{proposal.inputText}
+                      <br />
+                      <small className="row-meta">
+                        {proposal.institution ?? ph("instytucja do ustalenia")} · {proposal.evidence.join("; ")}
+                        {proposal.detectedDates.length > 0
+                          ? ` · ${ph("wykryte daty")}: ${proposal.detectedDates.join(", ")}`
+                          : ""}
+                      </small>
+                    </span>
                     {proposal.status === "awaiting_approval" ? (
-                      <>
-                        {" "}
+                      <span className="row-actions">
                         <button
+                          className="button button-sm"
                           type="button"
                           disabled={busy}
                           onClick={() => act(
@@ -283,6 +302,7 @@ export default function CommandPage() {
                           {ph("Zatwierdź")}
                         </button>
                         <button
+                          className="button-secondary button-sm"
                           type="button"
                           disabled={busy}
                           onClick={() => act(
@@ -292,7 +312,7 @@ export default function CommandPage() {
                         >
                           {ph("Odrzuć")}
                         </button>
-                      </>
+                      </span>
                     ) : null}
                   </li>
                 ))}
@@ -307,20 +327,24 @@ export default function CommandPage() {
             {data.approvals.items.length === 0 ? (
               <p>{ph("Kolejka pusta — nic nie czeka na Twoją decyzję.")}</p>
             ) : (
-              <ul>
+              <ul className="list-rows">
                 {data.approvals.items.map((item) => (
                   <li key={`${item.source}-${item.id}`}>
-                    [{item.source} · {item.state}] <a href={item.href}>{item.title}</a>
+                    <span className="chip" data-tone="accent">{item.source} · {item.state}</span>
+                    <span className="row-main"><a href={item.href}>{item.title}</a></span>
                   </li>
                 ))}
               </ul>
             )}
             <h3>{ph("Ostatnie operacje")}</h3>
-            <ul>
+            <ul className="list-rows">
               {data.operations.map((op) => (
                 <li key={`${op.source}-${op.id}`}>
-                  [{op.stateLabelPl}] {op.title}
-                  {op.error ? ` — ${op.error}` : ""}
+                  <span className="chip">{op.stateLabelPl}</span>
+                  <span className="row-main">
+                    {op.title}
+                    {op.error ? <span className="row-meta"> — {op.error}</span> : ""}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -329,58 +353,78 @@ export default function CommandPage() {
           <section className="panel" aria-labelledby="work-heading">
             <h2 id="work-heading">{ph("Sprawy, zadania i terminy")}</h2>
             <h3>{ph("Aktywne sprawy")}</h3>
-            <ul>
+            <ul className="list-rows">
               {data.cases.map((item) => (
                 <li key={item.id}>
-                  <a href="/cases">{item.number}: {item.title}</a> [{item.status}]
-                  {item.institution ? ` · ${item.institution}` : ""}
+                  <span className="row-main">
+                    <a href="/cases">{item.number}: {item.title}</a>
+                    {item.institution ? <span className="row-meta"> · {item.institution}</span> : ""}
+                  </span>
+                  <span className="chip">{item.status}</span>
                 </li>
               ))}
             </ul>
             <h3>{ph("Zadania")}</h3>
-            <ul>
+            <ul className="list-rows">
               {data.tasks.map((task) => (
                 <li key={task.id}>
-                  {task.title} [{task.status}]
-                  {task.dueDate ? ` · ${task.dueDate}` : ""}
-                  {task.caseNumber ? ` · ${task.caseNumber}` : ""}
-                  {" "}
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => act(
-                      { action: "task-complete", id: task.id, status: "done" },
-                      ph("Oznaczono zadanie jako wykonane."),
-                    )}
-                  >
-                    {ph("Wykonane")}
-                  </button>
+                  <span className="row-main">
+                    {task.title}
+                    <span className="row-meta">
+                      {task.dueDate ? ` · ${task.dueDate}` : ""}
+                      {task.caseNumber ? ` · ${task.caseNumber}` : ""}
+                    </span>
+                  </span>
+                  <span className="chip">{task.status}</span>
+                  <span className="row-actions">
+                    <button
+                      className="button-secondary button-sm"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => act(
+                        { action: "task-complete", id: task.id, status: "done" },
+                        ph("Oznaczono zadanie jako wykonane."),
+                      )}
+                    >
+                      {ph("Wykonane")}
+                    </button>
+                  </span>
                 </li>
               ))}
             </ul>
             <h3>{ph("Terminy")}</h3>
-            <ul>
+            <ul className="list-rows">
               {data.deadlines.map((deadline) => (
                 <li key={deadline.id}>
-                  {deadline.dueDate} · {deadline.caseNumber}: {deadline.title}
-                  {" "}[{deadline.kind}{deadline.confirmed ? "" : ` · ${ph("niepotwierdzony")}`}]
+                  <span className="row-main">
+                    <strong className="money">{deadline.dueDate}</strong> · {deadline.caseNumber}: {deadline.title}
+                  </span>
+                  <span className="chip">
+                    {deadline.kind}{deadline.confirmed ? "" : ` · ${ph("niepotwierdzony")}`}
+                  </span>
                 </li>
               ))}
             </ul>
             <h3>{ph("Dokumenty do przeglądu")}</h3>
-            <ul>
+            <ul className="list-rows">
               {data.documentsToReview.map((doc) => (
                 <li key={doc.documentId}>
-                  <a href="/documents/review">{doc.evidenceId}: {doc.filename}</a> [{doc.status}]
+                  <span className="row-main">
+                    <a href="/documents/review">{doc.evidenceId}: {doc.filename}</a>
+                  </span>
+                  <span className="chip">{doc.status}</span>
                 </li>
               ))}
             </ul>
             <h3>{ph("Ustalenia agentów")}</h3>
-            <ul>
+            <ul className="list-rows">
               {data.findings.map((finding) => (
                 <li key={finding.id}>
-                  [{finding.agentId} · {finding.severity}] {finding.title}
-                  <br /><small>{finding.recommendation}</small>
+                  <span className="row-main">
+                    {finding.title}
+                    <br /><small className="row-meta">{finding.recommendation}</small>
+                  </span>
+                  <span className="chip">{finding.agentId} · {finding.severity}</span>
                 </li>
               ))}
             </ul>
@@ -394,6 +438,7 @@ export default function CommandPage() {
                 : ph("Autonomia włączona w granicach poziomu i mandatów.")}
             </p>
             <button
+              className={data.autonomy.killSwitch ? "button-secondary" : "button-danger"}
               type="button"
               disabled={busy}
               onClick={() => act(
@@ -405,8 +450,8 @@ export default function CommandPage() {
             >
               {data.autonomy.killSwitch ? ph("Wyłącz kill switch") : ph("Włącz kill switch")}
             </button>
-            <label>
-              {ph("Poziom autonomii")}
+            <label className="field">
+              <span>{ph("Poziom autonomii")}</span>
               <select
                 value={data.autonomy.level}
                 onChange={(e) => act(
@@ -421,11 +466,13 @@ export default function CommandPage() {
                 ))}
               </select>
             </label>
-            <ul>
+            <ul className="list-rows">
               {data.autonomy.levels.map((level) => (
                 <li key={level.level}>
-                  <strong>LEVEL {level.level} {level.name}</strong>: {level.descriptionPl}{" "}
-                  <small>{level.consequencePl}</small>
+                  <span className="row-main">
+                    <strong>LEVEL {level.level} {level.name}</strong>: {level.descriptionPl}{" "}
+                    <small className="row-meta">{level.consequencePl}</small>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -433,14 +480,17 @@ export default function CommandPage() {
             {data.autonomy.mandates.length === 0 ? (
               <p>{ph("Brak mandatów. Mandat tworzy właściciel z MFA na ekranie Autonomia.")}</p>
             ) : (
-              <ul>
+              <ul className="list-rows">
                 {data.autonomy.mandates.map((mandate) => (
                   <li key={mandate.id}>
-                    {mandate.name} [{mandate.status}] · {mandate.actions.join(", ")}
+                    <span className="row-main">
+                      {mandate.name} <span className="row-meta">· {mandate.actions.join(", ")}</span>
+                    </span>
+                    <span className="chip">{mandate.status}</span>
                     {mandate.status === "active" ? (
-                      <>
-                        {" "}
+                      <span className="row-actions">
                         <button
+                          className="button-danger button-sm"
                           type="button"
                           disabled={busy}
                           onClick={() => act(
@@ -450,17 +500,21 @@ export default function CommandPage() {
                         >
                           {ph("Odwołaj mandat")}
                         </button>
-                      </>
+                      </span>
                     ) : null}
                   </li>
                 ))}
               </ul>
             )}
             <h3>{ph("Historia działań agentów")}</h3>
-            <ul>
+            <ul className="list-rows">
               {data.agentHistory.map((run) => (
                 <li key={run.id}>
-                  {run.agentId} [{run.status}] · {ph("ustaleń")}: {run.findingsCount} · {run.startedAt}
+                  <span className="row-main">
+                    {run.agentId}
+                    <span className="row-meta"> · {ph("ustaleń")}: {run.findingsCount} · {run.startedAt}</span>
+                  </span>
+                  <span className="chip">{run.status}</span>
                 </li>
               ))}
             </ul>
@@ -471,7 +525,7 @@ export default function CommandPage() {
             <p>{data.smsNotePl}</p>
             {prefs ? (
               <>
-                <label>
+                <label className="checkbox-field">
                   <input
                     type="checkbox"
                     checked={prefs.email}
@@ -482,7 +536,7 @@ export default function CommandPage() {
                   />
                   {ph("E-mail")}
                 </label>
-                <label>
+                <label className="checkbox-field">
                   <input
                     type="checkbox"
                     checked={prefs.push}
@@ -493,7 +547,7 @@ export default function CommandPage() {
                   />
                   {ph("Push PWA")}
                 </label>
-                <label>
+                <label className="checkbox-field">
                   <input
                     type="checkbox"
                     checked={prefs.sms}
@@ -512,6 +566,7 @@ export default function CommandPage() {
               </>
             ) : null}
             <button
+              className="button-secondary"
               type="button"
               disabled={busy}
               onClick={() => act(
@@ -521,20 +576,22 @@ export default function CommandPage() {
             >
               {ph("Odśwież powiadomienia")}
             </button>
-            <ul>
+            <ul className="list-rows">
               {data.notifications.map((notification) => (
                 <li key={notification.id}>
-                  [{notification.priority} · {notification.status}]{" "}
-                  <strong>{notification.title}</strong>: {notification.body}
-                  <br />
-                  <small>
-                    {notification.channels.map((c) => `${c.channel}: ${c.status}`).join(" · ")}
-                    {notification.suppressedReason ? ` · ${notification.suppressedReason}` : ""}
-                  </small>
+                  <span className="row-main">
+                    <strong>{notification.title}</strong>: {notification.body}
+                    <br />
+                    <small className="row-meta">
+                      {notification.channels.map((c) => `${c.channel}: ${c.status}`).join(" · ")}
+                      {notification.suppressedReason ? ` · ${notification.suppressedReason}` : ""}
+                    </small>
+                  </span>
+                  <span className="chip">{notification.priority} · {notification.status}</span>
                   {notification.status === "unread" ? (
-                    <>
-                      {" "}
+                    <span className="row-actions">
                       <button
+                        className="button-secondary button-sm"
                         type="button"
                         disabled={busy}
                         onClick={() => act(
@@ -544,7 +601,7 @@ export default function CommandPage() {
                       >
                         {ph("Przeczytane")}
                       </button>
-                    </>
+                    </span>
                   ) : null}
                 </li>
               ))}

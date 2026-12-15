@@ -20,6 +20,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.5",
+    date: "2026-12-15",
+    titlePl: "Nowy wygląd premium",
+    titleEn: "New premium look",
+    pointsPl: [
+      "Przeprojektowany interfejs: wyraźna hierarchia typograficzna, spokojne przejścia i nawigacja zawsze pod ręką u góry ekranu.",
+      "Każdy profil ma własny charakter pulpitu: PRIVATE ciepły i osobisty, JDG szybki i zadaniowy, COMPANY z gęstymi danymi i KPI, FOUNDATION spokojny i misyjny — kolory organizacji działają jak wcześniej.",
+      "Kwoty są bohaterami ekranów finansowych: duże, tabelaryczne liczby i jednoznaczne stany opisane kolorem i tekstem. Tryby jasny, ciemny i wysokiego kontrastu bez zmian.",
+    ],
+    pointsEn: [
+      "A redesigned interface: clear typographic hierarchy, calm transitions and navigation always at hand at the top of the screen.",
+      "Each profile has its own dashboard character: PRIVATE warm and personal, JDG fast and task-driven, COMPANY with dense data and KPIs, FOUNDATION calm and mission-led — organization colours work as before.",
+      "Amounts are the heroes of financial screens: large tabular figures and unambiguous states described by colour and text. Light, dark and high-contrast modes unchanged.",
+    ],
+  },
+  {
     version: "1.4",
     date: "2026-12-15",
     titlePl: "Kalkulator finansowania",

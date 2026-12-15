@@ -44,6 +44,24 @@ te same wartości, zweryfikowane osobno na obu tłach. `softLight` /
 | COMPANY `#7a5c00` / `#e3b341` | 5.83 | 6.25 | 10.06 | 10.79 |
 | FOUNDATION `#136f2f` / `#6fdc8c` | 5.86 | 6.28 | 11.46 | 12.29 |
 
+## Charakter dashboardu per profil (redesign premium, 2026-12-15)
+
+Od redesignu premium każdy profil ma nie tylko kolor, lecz własny
+**charakter dashboardu** w Centrum dowodzenia: sekcja dashboardu ma
+atrybut `data-dash="<PROFIL>"`, a reguły `.dash-profile[data-dash=…]`
+w `globals.css` ustawiają zmienne `--dash-radius / --dash-pad /
+--dash-gap / --dash-cols`. Charakter to układ, gęstość i rytm —
+kolor pozostaje w całości domeną systemu profili i wariantów
+organizacji opisanego w tym dokumencie. Pełna specyfikacja:
+`docs/DESIGN_SYSTEM.md`.
+
+| Profil | Charakter | Promień kart | Padding kart | Min. kolumna siatki |
+|---|---|---|---|---|
+| PRIVATE | ciepły i osobisty — najmiększe narożniki, najwięcej powietrza | 28 px | 28 px | 250 px |
+| JDG | szybki i zadaniowy — zwarty, gęsty, następna akcja bez przewijania | 14 px | 18/20 px | 200 px |
+| COMPANY | korpo-premium — najgęstsza siatka danych, nagłówki kart wersalikami, liczby na pierwszym planie | 10 px | 18 px | 185 px |
+| FOUNDATION | spokojny i misyjny — hojna interlinia (1,65) i przestrzeń | 24 px | 26 px | 240 px |
+
 ## Poziomy autonomii
 
 Kolory rosnącej intensywności: szary → turkus → błękit → bursztyn →

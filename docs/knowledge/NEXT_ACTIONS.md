@@ -185,3 +185,14 @@ faktoringu/pożyczek do połowy czerwca 2027. Ewentualna umowa
 partnerska PragmaGO (embedded finance: API/widżet) to decyzja
 właściciela — moduł działa bez niej na przekierowaniu; po podpisaniu
 ten sam ekran dostaje prawdziwe API zamiast linku.
+
+REDESIGN PREMIUM ZBUDOWANY (2026-12-15, docs/DESIGN_SYSTEM.md):
+zrzuty ekranu do samouczka NIE zostały odświeżone w tym przyroście —
+utwardzona przeglądarka środowiska blokuje nawigację do aplikacji
+lokalnej (Local Network Access), a screeny z poprzedniego wyglądu
+przywrócono w nienaruszonym stanie z kopii user-guide/assets.
+Do zrobienia przy najbliższej okazji z dostępem do przeglądarki
+użytkownika: świeże screeny desktop+mobile (04, 08, 18, 19, 23)
+oraz nowe dashboardy COMPANY/FOUNDATION/PRIVATE i ekran
+/financing, potem regeneracja src/guide-images
+(scripts/generate-guide-images.mjs) i aktywów instrukcji.

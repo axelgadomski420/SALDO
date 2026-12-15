@@ -174,3 +174,18 @@ Sugestia faktoringu przy należnościach przeterminowanych 14+ dni;
 koszt faktycznego finansowania jako propozycja dekretacji
 Wn 751/Ma 130 (source_type financing-cost). Docs:
 docs/FINANCING_CALCULATOR.md.
+
+Redesign premium interfejsu (2026-12-15, bez migracji): nowy
+design system na warstwie tokenów w globals.css (typografia,
+odstępy, promienie, powierzchnie, cienie jako informacja, ruch) —
+docs/DESIGN_SYSTEM.md. Centrum dowodzenia przebudowane: dashboard
+z atrybutem data-dash i własnym charakterem per profil (PRIVATE
+ciepły, JDG zadaniowy, COMPANY gęste dane, FOUNDATION spokojny),
+prognoza jako hero-metric z dużą kwotą, wszystkie kolejki jako
+list-rows z chipami stanów. /financing: page-stack, karty ofert
+z kosztem jako liczbą główną; /warehouse-sync: listy wierszowe.
+Pozostałe ekrany dziedziczą system przez komponenty wspólne.
+Harness: 843 testy (812 zaliczonych, 0 fail), services-db 31/31,
+e2e 394 kroki PASS, a11y 67 stron 0 naruszeń, First Load JS bez
+zmian (shared 103 kB). Instrukcja 1.5 (HELP_GUIDE_VERSION,
+changelog, HTML+PDF użytkownika).

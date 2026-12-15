@@ -13,6 +13,45 @@
   --success: #6fdc8c;
   --focus: #7de8db;
   color-scheme: dark;
+
+  /* Design tokens (docs/DESIGN_SYSTEM.md). Theme-independent scales:
+     type, spacing, radii, motion. Surfaces and shadows are per-theme
+     and declared with each theme's colours. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --fs-display: clamp(34px, 6vw, 58px);
+  --fs-h1: clamp(26px, 4vw, 34px);
+  --fs-h2: 20px;
+  --fs-h3: 16px;
+  --fs-body: 15.5px;
+  --fs-small: 14px;
+  --fs-caption: 12.5px;
+  --lh-tight: 1.12;
+  --lh-body: 1.55;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 64px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  /* Dark theme surfaces: elevation is a lighter step plus a shadow
+     that carries depth information only. */
+  --surface-2: #171c26;
+  --surface-3: #1f2531;
+  --hairline: rgba(154, 163, 178, 0.16);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.28);
+  --shadow-2: 0 2px 4px rgba(0, 0, 0, 0.42), 0 12px 32px rgba(0, 0, 0, 0.36);
+  --shadow-3: 0 4px 8px rgba(0, 0, 0, 0.45), 0 24px 56px rgba(0, 0, 0, 0.45);
 }
 
 * { box-sizing: border-box; }
@@ -23,10 +62,14 @@ body {
     radial-gradient(1200px 600px at 80% -10%, rgba(79, 216, 200, 0.08), transparent 60%),
     var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
+
+::selection { background: var(--accent); color: var(--on-accent); }
 
 .shell {
   max-width: 1080px;
@@ -153,6 +196,12 @@ body {
     --success: #136f2f;
     --focus: #0a6e61;
     color-scheme: light;
+    --surface-2: #ffffff;
+    --surface-3: #eceff4;
+    --hairline: rgba(16, 19, 26, 0.09);
+    --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.06), 0 4px 16px rgba(16, 24, 40, 0.07);
+    --shadow-2: 0 2px 4px rgba(16, 24, 40, 0.07), 0 12px 32px rgba(16, 24, 40, 0.1);
+    --shadow-3: 0 4px 8px rgba(16, 24, 40, 0.08), 0 24px 56px rgba(16, 24, 40, 0.13);
   }
 }
 
@@ -173,6 +222,12 @@ body {
   --success: #136f2f;
   --focus: #0a6e61;
   color-scheme: light;
+  --surface-2: #ffffff;
+  --surface-3: #eceff4;
+  --hairline: rgba(16, 19, 26, 0.09);
+  --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.06), 0 4px 16px rgba(16, 24, 40, 0.07);
+  --shadow-2: 0 2px 4px rgba(16, 24, 40, 0.07), 0 12px 32px rgba(16, 24, 40, 0.1);
+  --shadow-3: 0 4px 8px rgba(16, 24, 40, 0.08), 0 24px 56px rgba(16, 24, 40, 0.13);
 }
 
 :root[data-theme="contrast"] {
@@ -190,6 +245,13 @@ body {
   --success: #66ff99;
   --focus: #ffff00;
   color-scheme: dark;
+  /* High contrast carries structure with borders, never shadows. */
+  --surface-2: #000000;
+  --surface-3: #000000;
+  --hairline: #ffffff;
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: none;
 }
 :root[data-theme="contrast"] body { background: #000000; }
 :root[data-theme="contrast"] .panel,
@@ -1099,4 +1161,420 @@ h1, h2, h3, p, li, td, th { overflow-wrap: break-word; }
 .announcement-banner button { font-size: 18px; line-height: 1; padding: 4px 8px; }
 @media print {
   .announcement-stack { display: none !important; }
+}
+
+/* ================================================================== */
+/* PREMIUM DESIGN SYSTEM (docs/DESIGN_SYSTEM.md)                       */
+/*                                                                     */
+/* Apple-grade visual language on the token layer above: typographic   */
+/* hierarchy, breathing room, depth that only carries information      */
+/* (elevation = importance), calm motion. Facebook-grade ergonomics:   */
+/* the top bar sticks, navigation is always one tap away, working      */
+/* lists stay dense. Numbers are the heroes of financial screens:      */
+/* tabular figures everywhere, one unambiguous state language          */
+/* (colour + text, never colour alone). These rules come last so the   */
+/* shared components inherit the system without per-page restyling.    */
+/* ================================================================== */
+
+/* ---- Shell and sticky navigation ---------------------------------- */
+
+.shell { max-width: 1120px; padding: 28px 24px 72px; }
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  align-items: center;
+  padding: 12px 0 14px;
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid var(--hairline);
+}
+:root[data-theme="contrast"] .topbar { background: var(--bg); }
+
+.wordmark {
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: 0.32em;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.nav-links { gap: 4px 6px; }
+.nav-links a {
+  border-radius: var(--r-pill);
+  padding: 6px 12px;
+  font-weight: 550;
+  transition: background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+.nav-links a:hover { background: var(--accent-dim); color: var(--accent); }
+
+/* ---- Typography ---------------------------------------------------- */
+
+.hero h1 {
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  font-weight: 720;
+}
+.shell h1, .auth-shell h1 {
+  font-size: var(--fs-h1);
+  line-height: var(--lh-tight);
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+.section-title { font-size: var(--fs-h2); font-weight: 680; }
+.lede { font-size: 17.5px; }
+
+/* Money and every numeric readout: tabular figures, tight tracking. */
+.price, .stat-value, .money, .money-hero, .admin-stat-value,
+.modules strong, .plan .price,
+table, .import-table, .admin-table {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.money { letter-spacing: -0.01em; white-space: nowrap; }
+.money-hero {
+  font-size: clamp(30px, 5vw, 44px);
+  font-weight: 730;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  margin: 0;
+}
+
+/* ---- Surfaces: panels, cards, plans -------------------------------- */
+
+.panel, .card, .settings-card, .plan {
+  background: linear-gradient(180deg, var(--surface-2), var(--panel));
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+.panel { padding: 28px; margin: 36px 0; }
+.panel h2 {
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.plan {
+  padding: 24px;
+  transition: transform var(--dur) var(--ease-out),
+    box-shadow var(--dur) var(--ease-out);
+}
+.plan:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
+.price { font-size: 32px; font-weight: 700; }
+
+.modules li {
+  border-radius: var(--r-md);
+  padding: 16px 20px;
+  background: linear-gradient(180deg, var(--surface-2), var(--panel));
+  transition: border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+.modules li:hover { border-color: var(--control-border); }
+
+.badge {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: var(--surface-3);
+}
+
+/* ---- Controls ------------------------------------------------------- */
+
+.button {
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-1);
+  transition: transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur) var(--ease-out),
+    filter var(--dur-fast) var(--ease-out);
+}
+.button:hover { filter: brightness(1.06); box-shadow: var(--shadow-2); }
+.button:active { transform: scale(0.98); }
+.button-secondary, .button-danger {
+  border-radius: var(--r-md);
+  transition: background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+.button-secondary:hover { background: var(--accent-dim); border-color: var(--accent); }
+.button-danger:hover { background: rgba(255, 107, 107, 0.12); }
+.button-secondary:active, .button-danger:active { transform: scale(0.98); }
+.button-sm {
+  min-height: 38px;
+  padding: 7px 13px;
+  font-size: 13.5px;
+  border-radius: var(--r-sm);
+}
+
+.field input, .field select, .field textarea,
+.member-actions select {
+  border-radius: var(--r-md);
+  transition: border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+.field input:hover, .field select:hover, .field textarea:hover {
+  border-color: var(--text);
+}
+
+.form-error, .form-ok, .form-notice { border-radius: var(--r-md); }
+.empty-state {
+  border-radius: var(--r-lg);
+  padding: 24px;
+  background: linear-gradient(180deg, var(--surface-2), var(--panel));
+}
+.progress-track { height: 8px; }
+
+/* ---- Data tables ----------------------------------------------------- */
+
+table { border-collapse: collapse; }
+th {
+  font-size: var(--fs-caption);
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+tbody tr { transition: background-color var(--dur-fast) var(--ease-out); }
+tbody tr:hover { background: var(--accent-dim); }
+
+/* ---- KPI / stat cards ------------------------------------------------- */
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.stat-card {
+  background: linear-gradient(180deg, var(--surface-2), var(--panel));
+  border: 1px solid var(--panel-border);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--r-lg);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-1);
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.stat-label {
+  margin: 0;
+  font-size: var(--fs-caption);
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.stat-value { font-size: 30px; font-weight: 720; letter-spacing: -0.02em; line-height: 1.15; margin: 0; }
+.stat-note { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+/* State is colour AND a text label in the markup; the border and value
+   colour only reinforce it. */
+.stat-card[data-state="negative"] { border-top-color: var(--danger); }
+.stat-card[data-state="negative"] .stat-value { color: var(--danger); }
+.stat-card[data-state="positive"] { border-top-color: var(--success); }
+.stat-card[data-state="positive"] .stat-value { color: var(--success); }
+.stat-card[data-state="warning"] { border-top-color: var(--warning); }
+.stat-card[data-state="warning"] .stat-value { color: var(--warning); }
+
+/* ---- Row lists (approvals, proposals, work queues) ------------------- */
+
+.list-rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.list-rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 13px 6px;
+  border-bottom: 1px solid var(--hairline);
+  line-height: 1.5;
+}
+.list-rows > li:last-child { border-bottom: none; }
+.list-rows > li:hover { background: color-mix(in srgb, var(--accent-dim) 55%, transparent); }
+.row-main { flex: 1 1 260px; min-width: 0; }
+.row-meta { color: var(--muted); font-size: 13.5px; }
+.row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--control-border);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.chip[data-tone="accent"] { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
+.chip[data-tone="danger"] { color: var(--danger); border-color: var(--danger); }
+.chip[data-tone="success"] { color: var(--success); border-color: var(--success); }
+
+/* ---- Hero metric (command center forecast) --------------------------- */
+
+.hero-metric {
+  border: 1px solid var(--panel-border);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--surface-2), var(--panel));
+  box-shadow: var(--shadow-1);
+  padding: 22px 24px;
+  margin: 20px 0 4px;
+  display: grid;
+  gap: 6px;
+}
+.hero-metric-label {
+  margin: 0;
+  font-size: var(--fs-caption);
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.hero-metric-note { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+.hero-metric-note strong { color: var(--text); }
+
+/* ---- Offer cards (financing, calculators) ----------------------------- */
+
+.offer-card {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--surface-2), var(--panel));
+  box-shadow: var(--shadow-1);
+  padding: 22px 24px;
+  margin: 16px 0;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.offer-card h3 { margin: 0; font-size: var(--fs-h3); }
+.offer-card p, .offer-card ul { margin: 0; }
+.offer-cost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin: 0;
+}
+.offer-cost .offer-cost-label { color: var(--muted); font-size: 14px; }
+.offer-cost strong { font-size: 26px; font-weight: 720; letter-spacing: -0.02em; }
+.page-stack { display: grid; gap: 8px; }
+.page-stack > section {
+  border: 1px solid var(--panel-border);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--surface-2), var(--panel));
+  box-shadow: var(--shadow-1);
+  padding: 26px 28px;
+  margin: 14px 0;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.page-stack > section > h2 { margin: 0; font-size: var(--fs-h2); letter-spacing: -0.01em; }
+.page-stack .field { max-width: 520px; }
+
+/* ---- Profile character dashboards ------------------------------------- */
+/* One dashboard component, four characters. The character is layout,    */
+/* density and rhythm — set as variables by [data-dash] on the section,  */
+/* so the profile colour system (data-profile / data-org-variant) stays  */
+/* fully in charge of colour.                                            */
+
+.dash-profile {
+  --dash-radius: var(--r-lg);
+  --dash-pad: 24px;
+  --dash-gap: 16px;
+  --dash-cols: repeat(auto-fit, minmax(230px, 1fr));
+}
+.dash-profile .plans { gap: var(--dash-gap); grid-template-columns: var(--dash-cols); }
+.dash-profile .plan { border-radius: var(--dash-radius); padding: var(--dash-pad); }
+
+/* PRIVATE — warm and personal: the softest corners, the most air,
+   one calm column rhythm on small screens. */
+.dash-profile[data-dash="PRIVATE"] {
+  --dash-radius: var(--r-xl);
+  --dash-pad: 28px;
+  --dash-gap: 20px;
+  --dash-cols: repeat(auto-fit, minmax(250px, 1fr));
+}
+.dash-profile[data-dash="PRIVATE"] .plan h3 { font-size: 17px; font-weight: 620; }
+.dash-profile[data-dash="PRIVATE"] .hero-metric { border-radius: var(--r-xl); padding: 26px 28px; }
+
+/* JDG — fast and task-driven: compact cards, dense grid, the next
+   action is always visible without scrolling. */
+.dash-profile[data-dash="JDG"] {
+  --dash-radius: var(--r-md);
+  --dash-pad: 18px 20px;
+  --dash-gap: 12px;
+  --dash-cols: repeat(auto-fit, minmax(200px, 1fr));
+}
+.dash-profile[data-dash="JDG"] .price { font-size: 27px; }
+.dash-profile[data-dash="JDG"] .hero-metric { padding: 18px 20px; }
+
+/* COMPANY — corporate premium: the densest data grid, squared rhythm,
+   numbers first. */
+.dash-profile[data-dash="COMPANY"] {
+  --dash-radius: var(--r-sm);
+  --dash-pad: 18px;
+  --dash-gap: 12px;
+  --dash-cols: repeat(auto-fit, minmax(185px, 1fr));
+}
+.dash-profile[data-dash="COMPANY"] .plan h3 {
+  font-size: 13px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.dash-profile[data-dash="COMPANY"] .price { font-size: 26px; }
+.dash-profile[data-dash="COMPANY"] .hero-metric { border-radius: var(--r-sm); }
+
+/* FOUNDATION — calm and mission-led: generous line height and space,
+   nothing shouts. */
+.dash-profile[data-dash="FOUNDATION"] {
+  --dash-radius: 24px;
+  --dash-pad: 26px;
+  --dash-gap: 18px;
+  --dash-cols: repeat(auto-fit, minmax(240px, 1fr));
+}
+.dash-profile[data-dash="FOUNDATION"] .plan { line-height: 1.65; }
+.dash-profile[data-dash="FOUNDATION"] .hero-metric { border-radius: 24px; padding: 24px 26px; }
+
+/* ---- Action rows ------------------------------------------------------- */
+
+.actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+/* ---- Profile bar ------------------------------------------------------ */
+
+.profile-bar {
+  padding: 10px 24px;
+  box-shadow: var(--shadow-1);
+  position: relative;
+  z-index: 40;
+}
+
+/* ---- Motion discipline ------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .plan:hover { transform: none; }
+  .button:active, .button-secondary:active, .button-danger:active { transform: none; }
+  .topbar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--bg);
+  }
+}
+@media (forced-colors: active) {
+  .stat-card, .offer-card, .hero-metric, .page-stack > section {
+    border: 1px solid ButtonText;
+  }
+  .topbar { border-bottom: 1px solid ButtonText; }
+}
+
+@media (max-width: 640px) {
+  .shell { padding: 18px 14px 56px; }
+  .panel { padding: 20px 18px; }
+  .page-stack > section { padding: 20px 18px; }
+  .stat-value { font-size: 26px; }
+  .money-hero { font-size: 30px; }
+  .topbar { padding: 10px 0 12px; }
+}
+@media print {
+  .topbar { position: static; backdrop-filter: none; background: none; }
 }
