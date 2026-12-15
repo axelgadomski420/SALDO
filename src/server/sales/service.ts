@@ -2109,19 +2109,23 @@ export async function getSales(pool: Pool, organizationId: string) {
     listSalesOrders(pool, organizationId),
   ]);
   const { rows: priceLists } = await pool.query(
+    // Pozycje jako podzapytanie skorelowane zamiast jsonb_agg + filter:
+    // przenośne między PostgreSQL a D1 (port D1, docs/D1_PORT.md),
+    // semantyka ta sama (brak pozycji = '[]').
     `select l.id, l.name, l.segment, l.currency, l.active,
-            coalesce(jsonb_agg(jsonb_build_object(
+            coalesce((select jsonb_agg(jsonb_build_object(
               'id', i.id, 'productId', i.product_id,
               'productName', p.name, 'sku', p.sku,
               'unitNetMinor', i.unit_net_minor,
               'minQuantityMilli', i.min_quantity_milli,
               'validFrom', i.valid_from, 'validTo', i.valid_to)
-              order by p.name) filter (where i.id is not null), '[]') as items
+              order by p.name)
+              from price_list_items i
+              left join products p on p.id = i.product_id
+             where i.price_list_id = l.id), '[]') as items
        from price_lists l
-       left join price_list_items i on i.price_list_id = l.id
-       left join products p on p.id = i.product_id
       where l.organization_id = $1
-      group by l.id order by l.name`,
+      order by l.name`,
     [organizationId],
   );
   const { rows: products } = await pool.query(

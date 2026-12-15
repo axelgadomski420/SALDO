@@ -1,10 +1,61 @@
 import { Pool } from "pg";
+import { D1Pool } from "./db/d1pool";
+import type { D1DatabaseLike } from "./db/d1binding";
 
 /**
- * PostgreSQL access. Without DATABASE_URL the API answers an honest 503 —
- * it never pretends an account or organization was created.
+ * Dostęp do bazy — dwa backendy, jeden kontrakt `pg` Pool (docs/D1_PORT.md):
+ *
+ *  - PostgreSQL (Node/self-hosted): DATABASE_URL albo binding Hyperdrive;
+ *  - Cloudflare D1 (produkcja Workers): SALDO_DB_BACKEND=d1 i binding D1
+ *    o nazwie DB w kontekście Cloudflare — adapter D1Pool mówi tym samym
+ *    interfejsem co pg (query/connect/begin/commit), więc serwisy nie
+ *    rozróżniają backendu.
+ *
+ * Bez żadnego backendu API odpowiada uczciwym 503 — nigdy nie udaje, że
+ * konto albo organizacja powstały.
  */
 let pool: Pool | undefined;
+let d1Pool: D1Pool | undefined;
+let testD1Database: D1DatabaseLike | null = null;
+
+/**
+ * Wstrzyknięcie wiązania D1 spoza Workera (testy adaptera i usług na D1,
+ * runner migracji). Na produkcji Workers wiązanie pochodzi z kontekstu
+ * Cloudflare i ta funkcja nie jest używana.
+ */
+export function __setD1DatabaseForTests(db: D1DatabaseLike | null): void {
+  testD1Database = db;
+  d1Pool = undefined;
+}
+
+/** Czy skonfigurowany jest backend D1 (env albo wstrzyknięte wiązanie). */
+export function d1BackendSelected(): boolean {
+  return (
+    testD1Database != null ||
+    process.env.SALDO_DB_BACKEND === "d1" ||
+    d1BindingFromContext() != null
+  );
+}
+
+function d1BindingFromContext(): D1DatabaseLike | null {
+  try {
+    const ctx = (
+      globalThis as unknown as Record<symbol, unknown>
+    )[Symbol.for("__cloudflare-context__")] as
+      | { env?: { DB?: D1DatabaseLike } }
+      | undefined;
+    return ctx?.env?.DB ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function getD1Pool(): D1Pool | null {
+  const binding = testD1Database ?? d1BindingFromContext();
+  if (!binding) return null;
+  d1Pool ??= new D1Pool(binding);
+  return d1Pool;
+}
 
 /**
  * Cloudflare Workers (OpenNext): the Hyperdrive binding is not a plain
@@ -28,6 +79,13 @@ function hyperdriveConnectionString(): string | undefined {
 }
 
 export function getPool(): Pool | null {
+  if (d1BackendSelected()) {
+    const d1 = getD1Pool();
+    if (d1) return d1 as unknown as Pool;
+    // SALDO_DB_BACKEND=d1 bez wiązania: uczciwy brak bazy (503), nigdy
+    // cichy fallback na nieistniejący PostgreSQL.
+    if (process.env.SALDO_DB_BACKEND === "d1") return null;
+  }
   const connectionString =
     process.env.DATABASE_URL ?? hyperdriveConnectionString();
   if (!connectionString) return null;

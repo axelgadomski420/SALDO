@@ -1,6 +1,15 @@
 # NEXT_ACTIONS — SALDO
 
-Wersja: 2026-12-14. Kolejność wg promptu 3.0 Część XIV.
+Wersja: 2026-12-15. Kolejność wg promptu 3.0 Część XIV.
+
+0. Port D1 ZROBIONY w kodzie 2026-12-15 (docs/D1_PORT.md):
+   adapter D1 + translator dialektu, schemat 292 tabel generowany
+   z PG, runner migracji, testy adaptera 16/16 i usług D1 5/5,
+   suita jednostkowa 1031/0. DO ZROBIENIA po stronie właściciela:
+   Workers Paid + ważny token API Cloudflare dla wranglera;
+   potem: wrangler d1 create saldo → database_id do wrangler.jsonc
+   → migrate-d1 --remote → sekrety → deploy → weryfikacja na żywo
+   → podmiana przycisku w reklamie saldo-reklama.
 
 1. Etap B (produkt) ZROBIONY 2026-12-14: COMMAND CENTER głównym
    ekranem po zalogowaniu, dashboardy czterech profili z

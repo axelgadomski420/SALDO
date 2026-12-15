@@ -90,3 +90,11 @@ z prawem dostępu do localhost (sesja użytkownika) — patrz
 NEXT_ACTIONS. Ekrany zbudowane z gołej semantyki bez klas
 wspólnych (poza przebudowanymi w tym przyroście) dostały tylko
 globalną typografię i styl tabel, bez indywidualnego projektu.
+- Port D1 (2026-12-15, docs/D1_PORT.md): backend Cloudflare D1
+  dokłada się obok PostgreSQL. Znane różnice: transakcje z
+  UPDATE/DELETE wykonują zapisy natychmiastowo pod mutexem
+  (rollback ich nie cofa — ochroną są UNIQUE i idempotencja),
+  brak FTS w pamięci (gałąź ilike), 2 pominięte CHECK-i tablicowe
+  (walidacja w aplikacji), progi czasu co do sekundy. Deploy na
+  żywo czeka na Workers Paid i ważny token API wranglera —
+  token w folderze operatorskim nie przechodzi weryfikacji CF.

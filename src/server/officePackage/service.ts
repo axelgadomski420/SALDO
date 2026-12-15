@@ -6,6 +6,7 @@ import {
   type MonthPackageManifest,
 } from "../../domain/lumenPlus.ts";
 import { createZip, type ZipEntry } from "../../domain/privacy.ts";
+import { warsawWallToUtc } from "../../domain/scheduler.ts";
 import { appendAudit } from "../audit.ts";
 import { getDocumentStorage } from "../documents/storage.ts";
 import { getInvoice, invoiceXml } from "../invoices.ts";
@@ -174,14 +175,26 @@ export async function buildMonthPackage(
   );
 
   /* ---------------------------- documents -------------------------- */
+  // Miesiąc warszawski jako przedział chwil UTC liczony po stronie
+  // aplikacji — przenośne między PostgreSQL a D1 (port D1); wcześniej
+  // to_char(received_at at time zone 'Europe/Warsaw', 'YYYY-MM').
+  const [periodYear, periodMonth] = period.split("-").map(Number);
+  const monthStart = warsawWallToUtc(periodYear, periodMonth, 1, 0, 0);
+  const monthEnd = warsawWallToUtc(
+    periodMonth === 12 ? periodYear + 1 : periodYear,
+    periodMonth === 12 ? 1 : periodMonth + 1,
+    1,
+    0,
+    0,
+  );
   const { rows: documents } = await pool.query(
     `select id, evidence_id, original_filename, storage_key, kind, received_at
        from documents
       where organization_id = $1
-        and to_char(received_at at time zone 'Europe/Warsaw', 'YYYY-MM') = $2
+        and received_at >= $2 and received_at < $3
         and status <> 'rejected'
       order by received_at`,
-    [orgId, period],
+    [orgId, monthStart.toISOString(), monthEnd.toISOString()],
   );
   const storage = getDocumentStorage();
   for (const row of documents as Record<string, unknown>[]) {

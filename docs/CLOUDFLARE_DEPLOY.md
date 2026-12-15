@@ -177,22 +177,22 @@ cięższego SSR), więc Workers Paid (min. 5 USD/mies., CPU domyślnie
 1. **Workers Paid** na koncie Cloudflare (min. 5 USD/mies.) —
    powód: CPU 10 ms na Free oraz limit Cron Triggers 5/5.
    Panel: dash.cloudflare.com → Workers & Pages → Plans.
-2. **PostgreSQL w UE** — Cloudflare nie ma zarządzanego Postgresa,
-   a na koncie nie ma żadnej bazy ani konfiguracji Hyperdrive.
-   Załóż darmowy projekt Neon (region Frankfurt, eu-central-1):
-   neon.tech → Sign up (Twoje konto) → New Project → region
-   Frankfurt → utwórz. Potrzebny jest connection string
-   (pooled, z `?sslmode=require`) — właściciel wkleja go jednym
-   oknem do agenta; agent zakłada Hyperdrive `saldo-db`,
-   puszcza migracje 0001–0060 i seed kont szkoleniowych.
-   (Supabase UE jest równoważną alternatywą.)
+2. ~~**PostgreSQL w UE / Neon**~~ — **NIEAKTUALNE od 2026-12-15**:
+   właściciel odrzucił Neon i zdecydował „wszystko na Cloudflare” —
+   baza produkcyjna to **D1** (pełny port: `docs/D1_PORT.md`).
+   Hyperdrive nie jest używany. Zostaje wyłącznie blokada nr 1
+   (Workers Paid).
 
 ### Sekwencja dokończenia (po odblokowaniu, wykonuje agent)
 
-1. `wrangler hyperdrive create saldo-db --connection-string=<od właściciela>`
-   → odkomentować binding HYPERDRIVE w `wrangler.jsonc` z zwróconym id.
-2. `DATABASE_URL=<ten sam string> npm run db:migrate` + seed demo
-   (konta szkoleniowe jak w kopii saldo-ads).
+Aktualizacja 2026-12-15 (port D1): baza to D1, seeda NIE ma —
+konta tworzy wyłącznie rejestracja (instancja produkcyjna,
+zero kont szkoleniowych).
+
+1. `wrangler d1 create saldo` → wpisać zwrócone `database_id`
+   w binding `d1_databases` w `wrangler.jsonc` (dziś placeholder).
+2. `node scripts/migrate-d1.mjs apply --remote` (schemat
+   `db/d1/0001_baseline.sql`, 292 tabele; runner idempotentny).
 3. Token S3 R2 (panel: R2 → Manage R2 API Tokens, Object Read &
    Write na `saldo-documents` i `saldo-backups`) → sekrety
    `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY` + `S3_BUCKET=saldo-documents`,
@@ -203,8 +203,9 @@ cięższego SSR), więc Workers Paid (min. 5 USD/mies., CPU domyślnie
 5. `npx opennextjs-cloudflare build && npx wrangler deploy --minify`
    oraz osobno worker crona (`deploy/cloudflare/wrangler.cron.jsonc`
    z APP_BASE_URL=https://saldo.axelgadomski.workers.dev).
-6. Weryfikacja na żywo: `/`, logowanie na konto szkoleniowe,
-   `/home` (Spokój), `/api/health`, `/status`, manifest i sw.js.
+6. Weryfikacja na żywo: `/`, rejestracja pierwszego konta,
+   logowanie, `/home` (Spokój), `/api/health`, `/status`,
+   manifest i sw.js.
 
 ### Kompromisy wariantu Workers (uczciwie)
 

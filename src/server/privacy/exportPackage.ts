@@ -7,6 +7,7 @@ import {
   type ZipEntry,
 } from "../../domain/privacy.ts";
 import { getDocumentStorage } from "../documents/storage.ts";
+import { d1BackendSelected } from "../db.ts";
 
 /**
  * GDPR export package builder (P0-9). JSON per area + CSV registers +
@@ -143,6 +144,19 @@ function finishPackage(
   const zip = createZip(all, generatedAt);
   return { zip, sha256: sha256(zip), manifest };
 }
+
+/**
+ * Podpisujący bez numerów telefonów — fragment SQL zależny od backendu:
+ * PostgreSQL rozwija jsonb (jsonb_array_elements + operator -), D1 nie
+ * ma tych operatorów, więc ta sama semantyka idzie przez json_each +
+ * json_remove (port D1, docs/D1_PORT.md). Wybór zapada przy starcie
+ * procesu (SALDO_DB_BACKEND / binding), jak cały wybór backendu w db.ts.
+ */
+const SIGNERS_AGGREGATE = d1BackendSelected()
+  ? `json_group_array(json_remove(s.value, '$.phone')), '[]')
+                    from json_each(signers) s`
+  : `jsonb_agg(s - 'phone'), '[]'::jsonb)
+                    from jsonb_array_elements(signers) s`;
 
 const ORG_AREAS: readonly {
   file: string;
@@ -1229,8 +1243,7 @@ const ORG_AREAS: readonly {
     file: "data/sign-envelopes.json",
     sql: `select id, contract_id, case_id, provider, provider_document_id,
                  level, status,
-                 (select coalesce(jsonb_agg(s - 'phone'), '[]'::jsonb)
-                    from jsonb_array_elements(signers) s) as signers,
+                 (select coalesce(${SIGNERS_AGGREGATE}) as signers,
                  cost_minor, currency,
                  signed_document_id, evidence_id, error,
                  created_at, updated_at

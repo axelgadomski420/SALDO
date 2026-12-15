@@ -614,11 +614,17 @@ export async function schedulerStatus(
   now: Date = new Date(),
 ): Promise<SchedulerStatus> {
   const { rows: lastRuns } = await pool.query(
-    `select distinct on (job_id)
-            job_id, slot_at, status, trigger, started_at, finished_at,
+    // distinct on → row_number(): przenośne między PostgreSQL a D1
+    // (port D1, docs/D1_PORT.md) — ostatni przebieg per zadanie.
+    `select job_id, slot_at, status, trigger, started_at, finished_at,
             duration_ms, error
-       from job_runs
-      order by job_id, slot_at desc`,
+       from (select job_id, slot_at, status, trigger, started_at,
+                    finished_at, duration_ms, error,
+                    row_number() over (
+                      partition by job_id order by slot_at desc) as rn
+               from job_runs) latest
+      where rn = 1
+      order by job_id`,
   );
   const byJob = new Map(
     (lastRuns as Record<string, unknown>[]).map((row) => [

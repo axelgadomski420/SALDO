@@ -55,11 +55,18 @@ export async function listCachedFxRates(
   pool: Pool,
 ): Promise<CachedFxRate[]> {
   const { rows } = await pool.query(
-    `select distinct on (currency_code)
-            currency_code, currency_name, mid_rate, table_no,
-            effective_date::text as effective_date, fetched_at
-       from fx_rates
-      order by currency_code, effective_date desc, fetched_at desc`,
+    // distinct on → row_number(): przenośne między PostgreSQL a D1
+    // (port D1, docs/D1_PORT.md) — najnowszy kurs per waluta.
+    `select currency_code, currency_name, mid_rate, table_no,
+            effective_date, fetched_at
+       from (select currency_code, currency_name, mid_rate, table_no,
+                    effective_date::text as effective_date, fetched_at,
+                    row_number() over (
+                      partition by currency_code
+                      order by effective_date desc, fetched_at desc) as rn
+               from fx_rates) latest
+      where rn = 1
+      order by currency_code`,
   );
   return rows.map((row) => ({
     code: row.currency_code as string,

@@ -115,13 +115,17 @@ export async function withIdempotentMutation<T>(
     }
     // Stale claim: reclaim atomically; losing the race means another
     // retry already took it.
+    // Próg przejęcia liczony po stronie aplikacji (chwila UTC) —
+    // przenośne między PostgreSQL a D1 (port D1, docs/D1_PORT.md);
+    // wcześniej: now() - ($2::int * interval '1 millisecond').
+    const staleBefore = new Date(Date.now() - STALE_CLAIM_MS).toISOString();
     const reclaimed = await pool.query(
       `update mutation_idempotency
           set claimed_at = now()
         where id = $1 and status = 'in_progress'
-          and claimed_at < now() - ($2::int * interval '1 millisecond')
+          and claimed_at < $2
         returning id`,
-      [existing.id, STALE_CLAIM_MS],
+      [existing.id, staleBefore],
     );
     if (reclaimed.rows.length === 0) {
       throw new IdempotencyConflictError(

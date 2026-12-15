@@ -5,6 +5,7 @@ import {
   maskAmountsForPresentation,
   warsawWeekStart,
 } from "../../domain/lumenPlus.ts";
+import { warsawWallToUtc } from "../../domain/scheduler.ts";
 import { appendAudit } from "../audit.ts";
 
 /**
@@ -111,7 +112,12 @@ export async function getTeamShowcase(
     | undefined;
   if (!org) throw new TeamError(404, "Organizacja nie istnieje.");
   const weekStart = warsawWeekStart(new Date());
-  const inWeek = `(created_at at time zone 'Europe/Warsaw')::date >= $2::date`;
+  // Początek tygodnia warszawskiego jako chwila UTC, liczona po stronie
+  // aplikacji — porównanie chwil działa identycznie na PostgreSQL i D1
+  // (wcześniej: (… at time zone 'Europe/Warsaw')::date, tylko PG).
+  const [wy, wm, wd] = weekStart.split("-").map(Number);
+  const weekStartInstant = warsawWallToUtc(wy, wm, wd, 0, 0).toISOString();
+  const inWeek = `created_at >= $2`;
 
   const { rows: findingStats } = await pool.query(
     `select agent_id,
@@ -121,7 +127,7 @@ export async function getTeamShowcase(
        from agent_findings
       where organization_id = $1 and ${inWeek}
       group by agent_id`,
-    [organizationId, weekStart],
+    [organizationId, weekStartInstant],
   );
   const statsByAgent = new Map<string, Record<string, unknown>>(
     (findingStats as Record<string, unknown>[]).map((row) => [
@@ -134,9 +140,9 @@ export async function getTeamShowcase(
             max(started_at) as last_run_at
        from agent_runs
       where organization_id = $1
-        and (started_at at time zone 'Europe/Warsaw')::date >= $2::date
+        and started_at >= $2
       group by agent_id`,
-    [organizationId, weekStart],
+    [organizationId, weekStartInstant],
   );
   const runsByAgent = new Map<string, Record<string, unknown>>(
     (runStats as Record<string, unknown>[]).map((row) => [
@@ -145,10 +151,16 @@ export async function getTeamShowcase(
     ]),
   );
   const { rows: lastRuns } = await pool.query(
-    `select distinct on (agent_id) agent_id, status, started_at
-       from agent_runs
-      where organization_id = $1
-      order by agent_id, started_at desc`,
+    // distinct on → row_number(): przenośne między PostgreSQL a D1
+    // (port D1, docs/D1_PORT.md) — ostatni przebieg per agent.
+    `select agent_id, status, started_at
+       from (select agent_id, status, started_at,
+                    row_number() over (
+                      partition by agent_id order by started_at desc) as rn
+               from agent_runs
+              where organization_id = $1) latest
+      where rn = 1
+      order by agent_id`,
     [organizationId],
   );
   const lastRunByAgent = new Map<string, Record<string, unknown>>(
@@ -169,7 +181,7 @@ export async function getTeamShowcase(
        ) ranked
       where rn <= 3
       order by agent_id, created_at desc`,
-    [organizationId, weekStart],
+    [organizationId, weekStartInstant],
   );
   const latestByAgent = new Map<string, TeamFindingView[]>();
   for (const row of latest as Record<string, unknown>[]) {
@@ -216,8 +228,8 @@ export async function getTeamShowcase(
             count(*) filter (where status = 'discrepancy')::int as discrepancies
        from red_team_verifications
       where organization_id = $1
-        and (checked_at at time zone 'Europe/Warsaw')::date >= $2::date`,
-    [organizationId, weekStart],
+        and checked_at >= $2`,
+    [organizationId, weekStartInstant],
   );
   const { rows: packages } = await pool.query(
     `select count(*)::int as total,
@@ -227,7 +239,7 @@ export async function getTeamShowcase(
               where guardian->>'verdict' = 'warn')::int as warnings
        from decision_packages
       where organization_id = $1 and ${inWeek}`,
-    [organizationId, weekStart],
+    [organizationId, weekStartInstant],
   );
 
   return {

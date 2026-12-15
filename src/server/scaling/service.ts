@@ -16,6 +16,7 @@ import {
   type DeadlineSignalKind,
 } from "@/domain/autonomy-scaling";
 import { issueExecutionToken, usagePeriod } from "@/domain/autonomy";
+import { warsawWallToUtc } from "@/domain/scheduler";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   notificationDecision,
@@ -106,11 +107,30 @@ function hourWarsaw(now: Date): number {
 }
 
 /**
- * SQL fragments for the Europe/Warsaw calendar day containing $now.
- * $1 must be the timestamptz parameter in the enclosing query.
+ * Granice dnia kalendarzowego Europe/Warsaw zawierającego `now`, jako
+ * literały ISO chwil UTC wstrzykiwane w SQL. Liczone po stronie
+ * aplikacji (warsawWallToUtc), bo wyrażenie PG
+ * (date_trunc('day', … at time zone 'Europe/Warsaw') …) nie ma
+ * odpowiednika w D1 — a porównania chwil mają działać identycznie na
+ * obu backendach (port D1, docs/D1_PORT.md). Wartości pochodzą wyłącznie
+ * z zegara serwera, nigdy z danych użytkownika.
  */
-const WARSAW_DAY_START = `(date_trunc('day', $1::timestamptz at time zone 'Europe/Warsaw') at time zone 'Europe/Warsaw')`;
-const WARSAW_DAY_END = `(${WARSAW_DAY_START} + interval '1 day')`;
+export function warsawDayBoundsIso(now: Date): { start: string; end: string } {
+  const [y, m, d] = warsawDate(now).split("-").map(Number);
+  const start = warsawWallToUtc(y, m, d, 0, 0);
+  const next = new Date(Date.UTC(y, m - 1, d) + 24 * 3600 * 1000);
+  const end = warsawWallToUtc(
+    next.getUTCFullYear(),
+    next.getUTCMonth() + 1,
+    next.getUTCDate(),
+    0,
+    0,
+  );
+  return { start: start.toISOString(), end: end.toISOString() };
+}
+
+const WARSAW_DAY_START = (now: Date) => `'${warsawDayBoundsIso(now).start}'`;
+const WARSAW_DAY_END = (now: Date) => `'${warsawDayBoundsIso(now).end}'`;
 
 /* ------------------------- overview cache -------------------------- */
 
@@ -908,8 +928,8 @@ export async function runDelegatedAutonomy(
            (select coalesce(sum(amount_minor), 0)::bigint
               from mandate_usage
              where mandate_id = $2 and status in ('reserved', 'consumed')
-               and created_at >= ${WARSAW_DAY_START}
-               and created_at < ${WARSAW_DAY_END}
+               and created_at >= ${WARSAW_DAY_START(now)}
+               and created_at < ${WARSAW_DAY_END(now)}
                and operation_id <> all($4::uuid[])) as daily_used,
            (select coalesce(sum(amount_minor), 0)::bigint
               from mandate_usage
@@ -920,8 +940,8 @@ export async function runDelegatedAutonomy(
               from pcafe_operations
              where mandate_id = $2
                and status in ('evaluated', 'failed')
-               and updated_at >= ${WARSAW_DAY_START}
-               and updated_at < ${WARSAW_DAY_END}) as executions_today`,
+               and updated_at >= ${WARSAW_DAY_START(now)}
+               and updated_at < ${WARSAW_DAY_END(now)}) as executions_today`,
         [now.toISOString(), mandateId, period, candidateIds],
       );
       const row = rows[0] as {
@@ -1069,7 +1089,7 @@ function toMandateDelegation(
   };
 }
 
-const MANDATE_DELEGATION_SELECT = `
+const MANDATE_DELEGATION_SELECT = (now: Date) => `
   select m.id, m.name, m.status, m.actions, m.auto_execute,
          m.single_limit_minor, m.daily_limit_minor,
          m.daily_execution_limit, m.monthly_limit_minor,
@@ -1077,8 +1097,8 @@ const MANDATE_DELEGATION_SELECT = `
             from mandate_usage u
            where u.mandate_id = m.id
              and u.status in ('reserved', 'consumed')
-             and u.created_at >= ${WARSAW_DAY_START}
-             and u.created_at < ${WARSAW_DAY_END}) as daily_used_minor,
+             and u.created_at >= ${WARSAW_DAY_START(now)}
+             and u.created_at < ${WARSAW_DAY_END(now)}) as daily_used_minor,
          (select coalesce(sum(u.amount_minor), 0)::bigint
             from mandate_usage u
            where u.mandate_id = m.id and u.period = $3
@@ -1087,8 +1107,8 @@ const MANDATE_DELEGATION_SELECT = `
             from pcafe_operations o
            where o.mandate_id = m.id
              and o.status in ('evaluated', 'failed')
-             and o.updated_at >= ${WARSAW_DAY_START}
-             and o.updated_at < ${WARSAW_DAY_END}) as executions_today
+             and o.updated_at >= ${WARSAW_DAY_START(now)}
+             and o.updated_at < ${WARSAW_DAY_END(now)}) as executions_today
     from mandates m`;
 
 /**
@@ -1132,7 +1152,7 @@ export async function getScalingOverview(
     | undefined;
 
   const { rows: mandateRows } = await pool.query(
-    `${MANDATE_DELEGATION_SELECT}
+    `${MANDATE_DELEGATION_SELECT(now)}
       where m.organization_id = $2
       order by m.created_at desc, m.id desc
       limit 100`,
@@ -1439,7 +1459,7 @@ export async function updateMandateDelegation(
     invalidateScalingCache(input.organizationId);
     const now = new Date();
     const { rows } = await pool.query(
-      `${MANDATE_DELEGATION_SELECT}
+      `${MANDATE_DELEGATION_SELECT(now)}
         where m.organization_id = $2 and m.id = $4`,
       [now.toISOString(), input.organizationId, usagePeriod(now), input.mandateId],
     );

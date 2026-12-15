@@ -33,23 +33,26 @@
     "S3_FORCE_PATH_STYLE": "true",
     "KSEF_ENV": "test",
     "APP_BASE_URL": "https://saldo.axelgadomski.workers.dev",
-    "SALDO_CORE_URL": "https://core.axelgadomski.workers.dev"
+    "SALDO_CORE_URL": "https://core.axelgadomski.workers.dev",
+    // Port D1 (docs/D1_PORT.md): produkcyjny backend bazy to D1
+    // (binding DB poniżej). DATABASE_URL nie jest ustawiany.
+    "SALDO_DB_BACKEND": "d1"
     // SALDO_CORE_API_KEY: sekret (klucz aplikacji CORE) — ustawiany
-    // przez API/panel, nie tutaj. DATABASE_URL: nieustawiany — baza
-    // idzie przez binding HYPERDRIVE (src/server/db.ts).
+    // przez API/panel, nie tutaj.
   },
+  // Baza produkcyjna D1. Utworzyć raz: wrangler d1 create saldo
+  // i wpisać zwrócone database_id; migracje: scripts/migrate-d1.mjs.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "saldo", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
   // Cache przyrostowy OpenNext w R2 (bucket saldo-cache).
   "r2_buckets": [
     { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "saldo-cache" }
   ],
-  // Hyperdrive: pooling do zewnętrznego PostgreSQL w UE (Neon).
-  // Utworzyć po podaniu connection stringu przez właściciela:
-  //   wrangler hyperdrive create saldo-db --connection-string=…
-  // i odkomentować z zwróconym id. Bez tego bindingu aplikacja
-  // uczciwie zwraca 503 na endpointach bazodanowych.
-  // "hyperdrive": [
-  //   { "binding": "HYPERDRIVE", "id": "<id-z-hyperdrive-create>" }
-  // ],
+  // Hyperdrive NIE jest używany: właściciel zdecydował 2026-12-15
+  // „wszystko na Cloudflare" — baza to D1 (binding DB wyżej), Neon
+  // odrzucony. Backend PostgreSQL zostaje w kodzie dla wdrożeń
+  // Node/self-hosted (DATABASE_URL), patrz docs/D1_PORT.md.
   "services": [
     // Wymagane przez adapter OpenNext do wywołań własnego workera.
     { "binding": "WORKER_SELF_REFERENCE", "service": "saldo" }

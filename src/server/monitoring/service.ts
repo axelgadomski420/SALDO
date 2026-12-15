@@ -15,6 +15,7 @@ import { smtpConfig } from "@/server/briefing/email";
 import { logEvent } from "@/server/logger";
 import { registrySnapshot } from "./registry.ts";
 import { sendPushToPlatformAdmins } from "@/server/push/service";
+import { d1BackendSelected } from "@/server/db";
 
 /**
  * Monitoring transport (P0-7): Sentry-compatible error reporting,
@@ -331,10 +332,16 @@ export async function collectMetrics(pool: Pool | null): Promise<string> {
   }
 
   try {
+    // pg_stat_activity istnieje tylko na PostgreSQL; na D1 metryka
+    // połączeń nie ma odpowiednika — jawne null (konsument liczy 0),
+    // zamiast zapytania, które na D1 by się wysypało (port D1).
+    const dbConnectionsSql = d1BackendSelected()
+      ? "null"
+      : `(select count(*) from pg_stat_activity
+           where datname = current_database())`;
     const { rows } = await pool.query(
       `select
-         (select count(*) from pg_stat_activity
-           where datname = current_database()) as db_connections,
+         (${dbConnectionsSql}) as db_connections,
          (select max(finished_at) from backup_runs where status = 'done')
            as last_backup_at,
          (select count(*) from operator_tasks where status = 'queued')

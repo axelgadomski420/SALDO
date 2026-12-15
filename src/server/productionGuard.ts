@@ -127,6 +127,15 @@ export function validateProductionConfig(
     ) {
       continue;
     }
+    // …albo backendem D1 (docs/D1_PORT.md): baza jest bindingiem
+    // Cloudflare, nie zmienną — SALDO_DB_BACKEND=d1 to deklaracja trybu.
+    if (
+      name === "DATABASE_URL" &&
+      !env[name]?.trim() &&
+      env.SALDO_DB_BACKEND?.trim() === "d1"
+    ) {
+      continue;
+    }
     if (!env[name]?.trim()) missing.push(name);
   }
   const appBase = env.APP_BASE_URL?.trim();

@@ -514,18 +514,31 @@ export async function mergeCounterparties(
       [organizationId, sourceId],
     );
     // Fill gaps on the survivor; never overwrite curated data.
+    // Tagi łączymy po stronie aplikacji (unia bez duplikatów) — forma
+    // przenośna między PostgreSQL (text[]) a D1 (JSON), docs/D1_PORT.md.
+    const mergedTags = [
+      ...new Set([
+        ...((target.tags as string[] | null) ?? []),
+        ...((source.tags as string[] | null) ?? []),
+      ]),
+    ];
+    // Podzapytania skalarne zamiast UPDATE ... FROM i bez aliasu celu —
+    // SQLite (D1) nie obsługuje ani UPDATE FROM, ani aliasu tabeli w
+    // UPDATE; forma przenośna PG+D1 (port D1).
     await client.query(
-      `update counterparties t set
-         nip = coalesce(t.nip, s.nip), vat_eu = coalesce(t.vat_eu, s.vat_eu),
-         regon = coalesce(t.regon, s.regon), krs = coalesce(t.krs, s.krs),
-         email = coalesce(t.email, s.email), phone = coalesce(t.phone, s.phone),
-         address_line1 = coalesce(t.address_line1, s.address_line1),
-         city = coalesce(t.city, s.city),
-         tags = (select array(select distinct unnest(t.tags || s.tags))),
+      `update counterparties set
+         nip = coalesce(nip, (select s.nip from counterparties s where s.id = $1)),
+         vat_eu = coalesce(vat_eu, (select s.vat_eu from counterparties s where s.id = $1)),
+         regon = coalesce(regon, (select s.regon from counterparties s where s.id = $1)),
+         krs = coalesce(krs, (select s.krs from counterparties s where s.id = $1)),
+         email = coalesce(email, (select s.email from counterparties s where s.id = $1)),
+         phone = coalesce(phone, (select s.phone from counterparties s where s.id = $1)),
+         address_line1 = coalesce(address_line1, (select s.address_line1 from counterparties s where s.id = $1)),
+         city = coalesce(city, (select s.city from counterparties s where s.id = $1)),
+         tags = $3,
          updated_at = now()
-       from counterparties s
-      where t.id = $2 and s.id = $1`,
-      [sourceId, targetId],
+      where id = $2`,
+      [sourceId, targetId, mergedTags],
     );
     await client.query(
       `update counterparties set merged_into_id = $3, updated_at = now()
@@ -2161,13 +2174,17 @@ export async function buyerGuard(
                 coalesce(i.base_gross_minor, i.gross_minor)
                 - coalesce(paid.amount, 0), 0)), 0) as open_minor
          from sales_invoices i
-         left join lateral (
-           select sum(t.amount_minor) as amount
+         -- lateral → pochodna z group by: przenośne PostgreSQL/D1
+         -- (port D1, docs/D1_PORT.md); suma per faktura jak w lateral.
+         left join (
+           select m.sales_invoice_id as invoice_id,
+                  sum(t.amount_minor) as amount
              from transaction_matches m
              join bank_transactions t on t.id = m.transaction_id
-            where m.sales_invoice_id = i.id and m.status = 'confirmed'
+            where m.status = 'confirmed'
               and t.amount_minor > 0 and t.currency = 'PLN'
-         ) paid on true
+            group by m.sales_invoice_id
+         ) paid on paid.invoice_id = i.id
         where i.organization_id = $1
           and i.document_type in ('invoice', 'settlement')
           -- Drafts already issued in SALDO consume the credit limit;

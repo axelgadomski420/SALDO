@@ -193,10 +193,11 @@ export async function listMemory(
   if (query.trim()) {
     params.push(query.trim());
     const i = params.length;
+    // Wyszukiwanie podciągiem (ilike). Gałąź FTS (to_tsvector/plainto)
+    // usunięta przy porcie D1: D1 nie ma tsvector, a zachowanie ma być
+    // identyczne na obu backendach (docs/D1_PORT.md).
     where += ` and (topic ilike '%' || $${i} || '%'
-      or content ilike '%' || $${i} || '%'
-      or to_tsvector('simple', topic || ' ' || content)
-         @@ plainto_tsquery('simple', $${i}))`;
+      or content ilike '%' || $${i} || '%')`;
   }
   const { rows } = await pool.query(
     `select ${COLUMNS} from memory_records where ${where}

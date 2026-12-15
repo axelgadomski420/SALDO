@@ -305,32 +305,40 @@ async function openReceivablesPayables(
   db: Db, organizationId: string, year: number, throughMonth: number,
 ) {
   const receivables = await db.query(
-    `select coalesce(sum(greatest(i.gross_minor - paid.paid_minor, 0)),0)::bigint as open_minor
+    `select coalesce(sum(greatest(i.gross_minor - coalesce(paid.paid_minor, 0), 0)),0)::bigint as open_minor
        from sales_invoices i
-       left join lateral (
-         select coalesce(sum(t.amount_minor),0)::bigint as paid_minor
+       -- lateral → pochodna z group by: przenośne PostgreSQL/D1
+       -- (port D1, docs/D1_PORT.md); suma per faktura jak w lateral.
+       left join (
+         select m.sales_invoice_id as invoice_id,
+                coalesce(sum(t.amount_minor),0)::bigint as paid_minor
            from transaction_matches m
            join bank_transactions t on t.id = m.transaction_id
-          where m.sales_invoice_id = i.id and m.status = 'confirmed'
+          where m.status = 'confirmed'
             and t.amount_minor > 0 and t.currency = 'PLN'
-       ) paid on true
+          group by m.sales_invoice_id
+       ) paid on paid.invoice_id = i.id
       where i.organization_id = $1 and i.currency = 'PLN'
         and i.status in ('sent','accepted','imported')`,
     [organizationId]);
   const payables = await db.query(
     `select coalesce(sum(greatest(
-              coalesce(p.base_gross_minor, p.gross_minor, 0) - paid.paid_minor, 0)),0)::bigint as open_minor,
+              coalesce(p.base_gross_minor, p.gross_minor, 0) - coalesce(paid.paid_minor, 0), 0)),0)::bigint as open_minor,
             coalesce(sum(coalesce(p.base_net_minor, p.net_minor, 0))
               filter (where extract(year from coalesce(p.issue_date, p.extracted_at::date)) = $2
                         and extract(month from coalesce(p.issue_date, p.extracted_at::date)) <= $3),0)::bigint as purchase_net_ytd
        from purchase_invoice_data p
-       left join lateral (
-         select coalesce(-sum(t.amount_minor),0)::bigint as paid_minor
+       -- lateral → pochodna z group by: przenośne PostgreSQL/D1
+       -- (port D1, docs/D1_PORT.md); suma per dokument jak w lateral.
+       left join (
+         select m.document_id as document_id,
+                coalesce(-sum(t.amount_minor),0)::bigint as paid_minor
            from transaction_matches m
            join bank_transactions t on t.id = m.transaction_id
-          where m.document_id = p.document_id and m.status = 'confirmed'
+          where m.status = 'confirmed'
             and t.amount_minor < 0 and t.currency = 'PLN'
-       ) paid on true
+          group by m.document_id
+       ) paid on paid.document_id = p.document_id
       where p.organization_id = $1
         and p.extraction_status = 'extracted'
         and p.review_status = 'confirmed'`,

@@ -1103,22 +1103,25 @@ export async function listJournalEntries(
   period: string | null,
 ): Promise<JournalEntryView[]> {
   const { rows } = await pool.query(
+    // Linie jako podzapytanie skorelowane zamiast json_agg + filter:
+    // przenośne między PostgreSQL a D1 (port D1, docs/D1_PORT.md),
+    // semantyka ta sama (brak linii = '[]').
     `select e.id, e.period, e.entry_date, e.description, e.status,
             e.source_type, e.reverses_entry_id, e.reversed_by_entry_id,
             e.created_at,
-            coalesce(json_agg(json_build_object(
+            coalesce((select json_agg(json_build_object(
               'accountCode', l.account_code,
               'accountName', coalesce(a.name, l.account_code),
               'debitMinor', l.debit_minor,
               'creditMinor', l.credit_minor)
-              order by l.account_code) filter (where l.entry_id is not null),
-              '[]'::json) as lines
+              order by l.account_code)
+              from journal_lines l
+              left join accounts a
+                on a.organization_id = e.organization_id
+               and a.code = l.account_code
+             where l.entry_id = e.id), '[]'::json) as lines
        from journal_entries e
-       left join journal_lines l on l.entry_id = e.id
-       left join accounts a
-         on a.organization_id = e.organization_id and a.code = l.account_code
       where e.organization_id = $1 and ($2::text is null or e.period = $2)
-      group by e.id
       order by e.entry_date desc nulls last, e.created_at desc
       limit 300`,
     [organizationId, period],
