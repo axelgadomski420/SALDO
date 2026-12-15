@@ -384,6 +384,19 @@ na prosty język PL/EN. Wspólny standard z CORE zapisany
 w docs/LUMEN_STYLE.md („Zasada prostoty SALDO × CORE”).
 Docs: docs/SIMPLICITY_REVIEW.md. Instrukcja 1.16.
 
+UDOSKONALONY SAMOUK (migracja 0061, 2026-12-15): przewodnik krok
+po kroku na /help (src/domain/tutorial.ts, src/server/tutorial/,
+src/app/help/TutorialPanel.tsx) — 7 kroków od pierwszego logowania
+do pierwszej wartości, każdy z jednym zdaniem i jedną akcją.
+Postęp wykrywany z prawdziwych danych organizacji (NIP, bank/
+transakcje, faktura, decyzja PCAFE, terminy/powiadomienia, eksport
+paczki w audycie); tabela tutorial_progress trzyma tylko
+pominięcia i odłożenie per (organizacja, użytkownik). Sekcja
+„Jesteś w ekosystemie” z przekazem CORE jako podstawy (SALDO,
+Halo jak klocki; zdanie o mostku głosowym Halo uczciwe).
+Licznik świetlny postępu na /help. API: GET/PUT /api/tutorial.
+Docs: docs/TUTORIAL.md. Instrukcja 1.17.
+
 DEPLOY CLOUDFLARE (wariant Workers, OpenNext): adaptacja
 w repo od 2026-12-15 — open-next.config.ts, wrangler.jsonc,
 db.ts i productionGuard świadome bindingu Hyperdrive, buckety

@@ -8674,6 +8674,53 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   assert.ok(!searchHtml.includes("Zainstaluj SALDO na iPhonie"), "help search filters other tasks");
   ok("HELP: centrum pomocy renderuje instrukcje i wyszukiwarka filtruje zadania");
 
+  // SAMOUK (0061): sekcja ekosystemu na /help i postęp z prawdziwych danych.
+  assert.ok(helpHtml.includes("Jesteś w ekosystemie"), "help ecosystem section renders");
+  assert.ok(helpHtml.includes("Mamy tu wszystko"), "help ecosystem summary renders");
+  assert.ok(helpHtml.includes("Wersja instrukcji: 1.17"), "help guide version 1.17");
+  ok("SAMOUK: /help pokazuje sekcję ekosystemu CORE i wersję instrukcji 1.17");
+
+  r = await helpClient.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "jdg",
+      legalName: `E2E Samouk ${runId}`,
+      nip: randomNip(),
+      taxRegime: "kpir",
+    },
+  });
+  expectStatus(r, 201, "tutorial org create");
+  const tutorialOrgId = r.data.organization.id;
+  r = await helpClient.request(`/api/tutorial?organizationId=${tutorialOrgId}`);
+  expectStatus(r, 200, "tutorial state");
+  {
+    const byId = new Map(r.data.tutorial.progress.steps.map((s) => [s.id, s.status]));
+    assert.equal(byId.get("calm-home"), "done", "calm-home done from membership");
+    assert.equal(byId.get("organization"), "done", "organization done from NIP");
+    assert.equal(byId.get("first-invoice"), "todo", "invoice waits for a real invoice");
+    assert.equal(r.data.tutorial.progress.doneCount, 2);
+    assert.equal(r.data.tutorial.dismissed, false);
+  }
+  r = await helpClient.request("/api/tutorial", {
+    method: "PUT",
+    json: { organizationId: tutorialOrgId, stepId: "bank", skipped: true },
+  });
+  expectStatus(r, 200, "tutorial skip step");
+  assert.equal(
+    r.data.tutorial.progress.steps.find((s) => s.id === "bank").status,
+    "skipped",
+  );
+  r = await helpClient.request("/api/tutorial", {
+    method: "PUT",
+    json: { organizationId: tutorialOrgId, dismissed: true },
+  });
+  expectStatus(r, 200, "tutorial dismiss");
+  assert.equal(r.data.tutorial.dismissed, true);
+  const stranger = new Client();
+  r = await stranger.request(`/api/tutorial?organizationId=${tutorialOrgId}`);
+  expectStatus(r, 401, "tutorial requires session");
+  ok("SAMOUK: postęp z danych (NIP=firma zrobiona), pominięcie i odłożenie zapisują się, obcy ma 401");
+
   // Baner: decyzja „tylko niezbędne” zapisana na serwerze (użytkownik zalogowany).
   r = await helpClient.request("/api/privacy/cookie-consents", {
     method: "POST",

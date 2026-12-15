@@ -20,6 +20,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.17",
+    date: "2026-12-15",
+    titlePl: "Samouk krok po kroku i ekosystem CORE",
+    titleEn: "A step-by-step guided tour and the CORE ecosystem",
+    pointsPl: [
+      "Na górze Pomocy czeka teraz samouk: siedem krótkich kroków od pierwszego logowania do pierwszej prawdziwej wartości — ekran Spokój, dodanie firmy samym NIP-em, bank lub wyciąg, pierwsza faktura, pierwsza akceptacja, terminy i paczka miesiąca. Każdy krok to jedno zdanie i jedna akcja, prostym językiem.",
+      "Postęp samouka liczy się z Twoich prawdziwych danych: gdy wystawisz pierwszą fakturę albo zatwierdzisz pierwszą propozycję, krok odznaczy się sam. Nie da się go odhaczyć ręcznie; możesz natomiast pominąć krok albo odłożyć cały samouk na później i wrócić, kiedy chcesz.",
+      "Nowa sekcja „Jesteś w ekosystemie” tłumaczy, na czym stoi SALDO: mózg CORE to podstawa, na której działają SALDO (finanse i księgowość), Halo (głosowa sekretarka) i kolejne aplikacje dokładane jak klocki — finanse, księgowość, uczący się mózg, pamięć o ludziach, sekretarka, numery i rozmowy w jednym miejscu.",
+    ],
+    pointsEn: [
+      "At the top of Help there is now a guided tour: seven short steps from your first sign-in to your first real value — the Calm screen, adding the company with just the tax ID, bank or statement, the first invoice, the first approval, deadlines and the month package. Each step is one sentence and one action, in plain language.",
+      "Tour progress is counted from your real data: when you issue your first invoice or approve your first proposal, the step ticks itself off. It cannot be ticked off by hand; you can skip a step or put the whole tour aside for later and come back whenever you want.",
+      "A new “You are in an ecosystem” section explains what SALDO stands on: the CORE brain is the foundation for SALDO (finance and accounting), Halo (the voice secretary) and further apps added like blocks — finance, accounting, a learning brain, memory about people, a secretary, numbers and calls in one place.",
+    ],
+  },
+  {
     version: "1.16",
     date: "2026-12-15",
     titlePl: "Mniej na widoku, więcej w środku: przegląd upraszczający",

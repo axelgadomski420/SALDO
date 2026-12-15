@@ -4527,6 +4527,15 @@ export const plUiPhrases = {
   "Pracownicy i listy płac w jednym miejscu. SALDO samo liczy składki i podatki oraz przygotowuje dane do deklaracji.": "Pracownicy i listy płac w jednym miejscu. SALDO samo liczy składki i podatki oraz przygotowuje dane do deklaracji.",
   "nowy": "nowy",
   "w opracowaniu": "w opracowaniu",
+  "Samouk: Twoja droga krok po kroku": "Samouk: Twoja droga krok po kroku",
+  "Odłożyłeś samouk na później. Postęp nie przepadł — kroki, które zrobisz w aplikacji, same się tu odznaczą.": "Odłożyłeś samouk na później. Postęp nie przepadł — kroki, które zrobisz w aplikacji, same się tu odznaczą.",
+  "Wróć do samouka": "Wróć do samouka",
+  "Siedem krótkich kroków od pierwszego logowania do pierwszej prawdziwej wartości. Każdy krok to jedno zdanie i jedna akcja — bez żargonu i bez zgadywania, co dalej.": "Siedem krótkich kroków od pierwszego logowania do pierwszej prawdziwej wartości. Każdy krok to jedno zdanie i jedna akcja — bez żargonu i bez zgadywania, co dalej.",
+  "Postęp samouka": "Postęp samouka",
+  "Zrobione naprawdę: {0} z {1}. Postęp wykrywamy z Twoich danych — nie da się go odhaczyć ręcznie.": "Zrobione naprawdę: {0} z {1}. Postęp wykrywamy z Twoich danych — nie da się go odhaczyć ręcznie.",
+  "Odłóż samouk na później": "Odłóż samouk na później",
+  "Cofnij pominięcie": "Cofnij pominięcie",
+  "To wszystko — przeszedłeś całą drogę samouka. Instrukcje do konkretnych zadań znajdziesz poniżej, gdybyś chciał coś powtórzyć.": "To wszystko — przeszedłeś całą drogę samouka. Instrukcje do konkretnych zadań znajdziesz poniżej, gdybyś chciał coś powtórzyć.",
 } as const;
 
 export type UiPhraseKey = keyof typeof plUiPhrases;

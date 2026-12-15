@@ -4526,4 +4526,13 @@ export const enUiPhrases: Record<UiPhraseKey, string> = {
   "Pracownicy i listy płac w jednym miejscu. SALDO samo liczy składki i podatki oraz przygotowuje dane do deklaracji.": "Employees and payroll in one place. SALDO calculates contributions and taxes itself and prepares the declaration data.",
   "nowy": "new",
   "w opracowaniu": "in progress",
+  "Samouk: Twoja droga krok po kroku": "Self-guided tour: your step-by-step path",
+  "Odłożyłeś samouk na później. Postęp nie przepadł — kroki, które zrobisz w aplikacji, same się tu odznaczą.": "You put the tour aside for later. Your progress is safe — steps you complete in the app will tick themselves off here.",
+  "Wróć do samouka": "Back to the tour",
+  "Siedem krótkich kroków od pierwszego logowania do pierwszej prawdziwej wartości. Każdy krok to jedno zdanie i jedna akcja — bez żargonu i bez zgadywania, co dalej.": "Seven short steps from your first sign-in to your first real value. Each step is one sentence and one action — no jargon and no guessing what comes next.",
+  "Postęp samouka": "Tour progress",
+  "Zrobione naprawdę: {0} z {1}. Postęp wykrywamy z Twoich danych — nie da się go odhaczyć ręcznie.": "Really done: {0} of {1}. We detect progress from your data — it cannot be ticked off by hand.",
+  "Odłóż samouk na później": "Put the tour aside for later",
+  "Cofnij pominięcie": "Undo the skip",
+  "To wszystko — przeszedłeś całą drogę samouka. Instrukcje do konkretnych zadań znajdziesz poniżej, gdybyś chciał coś powtórzyć.": "That is all — you walked the whole tour path. Task instructions are below if you ever want to repeat something.",
 };

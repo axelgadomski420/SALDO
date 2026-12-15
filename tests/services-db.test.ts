@@ -2651,3 +2651,89 @@ test("services/simplicity-0060: autofill faktury — termin z karty CRM, waluta 
   assert.equal(empty.suggestion.paymentTermDays, null);
   assert.equal(empty.suggestion.currency, null);
 });
+
+/* ------------------------------------------------------------------ */
+/* SAMOUK (migracja 0061): postęp wykrywany z prawdziwych danych,      */
+/* pominięcia i odłożenie zapisane per (organizacja, użytkownik).      */
+/* ------------------------------------------------------------------ */
+
+let tutorialSvc: AnyService;
+
+before(async () => {
+  if (!DB_URL) return;
+  tutorialSvc = (await import("../src/server/tutorial/service.ts")) as AnyService;
+});
+
+test("services/tutorial-0061: świeża organizacja — tylko krok Spokój zrobiony, reszta czeka", opts, async () => {
+  const orgId = await makeMemberOrg(`SAMOUK Start ${runId}`);
+  const state = await tutorialSvc.getTutorialState(pool, orgId, userId);
+  const byId = new Map(state.progress.steps.map((s: any) => [s.id, s.status]));
+  assert.equal(byId.get("calm-home"), "done");
+  assert.equal(byId.get("organization"), "todo");
+  assert.equal(byId.get("bank"), "todo");
+  assert.equal(byId.get("first-invoice"), "todo");
+  assert.equal(byId.get("first-approval"), "todo");
+  assert.equal(byId.get("deadlines"), "todo");
+  assert.equal(byId.get("month-package"), "todo");
+  assert.equal(state.progress.doneCount, 1);
+  assert.equal(state.progress.percent, 14);
+  assert.equal(state.progress.nextStep.id, "organization");
+  assert.equal(state.dismissed, false);
+});
+
+test("services/tutorial-0061: kroki odznaczają się z prawdziwych danych (NIP, faktura, decyzja PCAFE)", opts, async () => {
+  const orgId = await makeMemberOrg(`SAMOUK Dane ${runId}`);
+  await pool.query(`update organizations set nip = '9999999999' where id = $1`, [orgId]);
+  await pool.query(
+    `insert into sales_invoices
+       (organization_id, number, issue_year, seller_name, buyer_name, buyer_nip,
+        issue_date, payment_due_date, currency, net_minor, vat_minor, gross_minor, status)
+     values ($1, 'FV/SAMOUK/1', 2026, 'Sprzedawca', 'Klient', '5252642433',
+             '2026-12-01', '2026-12-15', 'PLN', 10000, 2300, 12300, 'accepted')`,
+    [orgId],
+  );
+  await pool.query(
+    `insert into decision_packages
+       (organization_id, topic, problem, ceo_recommendation, recommended_option_id,
+        dedupe_key, status, decided_by, decided_at)
+     values ($1, 'Temat', 'Problem', 'Rekomendacja', 'a', $2, 'accepted', $3, now())`,
+    [orgId, `samouk-${runId}`, userId],
+  );
+  const state = await tutorialSvc.getTutorialState(pool, orgId, userId);
+  const byId = new Map(state.progress.steps.map((s: any) => [s.id, s.status]));
+  assert.equal(byId.get("organization"), "done");
+  assert.equal(byId.get("first-invoice"), "done");
+  assert.equal(byId.get("first-approval"), "done");
+  assert.equal(state.progress.doneCount, 4);
+});
+
+test("services/tutorial-0061: pominięcie, cofnięcie, odłożenie i izolacja per organizacja", opts, async () => {
+  const orgId = await makeMemberOrg(`SAMOUK Pomijanie ${runId}`);
+  const otherOrgId = await makeMemberOrg(`SAMOUK Inna ${runId}`);
+
+  let state = await tutorialSvc.setTutorialStepSkipped(pool, orgId, userId, "bank", true);
+  assert.equal(state.progress.steps.find((s: any) => s.id === "bank").status, "skipped");
+  assert.equal(state.progress.skippedCount, 1);
+
+  state = await tutorialSvc.setTutorialStepSkipped(pool, orgId, userId, "bank", false);
+  assert.equal(state.progress.steps.find((s: any) => s.id === "bank").status, "todo");
+
+  state = await tutorialSvc.setTutorialDismissed(pool, orgId, userId, true);
+  assert.equal(state.dismissed, true);
+  state = await tutorialSvc.setTutorialDismissed(pool, orgId, userId, false);
+  assert.equal(state.dismissed, false);
+
+  // Izolacja: inna organizacja tego samego użytkownika nie widzi pominięć.
+  await tutorialSvc.setTutorialStepSkipped(pool, orgId, userId, "deadlines", true);
+  const other = await tutorialSvc.getTutorialState(pool, otherOrgId, userId);
+  assert.equal(other.progress.skippedCount, 0);
+
+  await rejectsWithStatus(
+    tutorialSvc.setTutorialStepSkipped(pool, orgId, userId, "nieznany-krok", true),
+    400,
+  );
+  await rejectsWithStatus(
+    tutorialSvc.setTutorialDismissed(pool, orgId, userId, "tak"),
+    400,
+  );
+});

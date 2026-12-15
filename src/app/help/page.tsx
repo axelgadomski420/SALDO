@@ -9,7 +9,15 @@ import {
 } from "@/domain/help";
 import { GUIDE_IMAGE_DATA } from "@/guide-images/index";
 import { CHANGELOG } from "@/domain/changelog";
+import {
+  ECOSYSTEM_APPS,
+  ECOSYSTEM_INTRO_EN,
+  ECOSYSTEM_INTRO_PL,
+  ECOSYSTEM_SUMMARY_EN,
+  ECOSYSTEM_SUMMARY_PL,
+} from "@/domain/tutorial";
 import PrintButton from "./PrintButton";
+import TutorialPanel from "./TutorialPanel";
 import { getPool } from "@/server/db";
 import { requestLocale } from "@/server/i18n";
 
@@ -55,6 +63,21 @@ export default async function HelpPage({
         {phraseFor(lang, "Wersja instrukcji: {0}, ostatnia aktualizacja: {1}.", HELP_GUIDE_VERSION, HELP_GUIDE_UPDATED_AT)}{" "}
         <PrintButton />
       </p>
+
+      <TutorialPanel />
+
+      <section className="panel" aria-labelledby="help-ecosystem-heading">
+        <h2 id="help-ecosystem-heading">{phraseFor(lang, "Jesteś w ekosystemie")}</h2>
+        <p>{lang === "en" ? ECOSYSTEM_INTRO_EN : ECOSYSTEM_INTRO_PL}</p>
+        <ul>
+          {ECOSYSTEM_APPS.map((app) => (
+            <li key={app.name}>
+              <strong>{app.name}</strong> — {lang === "en" ? app.roleEn : app.rolePl}
+            </li>
+          ))}
+        </ul>
+        <p>{lang === "en" ? ECOSYSTEM_SUMMARY_EN : ECOSYSTEM_SUMMARY_PL}</p>
+      </section>
 
       <section aria-label={phraseFor(lang, "Co nowego w SALDO")} className="no-print">
         <h2>{phraseFor(lang, "Co nowego w SALDO")}</h2>

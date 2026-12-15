@@ -5093,6 +5093,7 @@ export const plPhrases = {
   "Kopie zapasowe": "Kopie zapasowe",
   "Kolejka OPERATORA": "Kolejka OPERATORA",
   "Detekcja proaktywna": "Detekcja proaktywna",
+  "Jesteś w ekosystemie": "Jesteś w ekosystemie",
 } as const;
 
 export type PhraseKey = keyof typeof plPhrases;
@@ -10183,4 +10184,5 @@ export const enPhrases: Record<PhraseKey, string> = {
   "Kopie zapasowe": "Backups",
   "Kolejka OPERATORA": "OPERATOR queue",
   "Detekcja proaktywna": "Proactive detection",
+  "Jesteś w ekosystemie": "You are in an ecosystem",
 };
