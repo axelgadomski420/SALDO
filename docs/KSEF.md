@@ -136,6 +136,44 @@ po referencji, nie przez ponowną wysyłkę. Odrzucenie 4xx jest definitywne
 - Numeracja własna per organizacja i rok wystawienia: `FV/<rok>/<lp>`,
   unikalna w bazie.
 
+## Weryfikacja na żywo — środowisko TEST (2026-12-15)
+
+Własny cykl KSeF SALDO (klient `src/server/ksef/client.ts` + warstwa
+usług `sendInvoiceToKsef` / `refreshInvoiceStatus` / `syncKsefPurchases`)
+zweryfikowano end-to-end przeciwko `api-test.ksef.mf.gov.pl` w kontekście
+testowym NIP 1182236802, tokenem z uprawnieniami InvoiceWrite +
+InvoiceRead (token wyłącznie w pliku kluczy poza repozytorium):
+
+1. **Uwierzytelnienie tokenem** — challenge → szyfrowanie RSA-OAEP
+   (SHA-256) → status rev2 200 → redeem access tokenu: OK.
+2. **Wysyłka FA(3) sesją interaktywną** — faktura SALDO FV/2026/2
+   przyjęta, status KSeF 200, nadany numer KSeF
+   **1182236802-20261215-67588A000000-FE**; XML faktury i UPO zapisane
+   w pipeline dokumentów SALDO (Evidence ID). Wcześniejszy przebieg:
+   FV/2026/1 → numer KSeF 1182236802-20261215-671887C00000-0A.
+3. **Polling i odświeżenie statusu** po referencjach sesji/faktury:
+   `accepted`, numer KSeF stabilny.
+4. **Pobranie UPO** faktury i zapis jako dokument `ksef-upo`: OK.
+5. **Odczyt faktur** — pobranie XML po numerze KSeF (dokument zgodny
+   z wysłanym, zawiera własny numer faktury) oraz zapytanie metadanych
+   zakupowych (Subject2, PermanentStorage): OK; kontekst testowy nie ma
+   faktur zakupowych (found = 0 — kontekst wystawiał wyłącznie sprzedaż).
+6. **Duplikat** — ponowna wysyłka tego samego numeru własnego faktury:
+   KSeF zwraca 440 „Duplikat faktury” ze wskazaniem pierwotnego numeru
+   KSeF; SALDO mapuje to na `needs_reconciliation` i nie wysyła ponownie.
+
+Uwaga środowiskowa: 2026-12-15 ok. 14:05–14:45 CET endpoint zapytań
+metadanych na api-test zwracał 503 (strona WAF Incapsula — czasowa
+niedostępność usługi po stronie MF, potwierdzona identycznym błędem dla
+różnych kształtów zapytania i powrotem 200 bez zmian w kodzie). Klient
+SALDO ponawia odczyty przy 5xx i zgłasza błąd jawnie — zachowanie zgodne
+z projektem.
+
+Weryfikacja dotyczy wyłącznie środowiska TEST: faktury testowe nie mają
+wartości prawnej. Środowisko PROD wymaga kontekstu podatnika per
+organizacja (własny token/certyfikat organizacji) — bez zmian w kodzie
+klienta, który przyjmuje środowisko z połączenia organizacji.
+
 ## Ograniczenia tego przyrostu
 
 - Wysyłka tylko interaktywna, jedna faktura na sesję; brak sesji wsadowej
@@ -146,7 +184,9 @@ po referencji, nie przez ponowną wysyłkę. Odrzucenie 4xx jest definitywne
 - Token KSeF do wysyłki musi mieć uprawnienie `InvoiceWrite`
   (do odczytu zakupów `InvoiceRead`); SALDO nie rozróżnia uprawnień
   tokenu przed wywołaniem — brak uprawnienia wraca jako błąd KSeF.
-- Test end-to-end wymaga prawdziwego tokenu (środowisko testowe)
-  i żywej bazy PostgreSQL; w repozytorium są testy z mockowanym API
-  wg oficjalnych schematów, a generator XML nie był walidowany
-  przeciwko XSD narzędziem zewnętrznym.
+- Test end-to-end na środowisku TEST wykonano na żywo 2026-12-15
+  (sekcja „Weryfikacja na żywo” wyżej); testy z mockowanym API wg
+  oficjalnych schematów pozostają w repozytorium jako regresja.
+  Generator XML nie był walidowany przeciwko XSD narzędziem
+  zewnętrznym — walidacją jest akceptacja FA(3) przez api-test
+  (status 200 dla wysłanych faktur).

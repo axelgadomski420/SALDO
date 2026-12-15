@@ -440,3 +440,18 @@ wygenerowane. Bundle 26,3 MB nieskompresowany (limit 64 MiB).
 NIE wdrożone na żywo: czekają dwie akcje właścicielskie —
 Workers Paid (CPU) i baza Neon UE (connection string).
 Szczegóły i sekwencja dokończenia: docs/CLOUDFLARE_DEPLOY.md.
+
+KSeF 2.0 — WERYFIKACJA NA ŻYWO, środowisko TEST (2026-12-15):
+własny cykl SALDO (klient + usługi wysyłki/statusu/synchronizacji)
+przeciwko api-test.ksef.mf.gov.pl w kontekście testowym
+NIP 1182236802: uwierzytelnienie tokenem (InvoiceWrite +
+InvoiceRead) OK; wysyłka FA(3) sesją interaktywną przyjęta
+(status 200) — faktura FV/2026/2, numer KSeF
+1182236802-20261215-67588A000000-FE (wcześniej FV/2026/1 →
+1182236802-20261215-671887C00000-0A); UPO pobrane i zapisane
+jako dokument SALDO; odczyt XML po numerze KSeF i zapytanie
+metadanych zakupowych OK (kontekst bez faktur zakupowych,
+found = 0); duplikat numeru własnego → KSeF 440 →
+needs_reconciliation bez ponownej wysyłki. Wyłącznie TEST,
+bez wartości prawnej; PROD wymaga kontekstu podatnika per
+organizacja. Pełna relacja: docs/KSEF.md.
