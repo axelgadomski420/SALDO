@@ -9448,6 +9448,7 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   });
   expectStatus(r, 201, "create second company");
   const secondOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, secondOrgId);
   r = await alice.request("/api/organizations");
   const firstOrg = r.data.organizations.find((o) => o.id === baseOrgId);
   const secondOrg = r.data.organizations.find((o) => o.id === secondOrgId);
@@ -9600,6 +9601,151 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
     [["751", 24600, 0], ["130", 0, 24600]],
   );
   ok("FINANSOWANIE: koszt faktoringu jako propozycja dekretacji Wn 751 / Ma 130 (tylko propozycja)");
+}
+
+
+/* ---------------- AUTOMATION (mainstream package, 0053) ---------------- */
+{
+  r = await alice.request("/automation");
+  expectStatus(r, 200, "automation page renders");
+  assert.ok(r.text.includes("Automatyzacja"), "automation page title");
+  ok("AUTOMATYZACJA: strona /automation renderuje się");
+
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company", legalName: `E2E Automatyzacja ${runId}`,
+      nip: randomNip(), taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create automation org");
+  const autoOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, autoOrgId);
+
+  // Salda otwarcia: Wn != Ma odrzucone co do grosza.
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: {
+      organizationId: autoOrgId, action: "opening-create", asOfDate: "2026-01-01",
+      lines: [
+        { accountCode: "130", side: "debit", amountMinor: 100000 },
+        { accountCode: "800", side: "credit", amountMinor: 99999 },
+      ],
+    },
+  });
+  expectStatus(r, 422, "unbalanced opening balance refused");
+  ok("AUTOMATYZACJA: salda otwarcia Wn != Ma odrzucone (422)");
+
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: {
+      organizationId: autoOrgId, action: "opening-create", asOfDate: "2026-01-01",
+      lines: [
+        { accountCode: "130", side: "debit", amountMinor: 100000, label: "Bank" },
+        { accountCode: "800", side: "credit", amountMinor: 100000, label: "Kapitał" },
+      ],
+    },
+  });
+  expectStatus(r, 201, "balanced opening balance created");
+  const obSetId = r.data.openingBalance.id;
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: { organizationId: autoOrgId, action: "opening-post", setId: obSetId },
+  });
+  expectStatus(r, 200, "opening balance posted");
+  assert.ok(r.data.openingBalance.journalEntryId, "journal entry created");
+  ok("AUTOMATYZACJA: bilans otwarcia zaksięgowany jako wpis dziennika");
+
+  // Kreator S24-ready: niekompletna spółka nie generuje pakietu.
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: { organizationId: autoOrgId, action: "formation-create", name: "E2E Nowa Sp. z o.o." },
+  });
+  expectStatus(r, 201, "formation draft created");
+  const formationId = r.data.formation.id;
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: { organizationId: autoOrgId, action: "formation-generate", formationId },
+  });
+  expectStatus(r, 422, "incomplete formation refused");
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: {
+      organizationId: autoOrgId, action: "formation-update", formationId,
+      name: "E2E NOWA SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+      address: "ul. Startowa 1", postalCode: "00-001", city: "Warszawa",
+      capitalMinor: 500000,
+      partners: [{ name: "Jan E2E", sharesCount: 100, shareValueMinor: 5000 }],
+      pkd: ["62.01.Z"], representationMethod: "Prezes samodzielnie",
+      boardMembers: ["Jan E2E"],
+    },
+  });
+  expectStatus(r, 200, "formation completed");
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: { organizationId: autoOrgId, action: "formation-generate", formationId },
+  });
+  expectStatus(r, 200, "formation package generated");
+  assert.equal(r.data.formation.status, "ready");
+  assert.ok(r.data.formation.articlesDraft.includes("DOKUMENT PRZYGOTOWAWCZY"));
+  ok("AUTOMATYZACJA: pakiet S24-ready tylko przy komplecie; projekt umowy z notą przygotowawczą");
+
+  // Paczka zamknięcia miesiąca: bez zatwierdzenia okres zostaje otwarty.
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: { organizationId: autoOrgId, action: "monthclose-prepare", period: "2026-02" },
+  });
+  expectStatus(r, 200, "month close package prepared");
+  const packId = r.data.monthClose.id;
+  r = await alice.request(`/api/accounting/periods?organizationId=${autoOrgId}`);
+  expectStatus(r, 200, "periods list");
+  const feb = (r.data.periods ?? []).find((p) => p.period === "2026-02");
+  assert.ok(!feb || !feb.closedAt, "period stays open without approval");
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: { organizationId: autoOrgId, action: "monthclose-approve", packageId: packId },
+  });
+  expectStatus(r, 200, "month close package approved");
+  r = await alice.request(`/api/accounting/periods?organizationId=${autoOrgId}`);
+  const febClosed = (r.data.periods ?? []).find((p) => p.period === "2026-02");
+  assert.ok(febClosed && febClosed.closedAt, "period closed after approval");
+  ok("AUTOMATYZACJA: miesiąc zamyka wyłącznie zatwierdzenie paczki przez człowieka");
+
+  // Obieg HR: sprawa z checklistą.
+  r = await alice.request("/api/automation", {
+    method: "POST",
+    json: {
+      organizationId: autoOrgId, action: "hr-flow-create", kind: "onboarding",
+      employeeName: "Anna E2E", startDate: "2026-03-02",
+    },
+  });
+  expectStatus(r, 201, "hr flow created");
+  assert.ok(r.data.hrFlow.caseId, "hr flow case created");
+  ok("AUTOMATYZACJA: obieg onboardingowy pracownika jako sprawa z terminami");
+
+  // Izolacja tenanta: obcy użytkownik nie czyta danych organizacji.
+  r = await bob.request(`/api/automation?organizationId=${autoOrgId}`);
+  assert.ok(r.status === 403 || r.status === 404, `tenant isolation (got ${r.status})`);
+  ok("AUTOMATYZACJA: izolacja tenanta na /api/automation");
+
+  if (process.env.SALDO_E2E_CRM_FIXTURE === "1") {
+    // Przejęcie firmy jednym numerem z fixture rejestrów (KRS/GUS/biała lista).
+    r = await alice.request("/api/automation", {
+      method: "POST",
+      json: { action: "takeover-fetch", lookupKind: "nip", value: "5261040828" },
+    });
+    expectStatus(r, 200, "takeover fetch");
+    assert.equal(r.data.takeover.status, "draft");
+    assert.ok(r.data.takeover.proposed.legalName.includes("E2E KLIENT"));
+    const proposalId = r.data.takeover.id;
+    r = await alice.request("/api/automation", {
+      method: "POST",
+      json: { action: "takeover-accept", proposalId },
+    });
+    expectStatus(r, 201, "takeover accept");
+    assert.ok(r.data.organizationId, "organization created from takeover");
+    ok("AUTOMATYZACJA: przejęcie firmy po NIP — propozycja z rejestrów, organizacja po akceptacji");
+  }
 }
 
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

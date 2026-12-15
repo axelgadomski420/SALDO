@@ -129,6 +129,43 @@ export const SYSTEM_JOBS: readonly SystemJob[] = [
     timeoutSeconds: 600,
   },
   {
+    // Mainstream automation: a change alert exists only when two real
+    // KRS extracts differ; a failed fetch records an error, no alert.
+    id: "counterparty-watch",
+    label: "Monitoring zmian KRS kontrahentów (snapshot + diff)",
+    schedule: { kind: "daily", hour: 5, minute: 40 },
+    missedPolicy: "run-once-late",
+    timeoutSeconds: 900,
+  },
+  {
+    // Monthly registry re-verification (white list / CEIDG / VIES);
+    // the handler skips organizations already verified this month.
+    id: "registry-reverification",
+    label: "Miesięczna re-weryfikacja rejestrów kontrahentów",
+    schedule: { kind: "daily", hour: 5, minute: 50 },
+    missedPolicy: "run-once-late",
+    timeoutSeconds: 1800,
+  },
+  {
+    // Month-close packages are PREPARED in the background; a human
+    // approval closes the period. Preparation never closes anything.
+    id: "month-close-prepare",
+    label: "Przygotowanie paczek zamknięcia miesiąca",
+    schedule: { kind: "daily", hour: 6, minute: 40 },
+    missedPolicy: "run-once-late",
+    timeoutSeconds: 900,
+  },
+  {
+    // Office document chasing: refreshes missing-document status from
+    // real counts and recomputes escalation levels. Reminders are
+    // sent by a human action (or stay drafts without SMTP).
+    id: "office-document-chase",
+    label: "Braki dokumentów klientów biura (odświeżenie i eskalacja)",
+    schedule: { kind: "daily", hour: 8, minute: 15 },
+    missedPolicy: "run-once-late",
+    timeoutSeconds: 900,
+  },
+  {
     // Etap E: delegated autonomy re-drives approved PCAFE operations
     // inside auto-execute mandates (level 4-5, kill switch supreme).
     // Skipping a missed slot is safe: operations stay approved and the

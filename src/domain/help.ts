@@ -13,7 +13,7 @@
 
 /** Help-centre content version, shown on /help so users and support can
  * refer to the same edition of the instructions. Bump on content edits. */
-export const HELP_GUIDE_VERSION = "1.5";
+export const HELP_GUIDE_VERSION = "1.6";
 export const HELP_GUIDE_UPDATED_AT = "2026-12-15";
 
 export interface HelpTask {
@@ -653,6 +653,36 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         screenshotAltPl: "",
         screenshotAltEn: "",
         keywords: ["faktoring", "pożyczka", "kredyt", "ubezpieczenie", "finansowanie", "factoring", "loan", "insurance", "financing"],
+      },
+      {
+        id: "mainstream-automation",
+        screenPath: "/automation",
+        titlePl: "Automatyzacja: przejęcie firmy, S24-ready, monitoring KRS, zamknięcie miesiąca",
+        titleEn: "Automation: company takeover, S24-ready, KRS monitoring, month close",
+        summaryPl: "Automatyzacja przygotowuje i proponuje — skutki prawne i finansowe akceptuje człowiek. Dane firm tylko z prawdziwych rejestrów.",
+        summaryEn: "Automation prepares and proposes — a human accepts legal and financial effects. Company data only from real registries.",
+        stepsPl: [
+          "Przejęcie firmy: podaj NIP albo KRS, sprawdź propozycję z rejestrów (odpis KRS z zarządem i kapitałem, GUS, biała lista) wraz z brakami i dopiero potem kliknij „Akceptuję — utwórz organizację”. Bez potwierdzenia w rejestrach nic nie powstanie.",
+          "Salda otwarcia: wpisz linie Wn/Ma na kontach planu kont — zestaw zaksięguje się tylko, gdy sumy równają się co do grosza, a wpis dziennika ma dowód.",
+          "Nowa spółka: kreator S24-ready zbiera dane pod wzorzec i generuje projekt umowy (dokument przygotowawczy). Wniosek składają wspólnicy osobiście w S24 — SALDO nie ma jak go złożyć i tego nie udaje.",
+          "Monitoring KRS: dodaj kontrahenta z numerem KRS do obserwacji; alert zobaczysz tylko, gdy kolejny prawdziwy odpis różni się od snapshotu.",
+          "Zamknięcie miesiąca: przygotuj paczkę, sprawdź dekretacje, transakcje i zobowiązania z silnika podatkowego, a potem zatwierdź — bez zatwierdzenia miesiąc zostaje otwarty.",
+          "Kadry: obieg onboardingu/offboardingu tworzy sprawę z terminami ustawowymi; zgłoszenia ZUS składasz ręcznie przez PUE, SALDO przygotowuje dane.",
+          "PIT roczny: zbierz PIT-11 z dokumentów do wstępnego rozliczenia, potwierdź źródła z odczytów i uzupełnij braki z listy, zanim zatwierdzisz.",
+        ],
+        stepsEn: [
+          "Company takeover: enter a NIP or KRS, review the registry proposal (KRS extract with board and capital, GUS, white list) together with the gaps, and only then click 'I accept — create the organization'. Without registry confirmation nothing is created.",
+          "Opening balances: enter debit/credit lines on chart accounts — the set posts only when the totals match to the grosz, and the journal entry carries evidence.",
+          "New company: the S24-ready wizard collects template data and generates draft articles (a preparatory document). The partners file in S24 themselves — SALDO has no way to file and does not pretend otherwise.",
+          "KRS monitoring: add a counterparty with a KRS number to the watch list; you will see an alert only when the next real extract differs from the snapshot.",
+          "Month close: prepare the package, review postings, transactions and Tax Engine obligations, then approve — without approval the month stays open.",
+          "HR: an onboarding/offboarding flow creates a case with statutory deadlines; ZUS filings are submitted manually via PUE, SALDO prepares the data.",
+          "Annual PIT: gather PIT-11 forms from documents into a preliminary return, confirm the read-out sources and close the listed gaps before approving.",
+        ],
+        screenshot: null,
+        screenshotAltPl: "",
+        screenshotAltEn: "",
+        keywords: ["automatyzacja", "przejęcie firmy", "s24", "salda otwarcia", "monitoring krs", "zamknięcie miesiąca", "onboarding", "automation", "takeover", "opening balances", "month close"],
       },
       {
         id: "ngo-grants",

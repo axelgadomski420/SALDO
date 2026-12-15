@@ -86,6 +86,18 @@ podgląd, wszystko-albo-nic z Evidence ID, import częściowy, deduplikacja
 wobec bazy, faktura `imported` z zablokowaną wysyłką do KSeF, saldo
 deklarowane w twinie, aktywacja z pierwszym briefingiem, granica tenanta).
 
+AUTOMATYZACJA MAINSTREAM (migracja 0053): strona /automation; salda
+otwarcia Wn != Ma odrzucone 422, zbilansowane księgowane wpisem
+dziennika; kreator S24-ready odmawia pakietu przy niekompletnych
+danych (422), komplet generuje projekt umowy z notą przygotowawczą;
+paczka zamknięcia miesiąca bez zatwierdzenia nie zamyka okresu,
+po zatwierdzeniu okres zamknięty; obieg HR tworzy sprawę; izolacja
+tenanta. Przy SALDO_E2E_CRM_FIXTURE=1 dodatkowo przejęcie firmy po
+NIP z fixture rejestrów (propozycja draft z nazwą z odpisu KRS,
+akceptacja tworzy organizację). Scenariusze serwisowe (przejęcie,
+salda, monitoring KRS z diffem, S24, zamknięcie miesiąca, HR,
+re-weryfikacja z wykreśleniem z VAT) w tests/services-db.test.ts.
+
 CONTRACT INTELLIGENCE (umowa najmu z szablonu, ryzyko kary umownej
 z cytatem i paragrafem, termin wypowiedzenia jako zobowiązanie,
 AutoSignly IMPLEMENTED_BUT_UNVERIFIED, podpis bez dowodu 422, aneks

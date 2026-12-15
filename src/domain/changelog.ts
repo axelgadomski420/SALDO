@@ -20,6 +20,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.6",
+    date: "2026-12-15",
+    titlePl: "Automatyzacja klasy mainstream",
+    titleEn: "Mainstream-grade automation",
+    pointsPl: [
+      "Nowy ekran Automatyzacja: przejmiesz firmę jednym numerem NIP/KRS — SALDO pobierze odpis KRS, dane GUS i status białej listy oraz pokaże propozycję z brakami do Twojej akceptacji.",
+      "Kreator sald otwarcia księguje bilans otwarcia tylko przy Wn = Ma co do grosza; kreator spółki S24-ready przygotuje dane i projekt umowy, a wniosek złożysz osobiście w S24.",
+      "Monitoring zmian KRS kontrahentów, comiesięczna re-weryfikacja rejestrów, paczki zamknięcia miesiąca do zatwierdzenia, obiegi onboardingu/offboardingu pracowników oraz wstępnie wypełniony PIT roczny z PIT-11.",
+    ],
+    pointsEn: [
+      "New Automation screen: take over a company with a single NIP/KRS number — SALDO fetches the KRS extract, GUS data and white-list status and shows a proposal with gaps for your acceptance.",
+      "The opening-balance wizard posts an opening balance only when debits equal credits to the grosz; the S24-ready company wizard prepares data and draft articles, and you file in S24 yourself.",
+      "KRS change monitoring for counterparties, monthly registry re-verification, month-close packages for approval, employee onboarding/offboarding flows and a pre-filled annual PIT from PIT-11 forms.",
+    ],
+  },
+  {
     version: "1.5",
     date: "2026-12-15",
     titlePl: "Nowy wygląd premium",

@@ -175,6 +175,25 @@ koszt faktycznego finansowania jako propozycja dekretacji
 Wn 751/Ma 130 (source_type financing-cost). Docs:
 docs/FINANCING_CALCULATOR.md.
 
+Pakiet automatyzacji mainstream (migracja 0053, 2026-12-15):
+ekran /automation i API /api/automation. Przejęcie firmy po NIP/KRS
+jako propozycja z diffem (KRS + GUS + biała lista; akceptacja tworzy
+organizację, snapshot reprezentacji w IDENTITY i sprawę braków);
+kreator sald otwarcia jako bilans otwarcia z walidacją Wn=Ma co do
+grosza i wpisem dziennika (Evidence ID przy dokumencie); kreator
+spółki „S24-ready" (projekt umowy z notą przygotowawczą, checklista
+sprawy, status filed_manually wyłącznie z dowodem ręcznego złożenia
+— S24 nie ma API składania); monitoring zmian KRS kontrahentów
+(snapshot + diff + alert GUARDIAN, tylko z prawdziwego odpisu);
+miesięczna re-weryfikacja białej listy/CEIDG/VIES z alertem przy
+zmianie statusu lub wykreśleniu; ściganie dokumentów klientów biura
+(braki z prawdziwych liczników, przypomnienia SMTP albo szkice,
+eskalacja); paczki zamknięcia miesiąca zatwierdzane przez człowieka
+(closePeriod); obiegi HR onboarding/offboarding jako sprawy
+z terminami typowanymi (ZUS ręcznie przez PUE); wstępny roczny PIT
+z zebranych PIT-11 w module C2 z wyszczególnionymi brakami. Cztery
+nowe joby schedulera. Docs: docs/MAINSTREAM_AUTOMATION.md.
+
 Redesign premium interfejsu (2026-12-15, bez migracji): nowy
 design system na warstwie tokenów w globals.css (typografia,
 odstępy, promienie, powierzchnie, cienie jako informacja, ruch) —

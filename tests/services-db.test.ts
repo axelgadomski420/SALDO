@@ -54,6 +54,7 @@ let ksefSync: AnyService;
 let casesService: AnyService;
 let crm: AnyService;
 let pfron: AnyService;
+let mainstream: AnyService;
 
 const runId = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6)}`;
 let userId: string;
@@ -96,6 +97,7 @@ before(async () => {
   casesService = (await import("../src/server/cases/service.ts")) as AnyService;
   crm = (await import("../src/server/crm/service.ts")) as AnyService;
   pfron = (await import("../src/server/pfron/service.ts")) as AnyService;
+  mainstream = (await import("../src/server/mainstream/service.ts")) as AnyService;
 
   const { rows } = await pool.query(
     `insert into users (email, display_name, password_hash, email_verified_at)
@@ -1218,4 +1220,295 @@ test("services/pfron: orzeczenie szyfrowane, kalkulator z listy płac, pakiet Wn
   assert.equal(foreign.length, 0);
   assert.equal(await pfron.organizationHasPfronCertificates(pool, companyOrg), true);
   assert.equal(await pfron.organizationHasPfronCertificates(pool, otherOrg), false);
+});
+
+
+/* --------------------- MAINSTREAM AUTOMATION (0053) ------------------- */
+
+const KRS_FIXTURE_V1 = {
+  odpis: {
+    naglowekA: { stanZDnia: "2026-12-14", dataOstatniegoWpisu: "2026-11-20", numerKRS: "0000123456" },
+    dane: {
+      dzial1: {
+        danePodmiotu: {
+          nazwa: "PRZEJĘTA SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+          formaPrawna: "SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+          identyfikatory: { nip: "5261040828", regon: "012345678" },
+        },
+        siedzibaIAdres: {
+          adres: { ulica: "ul. Testowa", nrDomu: "5", kodPocztowy: "00-001", miejscowosc: "Warszawa" },
+        },
+        kapital: { wysokoscKapitaluZakladowego: { wartosc: "50000", waluta: "PLN" } },
+      },
+      dzial2: {
+        reprezentacja: {
+          nazwaOrganu: "ZARZĄD",
+          sposobReprezentacji: "PREZES ZARZĄDU SAMODZIELNIE",
+          sklad: [
+            { imiona: { imie: "J**" }, nazwisko: { nazwiskoICzlonPierwszy: "K*****" }, funkcjaWOrganie: "PREZES ZARZĄDU" },
+          ],
+        },
+        prokurenci: [],
+      },
+      dzial3: {
+        przedmiotDzialalnosci: {
+          przedmiotDzialalnosci: [
+            { opis: "SPRZEDAŻ HURTOWA", kodDzial: "46", kodKlasa: "90", kodPodklasa: "Z", przewazajaca: true },
+          ],
+        },
+      },
+    },
+  },
+};
+
+const WL_FIXTURE_ACTIVE = {
+  result: {
+    subject: {
+      name: "PRZEJĘTA SP. Z O.O.", nip: "5261040828", regon: "012345678",
+      krs: "0000123456", statusVat: "Czynny",
+      workingAddress: "ul. Testowa 5, 00-001 Warszawa",
+      accountNumbers: ["61109010140000071219812874"],
+    },
+    requestId: "svc-auto-wl-1", requestDateTime: "2026-12-14T10:00:00",
+  },
+};
+
+test("services/automation: przejęcie po NIP — propozycja z rejestrów, akceptacja tworzy organizację", opts, async () => {
+  const proposal = await withCrmFixture(
+    { ...gusFixtureBase, krs: KRS_FIXTURE_V1, whiteList: WL_FIXTURE_ACTIVE },
+    () => mainstream.fetchTakeover(pool, userId, { lookupKind: "nip", value: "1234567883" }),
+  );
+  assert.equal(proposal.status, "draft");
+  assert.equal(proposal.proposed.legalName, "PRZEJĘTA SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ");
+  assert.equal(proposal.proposed.kind, "company");
+  assert.equal(proposal.proposed.capitalMinor, 5_000_000);
+  assert.equal(proposal.proposed.vatStatus, "active");
+  assert.ok(proposal.sources.some((s: AnyService) => s.source === "krs" && s.status === "found"));
+  assert.ok(proposal.missing.some((m: string) => m.includes("Salda otwarcia")));
+
+  const accepted = await withCrmFixture(
+    { krs: KRS_FIXTURE_V1 },
+    () => mainstream.acceptTakeover(pool, userId, { proposalId: proposal.id }),
+  );
+  assert.ok(accepted.organizationId);
+  assert.equal(accepted.representationStored, true);
+  const { rows: orgRows } = await pool.query(
+    `select kind, legal_name, nip from organizations where id = $1`,
+    [accepted.organizationId],
+  );
+  assert.equal(orgRows[0].kind, "company");
+  assert.equal(orgRows[0].legal_name, "PRZEJĘTA SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ");
+  const { rows: snapRows } = await pool.query(
+    `select count(*)::int as n from representation_snapshots where organization_id = $1`,
+    [accepted.organizationId],
+  );
+  assert.equal(snapRows[0].n, 1);
+  const { rows: caseRows } = await pool.query(
+    `select count(*)::int as n from cases where organization_id = $1`,
+    [accepted.organizationId],
+  );
+  assert.equal(caseRows[0].n, 1);
+  // Ponowna akceptacja tej samej propozycji jest odrzucana.
+  await rejectsWithStatus(
+    mainstream.acceptTakeover(pool, userId, { proposalId: proposal.id }),
+    409,
+  );
+});
+
+test("services/automation: brak potwierdzenia w rejestrach = jawna porażka, zero organizacji z powietrza", opts, async () => {
+  const failed = await withCrmFixture(
+    {
+      krs: { odpis: { dane: {} } },
+      whiteList: { result: { requestId: "svc-auto-wl-x" } },
+      gusSearch: soapFixture(
+        "DaneSzukajPodmioty",
+        "<root><dane><ErrorCode>4</ErrorCode>" +
+          "<ErrorMessagePl>Nie znaleziono podmiotu.</ErrorMessagePl></dane></root>",
+      ),
+    },
+    () => mainstream.fetchTakeover(pool, userId, { lookupKind: "nip", value: "5252642433" }),
+  );
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.proposed, null);
+  assert.match(failed.error, /Żaden rejestr nie potwierdził/);
+});
+
+test("services/automation: salda otwarcia — Wn=Ma księguje wpis dziennika, brak bilansu odrzuca", opts, async () => {
+  const obOrg = await makeOrg("company", "full-accounting", "TEST-01 Salda Sp. z o.o.");
+  await pool.query(
+    `insert into memberships (organization_id, user_id, role) values ($1, $2, 'owner')`,
+    [obOrg, userId],
+  );
+  const set = await mainstream.createOpeningBalance(pool, obOrg, userId, {
+    asOfDate: "2026-09-30",
+    lines: [
+      { accountCode: "130", side: "debit", amountMinor: 250_000, label: "Rachunek bankowy" },
+      { accountCode: "800", side: "credit", amountMinor: 250_000, label: "Kapitał podstawowy" },
+    ],
+  });
+  assert.equal(set.status, "draft");
+  const posted = await mainstream.postOpeningBalance(pool, obOrg, userId, set.id);
+  assert.equal(posted.status, "posted");
+  assert.ok(posted.journalEntryId);
+  const { rows: lineRows } = await pool.query(
+    `select coalesce(sum(debit_minor),0)::bigint as d, coalesce(sum(credit_minor),0)::bigint as c
+       from journal_lines where entry_id = $1`,
+    [posted.journalEntryId],
+  );
+  assert.equal(Number(lineRows[0].d), 250_000);
+  assert.equal(Number(lineRows[0].c), 250_000);
+  await rejectsWithStatus(
+    mainstream.createOpeningBalance(pool, obOrg, userId, {
+      asOfDate: "2026-09-30",
+      lines: [
+        { accountCode: "130", side: "debit", amountMinor: 100_000 },
+        { accountCode: "800", side: "credit", amountMinor: 99_999 },
+      ],
+    }),
+    422,
+  );
+  await rejectsWithStatus(
+    mainstream.postOpeningBalance(pool, obOrg, userId, set.id),
+    409,
+  );
+});
+
+test("services/automation: monitoring KRS — alert tylko z prawdziwego diffu odpisów", opts, async () => {
+  const watchOrg = await makeOrg("company", "full-accounting", "TEST-01 Monitoring Sp. z o.o.");
+  await pool.query(
+    `insert into memberships (organization_id, user_id, role) values ($1, $2, 'owner')`,
+    [watchOrg, userId],
+  );
+  const card = await crm.createCounterparty(pool, watchOrg, userId, {
+    kind: "customer", name: "Obserwowany Sp. z o.o.", nip: "5261040828", krs: "0000123456",
+  });
+  await withCrmFixture({ krs: KRS_FIXTURE_V1 }, () =>
+    mainstream.addWatch(pool, watchOrg, userId, card.id));
+  // Ten sam odpis ponownie: brak zmian, brak alertu.
+  const sameRun = await withCrmFixture({ krs: KRS_FIXTURE_V1 }, () =>
+    mainstream.runWatchChecks(pool, watchOrg));
+  assert.equal(sameRun.changed, 0);
+  let alerts = await mainstream.listChangeAlerts(pool, watchOrg);
+  assert.equal(alerts.filter((a: AnyService) => a.counterpartyId === card.id).length, 0);
+  // Zmieniony adres w kolejnym odpisie: dokładnie jeden alert z diffem.
+  const v2 = JSON.parse(JSON.stringify(KRS_FIXTURE_V1)) as typeof KRS_FIXTURE_V1;
+  v2.odpis.dane.dzial1.siedzibaIAdres.adres.ulica = "ul. Zmieniona";
+  const changedRun = await withCrmFixture({ krs: v2 }, () =>
+    mainstream.runWatchChecks(pool, watchOrg));
+  assert.equal(changedRun.changed, 1);
+  alerts = await mainstream.listChangeAlerts(pool, watchOrg);
+  const mine = alerts.filter((a: AnyService) => a.counterpartyId === card.id);
+  assert.equal(mine.length, 1);
+  assert.ok(mine[0].changes.some((c: AnyService) => c.field === "address"));
+});
+
+test("services/automation: kreator S24-ready — pakiet dopiero przy komplecie, złożenie tylko z dowodem", opts, async () => {
+  const formation = await mainstream.createFormation(pool, companyOrg, userId, {
+    name: "Nowa Svc Sp. z o.o.",
+  });
+  assert.equal(formation.complete, false);
+  await rejectsWithStatus(
+    mainstream.generateFormationPackage(pool, companyOrg, userId, formation.id),
+    422,
+  );
+  const updated = await mainstream.updateFormation(pool, companyOrg, userId, formation.id, {
+    name: "NOWA SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ",
+    address: "ul. Startowa 1", postalCode: "00-001", city: "Warszawa",
+    capitalMinor: 500_000,
+    partners: [{ name: "Jan Testowy", sharesCount: 100, shareValueMinor: 5_000 }],
+    pkd: ["62.01.Z"],
+    representationMethod: "Prezes zarządu samodzielnie",
+    boardMembers: ["Jan Testowy"],
+  });
+  assert.equal(updated.complete, true);
+  const ready = await mainstream.generateFormationPackage(pool, companyOrg, userId, formation.id);
+  assert.equal(ready.status, "ready");
+  assert.match(ready.articlesDraft, /DOKUMENT PRZYGOTOWAWCZY/);
+  assert.ok(ready.caseId);
+  await rejectsWithStatus(
+    mainstream.markFormationFiled(pool, companyOrg, formation.id, ""),
+    400,
+  );
+  const filed = await mainstream.markFormationFiled(
+    pool, companyOrg, formation.id, "Wniosek S24 nr TEST/2026/1 z 2026-12-14",
+  );
+  assert.equal(filed.status, "filed_manually");
+});
+
+test("services/automation: paczka zamknięcia miesiąca — zatwierdzenie zamyka okres, bez niego okres otwarty", opts, async () => {
+  const mcOrg = await makeOrg("company", "full-accounting", "TEST-01 Zamknięcie Sp. z o.o.");
+  await pool.query(
+    `insert into memberships (organization_id, user_id, role) values ($1, $2, 'owner')`,
+    [mcOrg, userId],
+  );
+  const pack = await mainstream.prepareMonthClosePackage(pool, mcOrg, userId, "2026-10");
+  assert.equal(pack.status, "prepared");
+  const { rows: beforeRows } = await pool.query(
+    `select closed_at from accounting_periods where organization_id = $1 and period = '2026-10'`,
+    [mcOrg],
+  );
+  assert.equal(beforeRows.length, 0);
+  const approved = await mainstream.approveMonthClosePackage(pool, mcOrg, userId, pack.id);
+  assert.equal(approved.status, "approved");
+  const { rows: afterRows } = await pool.query(
+    `select closed_at from accounting_periods where organization_id = $1 and period = '2026-10'`,
+    [mcOrg],
+  );
+  assert.ok(afterRows[0].closed_at !== null);
+});
+
+test("services/automation: obieg HR tworzy sprawę z ustawowymi terminami ZUS", opts, async () => {
+  const flow = await mainstream.createHrFlow(pool, companyOrg, userId, {
+    kind: "onboarding", employeeName: "Anna Testowa", startDate: "2026-12-01",
+  });
+  assert.ok(flow.caseId);
+  const { rows: stepRows } = await pool.query(
+    `select count(*)::int as n from case_steps where case_id = $1`,
+    [flow.caseId],
+  );
+  assert.ok(stepRows[0].n >= 6);
+  const { rows: deadlineRows } = await pool.query(
+    `select kind, due_date::text as due_date from case_deadlines
+      where case_id = $1 order by due_date`,
+    [flow.caseId],
+  );
+  // Termin ZUS ZUA/ZZA: ustawowy, start + 7 dni (art. 36 ust. 2 u.s.u.s.).
+  assert.ok(
+    deadlineRows.some(
+      (d: AnyService) => d.kind === "statutory" && d.due_date === "2026-12-08",
+    ),
+    `deadlines: ${JSON.stringify(deadlineRows)}`,
+  );
+});
+
+test("services/automation: re-weryfikacja — bez zmiany statusu brak alertu, wykreślenie z VAT alertuje", opts, async () => {
+  const reverifyOrg = await makeOrg("company", "full-accounting", "TEST-01 Reverify Sp. z o.o.");
+  await pool.query(
+    `insert into memberships (organization_id, user_id, role) values ($1, $2, 'owner')`,
+    [reverifyOrg, userId],
+  );
+  const card = await crm.createCounterparty(pool, reverifyOrg, userId, {
+    kind: "customer", name: "Reverify Sp. z o.o.", nip: "5261040828",
+  });
+  const first = await withCrmFixture(
+    { ...gusFixtureBase, whiteList: WL_FIXTURE_ACTIVE },
+    () => mainstream.runReverification(pool, reverifyOrg, userId, "manual"),
+  );
+  assert.equal(first.alertsCount, 0);
+  const removedWl = {
+    result: {
+      subject: {
+        name: "PRZEJĘTA SP. Z O.O.", nip: "5261040828", regon: "012345678",
+        statusVat: "Czynny", removalDate: "2026-12-01",
+        removalBasis: "art. 96 ust. 9 pkt 5", accountNumbers: [],
+      },
+      requestId: "svc-auto-wl-2", requestDateTime: "2026-12-14T11:00:00",
+    },
+  };
+  const second = await withCrmFixture(
+    { ...gusFixtureBase, whiteList: removedWl },
+    () => mainstream.runReverification(pool, reverifyOrg, userId, "manual"),
+  );
+  assert.ok(second.alertsCount >= 1, `alerts: ${second.alertsCount}`);
+  void card;
 });

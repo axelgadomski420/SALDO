@@ -186,6 +186,14 @@ partnerska PragmaGO (embedded finance: API/widżet) to decyzja
 właściciela — moduł działa bez niej na przekierowaniu; po podpisaniu
 ten sam ekran dostaje prawdziwe API zamiast linku.
 
+PAKIET AUTOMATYZACJI ZBUDOWANY (migracja 0053,
+docs/MAINSTREAM_AUTOMATION.md): do pełnego działania na produkcji
+potrzebuje tylko konfiguracji właściciela — produkcyjny klucz GUS
+BIR (bezpłatny), token CEIDG dla organizacji, SMTP do przypomnień
+biura. Opcjonalny kolejny krok: kanał SMS JustSend w ściganiu
+dokumentów (dziś e-mail + szkice) oraz polling re-weryfikacji
+rozszerzony o własną organizację użytkownika (dziś kontrahenci).
+
 REDESIGN PREMIUM ZBUDOWANY (2026-12-15, docs/DESIGN_SYSTEM.md):
 zrzuty ekranu do samouczka NIE zostały odświeżone w tym przyroście —
 utwardzona przeglądarka środowiska blokuje nawigację do aplikacji

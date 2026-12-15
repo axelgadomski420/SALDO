@@ -929,7 +929,8 @@ export async function addBankAccount(
 export type VerificationSource =
   | "mf-white-list" | "vies" | "gus-bir" | "krs" | "nip-checksum" | "ceidg";
 
-interface FixtureFile {
+export interface CrmFixtureFile {
+
   whiteList?: unknown;
   whiteListCheck?: unknown;
   vies?: unknown;
@@ -941,16 +942,16 @@ interface FixtureFile {
   ceidg?: unknown;
 }
 
-async function fixturePayload(
+export async function fixturePayload(
   env: NodeJS.ProcessEnv = process.env,
-): Promise<FixtureFile | null> {
+): Promise<CrmFixtureFile | null> {
   // Gate: productionGuard.fixturesAllowed — explicit
   // SALDO_ALLOW_FIXTURES=1 opt-in and never on production
   // (SALDO_ENV=production; NODE_ENV is forced by `next start`).
   const path = env.SALDO_CRM_FIXTURE_FILE?.trim();
   if (!path || !fixturesAllowed(env)) return null;
   try {
-    return JSON.parse(await readFile(path, "utf8")) as FixtureFile;
+    return JSON.parse(await readFile(path, "utf8")) as CrmFixtureFile;
   } catch {
     return null;
   }
@@ -1098,9 +1099,9 @@ async function gusFullReportByRegon(
  * report and the PKD report chosen by Typ/SilosID. Fixture payloads
  * (tests only) bypass the network with the documented shapes.
  */
-async function gusFetchProfile(
+export async function gusFetchProfile(
   nip: string,
-  fixture: FixtureFile | null,
+  fixture: CrmFixtureFile | null,
 ): Promise<
   | { status: "found"; profile: GusProfile }
   | { status: "not_found"; error: string }

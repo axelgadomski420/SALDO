@@ -23,6 +23,13 @@ import { purgeDueDeletions } from "@/server/privacy/service";
 import { runMonthlyReportsCron } from "@/server/reports/service";
 import { processDueWebhookDeliveries } from "@/server/publicApi/service";
 import {
+  prepareMonthClosePackage,
+  previousPeriod,
+  runOfficeChase,
+  runReverification,
+  runWatchChecks,
+} from "@/server/mainstream/service";
+import {
   runDelegatedAutonomy,
   runProactiveDetection,
 } from "@/server/scaling/service";
@@ -166,6 +173,62 @@ const HANDLERS: Record<string, JobHandler> = {
   },
   "weekly-value-report": async (pool, now) => {
     const result = await generateWeeklyValueReports(pool, now);
+    return { ...result };
+  },
+  // Mainstream automation (0053): KRS change monitoring — alerts only
+  // from diffs of real extracts; failures record watch errors.
+  "counterparty-watch": async (pool) => {
+    const result = await runWatchChecks(pool);
+    return { ...result };
+  },
+  // Monthly re-verification: organizations already verified in the
+  // current period are skipped (the run row is the evidence).
+  "registry-reverification": async (pool, now) => {
+    const period = now.toISOString().slice(0, 7);
+    const { rows } = await pool.query(
+      `select o.id from organizations o
+        where o.deleted_at is null
+          and not exists (
+            select 1 from reverification_runs r
+             where r.organization_id = o.id and r.period = $1
+          )`,
+      [period],
+    );
+    let verified = 0;
+    let alerts = 0;
+    for (const row of rows as { id: string }[]) {
+      const run = await runReverification(pool, row.id, null, "scheduler")
+        .catch(() => null);
+      if (run) {
+        verified += 1;
+        alerts += run.alertsCount;
+      }
+    }
+    return { period, organizations: verified, alerts };
+  },
+  // Month-close packages for the previous month, prepared only —
+  // approval (and the actual close) stays with a human.
+  "month-close-prepare": async (pool, now) => {
+    const period = previousPeriod(now);
+    const { rows } = await pool.query(
+      `select o.id from organizations o
+        where o.deleted_at is null
+          and not exists (
+            select 1 from month_close_packages p
+             where p.organization_id = o.id and p.period = $1
+          )`,
+      [period],
+    );
+    let prepared = 0;
+    for (const row of rows as { id: string }[]) {
+      const pack = await prepareMonthClosePackage(pool, row.id, null, period)
+        .catch(() => null);
+      if (pack) prepared += 1;
+    }
+    return { period, prepared };
+  },
+  "office-document-chase": async (pool, now) => {
+    const result = await runOfficeChase(pool, now);
     return { ...result };
   },
   "delegated-autonomy": async (pool, now) => {
