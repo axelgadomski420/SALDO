@@ -116,3 +116,106 @@ i pomiarze CPU na realnych ekranach.
   i naprawił m.in. `BACKUP_S3_PREFIX` → kod czyta `BACKUP_PREFIX`.
 - Folder kluczy operatora żyje poza repo i jest w `.gitignore`
   (`saldo-keys/`); do GitHuba nie trafia nigdy.
+
+## Wykonanie wariantu Workers — stan na 2026-12-15
+
+Polecenie właściciela (2026-12-15): „Całkowicie Cloudflare PWA”.
+Adaptacja wykonana w repo; wdrożenie na żywo zablokowane dwiema
+akcjami właścicielskimi (niżej). Werdykt z audytu 2026-12-14 wymaga
+korekty w jednym punkcie: **limit rozmiaru Workera to dziś 64 MiB
+nieskompresowane na OBU planach** (oficjalna strona limitów
+Cloudflare, zweryfikowana 2026-12-15; dawne 3/10 MB po gzip nie
+obowiązują). Bramką planu Free pozostaje **CPU: 10 ms/żądanie** —
+SSR Next.js tego nie spełnia (samo Cloudflare podaje 10–20 ms dla
+cięższego SSR), więc Workers Paid (min. 5 USD/mies., CPU domyślnie
+30 s) jest nadal wymagany. Cron Triggers: Free = 5 na konto
+(obecnie 5/5 zajęte przez inne projekty i CORE), Paid = 1000 —
+`saldo-cron` też czeka na Paid.
+
+### Co zrobiono
+
+- `@opennextjs/cloudflare` 1.21.0 i `wrangler` 4.173.1 jako
+  devDependencies; `open-next.config.ts` i `wrangler.jsonc`
+  w katalogu głównym (szablony z `deploy/cloudflare/` zaktualizowane;
+  cache przyrostowy OpenNext w R2).
+- `src/server/db.ts`: `getPool()` czyta `DATABASE_URL`, a na
+  Workers — `HYPERDRIVE.connectionString` z kontekstu OpenNext
+  (`Symbol.for("__cloudflare-context__")`, bez importu pakietu CF;
+  na Node i w testach zachowanie bez zmian).
+- `src/server/productionGuard.ts`: walidacja startowa akceptuje
+  binding Hyperdrive zamiast zmiennej `DATABASE_URL` (ta sama
+  technika; testy strażnika bez zmian przechodzą).
+- Buckety R2 utworzone na koncie (lokalizacja EEUR): `saldo-cache`
+  (cache OpenNext), `saldo-documents`, `saldo-backups`.
+- Sekrety Workera wygenerowane i zapisane w folderze operatorskim
+  (`~/workspace/saldo-keys/cloudflare-workers.env`, poza repo):
+  9 odrębnych kluczy szyfrowania 32 B (AUTH/HR/KSEF/BANKING/
+  ECOMMERCE/WAREHOUSE/IDENTITY/SMS_PHONE/BACKUP), CRON_SECRET,
+  METRICS_TOKEN, para VAPID, PLATFORM_ADMIN_EMAILS.
+  `SALDO_CORE_API_KEY` celowo pusty — właściciel wkleja uniwersalny
+  klucz CORE (prefiks `rdr_d28ddd12`) jednym oknem; SALDO_CORE_URL
+  ustawiony na żywe CORE (https://core.axelgadomski.workers.dev).
+- PWA bez zmian w kodzie: manifest `/manifest.webmanifest`
+  i `public/sw.js` (cache tylko powłoki, /api nigdy niecache'owane)
+  przechodzą przez OpenNext jako assety statyczne.
+
+### Pomiary (2026-12-15, ten build)
+
+- `opennextjs-cloudflare build`: OK (Next 15.5.29, kompilacja
+  i typecheck czyste).
+- Bundle Workera po bundlowaniu wranglera: 35 675,73 KiB
+  (gzip 6 298,19 KiB); po `--minify`: **26 269,63 KiB
+  nieskompresowane** (gzip 5 523,34 KiB) — mieści się w limicie
+  64 MiB z zapasem ~2,4×. Assety statyczne: 774 pliki.
+- Harness Node bez regresji: typecheck czysty; testy jednostkowe
+  1005 (945 zaliczonych, 0 błędów, 60 pominiętych bramkowanych
+  bazą — suita services-db); rejestr licencji zaktualizowany
+  (472 pakiety w drzewie po dodaniu zależności CF).
+
+### Blokady (akcje właścicielskie — bez nich deploy nie istnieje)
+
+1. **Workers Paid** na koncie Cloudflare (min. 5 USD/mies.) —
+   powód: CPU 10 ms na Free oraz limit Cron Triggers 5/5.
+   Panel: dash.cloudflare.com → Workers & Pages → Plans.
+2. **PostgreSQL w UE** — Cloudflare nie ma zarządzanego Postgresa,
+   a na koncie nie ma żadnej bazy ani konfiguracji Hyperdrive.
+   Załóż darmowy projekt Neon (region Frankfurt, eu-central-1):
+   neon.tech → Sign up (Twoje konto) → New Project → region
+   Frankfurt → utwórz. Potrzebny jest connection string
+   (pooled, z `?sslmode=require`) — właściciel wkleja go jednym
+   oknem do agenta; agent zakłada Hyperdrive `saldo-db`,
+   puszcza migracje 0001–0060 i seed kont szkoleniowych.
+   (Supabase UE jest równoważną alternatywą.)
+
+### Sekwencja dokończenia (po odblokowaniu, wykonuje agent)
+
+1. `wrangler hyperdrive create saldo-db --connection-string=<od właściciela>`
+   → odkomentować binding HYPERDRIVE w `wrangler.jsonc` z zwróconym id.
+2. `DATABASE_URL=<ten sam string> npm run db:migrate` + seed demo
+   (konta szkoleniowe jak w kopii saldo-ads).
+3. Token S3 R2 (panel: R2 → Manage R2 API Tokens, Object Read &
+   Write na `saldo-documents` i `saldo-backups`) → sekrety
+   `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY` + `S3_BUCKET=saldo-documents`,
+   `S3_ENDPOINT=https://905d45c83393e29b74162929307dcee7.r2.cloudflarestorage.com`,
+   `BACKUP_TARGET=s3`, `BACKUP_S3_BUCKET=saldo-backups`.
+4. Sekrety z folderu operatorskiego → `wrangler secret put` (albo API);
+   `SALDO_CORE_API_KEY` z okna właściciela.
+5. `npx opennextjs-cloudflare build && npx wrangler deploy --minify`
+   oraz osobno worker crona (`deploy/cloudflare/wrangler.cron.jsonc`
+   z APP_BASE_URL=https://saldo.axelgadomski.workers.dev).
+6. Weryfikacja na żywo: `/`, logowanie na konto szkoleniowe,
+   `/home` (Spokój), `/api/health`, `/status`, manifest i sw.js.
+
+### Kompromisy wariantu Workers (uczciwie)
+
+- SMTP (nodemailer) na Workers nie działa (brak surowego TCP):
+  kanał e-mail pozostaje jawnie nieskonfigurowany do czasu
+  przepisania na API dostawcy — reset hasła/zaproszenia e-mail
+  nie wyjdą; logowanie i reszta aplikacji działają.
+- Backup `pg_dump` w aplikacji nie istnieje na Workers — kopie
+  przejmuje PITR dostawcy bazy (Neon) + eksporty do R2.
+- Pamięć isolate 128 MB: OCR/PDF i duże eksporty ZIP pozostają
+  ryzykiem do pomiaru na żywym wdrożeniu (jak w audycie).
+- Instancja startowa to DEMO na danych szkoleniowych — nie
+  produkcja z klientami; blokery prawne/organizacyjne z audytu
+  30x pozostają otwarte niezależnie od hostingu.

@@ -1,0 +1,57 @@
+{
+  // SALDO na Cloudflare Workers przez OpenNext (@opennextjs/cloudflare).
+  // Wariant Workers — instrukcja i werdykt: docs/CLOUDFLARE_DEPLOY.md.
+  // SZABLON bez sekretów: sekrety wyłącznie przez API/panel Cloudflare
+  // (wrangler secret put), nigdy w tym pliku ani w repo.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "saldo",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // Workers Paid jest wymagany dla SSR Next.js: Free daje 10 ms CPU
+  // na wywołanie. Paid: domyślnie 30 s CPU, tu jawnie 30 000 ms.
+  "limits": {
+    "cpu_ms": 30000
+  },
+  "observability": {
+    "enabled": true
+  },
+  // Zmienne jawne (nie sekrety).
+  "vars": {
+    "SALDO_ENV": "production",
+    "SESSION_COOKIE_SECURE": "true",
+    // Worker jest osiągalny wyłącznie przez Cloudflare (workers.dev /
+    // własna domena w strefie CF), więc nagłówki proxy są zaufane.
+    "TRUST_PROXY": "true",
+    "STORAGE_BACKEND": "s3",
+    "S3_REGION": "auto",
+    "S3_FORCE_PATH_STYLE": "true",
+    "KSEF_ENV": "test",
+    "APP_BASE_URL": "https://saldo.axelgadomski.workers.dev",
+    "SALDO_CORE_URL": "https://core.axelgadomski.workers.dev"
+    // SALDO_CORE_API_KEY: sekret (klucz aplikacji CORE) — ustawiany
+    // przez API/panel, nie tutaj. DATABASE_URL: nieustawiany — baza
+    // idzie przez binding HYPERDRIVE (src/server/db.ts).
+  },
+  // Cache przyrostowy OpenNext w R2 (bucket saldo-cache).
+  "r2_buckets": [
+    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "saldo-cache" }
+  ],
+  // Hyperdrive: pooling do zewnętrznego PostgreSQL w UE (Neon).
+  // Utworzyć po podaniu connection stringu przez właściciela:
+  //   wrangler hyperdrive create saldo-db --connection-string=…
+  // i odkomentować z zwróconym id. Bez tego bindingu aplikacja
+  // uczciwie zwraca 503 na endpointach bazodanowych.
+  // "hyperdrive": [
+  //   { "binding": "HYPERDRIVE", "id": "<id-z-hyperdrive-create>" }
+  // ],
+  "services": [
+    // Wymagane przez adapter OpenNext do wywołań własnego workera.
+    { "binding": "WORKER_SELF_REFERENCE", "service": "saldo" }
+  ]
+}

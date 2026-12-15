@@ -299,3 +299,16 @@ dokumentów zakupowych (ten sam wzorzec źródła co termin/waluta);
 podatki, raporty) tym samym pomiarem; (3) synchronizacja
 preferencji „Pokaż więcej” w czasie rzeczywistym między
 urządzeniami (dziś: zapis na serwerze + stan lokalny na starcie).
+
+DEPLOY CLOUDFLARE PWA (wariant Workers) — adaptacja zbudowana
+2026-12-15 (docs/CLOUDFLARE_DEPLOY.md, sekcja „Wykonanie wariantu
+Workers”). Bundle zmierzony: 26 269,63 KiB po minify (limit
+64 MiB) — rozmiar NIE jest bramką. Otwarte akcje właścicielskie:
+(1) Workers Paid (CPU 10 ms na Free + Cron Triggers 5/5 na
+koncie) — panel Cloudflare, min. 5 USD/mies.; (2) darmowy
+PostgreSQL Neon w UE (region Frankfurt) i wklejenie connection
+stringu jednym oknem — potem agent: Hyperdrive, migracje
+0001–0060, seed demo, sekrety, deploy, weryfikacja na żywo.
+Sekrety Workera już wygenerowane (folder operatorski
+cloudflare-workers.env); SALDO_CORE_API_KEY czeka na wklejenie
+uniwersalnego klucza CORE przez właściciela.

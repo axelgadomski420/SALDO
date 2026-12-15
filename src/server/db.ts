@@ -6,8 +6,30 @@ import { Pool } from "pg";
  */
 let pool: Pool | undefined;
 
+/**
+ * Cloudflare Workers (OpenNext): the Hyperdrive binding is not a plain
+ * env var — it rides on the Cloudflare context that the OpenNext worker
+ * entrypoint stores under `Symbol.for("__cloudflare-context__")`.
+ * Read it import-free so the Node build and the test harness (where the
+ * symbol is simply absent) are completely unaffected. On Node,
+ * DATABASE_URL stays the only source, exactly as before.
+ */
+function hyperdriveConnectionString(): string | undefined {
+  try {
+    const ctx = (
+      globalThis as unknown as Record<symbol, unknown>
+    )[Symbol.for("__cloudflare-context__")] as
+      | { env?: { HYPERDRIVE?: { connectionString?: string } } }
+      | undefined;
+    return ctx?.env?.HYPERDRIVE?.connectionString;
+  } catch {
+    return undefined;
+  }
+}
+
 export function getPool(): Pool | null {
-  const connectionString = process.env.DATABASE_URL;
+  const connectionString =
+    process.env.DATABASE_URL ?? hyperdriveConnectionString();
   if (!connectionString) return null;
   pool ??= new Pool({ connectionString, max: 10 });
   return pool;

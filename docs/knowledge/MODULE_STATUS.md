@@ -383,3 +383,12 @@ kontrakty w tests/simplicity.test.ts. Wstępy ekranów przepisane
 na prosty język PL/EN. Wspólny standard z CORE zapisany
 w docs/LUMEN_STYLE.md („Zasada prostoty SALDO × CORE”).
 Docs: docs/SIMPLICITY_REVIEW.md. Instrukcja 1.16.
+
+DEPLOY CLOUDFLARE (wariant Workers, OpenNext): adaptacja
+w repo od 2026-12-15 — open-next.config.ts, wrangler.jsonc,
+db.ts i productionGuard świadome bindingu Hyperdrive, buckety
+R2 (saldo-cache/documents/backups) utworzone, sekrety
+wygenerowane. Bundle 26,3 MB nieskompresowany (limit 64 MiB).
+NIE wdrożone na żywo: czekają dwie akcje właścicielskie —
+Workers Paid (CPU) i baza Neon UE (connection string).
+Szczegóły i sekwencja dokończenia: docs/CLOUDFLARE_DEPLOY.md.

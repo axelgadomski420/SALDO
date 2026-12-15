@@ -73,6 +73,27 @@ export const FORBIDDEN_PRODUCTION_VARS = [
   "SALDO_WEBHOOK_ALLOW_LOOPBACK_TEST",
 ] as const;
 
+/**
+ * Cloudflare Workers (OpenNext): the database may arrive as a
+ * Hyperdrive binding instead of the DATABASE_URL variable. The binding
+ * rides on the Cloudflare context stored by the OpenNext worker
+ * entrypoint under `Symbol.for("__cloudflare-context__")` — read
+ * import-free, exactly like src/server/db.ts, so Node and the tests
+ * (symbol absent) see no change at all.
+ */
+function hyperdriveConnectionString(): string | undefined {
+  try {
+    const ctx = (
+      globalThis as unknown as Record<symbol, unknown>
+    )[Symbol.for("__cloudflare-context__")] as
+      | { env?: { HYPERDRIVE?: { connectionString?: string } } }
+      | undefined;
+    return ctx?.env?.HYPERDRIVE?.connectionString;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface ProductionConfigReport {
   readonly production: boolean;
   readonly ok: boolean;
@@ -98,6 +119,14 @@ export function validateProductionConfig(
     return { production, ok: true, missing, invalid, forbiddenSet, warnings };
   }
   for (const name of REQUIRED_PRODUCTION_VARS) {
+    // DATABASE_URL may be replaced by the Hyperdrive binding (Workers).
+    if (
+      name === "DATABASE_URL" &&
+      !env[name]?.trim() &&
+      hyperdriveConnectionString()
+    ) {
+      continue;
+    }
     if (!env[name]?.trim()) missing.push(name);
   }
   const appBase = env.APP_BASE_URL?.trim();
