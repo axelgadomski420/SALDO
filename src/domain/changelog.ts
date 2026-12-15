@@ -20,6 +20,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: "1.9",
+    date: "2026-12-15",
+    titlePl: "Pojazdy, paliwo, kilometrówka i delegacje",
+    titleEn: "Vehicles, fuel, mileage log and business trips",
+    pointsPl: [
+      "Nowy moduł Pojazdy i paliwo: ewidencja pojazdów z formą własności i sposobem używania, a odliczenia VAT i kosztów liczy silnik reguł z podstawami prawnymi (50%/100% VAT, 75%/20%/100% kosztu). Deklarowane 100% bez VAT-26 i ewidencji przebiegu jest blokowane z powodem, nie obniżane po cichu.",
+      "Faktury paliwowe z KSeF/OCR z numerem rejestracyjnym w treści dostają propozycję przypisania do pojazdu — zatwierdzasz ją Ty, a koszt trafia do księgowości wyłącznie jako propozycja dekretacji. Karty paliwowe importujesz plikiem CSV, a spalanie ponad normę pojazdu zgłasza się liczbowym alertem do weryfikacji.",
+      "Kilometrówka ze stawkami z rozporządzenia (0,89/1,15 zł za km wg pojemności silnika), szablonami tras powtarzalnych i miesięcznym zestawieniem do rozliczenia jako dokument.",
+      "Delegacje jako sprawy: diety krajowe 45 zł i zagraniczne z tabeli rozporządzenia, ryczałty noclegowe i limity hoteli, zaliczka i rozliczenie z różnicą do dopłaty albo zwrotu. Termin rozliczenia jest oznaczony uczciwie jako wewnętrzny.",
+    ],
+    pointsEn: [
+      "New Vehicles and fuel module: a vehicle register with ownership and usage mode, while VAT and cost deductions are computed by the rules engine with legal bases (50%/100% VAT, 75%/20%/100% cost). A declared 100% without VAT-26 and a mileage log is blocked with a reason, never silently reduced.",
+      "Fuel invoices from KSeF/OCR carrying the plate in their text get a vehicle-assignment proposal — you approve it, and the cost reaches accounting only as a posting proposal. Fuel cards import from CSV, and consumption above the vehicle's norm raises a numeric alert to verify.",
+      "Mileage log with regulation rates (PLN 0.89/1.15 per km by engine capacity), repeat-route templates and a monthly settlement summary as a document.",
+      "Business trips as cases: domestic per-diem PLN 45 and foreign rates from the regulation table, night lump sums and hotel caps, an advance and a settlement showing a top-up or a refund. The settlement deadline is honestly typed as internal.",
+    ],
+  },
+  {
     version: "1.8",
     date: "2026-12-15",
     titlePl: "LUMEN — światło przechodzące przez księgę",

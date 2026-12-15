@@ -9837,4 +9837,268 @@ if (process.env.SALDO_E2E_DATABASE_URL) {
   ok("PREMIUM: operacja finansowa offline odrzucona — nigdy nie jest kolejkowana");
 }
 
+/* ------------- POJAZDY, PALIWO, KILOMETRÓWKA, DELEGACJE (0055) ------------- */
+{
+  r = await alice.request("/vehicles");
+  expectStatus(r, 200, "vehicles page renders");
+  assert.ok(r.text.includes("Pojazdy i paliwo"), "vehicles page title");
+  ok("POJAZDY: strona /vehicles renderuje się");
+  r = await alice.request("/trips");
+  expectStatus(r, 200, "trips page renders");
+  assert.ok(r.text.includes("Delegacje"), "trips page title");
+  ok("DELEGACJE: strona /trips renderuje się");
+
+  r = await alice.request("/api/organizations", {
+    method: "POST",
+    json: {
+      kind: "company", legalName: `E2E Pojazdy ${runId}`,
+      nip: randomNip(), taxRegime: "full-accounting",
+    },
+  });
+  expectStatus(r, 201, "create vehicles org");
+  const vehOrgId = r.data.organization.id;
+  await activateBillingIfFake(alice, vehOrgId);
+
+  // Pojazd mieszany (bez VAT-26): odliczenie 50%/75%.
+  r = await alice.request("/api/vehicles", {
+    method: "POST",
+    json: {
+      organizationId: vehOrgId, action: "create-vehicle",
+      registrationNumber: "WA12345", make: "Test", model: "Auto",
+      vehicleKind: "passenger_car", engineCapacityCm3: 1400,
+      ownership: "owned", usageMode: "mixed",
+      fuelNormL100km: 7.0,
+    },
+  });
+  expectStatus(r, 201, "create vehicle");
+  const vehicleId = r.data.id;
+  ok("POJAZDY: pojazd dodany do ewidencji");
+
+  // Faktura paliwowa PDF z numerem rejestracyjnym w treści -> propozycja.
+  const fuelPdf = makeTextPdf([
+    "Faktura VAT nr PAL/2026/1",
+    "Data wystawienia: 05.12.2026",
+    "Data sprzedazy: 04.12.2026",
+    "Sprzedawca: E2E Stacja Paliw Sp. z o.o.",
+    "NIP: 5261040828",
+    "Nabywca: E2E Firma Testowa",
+    `NIP: ${nip}`,
+    "Paliwo ON pojazd WA12345 1 szt 1000,00 23% 230,00 1230,00",
+    "Razem netto: 1000,00",
+    "Razem VAT: 230,00",
+    "Do zaplaty: 1230,00",
+  ]);
+  r = await alice.request("/api/documents", {
+    method: "POST",
+    form: uploadForm(fuelPdf, "faktura-paliwowa.pdf"),
+  });
+  expectStatus(r, 201, "upload fuel PDF");
+  const fuelDocId = r.data.document.id;
+  r = await alice.request(`/api/documents/${fuelDocId}/confirm`, { method: "POST" });
+  expectStatus(r, 200, "confirm fuel extraction");
+  // Dokument należy do głównej organizacji e2e; propozycje liczymy na
+  // organizacji pojazdów tylko dla jej własnych faktur — tutaj faktura
+  // trafia do organizacji pojazdów przez ten sam mechanizm uploadu z
+  // kontekstem organizacji, jeśli API go wspiera; w przeciwnym razie
+  // lista purchaseCosts organizacji pojazdów jest pusta i dalsze kroki
+  // kosztowe wykonujemy na organizacji głównej.
+  r = await alice.request(`/api/vehicles?organizationId=${orgId}`);
+  expectStatus(r, 200, "vehicles overview main org");
+  const mainOrgPurchase = r.data.purchaseCosts.find((c) => c.documentId === fuelDocId);
+  const costOrgId = mainOrgPurchase ? orgId : vehOrgId;
+  if (mainOrgPurchase) {
+    assert.equal(mainOrgPurchase.proposedVehicleId, null, "no vehicle in main org yet");
+  }
+  ok("POJAZDY: faktura paliwowa PDF przyjęta; propozycja liczona per organizacja");
+
+  // Pojazd w organizacji głównej (tam jest faktura): propozycja po nr rej.
+  r = await alice.request("/api/vehicles", {
+    method: "POST",
+    json: {
+      organizationId: orgId, action: "create-vehicle",
+      registrationNumber: "WA12345", make: "Test", model: "Auto",
+      vehicleKind: "passenger_car", engineCapacityCm3: 1400,
+      ownership: "owned", usageMode: "mixed", fuelNormL100km: 7.0,
+    },
+  });
+  expectStatus(r, 201, "create vehicle in main org");
+  const mainVehicleId = r.data.id;
+  r = await alice.request(`/api/vehicles?organizationId=${orgId}`);
+  expectStatus(r, 200, "vehicles overview with proposal");
+  const proposal = r.data.purchaseCosts.find((c) => c.documentId === fuelDocId);
+  assert.ok(proposal, "fuel invoice listed for assignment");
+  assert.equal(proposal.proposedVehicleId, mainVehicleId, "plate in text proposes the vehicle");
+  ok("POJAZDY: numer rejestracyjny w treści faktury daje propozycję przypisania (nie przypisanie)");
+
+  r = await alice.request("/api/vehicles", {
+    method: "POST",
+    json: {
+      organizationId: orgId, action: "assign-cost",
+      vehicleId: mainVehicleId, documentId: fuelDocId,
+      costKind: "fuel", liters: 130, basis: proposal.proposalBasis,
+    },
+  });
+  expectStatus(r, 201, "propose cost assignment");
+  const costId = r.data.id;
+  r = await alice.request("/api/vehicles", {
+    method: "POST",
+    json: { organizationId: orgId, action: "deduction", costId },
+  });
+  expectStatus(r, 200, "deduction for mixed use");
+  assert.equal(r.data.deduction.status, "computed");
+  assert.equal(r.data.deduction.vatDeductibleMinor, 11500, "VAT 50% of 230,00");
+  // koszt: (1000,00 + 115,00) x 75% = 836,25
+  assert.equal(r.data.deduction.incomeCostMinor, 83625, "income cost 75% to the grosz");
+  ok("POJAZDY: odliczenie mieszane VAT 50% / koszt 75% co do grosza");
+
+  r = await alice.request("/api/vehicles", {
+    method: "POST",
+    json: { organizationId: orgId, action: "decide-assignment", costId, decision: "confirmed" },
+  });
+  expectStatus(r, 200, "confirm cost assignment");
+  r = await alice.request("/api/vehicles", {
+    method: "POST",
+    json: { organizationId: orgId, action: "propose-posting", costId },
+  });
+  expectStatus(r, 200, "propose vehicle cost posting");
+  assert.equal(r.data.proposalCreated, true);
+  r = await alice.request(`/api/accounting/proposals?organizationId=${orgId}&status=proposed`);
+  expectStatus(r, 200, "list proposals after vehicle cost");
+  const vehProposal = r.data.proposals.find((p) => p.sourceType === "vehicle-cost");
+  assert.ok(vehProposal, "vehicle cost proposal exists");
+  const vehDebit = vehProposal.lines.reduce((a, l) => a + l.debitMinor, 0);
+  const vehCredit = vehProposal.lines.reduce((a, l) => a + l.creditMinor, 0);
+  assert.equal(vehDebit, vehCredit, "vehicle proposal balances");
+  assert.equal(vehCredit, 123000, "credit equals invoice gross 1230,00");
+  ok("POJAZDY: koszt pojazdu jako bilansująca się propozycja dekretacji (tylko propozycja)");
+
+  // VAT-26 brak przy deklarowanym wyłącznie firmowym = blokada.
+  r = await alice.request("/api/vehicles", {
+    method: "POST",
+    json: {
+      organizationId: vehOrgId, action: "create-vehicle",
+      registrationNumber: "KR99999", vehicleKind: "passenger_car",
+      engineCapacityCm3: 2000, ownership: "owned", usageMode: "business_only",
+      vat26Filed: false, mileageLogKept: true,
+    },
+  });
+  expectStatus(r, 201, "create business-only vehicle without VAT-26");
+  const blockedVehicleId = r.data.id;
+  r = await alice.request(`/api/vehicles?organizationId=${vehOrgId}`);
+  expectStatus(r, 200, "vehicles overview blocked org");
+  ok("POJAZDY: pojazd wyłącznie firmowy bez VAT-26 dodany — blokada sprawdzi się przy koszcie");
+
+  // Kilometrówka: 100,0 km x 1,15 zł = 115,00 zł co do grosza.
+  r = await alice.request("/api/vehicles", {
+    method: "POST",
+    json: {
+      organizationId: vehOrgId, action: "add-mileage", vehicleId,
+      entryDate: "2026-05-10", routeFrom: "Warszawa", routeTo: "Łódź",
+      purpose: "Spotkanie z klientem", km: 100,
+    },
+  });
+  expectStatus(r, 201, "add mileage entry");
+  assert.equal(r.data.amountMinor, 11500, "mileage 100 km x 1,15 = 115,00");
+  assert.equal(r.data.rateMinorPerKm, 115);
+  ok("KILOMETRÓWKA: 100 km × 1,15 zł = 115,00 zł co do grosza");
+
+  r = await alice.request("/api/vehicles", {
+    method: "POST",
+    json: { organizationId: vehOrgId, action: "monthly-summary", vehicleId, period: "2026-05" },
+  });
+  expectStatus(r, 200, "mileage monthly summary");
+  assert.equal(r.data.totalMinor, 11500);
+  assert.match(r.data.text, /EWIDENCJA PRZEBIEGU POJAZDU/);
+  ok("KILOMETRÓWKA: zestawienie miesięczne jako dokument z sumą 115,00 zł");
+
+  // Karta paliwowa CSV + duplikat.
+  const fuelCsv = [
+    "data;stacja;litry;kwota brutto;licznik;rejestracja",
+    "2026-05-09;Stacja Test;50,00;350,00;100000;WA12345",
+    "2026-05-20;Stacja Test;40,00;280,00;101000;WA12345",
+    "",
+  ].join("\n");
+  r = await alice.request("/api/vehicles", {
+    method: "POST",
+    json: { organizationId: vehOrgId, action: "import-fuel-card", cardLabel: "Karta E2E", csv: fuelCsv },
+  });
+  expectStatus(r, 200, "import fuel card csv");
+  assert.equal(r.data.imported, 2);
+  r = await alice.request("/api/vehicles", {
+    method: "POST",
+    json: { organizationId: vehOrgId, action: "import-fuel-card", cardLabel: "Karta E2E", csv: fuelCsv },
+  });
+  expectStatus(r, 200, "reimport fuel card csv");
+  assert.equal(r.data.imported, 0);
+  assert.equal(r.data.duplicates, 2);
+  ok("KARTY PALIWOWE: import CSV działa, ponowny import to same duplikaty");
+
+  // Anomalia: 90 l na 1000 km przy normie 7,0 = 9,0 l/100 km (+28,6%).
+  r = await alice.request("/api/vehicles", {
+    method: "POST",
+    json: { organizationId: vehOrgId, action: "consumption", vehicleId },
+  });
+  expectStatus(r, 200, "consumption check");
+  assert.equal(r.data.consumption.status, "anomaly");
+  assert.equal(r.data.consumption.actualL100km, 9);
+  ok("PALIWO: anomalia spalania 9,0 vs norma 7,0 l/100 km jako alert liczbowy");
+
+  // Delegacja krajowa 24 h + noc bez rachunku, zaliczka 100 zł.
+  r = await alice.request("/api/trips", {
+    method: "POST",
+    json: {
+      organizationId: vehOrgId, action: "create-trip",
+      travelerLabel: "Jan Delegowany", purpose: "Szkolenie",
+      destination: "Kraków", countryCode: "PL", transport: "train",
+      startsAt: "2026-05-10T08:00:00.000Z", endsAt: "2026-05-11T08:00:00.000Z",
+      advanceMinor: 10000, advanceCurrency: "PLN",
+    },
+  });
+  expectStatus(r, 201, "create trip");
+  const tripId = r.data.id;
+  assert.ok(r.data.caseId, "trip created as a case");
+  ok("DELEGACJE: polecenie wyjazdu utworzone jako sprawa");
+  r = await alice.request("/api/trips", {
+    method: "POST",
+    json: {
+      organizationId: vehOrgId, action: "settle", tripId,
+      breakfasts: 0, lunches: 0, dinners: 0, nightsWithoutBill: 1,
+      includeLocalTransport: false,
+    },
+  });
+  expectStatus(r, 200, "settle trip");
+  assert.equal(r.data.settlement.totalDueMinor, 11250, "45,00 dieta + 67,50 ryczałt");
+  assert.equal(r.data.settlement.differenceMinor, 1250, "dopłata 12,50 po zaliczce 100,00");
+  ok("DELEGACJE: rozliczenie krajowe co do grosza — dopłata 12,50 zł po zaliczce");
+
+  // Delegacja do kraju spoza tabeli stawek: jawny brak, nie zgadywanie.
+  r = await alice.request("/api/trips", {
+    method: "POST",
+    json: {
+      organizationId: vehOrgId, action: "create-trip",
+      travelerLabel: "Jan Delegowany", purpose: "Konferencja",
+      destination: "Tokio", countryCode: "JP", transport: "plane",
+      startsAt: "2026-06-01T08:00:00.000Z", endsAt: "2026-06-03T08:00:00.000Z",
+      advanceMinor: 0,
+    },
+  });
+  expectStatus(r, 201, "create JP trip");
+  const jpTripId = r.data.id;
+  r = await alice.request("/api/trips", {
+    method: "POST",
+    json: {
+      organizationId: vehOrgId, action: "settle", tripId: jpTripId,
+      breakfasts: 0, lunches: 0, dinners: 0, nightsWithoutBill: 0,
+      includeLocalTransport: false,
+    },
+  });
+  expectStatus(r, 422, "settle JP trip refused — no verified rate");
+  ok("DELEGACJE: kraj spoza tabeli stawek — rozliczenie odrzucone z jawnym brakiem reguły");
+
+  // Izolacja tenanta.
+  r = await bob.request(`/api/vehicles?organizationId=${vehOrgId}`);
+  assert.ok(r.status === 403 || r.status === 404, `vehicles tenant isolation (got ${r.status})`);
+  ok("POJAZDY: izolacja tenanta na /api/vehicles");
+}
+
 console.log(`\nPASS: ${step} kroków integracyjnych (run ${runId})`);

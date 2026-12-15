@@ -13,7 +13,7 @@
 
 /** Help-centre content version, shown on /help so users and support can
  * refer to the same edition of the instructions. Bump on content edits. */
-export const HELP_GUIDE_VERSION = "1.8";
+export const HELP_GUIDE_VERSION = "1.9";
 export const HELP_GUIDE_UPDATED_AT = "2026-12-15";
 
 export interface HelpTask {
@@ -709,6 +709,32 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         keywords: ["automatyzacja", "przejęcie firmy", "s24", "salda otwarcia", "monitoring krs", "zamknięcie miesiąca", "onboarding", "automation", "takeover", "opening balances", "month close"],
       },
       {
+        id: "vehicles-trips",
+        screenPath: "/vehicles",
+        titlePl: "Pojazdy, paliwo, kilometrówka i delegacje",
+        titleEn: "Vehicles, fuel, mileage log and business trips",
+        summaryPl: "Odliczenia VAT i kosztów liczy silnik reguł z podstawami prawnymi; fakturę przypisujesz do pojazdu jako propozycję i zatwierdzasz, a delegacja rozlicza się dietami z rozporządzenia.",
+        summaryEn: "VAT and cost deductions are computed by the rules engine with legal bases; an invoice is assigned to a vehicle as a proposal you approve, and a trip settles with regulation per-diems.",
+        stepsPl: [
+          "Dodaj pojazd z numerem rejestracyjnym, pojemnością silnika i sposobem używania. Odliczenie 100% VAT wymaga zgłoszenia VAT-26 i pełnej ewidencji przebiegu — bez nich silnik blokuje wyliczenie zamiast po cichu obniżać do 50%.",
+          "Faktury kosztowe z KSeF/OCR z numerem rejestracyjnym w treści dostają propozycję przypisania do pojazdu. Potwierdź albo odrzuć ją na liście kosztów, wpisz litry paliwa, a potem policz odliczenie i zaproponuj dekretację — zaksięguje się dopiero po zatwierdzeniu w księgowości.",
+          "Transakcje karty paliwowej zaimportujesz plikiem CSV; spalanie powyżej normy pojazdu o ponad 20% pokaże się jako liczbowy alert do weryfikacji, nie oskarżenie.",
+          "Kilometrówkę dopisujesz przejazd po przejeździe (stawka z rozporządzenia wg pojemności silnika), trasy powtarzalne zapiszesz jako szablony, a zestawienie miesięczne wygenerujesz jako dokument do rozliczenia.",
+          "Delegację zakładasz jako sprawę z terminem rozliczenia oznaczonym jako wewnętrzny. Przy rozliczeniu podaj bezpłatne posiłki i noce bez rachunku — dieta, ryczałty i limity noclegów policzą się z rozporządzenia, a różnica wobec zaliczki pokaże dopłatę albo zwrot.",
+        ],
+        stepsEn: [
+          "Add a vehicle with its plate, engine capacity and usage mode. A 100% VAT deduction requires a VAT-26 filing and a full mileage log — without them the engine blocks the computation instead of silently dropping to 50%.",
+          "Purchase invoices from KSeF/OCR carrying the plate in their text get a vehicle-assignment proposal. Confirm or reject it on the cost list, enter fuel litres, then compute the deduction and propose a posting — it posts only after approval in accounting.",
+          "Fuel-card transactions import from a CSV file; consumption more than 20% above the vehicle's norm shows as a numeric alert to verify, not an accusation.",
+          "Mileage is logged trip by trip (regulation rate by engine capacity), repeat routes save as templates, and the monthly summary generates as a settlement document.",
+          "A business trip is created as a case with its settlement deadline honestly typed as internal. When settling, enter free meals and nights without a bill — per-diem, lump sums and hotel caps compute from the regulation, and the difference against the advance shows a top-up or a refund.",
+        ],
+        screenshot: null,
+        screenshotAltPl: "",
+        screenshotAltEn: "",
+        keywords: ["pojazdy", "paliwo", "kilometrówka", "delegacje", "dieta", "vat-26", "ewidencja przebiegu", "vehicles", "fuel", "mileage", "business trips", "per diem"],
+      },
+      {
         id: "ngo-grants",
         screenPath: "/ngo",
         titlePl: "Rozliczaj projekty i granty (NGO/fundacja)",
@@ -815,6 +841,7 @@ export const HELP_LINKS_BY_SCREEN: Readonly<Record<string, string>> = {
   "/projects": "projects-time",
   "/household": "household-budget",
   "/ngo": "ngo-grants",
+  "/vehicles": "vehicles-trips",
 };
 
 function normalizeForSearch(value: string): string {

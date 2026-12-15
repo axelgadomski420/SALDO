@@ -218,3 +218,13 @@ linia tylko z prawdziwej serii prognozy albo spoczynek z etykietą;
 punkt świetlny wyłącznie dla terminów statutory; pieczęć wyłącznie
 przy potwierdzonym dowodzie. Nowe wartości świetlne dodawać jako
 tokeny --lumen-* z testem kontrastu w tests/lumen.test.ts.
+
+POJAZDY I DELEGACJE (migracja 0055): tabela diet zagranicznych to
+zweryfikowany podzbiór załącznika do rozporządzenia — rozszerzać
+wyłącznie o stawki zweryfikowane u źródła, z podbiciem wersji
+PERDIEM. Reguły podatkowe pojazdów zweryfikowane do 2026 r.;
+przed 2027 r. zweryfikować projekt podwyżki diet i ewentualne
+zmiany stawek kilometrówki (projekt MI: napęd/moc zamiast
+pojemności) i podbić wersje reguł. Rozliczenie delegacji przyjmuje
+zaliczkę w walucie delegacji — wielowalutowe zaliczki to osobny
+krok, gdyby pojawiło się realne zapotrzebowanie.

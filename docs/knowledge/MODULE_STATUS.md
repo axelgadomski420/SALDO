@@ -237,3 +237,21 @@ akceptacji PCAFE, papier i szkło list dokumentów/faktur oraz
 świetlna pieczęć dowodu przy potwierdzonych statusach (ekstrakcja
 confirmed, UPO). Kontrakt: tests/lumen.test.ts (geometria, kontrast
 AA --lumen-warm, brak glow poza ciemnym). Instrukcja 1.8.
+
+Pojazdy, paliwo, kilometrówka i delegacje (migracja 0055,
+2026-12-15): ekrany /vehicles i /trips, API /api/vehicles
+i /api/trips, uprawnienia vehicles:read/manage. Deterministyczny
+silnik reguł src/domain/vehicles.ts z wersjami VEHICLES-TAX-2026.1
+(VAT 50%/100% z blokadą przy braku VAT-26 lub ewidencji przebiegu,
+koszt 75%/20%/100%, podstawy: art. 86a VAT, art. 23 ust. 1 pkt 46
+PIT), MILEAGE-2023.1 (stawki rozporządzenia MI 0,89/1,15/0,69/0,42 zł)
+i PERDIEM-2023.1 (dieta krajowa 45 zł, ryczałt noclegowy 67,50 zł,
+limit hotelu 900 zł, tabela zagraniczna krajów zweryfikowanych).
+Faktury kosztowe z KSeF/OCR przypisywane do pojazdu wyłącznie jako
+propozycje (numer rejestracyjny w treści dokumentu) zatwierdzane
+przez człowieka; koszt jako propozycja dekretacji Wn 401/222/761,
+Ma 240 (source_type vehicle-cost). Import CSV kart paliwowych
+z deduplikacją, anomalie spalania >20% normy jako alert liczbowy.
+Delegacje jako sprawy z terminem rozliczenia typowanym jako
+wewnętrzny; kraj spoza tabeli diet = jawna odmowa rozliczenia.
+Docs: docs/VEHICLES_TRIPS.md. Instrukcja 1.9.
