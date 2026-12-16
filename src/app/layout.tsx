@@ -15,6 +15,7 @@ import PwaClient from "./PwaClient";
 import ViewTransitions from "./ViewTransitions";
 import SiteFooter from "./SiteFooter";
 import "./globals.css";
+import "./aether.css";
 
 /** Zoom is never disabled (WCAG 1.4.4); theme colour follows the OS. */
 export const viewport: Viewport = {

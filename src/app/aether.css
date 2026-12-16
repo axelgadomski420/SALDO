@@ -1,0 +1,170 @@
+/* =====================================================================
+ * AETHER — the family premium layer (CORE 0.32.0 standard), applied to
+ * SALDO as a separate sheet imported AFTER globals.css so it never
+ * edits the LUMEN X token projection that tests/identity.test.ts pins
+ * in globals.css. AETHER changes no token VALUE of the identity
+ * registry: the entity accent stays the active profile's registered
+ * colour (--accent), surfaces stay --panel; what changes is the
+ * material (glass), the light discipline and the ceremony.
+ *
+ * The standard, point by point (CORE apps/cloudflare/public/style.css):
+ *  1. Glass over the data — every primary surface is a translucent
+ *     layer: a two-stop glass gradient (lit top edge, quiet middle,
+ *     the solid panel colour at the base), an inset top highlight and
+ *     the theme's own resting shadow. Floating layers (command
+ *     palette, banners) add backdrop blur; in-flow panels do not pay
+ *     the blur cost on long data lists.
+ *  2. Hairlines — the top edge of a glass surface is lit with
+ *     --aether-edge, a neutral light line, never the accent.
+ *  3. Light discipline — the page background carries NO accent light.
+ *     The constant accent-tinted wash globals.css painted over the
+ *     whole app is replaced by a faint NEUTRAL shaft from the top
+ *     (the CORE pattern). The signature light lives only where the
+ *     family rules allow it: the start ceremony and decision marks.
+ *  4. Ceremony — the liquidity line (SALDO's signature) DRAWS ITSELF
+ *     once when a surface mounts: the landing/login signature and the
+ *     live line in the Command Center and /future. The draw is a
+ *     stroke animation over pathLength=1 (LumenLine.tsx), transform/
+ *     paint only, and it is not a loop. prefers-reduced-motion and
+ *     the contrast theme draw the line statically, fully formed.
+ *  5. Decisions — the evidence seal (.lumen-seal) strikes once when
+ *     it appears: a short light settle, then rest. No idle glow is
+ *     added anywhere; the seal's resting shadow stays as globals.css
+ *     defined it per theme.
+ *  6. Contrast theme — glass is OFF: solid black surfaces, structure
+ *     carried by the 2px borders globals.css already sets, no blur,
+ *     no gradient, no shaft.
+ * ===================================================================== */
+
+/* ---- AETHER tokens per theme -------------------------------------- */
+
+:root {
+  --aether-glass-hi: rgba(255, 255, 255, 0.05);
+  --aether-glass-lo: rgba(255, 255, 255, 0.015);
+  --aether-edge: rgba(198, 216, 240, 0.16);
+  --aether-inset: rgba(255, 255, 255, 0.05);
+  --aether-shaft: rgba(214, 224, 240, 0.055);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --aether-glass-hi: rgba(16, 19, 26, 0.05);
+    --aether-glass-lo: rgba(16, 19, 26, 0.02);
+    --aether-edge: rgba(16, 19, 26, 0.09);
+    --aether-inset: rgba(255, 255, 255, 0.55);
+    --aether-shaft: rgba(16, 19, 26, 0.05);
+  }
+}
+
+:root[data-theme="light"] {
+  --aether-glass-hi: rgba(16, 19, 26, 0.05);
+  --aether-glass-lo: rgba(16, 19, 26, 0.02);
+  --aether-edge: rgba(16, 19, 26, 0.09);
+  --aether-inset: rgba(255, 255, 255, 0.55);
+  --aether-shaft: rgba(16, 19, 26, 0.05);
+}
+
+:root[data-theme="contrast"] {
+  --aether-glass-hi: transparent;
+  --aether-glass-lo: transparent;
+  --aether-edge: #ffffff;
+  --aether-inset: transparent;
+  --aether-shaft: transparent;
+}
+
+/* ---- Light discipline: a neutral shaft, never an accent wash ------ */
+
+body {
+  background:
+    radial-gradient(120% 340px at 50% -80px, var(--aether-shaft), transparent 70%),
+    var(--bg);
+}
+
+:root[data-theme="contrast"] body { background: #000000; }
+
+/* ---- Glass surfaces ------------------------------------------------ */
+
+.panel,
+.card,
+.settings-card,
+.plan,
+.stat-card,
+.offer-card,
+.modules li {
+  background:
+    linear-gradient(180deg,
+      var(--aether-glass-hi),
+      var(--aether-glass-lo) 42%,
+      var(--panel));
+  border-top-color: var(--aether-edge);
+  box-shadow: inset 0 1px 0 var(--aether-inset), var(--shadow-1);
+}
+
+/* Floating layers float: the same glass, plus blur over the page. */
+.palette-panel,
+.cookie-banner,
+.pwa-banner {
+  background:
+    linear-gradient(180deg,
+      var(--aether-glass-hi),
+      var(--aether-glass-lo) 42%,
+      var(--panel));
+  border-top-color: var(--aether-edge);
+  box-shadow: inset 0 1px 0 var(--aether-inset), var(--shadow-3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+}
+
+/* Contrast: no glass, no blur, no gradient — borders carry structure. */
+:root[data-theme="contrast"] .panel,
+:root[data-theme="contrast"] .card,
+:root[data-theme="contrast"] .settings-card,
+:root[data-theme="contrast"] .plan,
+:root[data-theme="contrast"] .stat-card,
+:root[data-theme="contrast"] .offer-card,
+:root[data-theme="contrast"] .modules li,
+:root[data-theme="contrast"] .palette-panel,
+:root[data-theme="contrast"] .cookie-banner,
+:root[data-theme="contrast"] .pwa-banner {
+  background: #000000;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---- Ceremony: the signature line draws itself, once --------------- */
+/* pathLength={1} in LumenLine.tsx normalises every path, so a dash of
+ * 1 is exactly the whole line: offset 1 hides it, offset 0 draws it.
+ * The animation runs once per mount (landing/login signature, the
+ * live line in the Command Center and /future) and never loops. */
+
+.lumen-path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: aether-draw 1.5s var(--ease-out) 0.2s forwards;
+}
+
+@keyframes aether-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* ---- Decisions: the evidence seal strikes once ---------------------- */
+
+.lumen-seal {
+  animation: aether-seal-in 0.45s var(--ease-out) both;
+}
+
+@keyframes aether-seal-in {
+  from { transform: scale(1.22); filter: brightness(1.55); }
+  to { transform: scale(1); filter: brightness(1); }
+}
+
+/* ---- Reduced motion: everything formed, nothing moves --------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .lumen-path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .lumen-seal { animation: none; }
+}

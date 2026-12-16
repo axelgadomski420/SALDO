@@ -174,6 +174,7 @@ export default function LumenLine({
           <g className="lumen-glow">
             <path
               className="lumen-path"
+              pathLength={1}
               d={lumenRestingPath(WIDTH, HEIGHT, PAD)}
               stroke={`url(#${gradientId})`}
             />
@@ -266,6 +267,7 @@ export default function LumenLine({
         <g className="lumen-glow">
           <path
             className="lumen-path"
+            pathLength={1}
             d={linePath}
             stroke={`url(#${gradientId})`}
           />
