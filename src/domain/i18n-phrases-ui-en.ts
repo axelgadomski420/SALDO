@@ -4550,4 +4550,12 @@ export const enUiPhrases: Record<UiPhraseKey, string> = {
   "Odłóż samouk na później": "Put the tour aside for later",
   "Cofnij pominięcie": "Undo the skip",
   "To wszystko — przeszedłeś całą drogę samouka. Instrukcje do konkretnych zadań znajdziesz poniżej, gdybyś chciał coś powtórzyć.": "That is all — you walked the whole tour path. Task instructions are below if you ever want to repeat something.",
+  "Wystawiaj, wysyłaj i śledź płatności faktur.": "Issue, send and track invoice payments.",
+  "Terminy i akceptacje": "Deadlines and approvals",
+  "Brief dnia, terminy i kolejka decyzji w Centrum dowodzenia.": "The day brief, deadlines and the decision queue in the Command Center.",
+  "Deklaracje, JPK i rozliczenia okresów.": "Returns, JPK files and period settlements.",
+  "Płatności": "Payments",
+  "Konta, wyciągi i linia płynności.": "Accounts, statements and the liquidity line.",
+  "Decyzja czeka": "Decision pending",
+  "Szybkie funkcje": "Quick functions",
 };

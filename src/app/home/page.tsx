@@ -9,17 +9,21 @@ import { moduleAccentForHref } from "@/domain/identity";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
 /**
- * Ekran Spokój + okno rozmowy (PROGRAM PRODUKCYJNY, migracja 0059).
+ * Powierzchnia rozmowy (PRZEBUDOWA POWIERZCHNI, 2026-12-16).
  *
- * Po zalogowaniu: linia LUMEN, DOKŁADNIE JEDNA najważniejsza rzecz
- * na dziś (pierwsza pozycja briefu dnia z Centrum dowodzenia) i okno
- * rozmowy sterujące aplikacją przez mózg CORE. Cała reszta aplikacji
- * jest pod jednym wejściem „Więcej” — nic nie usunięto.
+ * Ekran główny SALDO to jeden strumień rozmowy z mózgiem CORE —
+ * wzór Muse: wąska kolumna strumienia, w niej kolejno nagłówek
+ * kontekstu z linią LUMEN, karta decyzji dnia, karty szybkich
+ * funkcji (faktury, terminy, podatki, płatności) i wątek rozmowy;
+ * composer jest przypięty u dołu ekranu. Nie ma siatki modułów ani
+ * stosu pudełek: cała reszta aplikacji żyje w nawigacji głównej
+ * (AppNav: pięć kierunków, szukajka, menu „Więcej").
  *
- * Kontrakt okna: wysyłka wyłącznie jawnym przyciskiem albo Enterem;
- * podczas pisania system niczego nie wysyła i nie przerywa. Przy
- * wiadomości widać, co system z poleceniem zrobił (status zadania
- * mózgu, powstała propozycja) — rozmowa jest kontrolowalna.
+ * Kontrakt okna bez zmian: wysyłka wyłącznie jawnym przyciskiem
+ * albo Enterem; podczas pisania system niczego nie wysyła i nie
+ * przerywa. Przy wiadomości widać, co system z poleceniem zrobił
+ * (status zadania mózgu, powstała propozycja) — rozmowa jest
+ * kontrolowalna. Dane i API bez zmian (/api/chat, migracja 0059).
  */
 
 interface FocusItem {
@@ -55,25 +59,29 @@ interface ChatData {
   };
 }
 
-/** Wejście „Więcej”: cała istniejąca nawigacja, nic nie usunięto. */
-function moreLinks(): readonly { href: string; label: string }[] {
+/** Karty szybkich funkcji w strumieniu: najczęstsza praca SALDO. */
+function streamActions(): readonly { href: string; label: string; hint: string }[] {
   return [
-    { href: "/command", label: ph("Centrum dowodzenia") },
-    { href: "/cases", label: ph("Moje sprawy") },
-    { href: "/invoices", label: ph("Faktury") },
-    { href: "/documents", label: ph("Dokumenty") },
-    { href: "/banking", label: ph("Bankowość") },
-    { href: "/accounting", label: ph("Księgowość") },
-    { href: "/taxes", label: ph("Podatki") },
-    { href: "/future", label: ph("Future") },
-    { href: "/collections", label: ph("Windykacja i przypomnienia") },
-    { href: "/core-brain", label: ph("Mózg CORE") },
-    { href: "/team", label: ph("Zespół SALDO") },
-    { href: "/lifecycle", label: ph("Cykl życia firmy") },
-    { href: "/notifications", label: ph("Centrum powiadomień") },
-    { href: "/billing", label: ph("Rozliczenia") },
-    { href: "/settings/members", label: ph("Członkowie i ustawienia") },
-    { href: "/help", label: ph("Pomoc i instrukcja obsługi") },
+    {
+      href: "/invoices",
+      label: ph("Faktury"),
+      hint: ph("Wystawiaj, wysyłaj i śledź płatności faktur."),
+    },
+    {
+      href: "/command",
+      label: ph("Terminy i akceptacje"),
+      hint: ph("Brief dnia, terminy i kolejka decyzji w Centrum dowodzenia."),
+    },
+    {
+      href: "/taxes",
+      label: ph("Podatki"),
+      hint: ph("Deklaracje, JPK i rozliczenia okresów."),
+    },
+    {
+      href: "/banking",
+      label: ph("Płatności"),
+      hint: ph("Konta, wyciągi i linia płynności."),
+    },
   ];
 }
 
@@ -94,7 +102,7 @@ export default function HomePage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [noOrgs, setNoOrgs] = useState(false);
-  const listRef = useRef<HTMLDivElement | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async (orgId: string) => {
     const result = await fetchJson<ChatData>(
@@ -120,11 +128,6 @@ export default function HomePage() {
       .catch((e: Error) => setError(e.message));
   }, [load]);
 
-  useEffect(() => {
-    const node = listRef.current;
-    if (node) node.scrollTop = node.scrollHeight;
-  }, [messages, sending]);
-
   async function send(text: string) {
     const trimmed = text.trim();
     if (!trimmed || !organizationId || sending) return;
@@ -147,6 +150,9 @@ export default function HomePage() {
       setConversationId(result.conversationId);
       setMessages((prev) => [...prev, result.userMessage, result.assistantMessage]);
       setDraft("");
+      requestAnimationFrame(() => {
+        endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+      });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -157,19 +163,11 @@ export default function HomePage() {
   const calm = data?.calm;
 
   return (
-    <main id="main" tabIndex={-1} className="shell">
-      <header className="topbar">
-        <span className="wordmark">SALDO</span>
-        <nav className="nav-links" aria-label={ph("Spokój")}>
-          <a href="/command">{ph("Centrum dowodzenia")}</a>
-          <a href="/help">{ph("Pomoc i instrukcja obsługi")}</a>
-        </nav>
-      </header>
-
-      {error ? <p role="alert">{error}</p> : null}
+    <main id="main" tabIndex={-1} className="shell shell-stream">
+      {error ? <p role="alert" className="stream-alert">{error}</p> : null}
 
       {noOrgs ? (
-        <section className="panel">
+        <section className="stream-card">
           <h1>{ph("Nie masz jeszcze organizacji.")}</h1>
           <LumenLine variant="signature" />
           <p>
@@ -178,105 +176,146 @@ export default function HomePage() {
           </p>
         </section>
       ) : !data ? (
-        <section className="panel">
+        <section className="stream-card">
           <Skeleton rows={5} label={ph("Wczytywanie ekranu Spokój…")} />
         </section>
       ) : calm ? (
         <>
-          <section className="panel">
-            <p className="eyebrow">{ph("Spokój")}</p>
-            <h1>{calm.organization.legalName}</h1>
-            <HelpLink taskId="chat-control" />
-            {organizations.length > 1 ? (
-              <label className="field">
-                <span>{ph("Aktywny profil")}</span>
-                <select
-                  value={organizationId}
-                  onChange={async (e) => {
-                    setOrganizationId(e.target.value);
-                    setData(null);
-                    await load(e.target.value);
-                  }}
-                >
-                  {organizations.map((org) => (
-                    <option key={org.id} value={org.id}>
-                      {org.legalName}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            <LumenLine organizationId={organizationId} />
-          </section>
-
-          <section className="panel day-brief" aria-labelledby="focus-heading">
-            <h2 id="focus-heading">{ph("Najważniejsze dziś")}</h2>
-            {calm.focus ? (
-              <p className="focus-title">
-                <a href={calm.focus.href}>{calm.focus.titlePl}</a>
-                <br />
-                <small className="row-meta">
-                  {calm.focus.detailPl} · {ph("Źródło")}: {calm.focus.sourcePl}
-                </small>
-              </p>
-            ) : (
-              <p>
-                {ph("Dziś wszystko pod kontrolą: brak terminów ustawowych, oczekujących akceptacji, ryzyka płynności i przeterminowanych należności.")}
-              </p>
-            )}
-            {calm.approvalsTotal > 0 ? (
-              <p>
-                <a href="/command">
-                  {ph("Kolejka akceptacji")}: {calm.approvalsTotal}
-                </a>
-              </p>
-            ) : null}
-          </section>
-
-          <section className="panel" aria-labelledby="chat-heading">
-            <h2 id="chat-heading">{ph("Rozmowa z SALDO")}</h2>
-            <p role="status">
-              {calm.mode.mode === "core"
-                ? ph("Mózg CORE połączony: zapytania odpowiadają z danych SALDO, a polecenia akcji trafiają do mózgu jako zadania i wracają jako propozycje do akceptacji.")
-                : calm.mode.message ?? ph("Tryb lokalny: zapytania odpowiadają z danych SALDO; polecenia akcji są niedostępne.")}
-            </p>
-            <div
-              className="chat-log"
-              ref={listRef}
-              aria-live="polite"
-              aria-label={ph("Historia rozmowy")}
-            >
-              {messages.length === 0 ? (
-                <p>{ph("Brak wiadomości. Zadaj pytanie albo wydaj polecenie — np. „co czeka na akceptację?”.")}</p>
-              ) : (
-                messages.map((message) => (
-                  <article
-                    key={message.id}
-                    className={message.role === "user" ? "chat-msg chat-msg-user" : "chat-msg"}
+          <div className="stream">
+            <header className="stream-head">
+              <p className="eyebrow">{ph("Spokój")}</p>
+              <h1>{calm.organization.legalName}</h1>
+              <HelpLink taskId="chat-control" />
+              {organizations.length > 1 ? (
+                <label className="field">
+                  <span>{ph("Aktywny profil")}</span>
+                  <select
+                    value={organizationId}
+                    onChange={async (e) => {
+                      setOrganizationId(e.target.value);
+                      setData(null);
+                      await load(e.target.value);
+                    }}
                   >
-                    <p style={{ whiteSpace: "pre-line" }}>{message.body}</p>
-                    {message.brainTaskId ? (
-                      <p className="row-meta">
-                        {ph("Zadanie mózgu")}: {message.payload.brainStatus ?? "—"}
-                        {message.payload.proposalId ? (
-                          <>
-                            {" · "}
-                            <a href="/command">
-                              {ph("Propozycja w kolejce akceptacji")}
-                              {message.payload.proposalStatus
-                                ? ` (${message.payload.proposalStatus})`
-                                : ""}
-                            </a>
-                          </>
-                        ) : null}
-                      </p>
-                    ) : null}
-                  </article>
-                ))
+                    {organizations.map((org) => (
+                      <option key={org.id} value={org.id}>
+                        {org.legalName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <LumenLine organizationId={organizationId} />
+            </header>
+
+            <section className="stream-card stream-decision" aria-labelledby="focus-heading">
+              <h2 id="focus-heading" className="stream-label">
+                {ph("Najważniejsze dziś")}
+              </h2>
+              {calm.focus ? (
+                <p className="focus-title">
+                  <a href={calm.focus.href}>{calm.focus.titlePl}</a>
+                  <br />
+                  <small className="row-meta">
+                    {calm.focus.detailPl} · {ph("Źródło")}: {calm.focus.sourcePl}
+                  </small>
+                </p>
+              ) : (
+                <p>
+                  {ph("Dziś wszystko pod kontrolą: brak terminów ustawowych, oczekujących akceptacji, ryzyka płynności i przeterminowanych należności.")}
+                </p>
               )}
-              {sending ? <p role="status">{ph("SALDO odpowiada…")}</p> : null}
-            </div>
-            <div className="chat-quick">
+              {calm.approvalsTotal > 0 ? (
+                <p className="stream-decision-action">
+                  <span className="lumen-seal" role="img" aria-label={ph("Decyzja czeka")}>
+                    ✓
+                  </span>{" "}
+                  <a href="/command">
+                    {ph("Kolejka akceptacji")}: {calm.approvalsTotal}
+                  </a>
+                </p>
+              ) : null}
+            </section>
+
+            <section className="stream-actions" aria-label={ph("Szybkie funkcje")}>
+              {streamActions().map((action) => {
+                const accent = moduleAccentForHref(action.href);
+                return (
+                  <a key={action.href} href={action.href} className="stream-action">
+                    {accent ? (
+                      <span
+                        className="module-dot"
+                        aria-hidden="true"
+                        style={
+                          {
+                            "--mod": accent.accentLight,
+                            "--mod-dark": accent.accentDark,
+                          } as CSSProperties
+                        }
+                      />
+                    ) : null}
+                    <span className="stream-action-body">
+                      <span className="stream-action-label">{action.label}</span>
+                      <span className="stream-action-hint">{action.hint}</span>
+                    </span>
+                    <span className="stream-action-arrow" aria-hidden="true">→</span>
+                  </a>
+                );
+              })}
+            </section>
+
+            <section className="stream-thread" aria-labelledby="chat-heading">
+              <h2 id="chat-heading" className="stream-label">
+                {ph("Rozmowa z SALDO")}
+              </h2>
+              <p role="status" className="stream-mode">
+                {calm.mode.mode === "core"
+                  ? ph("Mózg CORE połączony: zapytania odpowiadają z danych SALDO, a polecenia akcji trafiają do mózgu jako zadania i wracają jako propozycje do akceptacji.")
+                  : calm.mode.message ?? ph("Tryb lokalny: zapytania odpowiadają z danych SALDO; polecenia akcji są niedostępne.")}
+              </p>
+              <div aria-live="polite" aria-label={ph("Historia rozmowy")}>
+                {messages.length === 0 ? (
+                  <p className="stream-empty">
+                    {ph("Brak wiadomości. Zadaj pytanie albo wydaj polecenie — np. „co czeka na akceptację?”.")}
+                  </p>
+                ) : (
+                  messages.map((message) => (
+                    <article
+                      key={message.id}
+                      className={
+                        message.role === "user"
+                          ? "stream-msg stream-msg-user"
+                          : "stream-msg"
+                      }
+                    >
+                      <p style={{ whiteSpace: "pre-line" }}>{message.body}</p>
+                      {message.brainTaskId ? (
+                        <p className="row-meta">
+                          {ph("Zadanie mózgu")}: {message.payload.brainStatus ?? "—"}
+                          {message.payload.proposalId ? (
+                            <>
+                              {" · "}
+                              <a href="/command">
+                                {ph("Propozycja w kolejce akceptacji")}
+                                {message.payload.proposalStatus
+                                  ? ` (${message.payload.proposalStatus})`
+                                  : ""}
+                              </a>
+                            </>
+                          ) : null}
+                        </p>
+                      ) : null}
+                    </article>
+                  ))
+                )}
+                {sending ? <p role="status">{ph("SALDO odpowiada…")}</p> : null}
+                <div ref={endRef} />
+              </div>
+            </section>
+          </div>
+
+          <div className="composer-dock">
+            <div className="chat-quick composer-quick">
               {CHAT_QUICK_COMMANDS.map((command) => (
                 <button
                   key={command.id}
@@ -290,59 +329,31 @@ export default function HomePage() {
               ))}
             </div>
             <form
+              className="composer-form"
               onSubmit={(event) => {
                 event.preventDefault();
                 void send(draft);
               }}
             >
-              <label className="field">
-                <span>{ph("Wiadomość do SALDO")}</span>
-                <textarea
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder={ph("Np. pokaż zaległości albo: wystaw fakturę dla klienta za usługę")}
-                  rows={3}
-                />
+              <label className="visually-hidden" htmlFor="stream-composer">
+                {ph("Wiadomość do SALDO")}
               </label>
+              <textarea
+                id="stream-composer"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder={ph("Np. pokaż zaległości albo: wystaw fakturę dla klienta za usługę")}
+                rows={2}
+              />
               <button
-                className="button"
+                className="button composer-send"
                 type="submit"
                 disabled={sending || draft.trim().length < 2}
               >
                 {ph("Wyślij")}
               </button>
             </form>
-          </section>
-
-          <section className="panel">
-            <details>
-              <summary>{ph("Więcej — cała aplikacja")}</summary>
-              <ul className="list-rows">
-                {moreLinks().map((link) => {
-                  const moduleAccent = moduleAccentForHref(link.href);
-                  return (
-                    <li key={link.href}>
-                      <a href={link.href}>
-                        {moduleAccent ? (
-                          <span
-                            className="module-dot"
-                            aria-hidden="true"
-                            style={
-                              {
-                                "--mod": moduleAccent.accentLight,
-                                "--mod-dark": moduleAccent.accentDark,
-                              } as CSSProperties
-                            }
-                          />
-                        ) : null}
-                        {link.label}
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            </details>
-          </section>
+          </div>
         </>
       ) : null}
     </main>

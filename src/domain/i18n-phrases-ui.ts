@@ -4551,6 +4551,14 @@ export const plUiPhrases = {
   "Odłóż samouk na później": "Odłóż samouk na później",
   "Cofnij pominięcie": "Cofnij pominięcie",
   "To wszystko — przeszedłeś całą drogę samouka. Instrukcje do konkretnych zadań znajdziesz poniżej, gdybyś chciał coś powtórzyć.": "To wszystko — przeszedłeś całą drogę samouka. Instrukcje do konkretnych zadań znajdziesz poniżej, gdybyś chciał coś powtórzyć.",
+  "Wystawiaj, wysyłaj i śledź płatności faktur.": "Wystawiaj, wysyłaj i śledź płatności faktur.",
+  "Terminy i akceptacje": "Terminy i akceptacje",
+  "Brief dnia, terminy i kolejka decyzji w Centrum dowodzenia.": "Brief dnia, terminy i kolejka decyzji w Centrum dowodzenia.",
+  "Deklaracje, JPK i rozliczenia okresów.": "Deklaracje, JPK i rozliczenia okresów.",
+  "Płatności": "Płatności",
+  "Konta, wyciągi i linia płynności.": "Konta, wyciągi i linia płynności.",
+  "Decyzja czeka": "Decyzja czeka",
+  "Szybkie funkcje": "Szybkie funkcje",
 } as const;
 
 export type UiPhraseKey = keyof typeof plUiPhrases;

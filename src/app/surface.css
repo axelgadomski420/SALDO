@@ -1,0 +1,360 @@
+/* =====================================================================
+ * POWIERZCHNIA — przebudowa struktury SALDO (2026-12-16).
+ *
+ * Werdykt właściciela o samej warstwie AETHER: „tylko kolor
+ * zmieniony". Ten arkusz zmienia STRUKTURĘ, nie paletę:
+ *   1. Jedna główna nawigacja aplikacji (.appnav) — lepkie szkło
+ *      z pięcioma kierunkami, szukajką i menu „Więcej"; zastępuje
+ *      rozproszone nagłówki stron (ich znak jest ukrywany, linki
+ *      zostają jako podnawigacja) i samodzielny pasek palety.
+ *   2. Ekran główny jako strumień rozmowy (.shell-stream): wąska
+ *      kolumna — nagłówek kontekstu, karta decyzji dnia, karty
+ *      szybkich funkcji, wątek rozmowy — zamiast stosu pudełek
+ *      .panel. Composer przypięty u dołu ekranu (.composer-dock).
+ * Tokeny i akcent profilu bez zmian (globals.css / aether.css);
+ * arkusz ładuje się po aether.css i tylko nadpisuje kompozycję.
+ * ===================================================================== */
+
+/* ---- 1. Nawigacja główna ------------------------------------------- */
+
+.appnav {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 8px max(20px, calc((100% - 1120px) / 2));
+  background: var(--bg);
+  background:
+    linear-gradient(180deg, var(--aether-glass-hi), var(--aether-glass-lo)),
+    color-mix(in srgb, var(--bg) 84%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.appnav-wordmark {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-decoration: none;
+}
+
+.appnav-links {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.appnav-links::-webkit-scrollbar { display: none; }
+
+.appnav-link {
+  padding: 7px 12px;
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.appnav-link:hover { color: var(--text); }
+.appnav-link-active {
+  color: var(--text);
+  background: var(--accent-dim);
+}
+
+.appnav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.appnav-search,
+.appnav-more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.appnav-search:hover,
+.appnav-more-btn:hover { color: var(--text); border-color: var(--control-border); }
+.appnav-search kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--hairline);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+.appnav-more { position: relative; }
+
+.appnav-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 70;
+  min-width: 290px;
+  max-height: 70vh;
+  overflow: auto;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  background: var(--panel);
+  background:
+    linear-gradient(180deg, var(--aether-glass-hi), var(--aether-glass-lo)),
+    var(--panel);
+  border: 1px solid var(--aether-edge);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-2);
+}
+.appnav-menu a {
+  display: flex;
+  align-items: center;
+  padding: 9px 10px;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+.appnav-menu a:hover { background: var(--surface-2); }
+
+/* Pasek kontekstu profilu: ten sam wskaźnik podmiotu, szczuplej. */
+.profile-bar {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 13px;
+}
+
+/* Gdy jest nawigacja główna: strony nie powtarzają znaku ani paska
+ * palety — ich nagłówki zostają jako podnawigacja z własnymi linkami. */
+body:has(.appnav) .palette-strip { display: none; }
+body:has(.appnav) .topbar .wordmark { display: none; }
+body:has(.appnav) .topbar {
+  border-bottom: 1px solid var(--hairline);
+  padding-bottom: 8px;
+  margin-bottom: 4px;
+}
+body:has(.appnav) .shell { padding-top: 14px; }
+
+/* ---- 2. Strumień rozmowy (ekran główny) ---------------------------- */
+
+.shell-stream {
+  max-width: 800px;
+  padding-bottom: 32px;
+}
+
+.stream {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.stream-head h1 {
+  margin: 2px 0 6px;
+  font-size: clamp(24px, 3.4vw, 30px);
+  letter-spacing: -0.02em;
+  line-height: var(--lh-tight);
+}
+
+.stream-label {
+  margin: 0 0 10px;
+  font-size: var(--fs-caption);
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.stream-card {
+  padding: 4px 0;
+}
+.stream-card h1 {
+  font-size: var(--fs-h1);
+  letter-spacing: -0.02em;
+}
+
+/* Karta decyzji dnia: jedyne miejsce w strumieniu ze szkłem i
+ * światłem — dyscyplina AETHER (sygnatura tylko przy decyzjach). */
+.stream-decision {
+  padding: 18px 20px;
+  background:
+    linear-gradient(180deg, var(--aether-glass-hi), var(--aether-glass-lo) 42%, transparent),
+    var(--panel);
+  border: 1px solid var(--panel-border);
+  border-top-color: var(--aether-edge);
+  border-radius: var(--r-lg);
+}
+.stream-decision .focus-title {
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.stream-decision-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 0;
+  font-weight: 600;
+}
+
+/* Karty szybkich funkcji: faktury, terminy, podatki, płatności. */
+.stream-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.stream-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text);
+  text-decoration: none;
+  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.stream-action:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.stream-action-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.stream-action-label { font-weight: 650; }
+.stream-action-hint {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.stream-action-arrow {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+/* Wątek rozmowy: komunikaty w strumieniu, nie w pudełku. */
+.stream-thread {
+  border-top: 1px solid var(--hairline);
+  padding-top: 20px;
+}
+.stream-mode {
+  color: var(--muted);
+  font-size: var(--fs-small);
+  margin-top: 0;
+}
+.stream-empty { color: var(--muted); }
+.stream-msg {
+  max-width: 88%;
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border-bottom-left-radius: 6px;
+  background: var(--surface-2);
+}
+.stream-msg p { margin: 0.2rem 0; }
+.stream-msg-user {
+  margin-left: auto;
+  border-bottom-left-radius: 16px;
+  border-bottom-right-radius: 6px;
+  background: var(--accent-dim);
+}
+.stream-alert { margin-top: 12px; }
+
+/* Composer: przypięty u dołu ekranu, szkło jak nawigacja. */
+.composer-dock {
+  position: sticky;
+  bottom: 12px;
+  margin-top: 28px;
+  padding: 10px 12px 12px;
+  background: var(--panel);
+  background:
+    linear-gradient(180deg, var(--aether-glass-hi), var(--aether-glass-lo)),
+    color-mix(in srgb, var(--panel) 88%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  border: 1px solid var(--aether-edge);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+}
+.composer-dock:focus-within { border-color: var(--accent); }
+.composer-quick {
+  margin: 0 0 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.composer-quick::-webkit-scrollbar { display: none; }
+.composer-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.composer-form textarea {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.45;
+  resize: none;
+  padding: 8px 4px;
+}
+.composer-form textarea:focus { outline: none; }
+.composer-send { flex: none; }
+
+/* ---- Motyw kontrastowy i ruch -------------------------------------- */
+
+:root[data-theme="contrast"] .appnav,
+:root[data-theme="contrast"] .composer-dock,
+:root[data-theme="contrast"] .appnav-menu {
+  background: #000;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-width: 2px;
+}
+:root[data-theme="contrast"] .stream-decision { border-width: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stream-action { transition: none; }
+  .stream-action:hover { transform: none; }
+}
+
+/* ---- Mobile ---------------------------------------------------------- */
+
+@media (max-width: 760px) {
+  .appnav {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 8px 14px;
+  }
+  .appnav-links {
+    order: 3;
+    width: 100%;
+  }
+  .appnav-search kbd { display: none; }
+  .appnav-menu {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    min-width: 0;
+  }
+  .stream-actions { grid-template-columns: 1fr; }
+  .stream-msg { max-width: 94%; }
+  .shell-stream { padding-bottom: 20px; }
+}

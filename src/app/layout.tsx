@@ -10,12 +10,14 @@ import AnnouncementBanner from "./AnnouncementBanner";
 import CommandPalette from "./CommandPalette";
 import CookieConsent from "./CookieConsent";
 import { LocaleProvider } from "./i18n-client";
-import ProfileBar, { activeProfileContext } from "./ProfileBar";
+import AppNav from "./AppNav";
+import { activeProfileContext } from "./ProfileBar";
 import PwaClient from "./PwaClient";
 import ViewTransitions from "./ViewTransitions";
 import SiteFooter from "./SiteFooter";
 import "./globals.css";
 import "./aether.css";
+import "./surface.css";
 
 /** Zoom is never disabled (WCAG 1.4.4); theme colour follows the OS. */
 export const viewport: Viewport = {
@@ -69,7 +71,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <a className="skip-link" href="#main">
           {translatePhrase(languageOf(locale), "Przejdź do treści głównej")}
         </a>
-        <ProfileBar />
+        <AppNav />
         <AnnouncementBanner />
         <LocaleProvider initialLocale={locale}>
           {children}
