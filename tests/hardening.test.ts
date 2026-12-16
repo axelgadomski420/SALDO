@@ -373,6 +373,21 @@ test("health reports not_configured, ok with migration version, timeout", async 
   };
   const down = await checkDatabaseHealth(downPool as never);
   assert.equal(down.database, "unreachable");
+
+  // D1 (SQLite): the PG ledger query throws (no to_regclass), the D1
+  // ledger answers — a reachable database must report ok with scale d1,
+  // never "unreachable" (production regression, 2026-12-15 deploy).
+  const d1Pool = {
+    async query(sql: string) {
+      if (sql.includes("to_regclass")) throw new Error("no such function: to_regclass");
+      if (sql.includes("saldo_d1_migrations")) return { rows: [{ version: 2 }] };
+      return { rows: [{ "?column?": 1 }] };
+    },
+  };
+  const d1 = await checkDatabaseHealth(d1Pool as never);
+  assert.equal(d1.database, "ok");
+  assert.equal(d1.migrationVersion, 2);
+  assert.equal(d1.migrationScale, "d1");
 });
 
 test("log lines are JSON and scrub credential-looking fields", () => {

@@ -7,7 +7,8 @@ import {
   securityHeaders,
 } from "./server/security/headers.ts";
 import { recordHttpRequest } from "./server/monitoring/registry.ts";
-import { getPool } from "./server/db.ts";
+import { D1Pool } from "./server/db/d1pool.ts";
+import type { D1DatabaseLike } from "./server/db/d1binding.ts";
 import {
   InMemoryRateLimitStore,
   PostgresRateLimitStore,
@@ -16,6 +17,7 @@ import {
   MIXED_CONTENT_PATHS,
   MULTIPART_PATHS,
   rateLimitRulesFor,
+  type RateLimitQueryable,
   type RateLimitRule,
   type RateLimitStore,
 } from "./server/security/rateLimit.ts";
@@ -27,10 +29,10 @@ import {
  *   - body size caps and Content-Type validation for API writes;
  *   - rate limiting for auth, cron and expensive endpoints.
  *
- * Rate-limit counters live in PostgreSQL (SEC-05, migration 0039),
- * shared across instances; without a database or on a database error
- * they degrade to the per-process in-memory store instead of
- * disappearing. Set TRUST_PROXY=true only when a trusted proxy/load
+ * Rate-limit counters live in the shared database (SEC-05, migration
+ * 0039) — PostgreSQL on Node, D1 on Workers — shared across instances;
+ * without a database or on a database error they degrade to the
+ * per-process in-memory store instead of disappearing. Set TRUST_PROXY=true only when a trusted proxy/load
  * balancer sets X-Forwarded-For/-Proto; without it the client IP is
  * unknown and IP rules key on a user-agent hash so one shared
  * "direct" bucket cannot lock out every user (account/session rules
@@ -38,18 +40,70 @@ import {
  */
 const memoryStore = new InMemoryRateLimitStore();
 let dbStore: PostgresRateLimitStore | null = null;
+let d1Store: PostgresRateLimitStore | null = null;
+
+/**
+ * The D1 binding rides on the Cloudflare context the OpenNext worker
+ * entrypoint stores under `Symbol.for("__cloudflare-context__")` —
+ * read it import-free, exactly like db.ts does, so this module stays
+ * loadable in the middleware sandbox. Absent outside Workers.
+ */
+function d1BindingFromContext(): D1DatabaseLike | null {
+  try {
+    const ctx = (
+      globalThis as unknown as Record<symbol, unknown>
+    )[Symbol.for("__cloudflare-context__")] as
+      | { env?: { DB?: D1DatabaseLike } }
+      | undefined;
+    return ctx?.env?.DB ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Rate-limit store selection — deliberately WITHOUT a static import
+ * of db.ts. db.ts pulls in the `pg` driver, and loading `pg` in the
+ * OpenNext middleware sandbox breaks its Promise machinery
+ * ("Method Promise.prototype.then called on incompatible receiver"),
+ * which took down every route on Workers with HTTP 500. So:
+ *   - Workers/D1 (production): counters run on the D1 binding through
+ *     D1Pool — the same rate_limits table and atomic upsert, no `pg`;
+ *   - Node/PostgreSQL: db.ts (and `pg` with it) is loaded lazily via
+ *     dynamic import, only when a rule actually fires;
+ *   - no database or a database error: per-process in-memory store.
+ */
 async function hitRateLimit(
   key: string,
   limit: number,
   windowMs: number,
 ) {
-  const pool = getPool();
-  if (pool) {
-    dbStore ??= new PostgresRateLimitStore(pool);
+  const binding = d1BindingFromContext();
+  if (binding) {
+    d1Store ??= new PostgresRateLimitStore(
+      new D1Pool(binding) as unknown as RateLimitQueryable,
+    );
     try {
-      return await dbStore.hit(key, limit, windowMs);
+      return await d1Store.hit(key, limit, windowMs);
     } catch {
-      // Database unreachable: fall through to per-process limiting.
+      // D1 unreachable: fall through to per-process limiting.
+    }
+    return memoryStore.hit(key, limit, windowMs);
+  }
+  if (process.env.SALDO_DB_BACKEND !== "d1") {
+    try {
+      const { getPool } = await import("./server/db.ts");
+      const pool = getPool();
+      if (pool) {
+        dbStore ??= new PostgresRateLimitStore(pool);
+        try {
+          return await dbStore.hit(key, limit, windowMs);
+        } catch {
+          // Database unreachable: fall through to per-process limiting.
+        }
+      }
+    } catch {
+      // db.ts unavailable in this runtime: per-process limiting.
     }
   }
   return memoryStore.hit(key, limit, windowMs);

@@ -9,6 +9,13 @@ export interface HealthReport {
   readonly status: "ok" | "degraded";
   readonly database: "ok" | "not_configured" | "unreachable" | "timeout";
   readonly migrationVersion: number | null;
+  /**
+   * Which migration ledger produced migrationVersion: PostgreSQL
+   * `schema_migrations` ("pg") or the D1 ledger `saldo_d1_migrations`
+   * ("d1"). The two scales are NOT comparable — the D1 baseline is a
+   * generated snapshot of the PG schema, versioned separately in db/d1.
+   */
+  readonly migrationScale: "pg" | "d1" | null;
   readonly latencyMs: number | null;
 }
 
@@ -21,21 +28,47 @@ export async function checkDatabaseHealth(
       status: "degraded",
       database: "not_configured",
       migrationVersion: null,
+      migrationScale: null,
       latencyMs: null,
     };
   }
   const started = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const query = (async () => {
+    const query = (async (): Promise<{
+      version: number | null;
+      scale: "pg" | "d1" | null;
+    }> => {
       await pool.query("select 1");
-      const { rows } = await pool.query(
-        `select case when to_regclass('public.schema_migrations') is null
-           then null
-           else (select max(version) from schema_migrations)
-         end as version`,
-      );
-      return (rows[0] as { version: number | null }).version;
+      // The version probe must never poison the reachability result:
+      // `select 1` above is the reachability test. The PG ledger query
+      // uses to_regclass, which does not exist on D1 (SQLite) — before
+      // this fallback existed, a healthy D1 database was reported
+      // "unreachable" on production (2026-12-15 deploy).
+      try {
+        const { rows } = await pool.query(
+          `select case when to_regclass('public.schema_migrations') is null
+             then null
+             else (select max(version) from schema_migrations)
+           end as version`,
+        );
+        return {
+          version: (rows[0] as { version: number | null }).version,
+          scale: "pg",
+        };
+      } catch {
+        try {
+          const { rows } = await pool.query(
+            "select max(version) as version from saldo_d1_migrations",
+          );
+          return {
+            version: (rows[0] as { version: number | null }).version,
+            scale: "d1",
+          };
+        } catch {
+          return { version: null, scale: null };
+        }
+      }
     })();
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(
@@ -43,11 +76,12 @@ export async function checkDatabaseHealth(
         timeoutMs,
       );
     });
-    const migrationVersion = await Promise.race([query, timeout]);
+    const probe = await Promise.race([query, timeout]);
     return {
       status: "ok",
       database: "ok",
-      migrationVersion,
+      migrationVersion: probe.version,
+      migrationScale: probe.scale,
       latencyMs: Date.now() - started,
     };
   } catch (error) {
@@ -57,6 +91,7 @@ export async function checkDatabaseHealth(
       status: "degraded",
       database: timedOut ? "timeout" : "unreachable",
       migrationVersion: null,
+      migrationScale: null,
       latencyMs: Date.now() - started,
     };
   } finally {
@@ -77,6 +112,7 @@ export interface ReadinessReport {
   readonly status: "ok" | "degraded" | "down";
   readonly database: HealthReport["database"];
   readonly migrationVersion: number | null;
+  readonly migrationScale: HealthReport["migrationScale"];
   readonly latencyMs: number | null;
   readonly components: {
     readonly database: ComponentHealth;
@@ -93,6 +129,9 @@ export interface ReadinessReport {
 
 /** Expected schema version shipped with this build. */
 export const EXPECTED_MIGRATION_VERSION = 59;
+
+/** Expected D1 ledger version (db/d1) shipped with this build. */
+export const EXPECTED_D1_MIGRATION_VERSION = 2;
 
 /** Scheduler is stale when no job run was recorded for this long. */
 export const SCHEDULER_STALE_MINUTES = 20;
@@ -278,12 +317,19 @@ export async function checkReadiness(
   const migrations: ComponentHealth =
     db.migrationVersion === null
       ? { status: "degraded", detail: "wersja migracji nieznana" }
-      : db.migrationVersion >= EXPECTED_MIGRATION_VERSION
-        ? { status: "ok", detail: `schemat v${db.migrationVersion}` }
-        : {
-            status: "degraded",
-            detail: `schemat v${db.migrationVersion}, build oczekuje v${EXPECTED_MIGRATION_VERSION} — uruchom db:migrate`,
-          };
+      : db.migrationScale === "d1"
+        ? db.migrationVersion >= EXPECTED_D1_MIGRATION_VERSION
+          ? { status: "ok", detail: `schemat D1 v${db.migrationVersion}` }
+          : {
+              status: "degraded",
+              detail: `schemat D1 v${db.migrationVersion}, build oczekuje D1 v${EXPECTED_D1_MIGRATION_VERSION} — zastosuj migracje z db/d1`,
+            }
+        : db.migrationVersion >= EXPECTED_MIGRATION_VERSION
+          ? { status: "ok", detail: `schemat v${db.migrationVersion}` }
+          : {
+              status: "degraded",
+              detail: `schemat v${db.migrationVersion}, build oczekuje v${EXPECTED_MIGRATION_VERSION} — uruchom db:migrate`,
+            };
 
   const components = {
     database: {
@@ -310,6 +356,7 @@ export async function checkReadiness(
     status,
     database: db.database,
     migrationVersion: db.migrationVersion,
+    migrationScale: db.migrationScale,
     latencyMs: db.latencyMs,
     components,
   };
