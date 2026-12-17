@@ -1,0 +1,1 @@
+{"name":"saldo-prototyp-start-adaptacyjny","private":true,"scripts":{"test":"node --check app.js && node --test tests/prototype.test.mjs"},"type":"commonjs","version":"0.1.0"}

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SALDO — prototyp Startu Adaptacyjnego</title>
+  <meta name="description" content="Lokalny prototyp pierwszego uruchomienia SALDO bez ekranu ustawień.">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <p class="eyebrow">Prototyp lokalny • bez deployu</p>
+      <h1>SALDO</h1>
+      <p class="subtitle">Start Adaptacyjny: najpierw zasady, potem samouczek, formularz i wybór gęstości.</p>
+    </div>
+    <div class="prototype-badge" aria-label="Akcent SALDO">Jeden akcent SALDO</div>
+  </header>
+
+  <nav class="steps" aria-label="Postęp pierwszego uruchomienia">
+    <ol>
+      <li data-step-item="policies"><span>0</span> Polityki</li>
+      <li data-step-item="tutorial"><span>1</span> Samouczek</li>
+      <li data-step-item="form"><span>2</span> Formularz</li>
+      <li data-step-item="density"><span>3</span> Gęstość</li>
+      <li data-step-item="home"><span>4</span> Start</li>
+    </ol>
+  </nav>
+
+  <main>
+    <section class="panel" data-step-panel="policies" aria-labelledby="policies-title">
+      <p class="step-label">Krok 0 z 4</p>
+      <h2 id="policies-title">Polityki i zgody przed wszystkim</h2>
+      <p>Bez potwierdzenia wymaganych pozycji prototyp nie przejdzie dalej. Zgody opcjonalne są rozdzielone i domyślnie wyłączone.</p>
+
+      <form id="policy-form" novalidate>
+        <fieldset>
+          <legend>Wymagane, aby kontynuować</legend>
+          <label class="consent required">
+            <input id="privacyAccepted" type="checkbox">
+            <span><strong>Polityka prywatności i RODO</strong><small>Potwierdzam zasady przetwarzania danych potrzebnych do działania SALDO.</small></span>
+          </label>
+          <label class="consent required">
+            <input id="termsAccepted" type="checkbox">
+            <span><strong>Regulamin usługi</strong><small>Akceptuję zasady korzystania z SALDO i granice autonomii systemu.</small></span>
+          </label>
+          <label class="consent required">
+            <input id="cookiesAcknowledged" type="checkbox">
+            <span><strong>Ciasteczka i pamięć lokalna</strong><small>Rozumiem, że prototyp zapisuje stan pierwszego uruchomienia lokalnie w tej przeglądarce.</small></span>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Opcjonalne — tylko za moją zgodą</legend>
+          <label class="consent optional">
+            <input id="personalizationLearningConsent" type="checkbox">
+            <span><strong>Uczenie dopasowania tylko dla mnie</strong><small>SALDO może uczyć się moich wyborów w aplikacji, aby układać funkcje i podpowiedzi pod moje konto. Zgodę mogę wycofać poleceniem „zapomnij mnie”.</small></span>
+          </label>
+          <label class="consent optional">
+            <input id="anonymizedSharedLearningConsent" type="checkbox">
+            <span><strong>Uczenie wspólnych modeli na danych zanonimizowanych</strong><small>Osobna zgoda na wykorzystanie wyłącznie zanonimizowanych i zagregowanych danych do ulepszania wspólnych modeli.</small></span>
+          </label>
+        </fieldset>
+
+        <p id="policy-error" class="error" role="alert"></p>
+        <button class="primary" type="submit">Zapisz wybory i przejdź do samouczka</button>
+      </form>
+    </section>
+
+    <section class="panel" data-step-panel="tutorial" aria-labelledby="tutorial-title" hidden>
+      <p class="step-label">Krok 1 z 4</p>
+      <h2 id="tutorial-title">Samouczek ustawiania, nie katalog funkcji</h2>
+      <p id="tutorial-progress" class="muted"></p>
+      <div id="tutorial-card" class="tutorial-card"></div>
+      <div class="actions">
+        <button id="tutorial-prev" class="secondary" type="button">Wstecz</button>
+        <button id="tutorial-next" class="primary" type="button">Dalej</button>
+        <button id="tutorial-skip" class="ghost" type="button">Pomiń samouczek</button>
+      </div>
+      <p class="note">Samouczek można wznowić później poleceniem „pokaż samouczek”.</p>
+    </section>
+
+    <section class="panel" data-step-panel="form" aria-labelledby="form-title" hidden>
+      <p class="step-label">Krok 2 z 4</p>
+      <h2 id="form-title">Formularz podstawowy SALDO</h2>
+      <p>Wybierz profil PRO i cel. Lista pól zmieni się tak, aby zawierała tylko dane potrzebne do tego celu. Każde pole ma jedno zdanie wyjaśniające, po co jest zbierane.</p>
+
+      <form id="profile-form">
+        <div class="grid two-columns">
+          <div class="field">
+            <label for="profileType">Profil PRO *</label>
+            <select id="profileType" name="profileType">
+              <option value="PRIVATE">PRIVATE — osoba prywatna</option>
+              <option value="JDG" selected>JDG — jednoosobowa działalność</option>
+              <option value="COMPANY">COMPANY — spółka</option>
+              <option value="FOUNDATION">FOUNDATION — fundacja / organizacja</option>
+            </select>
+            <p>Profil określa obowiązki i zakres spraw prowadzonych przez SALDO.</p>
+          </div>
+          <div class="field">
+            <label for="goal">Cel na start *</label>
+            <select id="goal" name="goal">
+              <option value="START" selected>Najpierw podstawowa obsługa SALDO</option>
+              <option value="BANK">Integracja z bankiem</option>
+              <option value="KSEF">Obsługa KSeF</option>
+              <option value="BANK_KSEF">Integracja z bankiem i KSeF</option>
+            </select>
+            <p>Cel ogranicza formularz do pól potrzebnych na pierwszym etapie.</p>
+          </div>
+        </div>
+
+        <div id="dynamic-fields" class="grid two-columns"></div>
+        <p id="form-status" class="status" role="status"></p>
+        <div class="actions">
+          <button id="form-back" class="secondary" type="button">Wróć do samouczka</button>
+          <button id="form-complete" class="primary" type="button">Formularz kompletny — dalej</button>
+          <button id="form-interrupt" class="ghost" type="button">Zapisz i dokończ później</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel" data-step-panel="density" aria-labelledby="density-title" hidden>
+      <p class="step-label">Krok 3 z 4</p>
+      <h2 id="density-title">Jak ma wyglądać Twój start?</h2>
+      <p class="question">„Chcesz mieć wszystko na wierzchu od razu, czy tylko podstawy, a resztą zajmiesz się później?”</p>
+
+      <form id="density-form">
+        <div class="density-options">
+          <label class="density-card">
+            <input id="density-basics" type="radio" name="density" value="basics" checked>
+            <span><strong>PODSTAWY</strong><small>Czat, linia płynności i jedna główna funkcja: Dokumenty i faktury. Elementy krytyczne pozostają widoczne.</small></span>
+          </label>
+          <label class="density-card">
+            <input id="density-full" type="radio" name="density" value="full">
+            <span><strong>PEŁNA</strong><small>Wszystkie funkcje prototypu od razu na ekranie startowym. Elementy krytyczne pozostają widoczne.</small></span>
+          </label>
+        </div>
+        <button class="primary" type="submit">Pokaż podsumowanie skutków</button>
+      </form>
+
+      <div id="density-confirmation" class="confirmation" hidden>
+        <h3>Potwierdź zmianę</h3>
+        <p id="density-confirmation-text"></p>
+        <div class="actions">
+          <button id="density-confirm" class="primary" type="button">Potwierdź zmianę</button>
+          <button id="density-cancel" class="secondary" type="button">Anuluj</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="home" data-step-panel="home" aria-labelledby="home-title" hidden>
+      <div class="panel signature-panel">
+        <div class="home-heading">
+          <div>
+            <p class="step-label">Krok 4 z 4 • ekran startowy</p>
+            <h2 id="home-title">Twój start w SALDO</h2>
+            <p>Wybrana gęstość: <strong id="home-density-label"></strong></p>
+          </div>
+          <button id="reset-prototype" class="ghost" type="button">Reset prototypu</button>
+        </div>
+
+        <h3>Linia płynności SALDO</h3>
+        <p id="liquidity-message" class="muted"></p>
+        <svg id="liquidity-svg" class="liquidity" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Linia płynności SALDO">
+          <line x1="0" y1="88" x2="100" y2="88" class="axis"></line>
+          <polyline id="liquidity-polyline" points="0,88 100,88"></polyline>
+          <g id="liquidity-points"></g>
+        </svg>
+        <p id="missing-summary" class="status"></p>
+      </div>
+
+      <div class="panel chat-panel">
+        <h3>Czat konfiguracji — bez ekranu ustawień</h3>
+        <p>Wpisz polecenie. Zmiana gęstości zawsze wymaga potwierdzenia, a polecenie „cofnij” odwraca ostatnią zmianę.</p>
+        <form id="command-form" class="command-form">
+          <label class="sr-only" for="command-input">Polecenie dla SALDO</label>
+          <input id="command-input" type="text" placeholder="Np. pokaż wszystko, przełącz mnie na podstawy, pokaż samouczek">
+          <button class="primary" type="submit">Wyślij</button>
+        </form>
+        <p id="command-result" class="status" role="status"></p>
+        <div class="command-examples" aria-label="Przykładowe polecenia">
+          <span>pokaż wszystko</span><span>przełącz mnie na podstawy</span><span>potwierdź</span><span>cofnij</span><span>pokaż samouczek</span><span>co o mnie wiesz?</span><span>zapomnij mnie</span>
+        </div>
+        <div class="actions">
+          <button id="change-density-home" class="secondary" type="button">Zmień gęstość</button>
+          <button id="undo-home" class="secondary" type="button">Cofnij zmianę gęstości</button>
+          <button id="resume-form-home" class="secondary" type="button">Dokończ formularz</button>
+          <button id="resume-tutorial-home" class="secondary" type="button">Pokaż samouczek</button>
+        </div>
+      </div>
+
+      <section aria-labelledby="critical-title">
+        <h3 id="critical-title">Zawsze widoczne — nie podlegają gęstości</h3>
+        <div id="critical-items" class="cards critical-grid"></div>
+      </section>
+
+      <section aria-labelledby="features-title">
+        <h3 id="features-title">Funkcje widoczne w wybranej postawie</h3>
+        <div id="visible-features" class="cards"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="events-title">
+        <h3 id="events-title">Dziennik zdarzeń prototypu</h3>
+        <ul id="event-log" class="event-log"></ul>
+      </section>
+    </section>
+  </main>
+
+  <footer>
+    <p>Prototyp działa wyłącznie lokalnie. Nie łączy się z CORE, bankiem ani KSeF i nie zawiera przykładowych danych finansowych.</p>
+  </footer>
+</body>
+</html>
