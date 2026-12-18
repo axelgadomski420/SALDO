@@ -179,6 +179,19 @@ export default function LumenLine({
               stroke={`url(#${gradientId})`}
             />
           </g>
+          {/* AXUI Wygląd 1, wybór sędziego CORE: linia sygnatury wariant
+              B „Po — węzeł sprawy" — wyraźny węzeł na linii (jak węzły
+              zdarzeń/terminów w wariancie live); etykieta z wartością
+              żyje w podpisie figcaption wariantu live. */}
+          <circle
+            className="lumen-signature-node"
+            cx={WIDTH - PAD - (WIDTH - 2 * PAD) / 4}
+            cy={HEIGHT / 2}
+            r="5.5"
+            fill="var(--panel)"
+            stroke="var(--accent)"
+            strokeWidth="2.5"
+          />
         </svg>
       </div>
     );

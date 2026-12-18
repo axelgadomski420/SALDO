@@ -84,7 +84,8 @@ export class AutomationError extends Error {
 const KRS_BASE =
   process.env.SALDO_KRS_API_URL ?? "https://api-krs.ms.gov.pl/api/krs";
 const WHITE_LIST_BASE =
-  process.env.SALDO_WHITE_LIST_API_URL ?? "https://wl-api.mf.gov.pl/api";
+  process.env.SALDO_WHITE_LIST_API_URL ??
+  "https://wykazpodatnikowvat.mf.gov.pl/api";
 
 async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
   const response = await fetch(url, {

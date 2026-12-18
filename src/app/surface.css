@@ -194,6 +194,9 @@ body:has(.appnav) .shell { padding-top: 14px; }
   border-top-color: var(--aether-edge);
   border-radius: var(--r-lg);
 }
+/* AXUI Wygląd 1, wybór sędziego CORE: karta decyzji wariant A
+ * „Wniosek na górze" — jedno zdanie-wniosek (focus-title) stoi przed
+ * szczegółami (row-meta) i akcją (stream-decision-action). */
 .stream-decision .focus-title {
   font-size: 19px;
   font-weight: 650;

@@ -7,8 +7,10 @@ import type { ProfileId } from "./pricing.ts";
  *
  * Every application context and entity type in the SALDO ecosystem has
  * exactly one identity here: the four SALDO profiles, the CORE brain
- * context, and two reserve identities (RADAR, MUSE) registered ahead
- * of their products so a future application never invents a colour.
+ * context, the HALO voice-secretary context (added 2026-12-15 in
+ * CF-22, closing the gap recorded in CORE's UI_SYSTEM §9–§10), and
+ * two reserve identities (RADAR, MUSE) registered ahead of their
+ * products so a future application never invents a colour.
  * Components never hardcode identity colours: the active context
  * resolves through this registry (profile themes in
  * ./profileThemes.ts are the profile projection of this registry and
@@ -35,6 +37,8 @@ export type IdentityId =
   | "SALDO_COMPANY"
   | "SALDO_FOUNDATION"
   | "CORE"
+  | "HALO"
+  | "LUMLIST"
   | "RADAR"
   | "MUSE";
 
@@ -127,6 +131,54 @@ export const IDENTITY_REGISTRY: Readonly<Record<IdentityId, AppIdentity>> = {
     accentDark: "#a5a0ff",
     softLight: "rgba(61, 52, 139, 0.1)",
     softDark: "rgba(165, 160, 255, 0.14)",
+  },
+  HALO: {
+    id: "HALO",
+    status: "active",
+    profile: null,
+    namePl: "HALO — sekretarka głosowa",
+    nameEn: "HALO — voice secretary",
+    familyPl: "Różana aureola",
+    familyEn: "Rose halo",
+    icon: "◠",
+    // CF-22 (2026-12-15): HALO's own identity, closing the gap in
+    // CORE's UI_SYSTEM §9–§10. HALO previously borrowed the sea teal
+    // #39d0c4 it shared with the live CORE build; the accent
+    // reconciliation decision (registry wins — see CORE
+    // docs/UI_SYSTEM.md §10) gives CORE its registered cosmic indigo
+    // and HALO this rose family, which no other identity or semantic
+    // colour occupies (verified: ≥ 4.5:1 contrast on both themes,
+    // RGB distance ≥ 28 from every semantic hex). HALO's signature
+    // shape is the voice wave of its conversations.
+    accentLight: "#c2185b",
+    accentDark: "#ff9eb5",
+    softLight: "rgba(194, 24, 91, 0.1)",
+    softDark: "rgba(255, 158, 181, 0.14)",
+  },
+  LUMLIST: {
+    id: "LUMLIST",
+    status: "active",
+    profile: null,
+    namePl: "LUMLIST — przeglądarka i poczta",
+    nameEn: "LUMLIST — browser and mail",
+    familyPl: "Światło",
+    familyEn: "Light",
+    icon: "☼",
+    // UI-UNIF (2026-12-16): LUMLIST's own identity, closing the gap the
+    // owner flagged in the CORE chat (2026-12-15 ~23:38): every entity
+    // has its own colour from this registry, and LUMEN/LUMLIST was
+    // shining with CORE's indigo — a borrowed colour. The owner's
+    // decision: LUMLIST is "Światło" (Light) — warm gold #ffd166 on the
+    // dark theme. The light-theme accent is the deep gold #856800, the
+    // darkest gold that still reads as gold: verified 2026-12-16 —
+    // contrast 5.28:1 on #ffffff and 4.93:1 on #f6f7f9; #ffd166 reaches
+    // 13.57:1 on #0a0c10 and 14.56:1 on #000000; minimum RGB distance
+    // to semantic colours and the RADAR reserve amber is 29.2 (light,
+    // vs warning) / 30.1 (dark, vs warning) — above the ≥ 28 floor.
+    accentLight: "#856800",
+    accentDark: "#ffd166",
+    softLight: "rgba(133, 104, 0, 0.1)",
+    softDark: "rgba(255, 209, 102, 0.14)",
   },
   RADAR: {
     id: "RADAR",

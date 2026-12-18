@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getPool } from "@/server/db";
 import { checkReadiness } from "@/server/health";
+import { currentUser } from "@/server/currentUser";
 import { logEvent, resolveRequestId } from "@/server/logger";
 import { localizePayload } from "@/server/http";
 import { withApiErrors } from "@/server/apiErrors";
@@ -19,7 +20,8 @@ export const dynamic = "force-dynamic";
  */
 export const GET = withApiErrors(async function GET(request: Request) {
   const requestId = resolveRequestId(request.headers.get("x-request-id"));
-  const report = await checkReadiness(getPool());
+  const pool = getPool();
+  const report = await checkReadiness(pool);
   if (report.status !== "ok") {
     logEvent("warn", "health_degraded", {
       requestId,
@@ -30,8 +32,18 @@ export const GET = withApiErrors(async function GET(request: Request) {
       backup: report.components.backup.status,
     });
   }
-  return NextResponse.json(
-    await localizePayload({ service: "saldo", ...report }),
-    { status: report.status === "down" ? 503 : 200 },
-  );
+  // W-9 (audyt 2026-12-16): anonymous callers get only the overall status.
+  // Component details (storage backend, scheduler/backup state) are an
+  // information exposure and are returned solely to a signed-in session,
+  // the same convention HALO and LUMLIST apply to their health details.
+  // A failed session lookup must never break the health contract itself.
+  const user = pool
+    ? await currentUser(pool).catch(() => null)
+    : null;
+  const payload = user
+    ? { service: "saldo", ...report }
+    : { service: "saldo", status: report.status };
+  return NextResponse.json(await localizePayload(payload), {
+    status: report.status === "down" ? 503 : 200,
+  });
 });

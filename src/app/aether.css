@@ -141,7 +141,7 @@ body {
 .lumen-path {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: aether-draw 1.5s var(--ease-out) 0.2s forwards;
+  animation: aether-draw 0.9s var(--ease-out) 0.2s forwards;
 }
 
 @keyframes aether-draw {

@@ -35,12 +35,22 @@ const GLOBALS_CSS = readFileSync(
   "utf8",
 );
 
-test("identity: rejestr ma 7 tożsamości; RADAR i MUSE są rezerwowe", () => {
+test("identity: rejestr ma 9 tożsamości; RADAR i MUSE są rezerwowe", () => {
   const ids = Object.keys(IDENTITY_REGISTRY) as IdentityId[];
-  assert.equal(ids.length, 7);
+  assert.equal(ids.length, 9);
+  // UI-UNIF (2026-12-16): LUMLIST dostał własny wpis — złoto „Światło"
+  // (wcześniej rejestr nie znał LUMLIST, a budowa świeciła indygo CORE).
+  assert.equal(identityTheme("LUMLIST").status, "active");
+  assert.equal(identityTheme("LUMLIST").accentLight, "#856800");
+  assert.equal(identityTheme("LUMLIST").accentDark, "#ffd166");
   assert.equal(identityTheme("RADAR").status, "reserve");
   assert.equal(identityTheme("MUSE").status, "reserve");
   assert.equal(identityTheme("CORE").status, "active");
+  // CF-22 (2026-12-15): HALO dostało własną tożsamość (różana
+  // aureola) — wcześniej pożyczało morski akcent żywego CORE.
+  assert.equal(identityTheme("HALO").status, "active");
+  assert.equal(identityTheme("HALO").accentLight, "#c2185b");
+  assert.equal(identityTheme("HALO").accentDark, "#ff9eb5");
   for (const profile of PROFILES) {
     const identity = identityForProfile(profile);
     assert.equal(identity.status, "active");

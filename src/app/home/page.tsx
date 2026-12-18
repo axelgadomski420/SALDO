@@ -213,7 +213,7 @@ export default function HomePage() {
                 {ph("Najważniejsze dziś")}
               </h2>
               {calm.focus ? (
-                <p className="focus-title">
+                <p className="focus-title decision-conclusion">
                   <a href={calm.focus.href}>{calm.focus.titlePl}</a>
                   <br />
                   <small className="row-meta">

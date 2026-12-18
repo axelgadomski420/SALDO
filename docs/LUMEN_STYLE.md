@@ -20,9 +20,13 @@ tożsamości kolorystycznej: użytkownik natychmiast rozpoznaje
   JDG — elektryczny turkus `#0a6e61`/`#4fd8c8`; COMPANY — głęboki
   fiolet i ultrafiolet `#5e2b97`/`#c9a7ff`; FOUNDATION — szmaragd
   i nefryt `#0a6e4f`/`#3fe0a8`; kontekst CORE — kosmiczne indygo
-  `#3d348b`/`#a5a0ff`. RADAR (bursztyn/pomarańcz sygnałowa) i MUSE
-  (magenta) są wpisane do rejestru jako tożsamości **rezerwowe** —
-  bez produktów, żeby przyszła aplikacja nie wymyślała koloru.
+  `#3d348b`/`#a5a0ff`; HALO — różana aureola `#c2185b`/`#ff9eb5`
+  (dopisana 2026-12-15 w CF-22: HALO ma własną tożsamość zamiast
+  pożyczanego morskiego `#39d0c4`, a CORE wdraża z rejestru indygo —
+  decyzja rekonsyliacji w CORE `docs/UI_SYSTEM.md` §10). RADAR
+  (bursztyn/pomarańcz sygnałowa) i MUSE (magenta) są wpisane do
+  rejestru jako tożsamości **rezerwowe** — bez produktów, żeby
+  przyszła aplikacja nie wymyślała koloru.
   Każdy akcent ma kontrast ≥ 4,5:1 (WCAG 2.2 AA) w trybie jasnym,
   ciemnym i wysokiego kontrastu; kolor nigdy nie jest jedynym
   nośnikiem (ikona + etykieta tekstowa + nazwa podmiotu).

@@ -55,7 +55,10 @@ jeden akcent podmiotu = akcent profilu SALDO z rejestru tożsamości
       z regułami AETHER (aether-draw, aether-seal-in, --aether-glass-hi,
       --aether-shaft). Bramka parsowania JS: 6/6 chunków strony
       głównej przechodzi node --check.
-- [~] Jeden push, długi opis, TYLKO pliki UI (w toku).
+- [x] Jeden push, długi opis, TYLKO pliki UI: commit
+      4a47b74d2272289dffbadb21125cee22ca32cdbb na main
+      (aether.css, layout.tsx, LumenLine.tsx, ten plik postępu);
+      odczyt zwrotny potwierdził commit na czele main.
 
 ## Stan wznowienia
 Zadanie domknięte poza pushem. Wznowienie: czytaj ten plik; stan

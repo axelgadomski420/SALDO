@@ -18,7 +18,7 @@ Naprawa: `tests/helpers/ts-path-alias.mjs` (hook resolve ESM: alias
 `@/` + importy względne bez rozszerzenia) oraz uruchamianie zestawu
 serwisowego z `--experimental-transform-types`.
 
-## Nowy zestaw: tests/services-db.test.ts (25 testów)
+## Nowy zestaw: tests/services-db.test.ts (30 testów)
 
 Wywołuje funkcje serwisów bezpośrednio na prawdziwym PostgreSQL po
 migracjach od zera. Bez `SALDO_SERVICE_TEST_DATABASE_URL` zestaw jest
