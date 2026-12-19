@@ -287,10 +287,18 @@ export async function checkReadiness(
     }
     try {
       const { rows } = await pool.query(
-        `select max(detected_at) as last_detection from detection_events`,
+        `select max(detected_at) as last_detection,
+                (select max(coalesce(finished_at, created_at))
+                   from job_runs
+                  where job_id = 'proactive-detection' and status = 'done')
+                  as last_detection_run
+           from detection_events`,
       );
-      const last = (rows[0] as { last_detection: string | Date | null })
-        .last_detection;
+      const row = rows[0] as {
+        last_detection: string | Date | null;
+        last_detection_run?: string | Date | null;
+      };
+      const last = row.last_detection;
       if (last) {
         const ageMinutes =
           (now.getTime() - new Date(last).getTime()) / 60_000;
@@ -303,6 +311,25 @@ export async function checkReadiness(
             : {
                 status: "degraded",
                 detail: `ostatnie wykrycie ${Math.floor(ageMinutes)} min temu (limit ${DETECTION_STALE_MINUTES} min) — sprawdź job proactive-detection`,
+              };
+      } else if (row.last_detection_run) {
+        // Detekcja przebiegła (job_runs: proactive-detection/done), ale
+        // nie znalazła żadnych sygnałów — np. brak organizacji albo
+        // brak terminów/umów do wykrycia. To NIE jest „nigdy nie
+        // uruchomiona": brak zdarzeń jest uczciwym wynikiem pustego
+        // przebiegu, a świeżość mierzymy czasem tego przebiegu.
+        const ageMinutes =
+          (now.getTime() - new Date(row.last_detection_run).getTime()) /
+          60_000;
+        detection =
+          ageMinutes <= DETECTION_STALE_MINUTES
+            ? {
+                status: "ok",
+                detail: `detekcja działa, brak sygnałów (ostatni przebieg ${Math.floor(ageMinutes)} min temu, 0 wykryć)`,
+              }
+            : {
+                status: "degraded",
+                detail: `brak wykryć; ostatni przebieg detekcji ${Math.floor(ageMinutes)} min temu (limit ${DETECTION_STALE_MINUTES} min) — sprawdź job proactive-detection`,
               };
       }
     } catch {

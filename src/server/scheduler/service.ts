@@ -60,7 +60,7 @@ async function firstOrganizationOwner(
 ): Promise<{ organizationId: string; userId: string } | null> {
   const { rows } = await pool.query(
     `select m.organization_id, m.user_id
-       from organization_members m
+       from memberships m
       where m.role = 'owner'
       order by m.created_at asc
       limit 1`,
@@ -120,7 +120,7 @@ const HANDLERS: Record<string, JobHandler> = {
   "forecast-evaluation": async (pool) => {
     const { rows } = await pool.query(
       `select o.id as organization_id,
-              (select m.user_id from organization_members m
+              (select m.user_id from memberships m
                 where m.organization_id = o.id and m.role = 'owner'
                 order by m.created_at asc limit 1) as owner_id
          from organizations o`,

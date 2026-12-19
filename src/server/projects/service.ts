@@ -354,7 +354,7 @@ export async function addTask(pool: Pool, input: {
     await assertLinked(client, input.organizationId, "employees", input.assigneeEmployeeId, "Pracownik");
     if (input.assigneeUserId) {
       const { rows } = await client.query(
-        `select user_id from organization_members
+        `select user_id from memberships
           where organization_id = $1 and user_id = $2`,
         [input.organizationId, input.assigneeUserId]);
       if (!rows[0]) throw new ProjectsError(422, "Przypisany użytkownik nie jest członkiem organizacji.");
