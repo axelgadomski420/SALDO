@@ -30,9 +30,12 @@ import {
 } from "../storage/s3.ts";
 
 /**
- * Database backup (P0-3): pg_dump custom format → optional client-side
- * AES-256-GCM encryption → object storage (separate bucket/prefix) with
- * a JSON manifest carrying checksums and the schema migration version →
+ * Database backup (P0-3): pg_dump custom format (PostgreSQL) albo —
+ * na produkcji Workers, gdzie nie ma DATABASE_URL ani pg_dump —
+ * logiczny eksport SQL bazy D1 przez adapter D1Pool (sekcja „D1 logical
+ * export / restore" poniżej) → optional client-side AES-256-GCM
+ * encryption → object storage (separate bucket/prefix) with a JSON
+ * manifest carrying checksums and the schema migration version →
  * grandfather-father-son retention pruning. Every run is recorded in
  * backup_runs so the briefing can alert on a stale or failed backup
  * instead of the failure staying silent.
@@ -347,12 +350,336 @@ export async function pgRestoreFromBuffer(input: {
   }
 }
 
+/* --------------------- D1 logical export / restore ------------------ */
+
+/**
+ * Produkcja SALDO działa na Cloudflare D1 (SALDO_DB_BACKEND=d1) i NIE ma
+ * DATABASE_URL ani binarki pg_dump — ścieżka PostgreSQL powyżej jest tam
+ * martwa. Dla D1 backup jest EKSPORTEM LOGICZNYM przez adapter D1Pool:
+ * jeden plik SQL (format `saldo-d1-sql-v1`):
+ *
+ *   -- nagłówek z metadanymi (format, czas, wersja migracji, liczba tabel)
+ *   PRAGMA foreign_keys=OFF;
+ *   CREATE TABLE …;            (definicje z sqlite_master, w kolejności nazw)
+ *   INSERT INTO "t" VALUES …;  (wiersze stronicowane po rowid)
+ *   CREATE INDEX / TRIGGER / VIEW …;   (obiekty wtórne po danych)
+ *   PRAGMA foreign_keys=ON;
+ *
+ * Wartości pochodzą z surowego odczytu (D1Pool.rawAll — bez translatora
+ * dialektu i bez rzutowania typów pg), więc literały w dumpie są wierną
+ * kopią fizycznej zawartości D1. Odtworzenie: restoreD1Backup() albo
+ * scripts/restore-d1.mjs. Znane granice formatu: brak transakcji wokół
+ * całego eksportu (D1 i tak serializuje zapisy jednym pisarzem; dump
+ * jest spójny per tabela, nie globalnie), limity wierszy poniżej.
+ */
+
+/** Interfejs surowego dostępu D1, który wystawia D1Pool. */
+export interface D1RawPool {
+  rawAll(
+    sql: string,
+    params?: unknown[],
+  ): Promise<Record<string, unknown>[]>;
+  rawRun(sql: string, params?: unknown[]): Promise<number>;
+}
+
+export function isD1RawPool(pool: unknown): pool is D1RawPool {
+  // Wykrywanie strukturalne (nie instanceof): ten moduł celowo NIE
+  // importuje D1Pool, żeby graf importów skryptów CLI (scripts/*.mjs,
+  // plain Node bez loadera aliasów) został bez zmian — D1Pool poznaje
+  // się po surowym interfejsie rawAll/rawRun, który wystawia tylko on.
+  return (
+    typeof pool === "object" &&
+    pool !== null &&
+    typeof (pool as { rawAll?: unknown }).rawAll === "function" &&
+    typeof (pool as { rawRun?: unknown }).rawRun === "function"
+  );
+}
+
+const D1_PAGE_SIZE = 500;
+export const D1_BACKUP_FORMAT_HEADER = "saldo-d1-sql-v1";
+
+function quoteIdent(name: string): string {
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
+/** Wartość z D1 → literał SQL zgodny ze składnią SQLite. */
+export function sqliteLiteral(value: unknown): string {
+  if (value === null || value === undefined) return "NULL";
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) {
+      throw new BackupError(
+        `Wartość liczbowa ${value} nie ma reprezentacji w dumpie SQL — backup D1 przerwany.`,
+      );
+    }
+    return String(value);
+  }
+  if (typeof value === "bigint") return value.toString();
+  if (typeof value === "boolean") return value ? "1" : "0";
+  if (typeof value === "string") return `'${value.replace(/'/g, "''")}'`;
+  if (value instanceof Date) return sqliteLiteral(value.toISOString());
+  if (value instanceof Uint8Array) {
+    return `X'${Buffer.from(value).toString("hex")}'`;
+  }
+  if (value instanceof ArrayBuffer) {
+    return `X'${Buffer.from(new Uint8Array(value)).toString("hex")}'`;
+  }
+  // Obiekt/tablica nie powinna wystąpić w surowym odczycie D1 (kolumny
+  // JSON leżą tam jako tekst); gdyby wystąpiła, zapisujemy jej JSON —
+  // dokładnie tak adapter D1 wiąże obiekty przy zapisie.
+  return sqliteLiteral(JSON.stringify(value));
+}
+
+export interface D1TableInfo {
+  readonly name: string;
+  readonly rowCount: number;
+}
+
+export interface D1ExportResult {
+  readonly dump: Buffer;
+  readonly migrationVersion: number | null;
+  readonly tableCount: number;
+  readonly totalRows: number;
+  readonly tables: readonly D1TableInfo[];
+}
+
+const D1_TABLES_SQL = `select name, sql from sqlite_master
+   where type = 'table'
+     and name not like 'sqlite_%'
+     and substr(name, 1, 7) <> 'deploy_'
+   order by name`;
+
+async function d1MigrationVersion(pool: D1RawPool): Promise<number | null> {
+  const rows = await pool
+    .rawAll("select max(version) as v from saldo_d1_migrations")
+    .catch(() => [] as Record<string, unknown>[]);
+  const v = rows[0]?.v;
+  return typeof v === "number" ? v : v == null ? null : Number(v);
+}
+
+/** Liczby wierszy wszystkich tabel objętych eksportem D1 (te same filtry). */
+export async function d1TableCounts(
+  pool: D1RawPool,
+): Promise<D1TableInfo[]> {
+  const tables = await pool.rawAll(D1_TABLES_SQL);
+  const out: D1TableInfo[] = [];
+  for (const table of tables) {
+    const name = String(table.name);
+    const counted = await pool.rawAll(
+      `select count(*) as n from ${quoteIdent(name)}`,
+    );
+    out.push({ name, rowCount: Number(counted[0]?.n ?? 0) });
+  }
+  return out;
+}
+
+export async function exportD1Dump(
+  pool: D1RawPool,
+  input: {
+    now?: Date;
+    env?: NodeJS.ProcessEnv;
+    /** Nadpisania limitów bezpieczeństwa (testy); domyślnie z env/stałe. */
+    maxRowsPerTable?: number;
+  } = {},
+): Promise<D1ExportResult> {
+  const env = input.env ?? process.env;
+  const maxRowsPerTable =
+    input.maxRowsPerTable ??
+    (Number(env.BACKUP_D1_MAX_ROWS_PER_TABLE) > 0
+      ? Math.floor(Number(env.BACKUP_D1_MAX_ROWS_PER_TABLE))
+      : 500_000);
+  const now = input.now ?? new Date();
+  const migrationVersion = await d1MigrationVersion(pool);
+  const tables = await pool.rawAll(D1_TABLES_SQL);
+  const secondary = await pool.rawAll(
+    `select type, name, sql from sqlite_master
+      where type in ('index', 'trigger', 'view')
+        and sql is not null
+        and substr(name, 1, 7) <> 'deploy_'
+      order by type, name`,
+  );
+
+  const lines: string[] = [];
+  const tableInfos: D1TableInfo[] = [];
+  let totalRows = 0;
+  const body: string[] = [];
+  for (const table of tables) {
+    const name = String(table.name);
+    const definition = String(table.sql);
+    const counted = await pool.rawAll(
+      `select count(*) as n from ${quoteIdent(name)}`,
+    );
+    const rowCount = Number(counted[0]?.n ?? 0);
+    if (rowCount > maxRowsPerTable) {
+      throw new BackupError(
+        `Tabela ${name} ma ${rowCount} wierszy — ponad limit bezpieczeństwa eksportu D1 (${maxRowsPerTable}). ` +
+          "Podnieś BACKUP_D1_MAX_ROWS_PER_TABLE albo przejdź na eksport strumieniowy przed kolejnym backupem.",
+        true,
+      );
+    }
+    tableInfos.push({ name, rowCount });
+    totalRows += rowCount;
+    body.push(`-- tabela ${name}: ${rowCount} wierszy`);
+    body.push(`${definition};`);
+    // Stronicowanie po rowid; tabela WITHOUT ROWID pada na zapytaniu
+    // o rowid — wtedy uczciwy fallback bez kolejności (cała tabela
+    // i tak mieści się pod limitem wierszy).
+    let offset = 0;
+    for (;;) {
+      let rows: Record<string, unknown>[];
+      try {
+        rows = await pool.rawAll(
+          `select * from ${quoteIdent(name)} order by rowid limit ? offset ?`,
+          [D1_PAGE_SIZE, offset],
+        );
+      } catch {
+        rows = await pool.rawAll(
+          `select * from ${quoteIdent(name)} limit ? offset ?`,
+          [D1_PAGE_SIZE, offset],
+        );
+      }
+      for (const row of rows) {
+        const values = Object.values(row).map(sqliteLiteral).join(", ");
+        body.push(`INSERT INTO ${quoteIdent(name)} VALUES (${values});`);
+      }
+      if (rows.length < D1_PAGE_SIZE) break;
+      offset += D1_PAGE_SIZE;
+    }
+  }
+  for (const object of secondary) {
+    body.push(`${String(object.sql)};`);
+  }
+
+  lines.push(
+    "-- SALDO — logiczny backup bazy D1 (Cloudflare)",
+    `-- format: ${D1_BACKUP_FORMAT_HEADER}`,
+    `-- created_at: ${now.toISOString()}`,
+    `-- migration_version: ${migrationVersion ?? "unknown"}`,
+    `-- tables: ${tables.length}`,
+    `-- rows: ${totalRows}`,
+    "PRAGMA foreign_keys=OFF;",
+    ...body,
+    "PRAGMA foreign_keys=ON;",
+    "",
+  );
+  return {
+    dump: Buffer.from(lines.join("\n"), "utf8"),
+    migrationVersion,
+    tableCount: tables.length,
+    totalRows,
+    tables: tableInfos,
+  };
+}
+
+/**
+ * Dzieli plik SQL na instrukcje z poszanowaniem literałów '…'
+ * ('' = ucieczka) i komentarzy -- … — odpowiednik splitStatements
+ * z scripts/migrate-d1.mjs, współdzielony przez restore i testy.
+ */
+export function splitSqlStatements(sql: string): string[] {
+  const statements: string[] = [];
+  let current = "";
+  let i = 0;
+  while (i < sql.length) {
+    const ch = sql[i];
+    if (ch === "'") {
+      const start = i;
+      i += 1;
+      while (i < sql.length) {
+        if (sql[i] === "'") {
+          if (sql[i + 1] === "'") {
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      current += sql.slice(start, i);
+      continue;
+    }
+    if (ch === "-" && sql[i + 1] === "-") {
+      const eol = sql.indexOf("\n", i);
+      i = eol < 0 ? sql.length : eol;
+      continue;
+    }
+    if (ch === ";") {
+      const trimmed = current.trim();
+      if (trimmed) statements.push(trimmed);
+      current = "";
+      i += 1;
+      continue;
+    }
+    current += ch;
+    i += 1;
+  }
+  const trimmed = current.trim();
+  if (trimmed) statements.push(trimmed);
+  return statements;
+}
+
+export interface D1RestoreResult {
+  readonly statementsApplied: number;
+  readonly tableCount: number;
+  readonly totalRows: number;
+  readonly tables: readonly D1TableInfo[];
+}
+
+/**
+ * Odtwarza dump D1 (format saldo-d1-sql-v1) do bazy wskazanej przez
+ * pool. Baza docelowa musi być PUSTA (żadnej tabeli użytkownika), chyba
+ * że wywołujący świadomie poda force — odtworzenie nadpisuje dane i nie
+ * ma tu transakcji obejmującej cały dump: błąd w połowie zostawia bazę
+ * częściowo odtworzoną, dlatego runbook każe odtwarzać na świeżą bazę
+ * i dopiero zweryfikowaną przełączać.
+ */
+export async function restoreD1Backup(
+  pool: D1RawPool,
+  dump: Uint8Array | string,
+  input: { force?: boolean } = {},
+): Promise<D1RestoreResult> {
+  const text =
+    typeof dump === "string" ? dump : Buffer.from(dump).toString("utf8");
+  if (!text.includes(D1_BACKUP_FORMAT_HEADER)) {
+    throw new BackupError(
+      "Plik nie jest logicznym backupem D1 SALDO (brak nagłówka saldo-d1-sql-v1) — odtworzenie wstrzymane.",
+      true,
+    );
+  }
+  const existing = await pool.rawAll(
+    `select count(*) as n from sqlite_master
+      where type = 'table' and name not like 'sqlite_%'`,
+  );
+  const existingCount = Number(existing[0]?.n ?? 0);
+  if (existingCount > 0 && !input.force) {
+    throw new BackupError(
+      `Baza docelowa zawiera już ${existingCount} tabel. Odtworzenie wymaga świeżej bazy albo świadomej flagi force (nadpisanie).`,
+      true,
+    );
+  }
+  const statements = splitSqlStatements(text);
+  let applied = 0;
+  for (const statement of statements) {
+    await pool.rawRun(statement);
+    applied += 1;
+  }
+  const tables = await d1TableCounts(pool);
+  return {
+    statementsApplied: applied,
+    tableCount: tables.length,
+    totalRows: tables.reduce((sum, t) => sum + t.rowCount, 0),
+    tables,
+  };
+}
+
 /* ------------------------------- backup ------------------------------ */
 
 export interface BackupRunResult {
   readonly runId: string;
   readonly target: string;
   readonly targetKind: "s3" | "local";
+  /** Format archiwum: pg_dump custom (PostgreSQL) albo logiczny SQL (D1). */
+  readonly format: "postgresql-custom" | "sqlite-sql";
   readonly dumpKey: string;
   readonly manifestKey: string;
   readonly dumpSizeBytes: number;
@@ -460,7 +787,15 @@ export async function runDatabaseBackup(input: {
 }): Promise<BackupRunResult> {
   const env = input.env ?? process.env;
   const databaseUrl = input.databaseUrl ?? env.DATABASE_URL;
-  if (!databaseUrl) {
+  const pool = input.pool ?? null;
+  // Backend D1 (produkcja Workers): brak DATABASE_URL jest tam NORMĄ —
+  // wykrywamy go tak, jak getPool() w src/server/db.ts (env
+  // SALDO_DB_BACKEND=d1 albo sam adapter D1Pool jako pool).
+  const useD1 =
+    !databaseUrl &&
+    pool !== null &&
+    (env.SALDO_DB_BACKEND === "d1" || isD1RawPool(pool));
+  if (!databaseUrl && !useD1) {
     throw new BackupError(
       "Brak DATABASE_URL — backup bazy nie ma czego kopiować.",
       true,
@@ -469,10 +804,31 @@ export async function runDatabaseBackup(input: {
   const target = input.target ?? resolveBackupTarget(env);
   const runId = randomUUID();
   const now = input.now ?? new Date();
-  await recordRunStart(input.pool ?? null, runId, input.trigger, target.kind);
+  await recordRunStart(pool, runId, input.trigger, target.kind);
   try {
-    const facts = await databaseFacts(input.pool ?? null, databaseUrl);
-    const dump = await pgDumpToBuffer({ databaseUrl });
+    let facts: { migrationVersion: number | null; tableCount: number | null };
+    let dump: Buffer;
+    let databaseName: string;
+    let dumpFormat: BackupManifest["dumpFormat"];
+    if (useD1) {
+      const exported = await exportD1Dump(pool as unknown as D1RawPool, {
+        now,
+        env,
+      });
+      dump = exported.dump;
+      facts = {
+        migrationVersion: exported.migrationVersion,
+        tableCount: exported.tableCount,
+      };
+      databaseName = env.BACKUP_D1_DATABASE_NAME ?? "saldo-d1";
+      dumpFormat = "sqlite-sql";
+    } else {
+      const url = databaseUrl as string;
+      facts = await databaseFacts(pool, url);
+      dump = await pgDumpToBuffer({ databaseUrl: url });
+      databaseName = databaseNameFromUrl(url);
+      dumpFormat = "postgresql-custom";
+    }
     const key = backupEncryptionKey(env);
     const stored = key ? encryptBackup(dump, key) : dump;
     const prefix = (env.BACKUP_PREFIX ?? "database").replace(/^\/+|\/+$/g, "");
@@ -484,7 +840,8 @@ export async function runDatabaseBackup(input: {
     );
     const manifest = buildBackupManifest({
       createdAt: now.toISOString(),
-      databaseName: databaseNameFromUrl(databaseUrl),
+      databaseName,
+      dumpFormat,
       migrationVersion: facts.migrationVersion,
       tableCount: facts.tableCount,
       dumpKey,
@@ -539,6 +896,7 @@ export async function runDatabaseBackup(input: {
       runId,
       target: target.description,
       targetKind: target.kind,
+      format: dumpFormat,
       dumpKey,
       manifestKey,
       dumpSizeBytes: dump.byteLength,
@@ -549,7 +907,7 @@ export async function runDatabaseBackup(input: {
       pruned: toDelete.length,
       kept: keep.length,
     };
-    await recordRunFinish(input.pool ?? null, runId, {
+    await recordRunFinish(pool, runId, {
       status: "done",
       result,
       manifest,
@@ -558,7 +916,7 @@ export async function runDatabaseBackup(input: {
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Nieznany błąd backupu.";
-    await recordRunFinish(input.pool ?? null, runId, {
+    await recordRunFinish(pool, runId, {
       status: "failed",
       error: message,
     });

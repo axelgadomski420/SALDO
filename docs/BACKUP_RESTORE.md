@@ -105,6 +105,75 @@ Wymaganie środowiskowe: `postgresql-client` (`pg_dump`/`pg_restore`)
 w wersji **nie starszej niż serwer** w obrazie aplikacji. Brak binarki
 to jawny błąd `blocked`, nie cicha porażka.
 
+## Backup bazy D1 (produkcja Workers)
+
+Produkcja SALDO działa na Cloudflare D1 (`SALDO_DB_BACKEND=d1`) i nie
+ma ani `DATABASE_URL`, ani binarki `pg_dump` — ścieżka PostgreSQL jest
+tam niedostępna. Dla backendu D1 `runDatabaseBackup` wykonuje zamiast
+tego **eksport logiczny przez adapter D1Pool** (ten sam kontrakt
+wyniku, manifestu, retencji i zapisu do `backup_runs`; scheduler
+i `POST /api/cron/backup` działają bez zmian i bez `DATABASE_URL`):
+
+- wykrywanie backendu: `SALDO_DB_BACKEND=d1` albo sam pool będący
+  adapterem D1 (jak `getPool()` w `src/server/db.ts`); brak
+  `DATABASE_URL` bez adaptera D1 nadal jest twardym błędem `blocked`;
+- format archiwum `saldo-d1-sql-v1` (manifest: `dumpFormat:
+  "sqlite-sql"`, `databaseName: "saldo-d1"` albo
+  `BACKUP_D1_DATABASE_NAME`): jeden plik SQL — nagłówek z metadanymi
+  (czas, wersja migracji z `saldo_d1_migrations`, liczba tabel
+  i wierszy), `PRAGMA foreign_keys=OFF`, definicje tabel
+  z `sqlite_master` + wiersze jako `INSERT` (stronicowanie po `rowid`,
+  paczki po 500), na końcu definicje indeksów/widoków/wyzwalaczy
+  i `PRAGMA foreign_keys=ON`;
+- pomijane są tabele wewnętrzne `sqlite_%` i stagingowe `deploy_*`;
+- wartości pochodzą z surowego odczytu D1 (`D1Pool.rawAll` — bez
+  translatora dialektu i rzutowania typów pg), a literały są
+  escapowane wg składni SQLite (tekst `''`, blob `X'…'`, NULL, liczby);
+- dalej wspólna ścieżka: opcjonalne szyfrowanie AES-256-GCM
+  (`BACKUP_ENCRYPTION_KEY`), zapis dump+manifest do celu
+  (`BACKUP_S3_*`/R2, m.in. bucket `saldo-backups`), weryfikacja `head`,
+  retencja GFS, `backup_runs` status `done`.
+
+Limity i ryzyka (nazwane wprost):
+
+- **limit wierszy na tabelę: 500 000** (`BACKUP_D1_MAX_ROWS_PER_TABLE`)
+  — przekroczenie przerywa backup uczciwym błędem `blocked`; eksport
+  trzyma cały dump w pamięci, więc przy dużych tabelach docelowo
+  potrzebny jest eksport strumieniowy albo natywny eksport D1;
+- eksport nie jest objęty jedną transakcją: jest spójny per tabela,
+  a nie globalnie (D1 serializuje zapisy jednym pisarzem, więc okno
+  niespójności jest wąskie, ale istnieje);
+- odtworzenie nie jest atomowe — błąd w połowie zostawia bazę
+  częściowo odtworzoną; dlatego odtwarza się zawsze na świeżą bazę
+  i dopiero zweryfikowaną przełącza.
+
+### Odtwarzanie backupu D1
+
+Lokalnie / na bazę testową:
+
+```bash
+node scripts/restore-d1.mjs \
+  --dump database/2026/12/19/saldo-….dump \
+  --local /tmp/saldo-restore.sqlite
+```
+
+Skrypt odszyfrowuje obiekt kluczem `BACKUP_ENCRYPTION_KEY`, gdy plik
+ma magię `SALDOBK1`, odmawia zapisu na niepustą bazę bez `--force`,
+aplikuje instrukcje przez adapter D1Pool (`restoreD1Backup`)
+i wypisuje liczby wierszy per tabela do porównania z raportem backupu.
+
+Na produkcyjne D1: utwórz NOWĄ bazę D1, wgraj ten sam plik SQL przez
+`wrangler d1 execute <baza> --remote --file <plik.sql>`, porównaj
+liczby tabel i wierszy (m.in. `users`, `organizations`, `documents`)
+z manifestem i raportem, dopiero potem przepnij binding `DB`
+w `wrangler.jsonc` na nową bazę. Starej bazy nie kasuj do końca
+retencji.
+
+Test odtworzenia D1 jest częścią suite (`tests/backup-d1.test.ts`):
+buduje bazę z migracji `db/d1`, wykonuje backup do celu lokalnego,
+odtwarza do świeżej bazy i porównuje liczbę tabel, liczby wierszy per
+tabela oraz checksumy zawartości wybranych tabel.
+
 ### Klucz szyfrowania backupów
 
 `BACKUP_ENCRYPTION_KEY` żyje wyłącznie w menedżerze sekretów operatora,

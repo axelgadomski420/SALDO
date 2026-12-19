@@ -12,7 +12,11 @@ export interface BackupManifest {
   /** Highest applied schema migration at dump time, null when unknown. */
   readonly migrationVersion: number | null;
   readonly tableCount: number | null;
-  readonly dumpFormat: "postgresql-custom";
+  /**
+   * Format archiwum: `postgresql-custom` (pg_dump) albo `sqlite-sql`
+   * (logiczny eksport SQL bazy D1 — patrz docs/BACKUP_RESTORE.md).
+   */
+  readonly dumpFormat: "postgresql-custom" | "sqlite-sql";
   readonly dumpKey: string;
   /** SHA-256 of the plaintext pg_dump archive. */
   readonly dumpSha256: string;
@@ -25,13 +29,16 @@ export interface BackupManifest {
 }
 
 export function buildBackupManifest(
-  input: Omit<BackupManifest, "format" | "version" | "dumpFormat">,
+  input: Omit<BackupManifest, "format" | "version" | "dumpFormat"> & {
+    dumpFormat?: BackupManifest["dumpFormat"];
+  },
 ): BackupManifest {
+  const { dumpFormat, ...rest } = input;
   return {
     format: "saldo-backup-manifest",
     version: 1,
-    dumpFormat: "postgresql-custom",
-    ...input,
+    dumpFormat: dumpFormat ?? "postgresql-custom",
+    ...rest,
   };
 }
 
@@ -53,7 +60,10 @@ export function parseBackupManifest(raw: string): BackupManifest {
     !/^[0-9a-f]{64}$/.test(m.dumpSha256) ||
     typeof m.storedSha256 !== "string" ||
     !/^[0-9a-f]{64}$/.test(m.storedSha256) ||
-    typeof m.encrypted !== "boolean"
+    typeof m.encrypted !== "boolean" ||
+    (m.dumpFormat !== undefined &&
+      m.dumpFormat !== "postgresql-custom" &&
+      m.dumpFormat !== "sqlite-sql")
   ) {
     throw new Error(
       "Manifest backupu ma nieznany format lub brakuje mu pól integralności — odtworzenie wstrzymane.",

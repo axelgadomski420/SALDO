@@ -275,6 +275,37 @@ export class D1Pool {
     }
   }
 
+  /**
+   * Surowy odczyt SQLite z pominięciem translatora dialektu PG i
+   * rzutowania typów pg: zwraca wartości dokładnie tak, jak leżą w D1
+   * (liczby, tekst, NULL, blob). Dla kodu, który MUSI widzieć fizyczną
+   * zawartość bazy — eksport logiczny backupu D1 (backup/service.ts).
+   * SQL podawany tutaj jest już dialektem SQLite.
+   */
+  async rawAll(
+    sql: string,
+    params: unknown[] = [],
+  ): Promise<Record<string, unknown>[]> {
+    try {
+      const stmt = this.db.prepare(sql).bind(...params.map(toBindValue));
+      const { results } = await stmt.all();
+      return results as Record<string, unknown>[];
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  /** Surowy zapis SQLite (patrz rawAll) — zwraca liczbę zmienionych wierszy. */
+  async rawRun(sql: string, params: unknown[] = []): Promise<number> {
+    try {
+      const stmt = this.db.prepare(sql).bind(...params.map(toBindValue));
+      const { meta } = await stmt.run();
+      return meta.changes;
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
   async connect(): Promise<D1Client> {
     return new D1Client(this.db, this.mutex, (sql, params) => this.execute(sql, params));
   }
