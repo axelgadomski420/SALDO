@@ -441,6 +441,164 @@ export function fsFileObligation(
   };
 }
 
+/* ---------------- People model: firms, collaborators, CRBR -------- */
+
+/** Podmioty obsługi organizacji (kancelaria podatkowa itd.). */
+export type ServiceFirmKind =
+  | "tax_office" | "accounting_office" | "law_firm" | "other";
+
+export const SERVICE_FIRM_KIND_LABELS_PL: Record<ServiceFirmKind, string> = {
+  tax_office: "Kancelaria podatkowa",
+  accounting_office: "Biuro rachunkowe",
+  law_firm: "Kancelaria prawna",
+  other: "Inny podmiot obsługi",
+};
+
+/** Osoby współpracujące spoza organów. */
+export type OrgPersonKind =
+  | "prokurent" | "pelnomocnik" | "accountant" | "employee"
+  | "contractor_b2b" | "other";
+
+export const ORG_PERSON_KIND_LABELS_PL: Record<OrgPersonKind, string> = {
+  prokurent: "Prokurent",
+  pelnomocnik: "Pełnomocnik",
+  accountant: "Księgowa / księgowy (osoba)",
+  employee: "Pracownik (bez konta systemowego)",
+  contractor_b2b: "Współpracownik B2B",
+  other: "Inna osoba współpracująca",
+};
+
+/**
+ * Opisowy poziom dostępu osoby współpracującej. To informacja
+ * domenowa o uzgodnionym zakresie współpracy — NIE uprawnienie
+ * systemowe; dostęp do SALDO nadaje wyłącznie membership z rolą.
+ */
+export type OrgPersonAccessLevel = "none" | "view" | "entry" | "approve";
+
+export const ORG_PERSON_ACCESS_LABELS_PL: Record<OrgPersonAccessLevel, string> = {
+  none: "brak dostępu",
+  view: "podgląd",
+  entry: "wprowadzanie",
+  approve: "akceptacja",
+};
+
+export type BeneficialOwnerCrbrStatus = "unknown" | "pending" | "filed";
+
+export const BENEFICIAL_OWNER_CRBR_LABELS_PL:
+  Record<BeneficialOwnerCrbrStatus, string> = {
+    unknown: "status CRBR nieznany",
+    pending: "zgłoszenie CRBR do wykonania",
+    filed: "zgłoszono do CRBR",
+  };
+
+/**
+ * CRBR obligation for a beneficial-owner record: statutory 14 days
+ * from the event (art. 60 ustawy AML), deduped per owner record so
+ * repeated edits refresh the same open obligation instead of piling
+ * up duplicates. Filing itself is manual — only a person authorised
+ * to represent the entity may file; SALDO only tracks the deadline.
+ */
+export function beneficialOwnerCrbrObligation(
+  ownerRecordId: string,
+  personName: string,
+  eventDate: string,
+): GovernanceObligationDraft {
+  const due = new Date(dayMs(eventDate) + 14 * 86400000);
+  return {
+    kind: "crbr_update",
+    title: `Zgłoszenie/aktualizacja CRBR: beneficjent rzeczywisty ${personName} (ręcznie, wyłącznie osoba uprawniona do reprezentacji)`,
+    dueDate: iso(due),
+    deadlineKind: "statutory",
+    legalBasis: "art. 60–61 ustawy o przeciwdziałaniu praniu pieniędzy oraz finansowaniu terroryzmu (14 dni od zdarzenia; zgłoszenie tylko przez reprezentanta)",
+    fiscalYear: Number(eventDate.slice(0, 4)),
+    dedupeKey: `gov:crbr-owner:${ownerRecordId}`,
+  };
+}
+
+/* ------------- KRS board import planner (pure, testable) ----------- */
+
+export interface KrsBoardMemberInput {
+  readonly name: string;
+  readonly role: string | null;
+  readonly suspended?: boolean;
+}
+
+export interface ExistingBodyMember {
+  readonly id: string;
+  readonly personName: string;
+  readonly role: string;
+  readonly source: string;
+  readonly status: string;
+  readonly termStart?: string;
+}
+
+export interface KrsBoardImportPlan {
+  /** New governance_members rows to insert with source='krs'. */
+  readonly insert: readonly { personName: string; role: string }[];
+  /** Existing source='krs' rows whose role changed in the extract. */
+  readonly updateRole: readonly { id: string; role: string }[];
+  /** Active source='krs' rows absent from the extract — to be ended. */
+  readonly end: readonly { id: string; personName: string; termStart: string | null }[];
+  /**
+   * Extract members matching a manual/resolution record: the manual
+   * record wins and is never overwritten by the import.
+   */
+  readonly skippedManual: readonly string[];
+  /** Extract entries skipped (suspended in KRS or blank name). */
+  readonly skippedExtract: readonly string[];
+}
+
+const normalizePersonName = (name: string): string =>
+  name.trim().toLocaleLowerCase("pl-PL").replace(/\s+/g, " ");
+
+/**
+ * Diff a KRS representation (board composition) against the existing
+ * governance_members of ONE body. Rules:
+ *  - records with source != 'krs' (manual/resolution) are never
+ *    touched; an extract entry matching one is reported, not applied;
+ *  - source='krs' members missing from the extract are ended;
+ *  - source='krs' members present with a different role are updated;
+ *  - suspended members from the extract are not imported.
+ */
+export function planKrsBoardImport(
+  extractMembers: readonly KrsBoardMemberInput[],
+  existing: readonly ExistingBodyMember[],
+): KrsBoardImportPlan {
+  const active = existing.filter((m) => m.status === "active");
+  const byName = new Map<string, ExistingBodyMember>();
+  for (const member of active) {
+    byName.set(normalizePersonName(member.personName), member);
+  }
+  const insert: { personName: string; role: string }[] = [];
+  const updateRole: { id: string; role: string }[] = [];
+  const skippedManual: string[] = [];
+  const skippedExtract: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of extractMembers) {
+    const name = entry.name.trim();
+    if (!name) continue;
+    if (entry.suspended) {
+      skippedExtract.push(name);
+      continue;
+    }
+    const key = normalizePersonName(name);
+    seen.add(key);
+    const role = (entry.role ?? "").trim() || "member";
+    const current = byName.get(key);
+    if (!current) {
+      insert.push({ personName: name, role });
+    } else if (current.source !== "krs") {
+      skippedManual.push(name);
+    } else if (current.role !== role) {
+      updateRole.push({ id: current.id, role });
+    }
+  }
+  const end = active
+    .filter((m) => m.source === "krs" && !seen.has(normalizePersonName(m.personName)))
+    .map((m) => ({ id: m.id, personName: m.personName, termStart: m.termStart ?? null }));
+  return { insert, updateRole, end, skippedManual, skippedExtract };
+}
+
 /* ---------------- Foundation activity separation ---------------- */
 
 export type FoundationActivityKind = "unpaid" | "paid" | "business";

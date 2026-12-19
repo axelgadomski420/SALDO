@@ -42,17 +42,17 @@ export class GovernanceError extends Error {
 
 type Row = Record<string, unknown>;
 
-function today(): string {
+export function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function dateOrNull(value: unknown): string | null {
+export function dateOrNull(value: unknown): string | null {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   if (typeof value === "string" && value) return value.slice(0, 10);
   return null;
 }
 
-async function inTransaction<T>(
+export async function inTransaction<T>(
   pool: Pool,
   run: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
@@ -70,7 +70,7 @@ async function inTransaction<T>(
   }
 }
 
-async function audit(
+export async function audit(
   client: PoolClient,
   organizationId: string,
   actorUserId: string,
@@ -84,7 +84,7 @@ async function audit(
   });
 }
 
-async function orgKind(
+export async function orgKind(
   client: Pool | PoolClient,
   organizationId: string,
 ): Promise<{ kind: string; legalName: string }> {
@@ -97,7 +97,7 @@ async function orgKind(
   return { kind: row.kind as string, legalName: row.legal_name as string };
 }
 
-function assertGovernanceKind(kind: string): "company" | "ngo" {
+export function assertGovernanceKind(kind: string): "company" | "ngo" {
   if (kind !== "company" && kind !== "ngo") {
     throw new GovernanceError(
       422,
@@ -122,7 +122,7 @@ async function assertDocument(
   }
 }
 
-async function ensureProfile(
+export async function ensureProfile(
   client: PoolClient,
   organizationId: string,
   actorUserId: string,
@@ -137,7 +137,7 @@ async function ensureProfile(
   return rows[0] as Row;
 }
 
-async function upsertObligation(
+export async function upsertObligation(
   client: PoolClient,
   organizationId: string,
   actorUserId: string,

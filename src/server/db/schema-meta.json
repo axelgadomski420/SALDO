@@ -1,5 +1,5 @@
 {
- "generatedFrom": "pg introspection of migrations 0001-0061",
+ "generatedFrom": "pg introspection of migrations 0001-0061 + ręczne dopisanie tabel migracji 0063 (beneficial_owners, organization_service_firms, organization_people) w tym samym formacie — do regeneracji skryptem gen-d1-schema.mjs po zastosowaniu 0062-0063 na PG",
  "tables": {
   "accounting_periods": {
    "organization_id": "uuid",
@@ -452,6 +452,24 @@
    "detail": "text",
    "created_by": "uuid",
    "created_at": "timestamptz"
+  },
+  "beneficial_owners": {
+   "id": "uuid",
+   "organization_id": "uuid",
+   "person_name": "text",
+   "control_basis": "text",
+   "share_bps": "int4",
+   "voting_bps": "int4",
+   "source": "text",
+   "valid_from": "date",
+   "valid_to": "date",
+   "status": "text",
+   "crbr_status": "text",
+   "crbr_filed_at": "timestamptz",
+   "notes": "text",
+   "created_by": "uuid",
+   "created_at": "timestamptz",
+   "updated_at": "timestamptz"
   },
   "billing_customers": {
    "organization_id": "uuid",
@@ -2795,6 +2813,40 @@
    "status": "text",
    "expires_at": "timestamptz",
    "decided_at": "timestamptz",
+   "created_at": "timestamptz",
+   "updated_at": "timestamptz"
+  },
+  "organization_people": {
+   "id": "uuid",
+   "organization_id": "uuid",
+   "person_name": "text",
+   "kind": "text",
+   "access_level": "text",
+   "valid_from": "date",
+   "valid_to": "date",
+   "source": "text",
+   "registry_ref": "text",
+   "linked_user_id": "uuid",
+   "notes": "text",
+   "status": "text",
+   "created_by": "uuid",
+   "created_at": "timestamptz",
+   "updated_at": "timestamptz"
+  },
+  "organization_service_firms": {
+   "id": "uuid",
+   "organization_id": "uuid",
+   "kind": "text",
+   "firm_name": "text",
+   "firm_nip": "text",
+   "contact_name": "text",
+   "contact_email": "text",
+   "contact_phone": "text",
+   "scope": "text",
+   "valid_from": "date",
+   "valid_to": "date",
+   "status": "text",
+   "created_by": "uuid",
    "created_at": "timestamptz",
    "updated_at": "timestamptz"
   },
