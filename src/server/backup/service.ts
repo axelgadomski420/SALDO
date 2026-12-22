@@ -442,9 +442,16 @@ export interface D1ExportResult {
   readonly tables: readonly D1TableInfo[];
 }
 
+// Tabele systemowe D1 są poza eksportem: `sqlite_%` (wnętrze SQLite)
+// oraz `_cf_%` — wewnętrzna tabela Cloudflare `_cf_KV` istnieje w KAŻDEJ
+// bazie D1, a binding Workers odmawia jej odczytu błędem
+// `D1_ERROR: not authorized: SQLITE_AUTH`. Bez filtra `_cf_` eksport
+// padał na pierwszej alfabetycznie tabeli (produkcja, 2026-12-22:
+// backup job kończył się SQLITE_AUTH po ~0,4 s, zero udanych kopii).
 const D1_TABLES_SQL = `select name, sql from sqlite_master
    where type = 'table'
      and name not like 'sqlite_%'
+     and substr(name, 1, 4) <> '_cf_'
      and substr(name, 1, 7) <> 'deploy_'
    order by name`;
 
@@ -494,6 +501,8 @@ export async function exportD1Dump(
     `select type, name, sql from sqlite_master
       where type in ('index', 'trigger', 'view')
         and sql is not null
+        and substr(name, 1, 4) <> '_cf_'
+        and substr(tbl_name, 1, 4) <> '_cf_'
         and substr(name, 1, 7) <> 'deploy_'
       order by type, name`,
   );
@@ -648,7 +657,8 @@ export async function restoreD1Backup(
   }
   const existing = await pool.rawAll(
     `select count(*) as n from sqlite_master
-      where type = 'table' and name not like 'sqlite_%'`,
+      where type = 'table' and name not like 'sqlite_%'
+        and substr(name, 1, 4) <> '_cf_'`,
   );
   const existingCount = Number(existing[0]?.n ?? 0);
   if (existingCount > 0 && !input.force) {

@@ -182,6 +182,57 @@ test("backup D1: eksport → zapis z manifestem → odtworzenie do świeżej baz
   }
 });
 
+test("backup D1: wewnętrzna tabela Cloudflare _cf_KV jest poza eksportem i nie blokuje odtworzenia", async () => {
+  // Każda prawdziwa baza D1 zawiera `_cf_KV` (WITHOUT ROWID), a binding
+  // Workers odmawia jej odczytu: D1_ERROR SQLITE_AUTH. Eksport padał na
+  // niej jako pierwszej alfabetycznie tabeli (produkcja 2026-12-22).
+  // Tu odtwarzamy jej obecność; eksport ma ją pominąć, a odtworzenie do
+  // bazy, która ma TYLKO _cf_KV, nie może żądać flagi force.
+  const sourceDb = await migratedDb();
+  const source = new D1Pool(sourceDb) as AnyPool;
+  try {
+    await sourceDb.exec(
+      "CREATE TABLE _cf_KV (key TEXT PRIMARY KEY, value BLOB) WITHOUT ROWID; INSERT INTO _cf_KV VALUES ('k', x'01');",
+    );
+    const counts = await backup.d1TableCounts(source);
+    assert.ok(!counts.some((t: any) => t.name.startsWith("_cf_")));
+
+    const targetDir = await mkdtemp(path.join(tmpdir(), "saldo-backup-cfkv-"));
+    try {
+      const result = await backup.runDatabaseBackup({
+        pool: source,
+        trigger: "test",
+        env: {
+          SALDO_DB_BACKEND: "d1",
+          BACKUP_TARGET: "local",
+          BACKUP_LOCAL_DIR: targetDir,
+        } as NodeJS.ProcessEnv,
+      });
+      const dumpText = await readFile(
+        path.join(targetDir, result.dumpKey),
+        "utf8",
+      );
+      assert.ok(!dumpText.includes("_cf_KV"));
+
+      const targetDb = await createLocalD1Database();
+      const target = new D1Pool(targetDb) as AnyPool;
+      try {
+        await targetDb.exec(
+          "CREATE TABLE _cf_KV (key TEXT PRIMARY KEY, value BLOB) WITHOUT ROWID;",
+        );
+        const restored = await backup.restoreD1Backup(target, dumpText);
+        assert.equal(restored.tableCount, counts.length);
+      } finally {
+        targetDb.close();
+      }
+    } finally {
+      await rm(targetDir, { recursive: true, force: true });
+    }
+  } finally {
+    sourceDb.close();
+  }
+});
+
 test("backup D1: brak DATABASE_URL bez adaptera D1 nadal jest uczciwym błędem blocked", async () => {
   await assert.rejects(
     () =>
