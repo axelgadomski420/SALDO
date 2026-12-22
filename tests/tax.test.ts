@@ -66,9 +66,47 @@ test("rules are versioned per year with legal sources; unknown years are null", 
     assert.ok(rule.id && rule.version && rule.legalBasis && rule.sourceUrl.startsWith("https://"));
     assert.equal(rule.verifiedAt, "2026-12-12");
   }
-  assert.equal(taxYearRules(2027), null);
+  assert.equal(taxYearRules(2028), null);
   assert.equal(taxYearRules(2024), null);
 });
+
+test("2027 rules registered from announced sources; unannounced parameters stay explicit nulls", () => {
+  const r2027 = taxYearRules(2027);
+  assert.ok(r2027);
+  // ZUS bases: M.P. 2026 poz. 1098 (10 033 zł) and Dz.U. 2026 poz. 1213 (4 950 zł).
+  assert.equal(r2027.zus.minimumWageMinor, 4_950_00);
+  assert.equal(r2027.zus.fullSocialBaseMinor, 6_019_80);
+  assert.equal(r2027.zus.preferentialSocialBaseMinor, 1_485_00);
+  // PIT/CIT/ryczałt rates unchanged after the presidential veto of 27.11.2026.
+  assert.equal(r2027.pit.scaleThresholdMinor, 120_000_00);
+  assert.equal(r2027.pit.scaleLowerRateBps, 1200);
+  assert.equal(r2027.pit.scaleUpperRateBps, 3200);
+  assert.equal(r2027.pit.taxFreeAmountMinor, 30_000_00);
+  assert.equal(r2027.pit.flatRateBps, 1900);
+  assert.equal(r2027.cit.standardRateBps, 1900);
+  assert.equal(r2027.cit.reducedRateBps, 900);
+  assert.deepEqual(r2027.ryczalt.ratesBps, r2026RatesBps());
+  // EUR limits at the NBP rate of 1.10.2026 (4,3770 zł, table 191/A/NBP/2026).
+  assert.equal(r2027.cit.smallTaxpayerPreviousYearLimitMinor, 8_754_000_00);
+  assert.equal(r2027.ryczalt.previousYearRevenueLimitMinor, 8_754_000_00);
+  // Not yet announced at verification (2026-12-22): explicit nulls.
+  assert.equal(r2027.cit.reducedRateRevenueLimitMinor, null);
+  assert.equal(r2027.zus.health.ryczaltTierAmountsMinor, null);
+  for (const rule of r2027.rules) {
+    assert.ok(rule.id && rule.version && rule.legalBasis && rule.sourceUrl.startsWith("https://"));
+    assert.equal(rule.verifiedAt, "2026-12-22");
+    assert.equal(rule.version, "2026.12.22");
+  }
+  const scaleRule = r2027.rules.find((r) => r.id === "pl.pit.scale.2027");
+  assert.ok(scaleRule?.scope.includes("zawetowana"));
+  const socialRule = r2027.rules.find((r) => r.id === "pl.zus.social.2027");
+  assert.ok(socialRule?.legalBasis.includes("M.P. 2026 poz. 1098"));
+  assert.ok(socialRule?.legalBasis.includes("Dz.U. 2026 poz. 1213"));
+});
+
+function r2026RatesBps(): readonly number[] {
+  return taxYearRules(2026)?.ryczalt.ratesBps ?? [];
+}
 
 test("health minimum follows the Feb–Jan contribution year", () => {
   assert.equal(healthMinimumMinor("2025-01"), 286_34);
@@ -443,13 +481,146 @@ test("ZUS variants 2026: full, preferential, startup relief, health rules", () =
 
   // Unsupported year: honest null.
   const future = calculateZus({
-    period: "2027-03",
+    period: "2028-03",
     settings: settings(),
     previousMonthIncomeMinor: 0,
     revenueYtdMinor: 0,
     dataWarnings: [],
   });
   assert.equal(future.amountMinor, null);
+  assert.ok(future.completeness.warnings.some((w) => w.includes("2028")));
+});
+
+test("ZUS 2027: full 2 052,15 zł social, preferential 469,85 zł, health minimum Jan/Feb split", () => {
+  // January 2027 still belongs to the 2026 contribution year:
+  // social 2 052,15 + health minimum 432,54 = 2 484,69 zł.
+  const january = calculateZus({
+    period: "2027-01",
+    settings: settings(),
+    previousMonthIncomeMinor: 0,
+    revenueYtdMinor: 0,
+    dataWarnings: [],
+  });
+  assert.equal(january.amountMinor, 205_215 + 43_254);
+  assert.equal(january.zusVariant, "full");
+  const socialLine = january.breakdown.find((l) => l.label === "Składki społeczne razem");
+  assert.equal(socialLine?.amountMinor, 205_215);
+
+  // From February 2027 the health minimum is 445,50 zł (9% × 4 950 zł).
+  const february = calculateZus({
+    period: "2027-02",
+    settings: settings(),
+    previousMonthIncomeMinor: 0,
+    revenueYtdMinor: 0,
+    dataWarnings: [],
+  });
+  assert.equal(february.amountMinor, 205_215 + 44_550);
+
+  // Preferential 2027: social 469,85 zł + health 9% of 10 000 zł income.
+  const preferential = calculateZus({
+    period: "2027-02",
+    settings: settings({ zusVariant: "preferential", businessStartDate: "2026-06-01" }),
+    previousMonthIncomeMinor: 10_000_00,
+    revenueYtdMinor: 0,
+    dataWarnings: [],
+  });
+  assert.equal(preferential.amountMinor, 46_985 + 90_000);
+  const prefSocial = preferential.breakdown.find((l) => l.label === "Składki społeczne razem");
+  assert.equal(prefSocial?.amountMinor, 46_985);
+
+  // Ryczałt health 2027: amounts not announced yet — explicit gap,
+  // never the 2026 amounts extrapolated.
+  const ryczalt = calculateZus({
+    period: "2027-02",
+    settings: settings({
+      incomeTaxForm: "ryczalt",
+      ryczaltRateBps: 850,
+      zusVariant: "startup-relief",
+      businessStartDate: "2026-11-01",
+    }),
+    previousMonthIncomeMinor: null,
+    revenueYtdMinor: 50_000_00,
+    dataWarnings: [],
+  });
+  assert.equal(ryczalt.amountMinor, null);
+  assert.ok(
+    ryczalt.completeness.warnings.some((w) => w.includes("nie zostały jeszcze ogłoszone")),
+  );
+});
+
+test("PIT and CIT advances for 2027 use the post-veto rates", () => {
+  const pit = calculatePit({
+    period: "2027-01",
+    settings: settings(),
+    data: income({ revenueYtdMinor: 200_000_00, revenuePeriodMinor: 200_000_00, salesCount: 3, purchaseCount: 0 }),
+    priorAdvancesMinor: 0,
+    evidence: [],
+  });
+  // Scale: 12% × 120 000 + 32% × 80 000 − 300 (1/12 of 3 600) = 39 700 zł.
+  assert.equal(pit.amountMinor, 39_700_00);
+  assert.ok(pit.rules.some((r) => r.id === "pl.pit.scale.2027"));
+
+  const cit = calculateCit({
+    period: "2027-01",
+    settings: { ...defaultTaxSettings("company", "full-accounting"), configured: true },
+    data: income({ revenueYtdMinor: 100_000_00, revenuePeriodMinor: 100_000_00, salesCount: 2, purchaseCount: 0 }),
+    priorAdvancesMinor: 0,
+    evidence: [],
+  });
+  assert.equal(cit.amountMinor, 19_000_00);
+  assert.ok(cit.rules.some((r) => r.id === "pl.cit.rates.2027"));
+
+  // CIT 9% in 2027: the current-year revenue limit is not announced
+  // yet, so the calculation warns instead of confirming the limit.
+  const cit9 = calculateCit({
+    period: "2027-01",
+    settings: {
+      ...defaultTaxSettings("company", "full-accounting"),
+      configured: true,
+      citSmallTaxpayer: true,
+    },
+    data: income({ revenueYtdMinor: 100_000_00, revenuePeriodMinor: 100_000_00, salesCount: 2, purchaseCount: 0 }),
+    priorAdvancesMinor: 0,
+    evidence: [],
+  });
+  assert.equal(cit9.amountMinor, 9_000_00);
+  assert.ok(
+    cit9.completeness.warnings.some((w) => w.includes("nie został jeszcze ogłoszony")),
+  );
+});
+
+test("obligations for Jan–Feb 2027 carry 2027 ZUS amounts (forecast inputs, no missing-rules gap)", () => {
+  const drafts = generateObligations({
+    organizationKind: "jdg",
+    settings: settings(),
+    asOf: "2026-12-22",
+    months: 4,
+  });
+  const zusJan = drafts.find((d) => d.kind === "zus" && d.period === "2027-01");
+  const zusFeb = drafts.find((d) => d.kind === "zus" && d.period === "2027-02");
+  assert.ok(zusJan && zusFeb);
+  assert.equal(zusJan.dueDate, "2027-02-22"); // 20 Feb 2027 is a Saturday → Monday 22 Feb
+  assert.equal(zusFeb.dueDate, "2027-03-22"); // 20 Mar 2027 is a Saturday → Monday 22 Mar
+  // The ZUS amounts behind those obligations come from the 2027 rules:
+  // full variant, no income data → social + health minimum per month.
+  const janCalc = calculateZus({
+    period: "2027-01",
+    settings: settings(),
+    previousMonthIncomeMinor: null,
+    revenueYtdMinor: null,
+    dataWarnings: [],
+  });
+  const febCalc = calculateZus({
+    period: "2027-02",
+    settings: settings(),
+    previousMonthIncomeMinor: null,
+    revenueYtdMinor: null,
+    dataWarnings: [],
+  });
+  assert.equal(janCalc.amountMinor, 205_215 + 43_254);
+  assert.equal(febCalc.amountMinor, 205_215 + 44_550);
+  assert.ok(janCalc.rules.some((r) => r.id === "pl.zus.social.2027"));
+  assert.ok(febCalc.rules.some((r) => r.id === "pl.zus.health.2027"));
 });
 
 test("ZUS relief timeline and expiry transitions", () => {

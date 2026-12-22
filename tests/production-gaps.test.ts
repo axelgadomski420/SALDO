@@ -254,10 +254,19 @@ test("F-15: parametry 2027 tylko z ogłoszonych źródeł; brak ekstrapolacji re
   assert.equal(healthMinimumMinor("2027-01"), 432_54);
   assert.equal(healthMinimumMinor("2027-02"), 445_50);
   assert.equal(healthMinimumMinor("2028-02"), null);
-  // Full annual rule set for 2027 stays unregistered until the
-  // ryczałt health amounts and EUR limits are announced — the engine
-  // returns an explicit lack of rules instead of extrapolating.
-  assert.equal(taxYearRules(2027), null);
+  // Annual rule set for 2027 registered on 2026-12-22, after the EUR
+  // limits were verified (NBP 4,3770 zł of 1.10.2026) and the
+  // presidential veto of 27.11.2026 kept PIT/CIT/ryczałt rates
+  // unchanged. The two parameters still unannounced (ryczałt health
+  // amounts; CIT 9% current-year revenue limit) stay explicit nulls
+  // — no extrapolation of the 2026 values.
+  const rules2027 = taxYearRules(2027);
+  assert.ok(rules2027);
+  assert.equal(rules2027.zus.fullSocialBaseMinor, 601_980);
+  assert.equal(rules2027.cit.smallTaxpayerPreviousYearLimitMinor, 8_754_000_00);
+  assert.equal(rules2027.zus.health.ryczaltTierAmountsMinor, null);
+  assert.equal(rules2027.cit.reducedRateRevenueLimitMinor, null);
+  assert.equal(taxYearRules(2028), null);
   // Personal PIT 2027: IKZE caps derived from the announced projected
   // average wage (1.2x / 1.8x of 10 033 zł).
   assert.equal(PERSONAL_PIT_PARAMS[2027]?.ikzeCapMinor, 1_203_960);

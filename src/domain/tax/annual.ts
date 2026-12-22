@@ -307,12 +307,18 @@ export function computeCit8(input: CitInput): AnnualComputation {
     } else if (input.previousYearRevenueInclVatMinor === null && !input.startingActivity) {
       eligibility.push("brak danych o przychodzie roku poprzedniego z VAT");
     }
-    if (revenueOther + capitalRevenue > rules.cit.reducedRateRevenueLimitMinor) {
+    const revenueLimit = rules.cit.reducedRateRevenueLimitMinor;
+    if (revenueLimit === null) {
+      eligibility.push(
+        "limit przychodów bieżącego roku dla stawki 9% nie został jeszcze ogłoszony (kurs NBP z pierwszego dnia roboczego roku podatkowego) — SALDO nie potwierdza uprawnienia do stawki 9% bez ogłoszonego limitu",
+      );
+    } else if (revenueOther + capitalRevenue > revenueLimit) {
       eligibility.push("przychód bieżącego roku przekracza limit stawki 9%");
     }
     reducedEligible =
       statusOk &&
-      revenueOther + capitalRevenue <= rules.cit.reducedRateRevenueLimitMinor &&
+      revenueLimit !== null &&
+      revenueOther + capitalRevenue <= revenueLimit &&
       (input.startingActivity ||
         (input.previousYearRevenueInclVatMinor !== null &&
           input.previousYearRevenueInclVatMinor <=

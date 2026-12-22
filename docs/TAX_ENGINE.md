@@ -27,18 +27,22 @@ dacie/okresie zdarzenia, nie po dacie obliczenia.
 | Święta | Katalog dni wolnych; Wigilia (24.12) od 2025 r. Wielkanoc/Poniedziałek Wielkanocny/Zielone Świątki/Boże Ciało liczone algorytmicznie (computus). | ustawa o dniach wolnych od pracy (Dz.U. 2025 poz. 296, ELI) |
 | ZUS terminy | JDG (bez osobowości prawnej): do 20. dnia następnego miesiąca. Osoby prawne (spółki kapitałowe, fundacje, stowarzyszenia): do 15. dnia. Przesunięcie przy weekendzie/święcie. | ZUS „Jak wypełnić polecenie przelewu…”, art. 47 ustawy o systemie ubezpieczeń społecznych |
 | ZUS społeczne 2026 | Podstawa pełna 5 652 zł (60% prognozowanego przeciętnego 9 420 zł); składki z chorobową i FP 1 926,76 zł (emerytalna 19,52%, rentowa 8%, wypadkowa 1,67%, chorobowa 2,45%, FP/FS 2,45%). Preferencyjna podstawa 1 441,80 zł (30% minimalnego 4 806 zł), składki 456,18 zł z chorobową, bez FP. | ZUS „ABC płatnika składek”, „Składki preferencyjne” |
+| ZUS społeczne 2027 | Podstawa pełna 6 019,80 zł (60% prognozowanego przeciętnego 10 033 zł, M.P. 2026 poz. 1098); składki z chorobową i FP 2 052,15 zł. Preferencyjna podstawa 1 485 zł (30% minimalnego 4 950 zł, Dz.U. 2026 poz. 1213), składki 469,85 zł z chorobową, bez FP. Stawki PIT/CIT/ryczałtu na 2027 bez zmian po wecie Prezydenta z 27.11.2026 r. (druk 3293); limity EUR 2027: 8 754 000 zł (kurs NBP 4,3770 zł z 1.10.2026 r.). | M.P. 2026 poz. 1098; Dz.U. 2026 poz. 1213; tabela NBP nr 191/A/NBP/2026; szczegóły: docs/TAX_RULES_2027.md |
 | ZUS społeczne 2025 | Minimalne wynagrodzenie 4 666 zł; podstawa pełna 5 203,80 zł, składki z chorobową i FP 1 773,96 zł; preferencyjna 1 399,80 zł, składki 442,90 zł z chorobową. | ZUS (materiały edukacyjne i kalkulatory) |
 | Ulgi ZUS | Ulga na start: 6 miesięcy bez składek społecznych (tylko zdrowotna); start w trakcie miesiąca liczy okres od następnego miesiąca. Potem składki preferencyjne 24 miesiące. | ZUS „Składki preferencyjne”, art. 18a/18c ustawy o systemie ubezpieczeń społecznych |
-| Zdrowotna skala/liniowy | 9% / 4,9% dochodu z poprzedniego miesiąca; rok składkowy 1.02–31.01. Minimum: styczeń 2025 286,34 zł; luty 2025–styczeń 2026 314,96 zł (75% minimalnego); od lutego 2026 432,54 zł (pełne minimalne 4 806 zł). Roczne rozliczenie w dokumentach za kwiecień, do 20 maja. | ZUS kalkulator składki zdrowotnej; ZUS roczne rozliczenie za 2025 r. |
-| Zdrowotna ryczałt | 9% podstawy wg przychodu narastająco: ≤60 tys. / 60–300 tys. / >300 tys. zł. 2025: 461,66 / 769,43 / 1 384,97 zł. 2026: 498,35 / 830,58 / 1 495,04 zł. | ZUS kalkulator składki zdrowotnej |
+| Zdrowotna skala/liniowy | 9% / 4,9% dochodu z poprzedniego miesiąca; rok składkowy 1.02–31.01. Minimum: styczeń 2025 286,34 zł; luty 2025–styczeń 2026 314,96 zł (75% minimalnego); luty 2026–styczeń 2027 432,54 zł (pełne minimalne 4 806 zł); od lutego 2027 445,50 zł (pełne minimalne 4 950 zł). Roczne rozliczenie w dokumentach za kwiecień, do 20 maja. | ZUS kalkulator składki zdrowotnej; ZUS roczne rozliczenie za 2025 r. |
+| Zdrowotna ryczałt | 9% podstawy wg przychodu narastająco: ≤60 tys. / 60–300 tys. / >300 tys. zł. 2025: 461,66 / 769,43 / 1 384,97 zł. 2026: 498,35 / 830,58 / 1 495,04 zł. 2027: kwoty jeszcze nieogłoszone (obwieszczenie GUS o przeciętnym wynagrodzeniu za IV kw. 2026, spodziewane w styczniu 2027) — silnik zwraca jawną lukę, nie ekstrapoluje kwot 2026. | ZUS kalkulator składki zdrowotnej |
 
 Dokładne adresy URL źródeł są zapisane przy każdej regule w
 `src/domain/tax/rules.ts` i zwracane w API/UI przy obliczeniach.
 
 ### Niezweryfikowane / świadomie niezaimplementowane jako reguły
 
-- Parametry lat innych niż 2025/2026 (w tym stawki i podstawy 2027) —
-  brak obliczeń, jawny komunikat.
+- Parametry lat innych niż 2025/2026/2027 — brak obliczeń, jawny
+  komunikat. W zestawie 2027 (rejestracja 2026-12-22) dwa parametry
+  pozostają nieogłoszone i są zakodowane jako jawne luki: kwoty
+  składki zdrowotnej ryczałtu oraz limit przychodów bieżącego roku
+  dla CIT 9% (kurs NBP z 4.01.2027 r.) — patrz docs/TAX_RULES_2027.md.
 - Limit przychodów bieżącego roku dla CIT 9% w złotych (2025: 8 534 000 zł,
   2026: 8 431 000 zł) pochodzi z przeliczeń kursów NBP publikowanych przez
   źródła wtórne; używany wyłącznie do ostrzeżenia, nie do automatycznej
@@ -53,7 +57,7 @@ Dokładne adresy URL źródeł są zapisane przy każdej regule w
 ## Architektura
 
 - `src/domain/tax/rules.ts` — rejestr reguł: reguły stałe (terminy,
-  przesunięcia, święta, zaokrąglenia) i parametry roczne 2025/2026;
+  przesunięcia, święta, zaokrąglenia) i parametry roczne 2025/2026/2027;
   typy ustawień podatkowych i wartości domyślne per rodzaj organizacji.
 - `src/domain/tax/calendar.ts` — święta PL (computus Wielkanocy),
   przesuwanie terminów, generowanie obowiązków: VAT/JPK miesięczny lub

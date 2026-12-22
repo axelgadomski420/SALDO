@@ -3,11 +3,15 @@
  *
  * A rule that has no legal source does not exist in this system. Annual
  * parameters are registered only for years verified against official
- * sources (podatki.gov.pl / Ministerstwo Finansów, ZUS, ELI/ISAP) on
- * 2026-12-12; see docs/TAX_ENGINE.md for the research log. The engine
- * selects rules by the date/period of the taxed event, never by the date
- * the calculation happens to run. Years without a registered parameter
- * set return null and calculations must say so instead of guessing.
+ * sources (podatki.gov.pl / Ministerstwo Finansów, ZUS, ELI/ISAP):
+ * the 2025/2026 sets on 2026-12-12, the 2027 set on 2026-12-22; see
+ * docs/TAX_ENGINE.md and docs/TAX_RULES_2027.md for the research log.
+ * The engine selects rules by the date/period of the taxed event, never
+ * by the date the calculation happens to run. Years without a registered
+ * parameter set return null and calculations must say so instead of
+ * guessing. A parameter inside a registered year that has not been
+ * announced yet is null (never extrapolated) and calculations that need
+ * it return an explicit gap.
  *
  * Money is integer grosze. Rates are integer basis points (1200 = 12%).
  */
@@ -15,6 +19,9 @@ import type { OrganizationKind, TaxRegime } from "../organizations.ts";
 
 export const TAX_RULES_VERIFIED_AT = "2026-12-12";
 export const TAX_RULE_VERSION = "2026.12.12";
+/** Verification stamp of the 2027 parameter set (docs/TAX_RULES_2027.md). */
+export const TAX_RULES_2027_VERIFIED_AT = "2026-12-22";
+export const TAX_RULE_2027_VERSION = "2026.12.22";
 
 export type IncomeTaxForm = "pit-scale" | "pit-flat" | "ryczalt" | "cit";
 export type VatPeriod = "monthly" | "quarterly";
@@ -103,12 +110,20 @@ const SOURCES = {
   zusHealthAnnual: "https://www.zus.pl/-/roczne-rozliczenie-sk%C5%82adki-zdrowotnej-za-2025-r.?redirect=%2F",
   ordynacja: "https://eli.gov.pl/api/acts/DU/2026/622/text/I/D20260622.pdf",
   holidays: "https://eli.gov.pl/eli/DU/2025/296/ogl",
+  mpProjectedWage2027: "https://eli.gov.pl/eli/MP/2026/1098/ogl",
+  dzMinWage2027: "https://eli.gov.pl/eli/DU/2026/1213/ogl",
+  nbpEurLimits2027:
+    "https://api.nbp.pl/api/exchangerates/rates/a/eur/2026-10-01/?format=json",
 } as const;
 
 function rule(
   partial: Omit<TaxRule, "version" | "verifiedAt">,
+  stamp: { version: string; verifiedAt: string } = {
+    version: TAX_RULE_VERSION,
+    verifiedAt: TAX_RULES_VERIFIED_AT,
+  },
 ): TaxRule {
-  return { ...partial, version: TAX_RULE_VERSION, verifiedAt: TAX_RULES_VERIFIED_AT };
+  return { ...partial, version: stamp.version, verifiedAt: stamp.verifiedAt };
 }
 
 /** Standing rules (deadlines, shifting, rounding) — not year parameters. */
@@ -250,8 +265,13 @@ export interface TaxYearRules {
     readonly reducedRateBps: number;
     /** Small-taxpayer status: previous-year sales incl. VAT limit (2 mln EUR). */
     readonly smallTaxpayerPreviousYearLimitMinor: number;
-    /** Current-year revenue limit for keeping the 9% rate (2 mln EUR). */
-    readonly reducedRateRevenueLimitMinor: number;
+    /**
+     * Current-year revenue limit for keeping the 9% rate (2 mln EUR at
+     * the NBP rate of the first working day of the tax year). Null when
+     * that rate has not been published yet at verification time — the
+     * limit is then unconfirmed, never extrapolated.
+     */
+    readonly reducedRateRevenueLimitMinor: number | null;
   };
   readonly zus: {
     readonly minimumWageMinor: number;
@@ -269,16 +289,25 @@ export interface TaxYearRules {
     readonly health: {
       readonly scaleRateBps: number;
       readonly flatRateBps: number;
-      /** Ryczałt monthly health amounts by annual revenue tier. */
-      readonly ryczaltTierAmountsMinor: readonly [number, number, number];
+      /**
+       * Ryczałt monthly health amounts by annual revenue tier. Null
+       * when the GUS announcement for the year (average enterprise
+       * wage of Q4 of the previous year) has not been published yet —
+       * the ryczałt health contribution is then an explicit gap.
+       */
+      readonly ryczaltTierAmountsMinor: readonly [number, number, number] | null;
       readonly ryczaltTierThresholdsMinor: readonly [number, number];
     };
   };
   readonly rules: readonly TaxRule[];
 }
 
-function yearRules(year: 2025 | 2026): TaxYearRules {
+function yearRules(year: 2025 | 2026 | 2027): TaxYearRules {
   const is2026 = year === 2026;
+  const is2027 = year === 2027;
+  const stamp = is2027
+    ? { version: TAX_RULE_2027_VERSION, verifiedAt: TAX_RULES_2027_VERIFIED_AT }
+    : undefined;
   const rules: TaxRule[] = [
     rule({
       id: `pl.pit.scale.${year}`,
@@ -286,9 +315,11 @@ function yearRules(year: 2025 | 2026): TaxYearRules {
       category: "pit",
       title: `Skala PIT ${year}: 12% do 120 000 zł minus 3 600 zł, 32% powyżej (kwota wolna 30 000 zł)`,
       legalBasis: "art. 27 ust. 1 ustawy z 26.07.1991 r. o podatku dochodowym od osób fizycznych",
-      sourceUrl: is2026 ? SOURCES.pitScale : SOURCES.pit36Brochure,
-      scope: "Dochody opodatkowane według skali; kwota zmniejszająca w zaliczkach proporcjonalnie do miesięcy",
-    }),
+      sourceUrl: year === 2025 ? SOURCES.pit36Brochure : SOURCES.pitScale,
+      scope: is2027
+        ? "Dochody opodatkowane według skali; kwota zmniejszająca w zaliczkach proporcjonalnie do miesięcy. Ustawa z 5.11.2026 r. zmieniająca skalę od 2027 r. (druk sejmowy 3293) została zawetowana przez Prezydenta 27.11.2026 r. i nie weszła w życie — obowiązuje dotychczasowe brzmienie art. 27"
+        : "Dochody opodatkowane według skali; kwota zmniejszająca w zaliczkach proporcjonalnie do miesięcy",
+    }, stamp),
     rule({
       id: `pl.pit.flat.${year}`,
       year,
@@ -297,7 +328,7 @@ function yearRules(year: 2025 | 2026): TaxYearRules {
       legalBasis: "art. 30c ustawy z 26.07.1991 r. o podatku dochodowym od osób fizycznych",
       sourceUrl: SOURCES.pitScale,
       scope: "Działalność gospodarcza opodatkowana podatkiem liniowym",
-    }),
+    }, stamp),
     rule({
       id: `pl.ryczalt.rates.${year}`,
       year,
@@ -305,8 +336,10 @@ function yearRules(year: 2025 | 2026): TaxYearRules {
       title: `Stawki ryczałtu ${year}: 2–17% według rodzaju przychodu (8,5%/12,5% z progiem 100 000 zł dla wybranych przychodów)`,
       legalBasis: "art. 12 ustawy z 20.11.1998 r. o zryczałtowanym podatku dochodowym od niektórych przychodów osiąganych przez osoby fizyczne",
       sourceUrl: SOURCES.pitScale,
-      scope: "Stawkę dla swojej działalności wybiera i potwierdza użytkownik; SALDO nie klasyfikuje przychodu",
-    }),
+      scope: is2027
+        ? "Stawkę dla swojej działalności wybiera i potwierdza użytkownik; SALDO nie klasyfikuje przychodu. Limit przychodów za 2026 r. uprawniający do ryczałtu w 2027 r.: 8 754 000 zł (2 mln EUR po kursie NBP 4,3770 zł z 1.10.2026 r., tabela nr 191/A/NBP/2026); zawetowana 27.11.2026 r. obniżka limitu do 250 tys. EUR nie weszła w życie"
+        : "Stawkę dla swojej działalności wybiera i potwierdza użytkownik; SALDO nie klasyfikuje przychodu",
+    }, stamp),
     rule({
       id: `pl.cit.rates.${year}`,
       year,
@@ -314,32 +347,44 @@ function yearRules(year: 2025 | 2026): TaxYearRules {
       title: `CIT ${year}: 19%, a 9% dla małych podatników i rozpoczynających działalność (dochody inne niż zyski kapitałowe, limit 2 mln EUR)`,
       legalBasis: "art. 19 ust. 1 ustawy z 15.02.1992 r. o podatku dochodowym od osób prawnych",
       sourceUrl: SOURCES.cit,
-      scope: is2026
-        ? "Status małego podatnika 2026: przychody ze sprzedaży z VAT za 2025 r. do 8 517 000 zł"
-        : "Status małego podatnika 2025: przychody ze sprzedaży z VAT za 2024 r. do 8 569 000 zł",
-    }),
+      scope: is2027
+        ? "Status małego podatnika 2027: przychody ze sprzedaży z VAT za 2026 r. do 8 754 000 zł (2 mln EUR po kursie NBP 4,3770 zł z 1.10.2026 r., tabela nr 191/A/NBP/2026). Limit przychodów bieżącego roku dla stawki 9% zależy od kursu NBP z pierwszego dnia roboczego 2027 r. (4.01.2027) — na dzień weryfikacji nieogłoszony, silnik go nie potwierdza. Zawetowana 27.11.2026 r. stawka 22% dla największych podatników nie weszła w życie"
+        : is2026
+          ? "Status małego podatnika 2026: przychody ze sprzedaży z VAT za 2025 r. do 8 517 000 zł"
+          : "Status małego podatnika 2025: przychody ze sprzedaży z VAT za 2024 r. do 8 569 000 zł",
+    }, stamp),
     rule({
       id: `pl.zus.social.${year}`,
       year,
       category: "zus",
-      title: is2026
-        ? "Składki społeczne JDG 2026: podstawa pełna 5 652 zł, preferencyjna 1 441,80 zł"
-        : "Składki społeczne JDG 2025: podstawa pełna 5 203,80 zł, preferencyjna 1 399,80 zł",
-      legalBasis: "art. 18, art. 18a i art. 18c ustawy z 13.10.1998 r. o systemie ubezpieczeń społecznych",
-      sourceUrl: is2026 ? SOURCES.zusAbc : SOURCES.zusPreferential,
-      scope: "Minimalne podstawy; emerytalna 19,52%, rentowa 8%, wypadkowa 1,67%, chorobowa 2,45%, FP/FS 2,45% (bez preferencyjnych)",
-    }),
+      title: is2027
+        ? "Składki społeczne JDG 2027: podstawa pełna 6 019,80 zł, preferencyjna 1 485 zł"
+        : is2026
+          ? "Składki społeczne JDG 2026: podstawa pełna 5 652 zł, preferencyjna 1 441,80 zł"
+          : "Składki społeczne JDG 2025: podstawa pełna 5 203,80 zł, preferencyjna 1 399,80 zł",
+      legalBasis: is2027
+        ? "art. 18, art. 18a i art. 18c ustawy z 13.10.1998 r. o systemie ubezpieczeń społecznych; obwieszczenie MRPiPS z 3.11.2026 r. (M.P. 2026 poz. 1098); rozporządzenie RM z 14.09.2026 r. (Dz.U. 2026 poz. 1213)"
+        : "art. 18, art. 18a i art. 18c ustawy z 13.10.1998 r. o systemie ubezpieczeń społecznych",
+      sourceUrl: is2027 ? SOURCES.mpProjectedWage2027 : is2026 ? SOURCES.zusAbc : SOURCES.zusPreferential,
+      scope: is2027
+        ? "Minimalne podstawy: pełna = 60% prognozowanego przeciętnego wynagrodzenia 10 033 zł (M.P. 2026 poz. 1098), preferencyjna = 30% minimalnego wynagrodzenia 4 950 zł (Dz.U. 2026 poz. 1213); emerytalna 19,52%, rentowa 8%, wypadkowa 1,67%, chorobowa 2,45%, FP/FS 2,45% (bez preferencyjnych)"
+        : "Minimalne podstawy; emerytalna 19,52%, rentowa 8%, wypadkowa 1,67%, chorobowa 2,45%, FP/FS 2,45% (bez preferencyjnych)",
+    }, stamp),
     rule({
       id: `pl.zus.health.${year}`,
       year,
       category: "zus",
-      title: is2026
-        ? "Składka zdrowotna 2026: skala 9% / liniowy 4,9% dochodu z poprzedniego miesiąca, minimum 432,54 zł od lutego (styczeń 314,96 zł); ryczałt 498,35/830,58/1 495,04 zł"
-        : "Składka zdrowotna 2025: skala 9% / liniowy 4,9% dochodu z poprzedniego miesiąca, minimum 314,96 zł od lutego (styczeń 286,34 zł); ryczałt 461,66/769,43/1 384,97 zł",
+      title: is2027
+        ? "Składka zdrowotna 2027: skala 9% / liniowy 4,9% dochodu z poprzedniego miesiąca, minimum 445,50 zł od lutego (styczeń 432,54 zł); kwoty ryczałtu jeszcze nieogłoszone"
+        : is2026
+          ? "Składka zdrowotna 2026: skala 9% / liniowy 4,9% dochodu z poprzedniego miesiąca, minimum 432,54 zł od lutego (styczeń 314,96 zł); ryczałt 498,35/830,58/1 495,04 zł"
+          : "Składka zdrowotna 2025: skala 9% / liniowy 4,9% dochodu z poprzedniego miesiąca, minimum 314,96 zł od lutego (styczeń 286,34 zł); ryczałt 461,66/769,43/1 384,97 zł",
       legalBasis: "art. 79, 79a i 81 ustawy z 27.08.2004 r. o świadczeniach opieki zdrowotnej finansowanych ze środków publicznych",
       sourceUrl: SOURCES.zusHealthCalculator,
-      scope: "Rok składkowy zasad ogólnych: 1 lutego–31 stycznia; ryczałt według przychodu narastająco w roku kalendarzowym",
-    }),
+      scope: is2027
+        ? "Rok składkowy zasad ogólnych: 1 lutego–31 stycznia; minimum od lutego 2027 = 9% × 4 950 zł (Dz.U. 2026 poz. 1213), styczeń 2027 należy jeszcze do roku składkowego 2026 (432,54 zł). Kwoty zdrowotne ryczałtu na 2027 r. zależą od przeciętnego wynagrodzenia za IV kwartał 2026 r. — obwieszczenie GUS spodziewane w styczniu 2027 r.; do tego czasu zdrowotna ryczałtu 2027 to jawny brak reguł, nie ekstrapolacja kwot 2026"
+        : "Rok składkowy zasad ogólnych: 1 lutego–31 stycznia; ryczałt według przychodu narastająco w roku kalendarzowym",
+    }, stamp),
   ];
   return {
     year,
@@ -353,19 +398,37 @@ function yearRules(year: 2025 | 2026): TaxYearRules {
     },
     ryczalt: {
       ratesBps: RYCZALT_RATES_BPS,
-      previousYearRevenueLimitMinor: is2026 ? 8_517_200_00 : 8_569_200_00,
+      previousYearRevenueLimitMinor: is2027
+        ? 8_754_000_00
+        : is2026
+          ? 8_517_200_00
+          : 8_569_200_00,
       reducedRateThresholdMinor: 100_000_00,
     },
     cit: {
       standardRateBps: 1900,
       reducedRateBps: 900,
-      smallTaxpayerPreviousYearLimitMinor: is2026 ? 8_517_000_00 : 8_569_000_00,
-      reducedRateRevenueLimitMinor: is2026 ? 8_431_000_00 : 8_534_000_00,
+      smallTaxpayerPreviousYearLimitMinor: is2027
+        ? 8_754_000_00
+        : is2026
+          ? 8_517_000_00
+          : 8_569_000_00,
+      // 2027: kurs NBP z pierwszego dnia roboczego 2027 r. (4.01.2027)
+      // nieznany w dniu weryfikacji — null, bez ekstrapolacji.
+      reducedRateRevenueLimitMinor: is2027
+        ? null
+        : is2026
+          ? 8_431_000_00
+          : 8_534_000_00,
     },
     zus: {
-      minimumWageMinor: is2026 ? 4_806_00 : 4_666_00,
-      fullSocialBaseMinor: is2026 ? 5_652_00 : 5_203_80,
-      preferentialSocialBaseMinor: is2026 ? 1_441_80 : 1_399_80,
+      minimumWageMinor: is2027 ? 4_950_00 : is2026 ? 4_806_00 : 4_666_00,
+      fullSocialBaseMinor: is2027 ? 6_019_80 : is2026 ? 5_652_00 : 5_203_80,
+      preferentialSocialBaseMinor: is2027
+        ? 1_485_00
+        : is2026
+          ? 1_441_80
+          : 1_399_80,
       componentRatesBps: {
         pension: 1952,
         disability: 800,
@@ -376,9 +439,14 @@ function yearRules(year: 2025 | 2026): TaxYearRules {
       health: {
         scaleRateBps: 900,
         flatRateBps: 490,
-        ryczaltTierAmountsMinor: is2026
-          ? [498_35, 830_58, 1_495_04]
-          : [461_66, 769_43, 1_384_97],
+        // 2027: kwoty zależne od obwieszczenia GUS (przeciętne
+        // wynagrodzenie za IV kwartał 2026) — jeszcze nieogłoszone,
+        // null zamiast ekstrapolacji kwot 2026.
+        ryczaltTierAmountsMinor: is2027
+          ? null
+          : is2026
+            ? [498_35, 830_58, 1_495_04]
+            : [461_66, 769_43, 1_384_97],
         ryczaltTierThresholdsMinor: [60_000_00, 300_000_00],
       },
     },
@@ -389,6 +457,7 @@ function yearRules(year: 2025 | 2026): TaxYearRules {
 const YEAR_RULES: ReadonlyMap<number, TaxYearRules> = new Map([
   [2025, yearRules(2025)],
   [2026, yearRules(2026)],
+  [2027, yearRules(2027)],
 ]);
 
 export const SUPPORTED_TAX_YEARS: readonly number[] = [...YEAR_RULES.keys()];
@@ -431,13 +500,14 @@ export function healthMinimumMinor(periodMonth: string): number | null {
  * F-15 — parametry na 2027 ogłoszone do dnia weryfikacji
  * (2026-12-14, raport: docs/TAX_RULES_2027.md). Tylko wartości ze
  * źródłem w Dzienniku Ustaw / Monitorze Polskim. Pełny zestaw reguł
- * rocznych 2027 (taxYearRules) NIE jest zarejestrowany, dopóki nie
- * zostaną ogłoszone: kwoty zdrowotne ryczałtu (zależne od przeciętnego
- * wynagrodzenia za IV kwartał 2026 — obwieszczenie GUS dopiero
- * w styczniu 2027) oraz limity EUR dla CIT/ryczałtu (kurs NBP z
- * pierwszego dnia roboczego października 2026 niezweryfikowany
- * w oficjalnym obwieszczeniu na potrzeby tego rejestru). Silnik dla
- * tych obszarów zwraca jawny brak reguł — bez ekstrapolacji.
+ * rocznych 2027 (taxYearRules) zarejestrowano 2026-12-22, po
+ * zweryfikowaniu limitów EUR (kurs NBP 4,3770 zł z 1.10.2026 r.,
+ * tabela nr 191/A/NBP/2026) i weta Prezydenta z 27.11.2026 r.
+ * Dwa parametry zestawu pozostają null — jawny brak reguł bez
+ * ekstrapolacji — do czasu ogłoszenia: kwoty zdrowotne ryczałtu
+ * (obwieszczenie GUS o przeciętnym wynagrodzeniu za IV kwartał
+ * 2026, spodziewane w styczniu 2027) oraz limit przychodów
+ * bieżącego roku dla CIT 9% (kurs NBP z 4.01.2027 r.).
  */
 export const ANNOUNCED_2027 = {
   minimumWageMinor: 495_000,
@@ -452,8 +522,8 @@ export const ANNOUNCED_2027 = {
     "Obwieszczenie MRPiPS z 3.11.2026 r. w sprawie prognozowanego przeciętnego wynagrodzenia w 2027 r.: 10 033 zł (M.P. 2026 poz. 1098)",
   ],
   notYetAnnounced: [
-    "składka zdrowotna ryczałtu 2027 (obwieszczenie GUS o przeciętnym wynagrodzeniu za IV kwartał 2026, spodziewane w styczniu 2027)",
-    "limity EUR 2027 dla małego podatnika CIT i limitu ryczałtu (kurs NBP — do weryfikacji w obwieszczeniu MF)",
+    "składka zdrowotna ryczałtu 2027 (obwieszczenie GUS o przeciętnym wynagrodzeniu za IV kwartał 2026, spodziewane w styczniu 2027) — w zestawie rocznym null",
+    "limit przychodów bieżącego roku dla CIT 9% w 2027 r. (kurs NBP z pierwszego dnia roboczego 2027 r., 4.01.2027) — w zestawie rocznym null",
     "limit odliczenia składki zdrowotnej na podatku liniowym 2027 (obwieszczenie MF)",
   ],
 } as const;

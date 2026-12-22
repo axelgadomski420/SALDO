@@ -466,13 +466,20 @@ export function calculateCit(input: {
     ? yearRules.cit.reducedRateBps
     : yearRules.cit.standardRateBps;
   if (reduced) {
-    warnings.push(
-      `Stawka 9% wymaga statusu małego podatnika albo rozpoczynania działalności, dochodów innych niż zyski kapitałowe oraz przychodów roku do ${yearRules.cit.reducedRateRevenueLimitMinor / 100} zł — status potwierdza użytkownik.`,
-    );
-    if (data.revenueYtdMinor > yearRules.cit.reducedRateRevenueLimitMinor) {
+    const revenueLimit = yearRules.cit.reducedRateRevenueLimitMinor;
+    if (revenueLimit === null) {
       warnings.push(
-        "Przychód narastająco przekroczył limit dla stawki 9% — od kolejnego miesiąca może obowiązywać stawka 19%; szacunek wymaga weryfikacji.",
+        `Stawka 9% wymaga statusu małego podatnika albo rozpoczynania działalności i dochodów innych niż zyski kapitałowe; limit przychodów roku ${range.year} dla stawki 9% nie został jeszcze ogłoszony (kurs NBP z pierwszego dnia roboczego roku) — SALDO nie potwierdza limitu ani nie ekstrapoluje kwoty z poprzedniego roku, status potwierdza użytkownik.`,
       );
+    } else {
+      warnings.push(
+        `Stawka 9% wymaga statusu małego podatnika albo rozpoczynania działalności, dochodów innych niż zyski kapitałowe oraz przychodów roku do ${revenueLimit / 100} zł — status potwierdza użytkownik.`,
+      );
+      if (data.revenueYtdMinor > revenueLimit) {
+        warnings.push(
+          "Przychód narastająco przekroczył limit dla stawki 9% — od kolejnego miesiąca może obowiązywać stawka 19%; szacunek wymaga weryfikacji.",
+        );
+      }
     }
   }
   const cumulativeTax = roundToFullZloty(applyRateBps(taxBase, rate));
@@ -697,7 +704,12 @@ export function calculateZus(input: {
     const revenue = input.revenueYtdMinor;
     const [tier1, tier2] = yearRules.zus.health.ryczaltTierThresholdsMinor;
     const amounts = yearRules.zus.health.ryczaltTierAmountsMinor;
-    if (revenue === null) {
+    if (amounts === null) {
+      warnings.push(
+        `Kwoty składki zdrowotnej ryczałtu na rok ${range.year} nie zostały jeszcze ogłoszone (obwieszczenie GUS o przeciętnym wynagrodzeniu za IV kwartał ${range.year - 1} r.) — SALDO nie ekstrapoluje kwot z poprzedniego roku, składka zdrowotna pozostaje jawna luka.`,
+      );
+      health = null;
+    } else if (revenue === null) {
       warnings.push(
         "Brak przychodu narastająco — przyjęto najniższy próg składki zdrowotnej ryczałtu.",
       );
@@ -713,9 +725,11 @@ export function calculateZus(input: {
       label: "Składka zdrowotna (ryczałt, próg przychodu)",
       amountMinor: health,
       note:
-        revenue === null
-          ? "Próg niezweryfikowany"
-          : `Przychód narastająco ${revenue} gr`,
+        amounts === null
+          ? "Kwoty na ten rok jeszcze nieogłoszone — jawny brak reguł"
+          : revenue === null
+            ? "Próg niezweryfikowany"
+            : `Przychód narastająco ${revenue} gr`,
     });
   } else {
     const minimum = healthMinimumMinor(input.period);
