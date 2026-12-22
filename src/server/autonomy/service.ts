@@ -906,6 +906,21 @@ async function planSubject(
       amountMinor: payment.amountMinor,
       title: payment.title,
       dueDate: payment.dueDate,
+      paymentKind: payment.paymentKind,
+      // KSeF marking (art. 108g / art. 108a ustawy o VAT): the title was
+      // generated deterministically from the invoices' real KSeF
+      // identifiers during validation; an incomplete package never
+      // reaches this plan, so it can never be accepted by a human.
+      ksefIdentifier: payment.ksefIdentifier,
+      ksefIdentifierKind: payment.ksefIdentifierKind,
+      mppInvoiceField: payment.mppInvoiceField,
+      ksefNotes: payment.ksefNotes,
+      invoices: payment.invoices?.map((invoice) => ({
+        number: invoice.number,
+        sellerNip: invoice.sellerNip,
+        ksefNumber: invoice.ksefNumber,
+        source: invoice.source,
+      })),
       // Encrypted at rest with the package; never returned by the API.
       ibanEncrypted: encryptSecret(payment.iban, authSecretKey()),
       execution:

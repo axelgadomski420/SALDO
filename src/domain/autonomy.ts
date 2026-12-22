@@ -27,6 +27,13 @@
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { isValidEmail, isValidNip, normalizeNip } from "./organizations.ts";
+import {
+  buildKsefPaymentMarking,
+  type KsefIdentifierKind,
+  type KsefInvoiceSource,
+  type KsefMarkedInvoice,
+  type KsefPaymentKind,
+} from "./ksefPayments.ts";
 
 export const AUTONOMY_ACTIONS = [
   "post-proposal",
@@ -833,11 +840,68 @@ export interface PaymentPackageInput {
   readonly amountMinor: number;
   readonly title: string;
   readonly dueDate: string | null;
+  /** Ordinary transfer or split payment (MPP). */
+  readonly paymentKind: KsefPaymentKind;
+  /** Date the human will pay (YYYY-MM-DD); art. 108g keys on it. */
+  readonly paymentDate: string | null;
+  /** Invoices this package pays for, when it is built from invoices.
+   *  Their real KSeF data drives the deterministic transfer title. */
+  readonly invoices: readonly KsefMarkedInvoice[] | null;
+  /** KSeF identifier stated in the payment, when one applies. */
+  readonly ksefIdentifier: string | null;
+  readonly ksefIdentifierKind: KsefIdentifierKind | null;
+  /** For MPP packages: value of the split-payment message's
+   *  invoice-number field (art. 108a ust. 3 pkt 3 / ust. 3c). */
+  readonly mppInvoiceField: string | null;
+  readonly ksefNotes: readonly string[];
 }
 
 export type PaymentPackageValidation =
   | { readonly ok: true; readonly value: PaymentPackageInput }
   | { readonly ok: false; readonly errors: Readonly<Record<string, string>> };
+
+function parseKsefMarkedInvoices(
+  raw: unknown,
+): { invoices: KsefMarkedInvoice[] | null; error: string | null } {
+  if (raw === undefined || raw === null) return { invoices: null, error: null };
+  if (!Array.isArray(raw)) {
+    return {
+      invoices: null,
+      error: "Lista faktur pakietu musi być tablicą.",
+    };
+  }
+  const invoices: KsefMarkedInvoice[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null) {
+      return {
+        invoices: null,
+        error: "Każda faktura pakietu musi być obiektem z numerem i źródłem.",
+      };
+    }
+    const record = item as Record<string, unknown>;
+    const source = record.source;
+    if (source !== "ksef" && source !== "offline" && source !== "outside") {
+      return {
+        invoices: null,
+        error:
+          "Źródło faktury pakietu musi być jednym z: ksef, offline, outside.",
+      };
+    }
+    invoices.push({
+      number: typeof record.number === "string" ? record.number.trim() : "",
+      sellerNip:
+        typeof record.sellerNip === "string" && record.sellerNip.trim()
+          ? record.sellerNip.trim()
+          : null,
+      ksefNumber:
+        typeof record.ksefNumber === "string" && record.ksefNumber.trim()
+          ? record.ksefNumber.trim()
+          : null,
+      source: source as KsefInvoiceSource,
+    });
+  }
+  return { invoices, error: null };
+}
 
 export function validatePaymentPackage(input: {
   recipientName?: unknown;
@@ -846,6 +910,10 @@ export function validatePaymentPackage(input: {
   amountMinor?: unknown;
   title?: unknown;
   dueDate?: unknown;
+  paymentKind?: unknown;
+  paymentDate?: unknown;
+  invoices?: unknown;
+  collectiveIdentifier?: unknown;
 }): PaymentPackageValidation {
   const errors: Record<string, string> = {};
   const recipientName =
@@ -868,14 +936,56 @@ export function validatePaymentPackage(input: {
   if (!Number.isInteger(amountMinor) || amountMinor <= 0) {
     errors.amountMinor = "Kwota pakietu musi być dodatnią kwotą w groszach.";
   }
-  const title = typeof input.title === "string" ? input.title.trim() : "";
-  if (title.length < 3) errors.title = "Podaj tytuł przelewu (min. 3 znaki).";
-  if (title.length > 140) errors.title = "Tytuł przelewu może mieć najwyżej 140 znaków.";
   const dueDate =
     typeof input.dueDate === "string" && input.dueDate ? input.dueDate : null;
   if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
     errors.dueDate = "Termin płatności podaj jako YYYY-MM-DD.";
   }
+  const paymentKind: KsefPaymentKind =
+    input.paymentKind === "mpp" ? "mpp" : "standard";
+  const paymentDate =
+    typeof input.paymentDate === "string" && input.paymentDate
+      ? input.paymentDate
+      : null;
+  if (paymentDate && !/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)) {
+    errors.paymentDate = "Datę płatności podaj jako YYYY-MM-DD.";
+  }
+
+  // KSeF marking (art. 108g / art. 108a ustawy o VAT): when the package
+  // is built from invoices, the transfer title is generated
+  // deterministically from their real KSeF identifiers — never typed
+  // by hand and never guessed. An incomplete package fails validation
+  // here, at preparation time, so it can never reach human acceptance.
+  const parsed = parseKsefMarkedInvoices(input.invoices);
+  if (parsed.error) errors.ksef = parsed.error;
+  const invoices = parsed.invoices;
+  let title = typeof input.title === "string" ? input.title.trim() : "";
+  let ksefIdentifier: string | null = null;
+  let ksefIdentifierKind: KsefIdentifierKind | null = null;
+  let mppInvoiceField: string | null = null;
+  let ksefNotes: readonly string[] = [];
+  if (invoices && invoices.length > 0 && !errors.paymentDate) {
+    const marking = buildKsefPaymentMarking({
+      paymentDate: paymentDate ?? dueDate,
+      kind: paymentKind,
+      invoices,
+      collectiveIdentifier:
+        typeof input.collectiveIdentifier === "string"
+          ? input.collectiveIdentifier
+          : null,
+    });
+    if (!marking.ok) {
+      errors.ksef = marking.errors.join(" ");
+    } else {
+      ksefIdentifier = marking.identifier;
+      ksefIdentifierKind = marking.identifierKind;
+      mppInvoiceField = marking.mppInvoiceField;
+      ksefNotes = marking.notes;
+      if (marking.title) title = marking.title;
+    }
+  }
+  if (title.length < 3) errors.title = "Podaj tytuł przelewu (min. 3 znaki).";
+  if (title.length > 140) errors.title = "Tytuł przelewu może mieć najwyżej 140 znaków.";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -886,6 +996,13 @@ export function validatePaymentPackage(input: {
       amountMinor,
       title,
       dueDate,
+      paymentKind,
+      paymentDate,
+      invoices,
+      ksefIdentifier,
+      ksefIdentifierKind,
+      mppInvoiceField,
+      ksefNotes,
     },
   };
 }

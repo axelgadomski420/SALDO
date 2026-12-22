@@ -11,8 +11,10 @@ import {
  * KSeF 2.0 API client (Ministerstwo Finansów / CIRF).
  * Contract verified 2026-12-12 against the official OpenAPI specification
  * (API 2.11.0) — see docs/KSEF.md for sources. Implemented: token
- * authentication, purchase-invoice download, and interactive-session
- * sending of FA(3) invoices with status polling and UPO download.
+ * authentication, purchase-invoice download, interactive-session
+ * sending of FA(3) invoices with status polling and UPO download, and
+ * collective identifiers (identyfikator zbiorczy) for payment marking
+ * under art. 108g of the VAT Act (verified 2026-12-22).
  * Sending is never retried blindly: a timeout after submission surfaces
  * as an ambiguous outcome the caller must reconcile by reference.
  */
@@ -55,6 +57,25 @@ export interface InvoiceMetadata {
   readonly invoicingDate?: string | null;
   readonly seller?: { readonly nip: string; readonly name?: string | null };
   readonly invoiceHash?: string;
+}
+
+/** One invoice entry of a collective-identifier generation request. */
+export interface CollectiveIdentifierInvoice {
+  readonly ksefNumber: string;
+  readonly payment?: {
+    readonly amount: number;
+    readonly currency: string;
+  };
+  readonly description?: string;
+}
+
+/** One page of the collective-identifier composition (decode) query. */
+export interface CollectiveIdentifierInvoicesPage {
+  readonly continuationToken: string | null;
+  readonly invoices: readonly {
+    readonly collectiveIdentifierNumber: string;
+    readonly ksefNumber: string;
+  }[];
 }
 
 interface PublicKeyCertificate {
@@ -342,6 +363,56 @@ export class KsefClient {
       throw await this.toError(response, `pobierania faktury ${ksefNumber}`);
     }
     return new Uint8Array(await response.arrayBuffer());
+  }
+
+  /**
+   * Generate a collective identifier (identyfikator zbiorczy) in KSeF
+   * for at least two invoices issued by one seller (art. 108g ustawy
+   * o VAT; KSeF API: POST /collective-identifiers). The identifier is
+   * assigned by KSeF — SALDO never computes one itself. Requires one
+   * of the permissions: InvoiceRead, InvoiceWrite,
+   * CollectiveIdentifierManage. Generation creates a record in KSeF,
+   * so it is never blindly retried.
+   */
+  async generateCollectiveIdentifier(
+    accessToken: string,
+    invoices: readonly CollectiveIdentifierInvoice[],
+  ): Promise<{ collectiveIdentifierNumber: string }> {
+    const response = await this.request("/collective-identifiers", {
+      method: "POST",
+      body: JSON.stringify({ invoices }),
+      accessToken,
+    });
+    return this.json<{ collectiveIdentifierNumber: string }>(
+      response,
+      "generowania identyfikatora zbiorczego",
+    );
+  }
+
+  /**
+   * Decode collective identifiers: the KSeF numbers of the invoices
+   * composing them (KSeF API: POST /collective-identifiers/invoices),
+   * so a package can verify that an identifier really covers exactly
+   * the invoices being paid. Pure read — retryable.
+   */
+  async getCollectiveIdentifierInvoices(
+    accessToken: string,
+    collectiveIdentifierNumbers: readonly string[],
+    pageSize = 100,
+  ): Promise<CollectiveIdentifierInvoicesPage> {
+    const response = await this.request(
+      `/collective-identifiers/invoices?pageSize=${pageSize}`,
+      {
+        method: "POST",
+        body: JSON.stringify({ collectiveIdentifierNumbers }),
+        accessToken,
+        retryable: true,
+      },
+    );
+    return this.json<CollectiveIdentifierInvoicesPage>(
+      response,
+      "pobierania faktur identyfikatora zbiorczego",
+    );
   }
 
   /**

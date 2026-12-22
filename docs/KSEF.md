@@ -174,6 +174,49 @@ wartości prawnej. Środowisko PROD wymaga kontekstu podatnika per
 organizacja (własny token/certyfikat organizacji) — bez zmian w kodzie
 klienta, który przyjmuje środowisko z połączenia organizacji.
 
+## Oznaczanie płatności numerem KSeF i identyfikator zbiorczy (od 2027-01-01)
+
+Źródła (zweryfikowano 2026-12-22): art. 108g oraz art. 108a ust. 3
+pkt 3 i ust. 3a–3c ustawy o VAT; dokumentacja API KSeF 2.0 MF
+(generowanie i skład identyfikatora zbiorczego, format i suma
+kontrolna CRC-8); Podręcznik KSeF 2.0 cz. III (MF, 2026-11-06 —
+tytuł przelewu zwykle 140 znaków, kolejne numery KSeF zamiast
+identyfikatora przy zwykłym przelewie, identyfikator wymagany przy
+zbiorczym MPP).
+
+- `src/domain/ksefPayments.ts` — czysta, deterministyczna logika:
+  walidacja formatu i sumy kontrolnej CRC-8 numeru KSeF oraz
+  identyfikatora zbiorczego (35 znaków; pierwszy segment = NIP
+  sprzedawcy), budowa tytułu przelewu (jedna faktura → jej numer
+  KSeF; kilka faktur jednego sprzedawcy → kolejne numery KSeF, gdy
+  mieszczą się w tytule, albo identyfikator zbiorczy nadany przez
+  KSeF) oraz wartości pola numeru faktury dla komunikatu MPP.
+  Identyfikatory pochodzą wyłącznie z rzeczywistych danych faktur
+  w SALDO — SALDO nie generuje identyfikatora zbiorczego lokalnie,
+  bo nadaje go wyłącznie KSeF.
+- `validatePaymentPackage` (src/domain/autonomy.ts) przyjmuje listę
+  faktur pakietu; tytuł jest wtedy generowany deterministycznie,
+  a pakiet z brakującym lub nieprawidłowym identyfikatorem pada na
+  walidacji przygotowania — przed utworzeniem operacji i przed
+  akceptacją człowieka — z komunikatem wskazującym fakturę.
+- Klient KSeF: `generateCollectiveIdentifier` (POST
+  /collective-identifiers, ≥2 faktury jednego sprzedawcy, domyślny
+  limit 500, uprawnienie InvoiceRead/InvoiceWrite/
+  CollectiveIdentifierManage) oraz `getCollectiveIdentifierInvoices`
+  (POST /collective-identifiers/invoices — odczyt składu
+  identyfikatora do weryfikacji pokrycia faktur pakietu).
+- SALDO nadal wyłącznie przygotowuje pakiet do akceptacji człowieka
+  i nie wykonuje przelewów.
+
+Ograniczenia: status czynnego podatnika VAT odbiorcy ustala się na
+dzień płatności według wykazu z art. 96b ustawy o VAT — walidacja
+pakietu nie odpytuje wykazu, więc warunek ten potwierdza człowiek
+przy akceptacji; reguły oznaczania kluczem mają datę płatności
+i rodzaj faktur (KSeF/offline). Metody identyfikatora zbiorczego
+klienta zweryfikowano testami z mockowanym API wg oficjalnej
+dokumentacji; wywołanie na żywym środowisku KSeF wymaga tokenu
+organizacji z uprawnieniem do identyfikatorów zbiorczych.
+
 ## Ograniczenia tego przyrostu
 
 - Wysyłka tylko interaktywna, jedna faktura na sesję; brak sesji wsadowej
