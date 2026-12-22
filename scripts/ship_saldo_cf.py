@@ -67,12 +67,12 @@ def raw_request(method, path, body=None, headers=None, content_type=None):
 
 
 def apply_d1_migration_0005():
-    # Migracja 0005 (document_template_drafts) jest już zastosowana na produkcji
-    # od shipu „Stwórz z opisu" (linia ship-magazyn-e1). Tu tylko WERYFIKUJEMY,
-    # że rejestr produkcji zgadza się z plikiem z repo co do sumy SHA-256 —
-    # zastosowanych migracji nigdy nie edytujemy ani nie aplikujemy drugi raz.
-    # Dawna migracja 0004_doc_store istniała wyłącznie w linii main i została
-    # usunięta przy uzgodnieniu B1 (nigdy nie trafiła na produkcję).
+    # Migracje D1 0004 (doc_store, ship DUMA z linii origin) i 0005
+    # (document_template_drafts, ship „Stwórz z opisu") są już zastosowane
+    # na produkcji. Tu tylko WERYFIKUJEMY, że rejestr produkcji zgadza się
+    # z plikiem 0005 z repo co do sumy SHA-256 — zastosowanych migracji
+    # nigdy nie edytujemy ani nie aplikujemy drugi raz. Zbiór plików
+    # db/d1 w main odpowiada rejestrowi produkcji 1:1 (wersje 1–5).
     path = os.path.join(ROOT, "db/d1/0005_document_template_drafts.sql")
     sql = open(path).read()
     checksum = hashlib.sha256(sql.encode()).hexdigest()
@@ -237,7 +237,7 @@ def main():
     rows = cf_deploy.d1_rows(DB, "SELECT version FROM saldo_d1_migrations ORDER BY version")
     out["d1_migrations"] = [int(r["version"]) for r in rows]
     try:
-        rows = cf_deploy.d1_rows(DB, "SELECT id, status, created_at FROM backup_runs ORDER BY created_at DESC LIMIT 3")
+        rows = cf_deploy.d1_rows(DB, "SELECT id, status, started_at FROM backup_runs ORDER BY started_at DESC LIMIT 3")
         out["backup_runs_latest"] = rows
     except Exception as e:  # noqa: BLE001
         out["backup_runs_latest"] = f"unavailable: {e}"
