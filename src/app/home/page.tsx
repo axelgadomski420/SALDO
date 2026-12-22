@@ -6,6 +6,12 @@ import LumenLine from "@/app/LumenLine";
 import Skeleton from "@/app/Skeleton";
 import { CHAT_QUICK_COMMANDS } from "@/domain/chat";
 import { moduleAccentForHref } from "@/domain/identity";
+import {
+  freshnessNotes,
+  parseStoredScroll,
+  streamHomeStorageKey,
+  type HealthReportLike,
+} from "@/domain/streamHome";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
 /**
@@ -102,7 +108,9 @@ export default function HomePage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [noOrgs, setNoOrgs] = useState(false);
+  const [freshNotes, setFreshNotes] = useState<string[]>([]);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const restoredForRef = useRef<string | null>(null);
 
   const load = useCallback(async (orgId: string) => {
     const result = await fetchJson<ChatData>(
@@ -127,6 +135,84 @@ export default function HomePage() {
       })
       .catch((e: Error) => setError(e.message));
   }, [load]);
+
+  // Pasek świeżości: prawdziwy status komponentów z /api/health
+  // (zalogowany dostaje pełny raport). Brak odpowiedzi = brak paska —
+  // ekran niczego nie zgaduje o stanie usług.
+  useEffect(() => {
+    let cancelled = false;
+    fetchJson<HealthReportLike>("/api/health")
+      .then((report) => {
+        if (!cancelled) setFreshNotes(freshnessNotes(report));
+      })
+      .catch(() => {
+        if (!cancelled) setFreshNotes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // „Powrót do miejsca" (wzór Purre R2): szkic i pozycja strumienia
+  // w sessionStorage, osobno per organizacja; odtworzenie raz po
+  // załadowaniu danych tej organizacji.
+  useEffect(() => {
+    if (!data || !organizationId || restoredForRef.current === organizationId) {
+      return;
+    }
+    restoredForRef.current = organizationId;
+    try {
+      const storedDraft = sessionStorage.getItem(
+        streamHomeStorageKey(organizationId, "draft"),
+      );
+      if (storedDraft) setDraft(storedDraft);
+      const storedScroll = parseStoredScroll(
+        sessionStorage.getItem(streamHomeStorageKey(organizationId, "scroll")),
+      );
+      if (storedScroll !== null) {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: storedScroll });
+        });
+      }
+    } catch {
+      // sessionStorage niedostępny (tryb prywatny) — ekran działa bez tego.
+    }
+  }, [data, organizationId]);
+
+  useEffect(() => {
+    if (!organizationId) return;
+    try {
+      sessionStorage.setItem(
+        streamHomeStorageKey(organizationId, "draft"),
+        draft,
+      );
+    } catch {
+      // Jak wyżej: brak zapisu nie jest błędem ekranu.
+    }
+  }, [draft, organizationId]);
+
+  useEffect(() => {
+    if (!organizationId) return;
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        try {
+          sessionStorage.setItem(
+            streamHomeStorageKey(organizationId, "scroll"),
+            String(Math.floor(window.scrollY)),
+          );
+        } catch {
+          // Ignorowane jak wyżej.
+        }
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [organizationId]);
 
   async function send(text: string) {
     const trimmed = text.trim();
@@ -207,6 +293,20 @@ export default function HomePage() {
               ) : null}
               <LumenLine organizationId={organizationId} />
             </header>
+
+            {freshNotes.length > 0 ? (
+              <section className="stream-freshness" aria-labelledby="freshness-heading">
+                <h2 id="freshness-heading" className="stream-label">
+                  {ph("Świeżość danych")}
+                </h2>
+                {freshNotes.map((note) => (
+                  <p key={note} role="status">
+                    {ph(note as UiPhraseKey)}{" "}
+                    <a href="/status">{ph("Status")}</a>
+                  </p>
+                ))}
+              </section>
+            ) : null}
 
             <section className="stream-card stream-decision" aria-labelledby="focus-heading">
               <h2 id="focus-heading" className="stream-label">

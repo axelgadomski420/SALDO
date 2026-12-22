@@ -210,6 +210,20 @@ body:has(.appnav) .shell { padding-top: 14px; }
   font-weight: 600;
 }
 
+/* Pasek świeżości (przyrost 2026-12-22): spokojna, uczciwa notka o stanie
+ * komponentów z /api/health — bez alarmowego koloru, bo degraded nie
+ * blokuje pracy; link prowadzi do pełnego statusu usług. */
+.stream-freshness {
+  padding: 12px 16px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--r-lg);
+}
+.stream-freshness p {
+  margin: 4px 0;
+  color: var(--muted);
+}
+
 /* Karty szybkich funkcji: faktury, terminy, podatki, płatności. */
 .stream-actions {
   display: grid;
