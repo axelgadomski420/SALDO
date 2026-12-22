@@ -159,6 +159,7 @@ export default function ContractsPage() {
         <span className="wordmark">SALDO</span>
         <nav className="nav-links" aria-label={ph("Umowy")}>
           <a href="/">{ph("Start")}</a>
+          <a href="/templates">{ph("Wzory dokumentów")}</a>
           <a href="/legal">{ph("Prawo i zmiany prawne")}</a>
           <a href="/identity">{ph("Tożsamość i reprezentacja")}</a>
           <a href="/cases">{ph("Sprawy")}</a>

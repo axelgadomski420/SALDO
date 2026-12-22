@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ship_saldo_cf.py — deploy SALDO drogą BEZ KART (DEPLOY-BEZ-KART §4 SALDO).
 
-Jeden proces: build OpenNext -> migracja D1 0004 (doc_store) przez
+Jeden proces: build OpenNext -> weryfikacja migracji D1 0005 przez
 cf_deploy -> upload assetów Workers Assets API (sesja JWT, buckety)
 -> PUT workera multipart z bindingami z żywych settings (sekrety
 nietknięte) -> weryfikacja na żywo. ZERO wywołań konektora.
@@ -66,13 +66,23 @@ def raw_request(method, path, body=None, headers=None, content_type=None):
         raise
 
 
-def apply_d1_migration_0004():
-    path = os.path.join(ROOT, "db/d1/0004_doc_store.sql")
+def apply_d1_migration_0005():
+    # Migracja 0005 (document_template_drafts) jest już zastosowana na produkcji
+    # od shipu „Stwórz z opisu" (linia ship-magazyn-e1). Tu tylko WERYFIKUJEMY,
+    # że rejestr produkcji zgadza się z plikiem z repo co do sumy SHA-256 —
+    # zastosowanych migracji nigdy nie edytujemy ani nie aplikujemy drugi raz.
+    # Dawna migracja 0004_doc_store istniała wyłącznie w linii main i została
+    # usunięta przy uzgodnieniu B1 (nigdy nie trafiła na produkcję).
+    path = os.path.join(ROOT, "db/d1/0005_document_template_drafts.sql")
     sql = open(path).read()
     checksum = hashlib.sha256(sql.encode()).hexdigest()
-    rows = cf_deploy.d1_rows(DB, "SELECT version FROM saldo_d1_migrations WHERE version = 4")
-    if rows:
-        log("migration", "0004 already applied on production D1")
+    rows = cf_deploy.d1_rows(DB, "SELECT version, checksum FROM saldo_d1_migrations ORDER BY version")
+    applied = {int(r["version"]): r["checksum"] for r in rows}
+    log("migration", f"production D1 migrations: {sorted(applied)}")
+    if 5 in applied:
+        if applied[5] != checksum:
+            raise RuntimeError("migration 0005 checksum MISMATCH vs production registry — STOP")
+        log("migration", f"0005 already applied, checksum ok ({checksum[:12]}…)")
         return
     lines = [ln for ln in sql.splitlines() if not ln.strip().startswith("--")]
     stmts = [s.strip() for s in "\n".join(lines).split(";") if s.strip()]
@@ -80,8 +90,8 @@ def apply_d1_migration_0004():
         status, data = cf_deploy.d1(DB, st)
         if status != 200 or not data.get("success"):
             raise RuntimeError(f"D1 stmt failed HTTP {status}: {json.dumps(data.get('errors'))[:300]} :: {st[:70]}")
-    cf_deploy.d1_rows(DB, "INSERT INTO saldo_d1_migrations (version, name, checksum) VALUES (4, 'doc_store', ?)", [checksum])
-    log("migration", f"0004 applied: {len(stmts)} statements, checksum {checksum[:12]}…")
+    cf_deploy.d1_rows(DB, "INSERT INTO saldo_d1_migrations (version, name, checksum) VALUES (5, 'document_template_drafts', ?)", [checksum])
+    log("migration", f"0005 applied: {len(stmts)} statements, checksum {checksum[:12]}…")
 
 
 def upload_assets():
@@ -185,6 +195,12 @@ def main():
     ap.add_argument("--skip-bundle", action="store_true")
     ap.add_argument("--skip-deploy", action="store_true")
     a = ap.parse_args()
+    if not a.skip_build:
+        r = subprocess.run(["npx", "opennextjs-cloudflare", "build"], cwd=ROOT,
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError("opennext build failed: " + (r.stdout + r.stderr)[-1200:])
+        log("build", "opennext build ok")
     if not a.skip_bundle:
         r = subprocess.run(["npx", "wrangler", "deploy", "--dry-run", "--minify",
                             "--outdir", "/tmp/saldo-dist"], cwd=ROOT,
@@ -192,16 +208,10 @@ def main():
         if r.returncode != 0:
             raise RuntimeError("wrangler bundle failed: " + (r.stdout + r.stderr)[-800:])
         log("build", "wrangler bundle ok")
-    if not a.skip_build:
-        r = subprocess.run(["npx", "opennextjs-cloudflare", "build"], cwd=ROOT,
-                           capture_output=True, text=True)
-        if r.returncode != 0:
-            raise RuntimeError("opennext build failed: " + (r.stdout + r.stderr)[-1200:])
-        log("build", "opennext build ok")
     if a.skip_deploy:
         log("deploy", "skipped")
         return 0
-    apply_d1_migration_0004()
+    apply_d1_migration_0005()
     jwt = upload_assets()
     res = put_worker(jwt)
     log("deploy", f"PUT ok, keys: {sorted(res.keys())[:8]}")
@@ -215,10 +225,22 @@ def main():
         time.sleep(10)
     code, body = http("GET", f"{LIVE}/")
     out["home_http"] = code
+    code, body = http("GET", f"{LIVE}/templates")
+    out["templates_http"] = code
+    out["templates_has_stworz"] = "Stwórz z opisu" in body or "Stworz z opisu" in body
     code, body = http("POST", f"{LIVE}/api/cron/backup")
     out["backup_post"] = (code, body[:200])
     rows = cf_deploy.d1_rows(DB, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'doc_store%'")
     out["doc_store_tables"] = sorted(r["name"] for r in rows)
+    rows = cf_deploy.d1_rows(DB, "SELECT name FROM sqlite_master WHERE type='table' AND name = 'document_template_drafts'")
+    out["document_template_drafts_table"] = bool(rows)
+    rows = cf_deploy.d1_rows(DB, "SELECT version FROM saldo_d1_migrations ORDER BY version")
+    out["d1_migrations"] = [int(r["version"]) for r in rows]
+    try:
+        rows = cf_deploy.d1_rows(DB, "SELECT id, status, created_at FROM backup_runs ORDER BY created_at DESC LIMIT 3")
+        out["backup_runs_latest"] = rows
+    except Exception as e:  # noqa: BLE001
+        out["backup_runs_latest"] = f"unavailable: {e}"
     print(json.dumps(out, indent=1, ensure_ascii=False))
     return 0
 

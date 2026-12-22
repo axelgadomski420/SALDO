@@ -1,5 +1,5 @@
 {
- "generatedFrom": "pg introspection of migrations 0001-0061 + ręczne dopisanie tabel migracji 0063 (beneficial_owners, organization_service_firms, organization_people) w tym samym formacie — do regeneracji skryptem gen-d1-schema.mjs po zastosowaniu 0062-0063 na PG + ręczne dopisanie tabel migracji 0064 (doc_store_org_keys, doc_store_chunks, doc_store_versions, doc_store_chunk_refs, doc_store_journal) w tym samym formacie — do regeneracji skryptem gen-d1-schema.mjs po zastosowaniu 0064 na PG",
+ "generatedFrom": "pg introspection of migrations 0001-0061 + ręczne dopisanie tabel migracji 0063 (beneficial_owners, organization_service_firms, organization_people) w tym samym formacie — do regeneracji skryptem gen-d1-schema.mjs po zastosowaniu 0062-0063 na PG + ręczne dopisanie tabel migracji 0064 (doc_store_org_keys, doc_store_chunks, doc_store_versions, doc_store_chunk_refs, doc_store_journal) w tym samym formacie — do regeneracji skryptem gen-d1-schema.mjs po zastosowaniu 0064 na PG + ręczne dopisanie tabeli migracji 0065 (document_template_drafts) w tym samym formacie — do regeneracji skryptem gen-d1-schema.mjs po zastosowaniu 0065 na PG",
  "tables": {
   "accounting_periods": {
    "organization_id": "uuid",
@@ -4396,6 +4396,23 @@
    "previous_hash": "text",
    "hash": "text",
    "created_at": "timestamptz"
+  },
+  "document_template_drafts": {
+   "id": "uuid",
+   "organization_id": "uuid",
+   "created_by": "uuid",
+   "counterparty_id": "uuid",
+   "source_description": "text",
+   "origin": "text",
+   "matched_template_id": "text",
+   "status": "text",
+   "title": "text",
+   "body": "text",
+   "placeholders": "jsonb",
+   "generator_provider": "text",
+   "generator_model": "text",
+   "created_at": "timestamptz",
+   "updated_at": "timestamptz"
   }
  },
  "columns": {
