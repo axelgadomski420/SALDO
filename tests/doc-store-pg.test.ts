@@ -162,14 +162,14 @@ after(async () => {
   if (storageDir) await rm(storageDir, { recursive: true, force: true });
 });
 
-test("pg: migrations 0001-0064 applied by the real runner, doc_store tables exist", opts, async () => {
+test("pg: migrations 0001-0065 applied by the real runner, doc_store tables exist", opts, async () => {
   const { rows } = await pool.query(
     "select version, name from schema_migrations order by version",
   );
-  assert.equal(rows.length, 64, `oczekiwano 64 migracji, jest ${rows.length}`);
+  assert.equal(rows.length, 65, `oczekiwano 65 migracji, jest ${rows.length}`);
   assert.equal(Number(rows[0]!.version), 1);
-  assert.equal(Number(rows[rows.length - 1]!.version), 64);
-  assert.equal(String(rows[rows.length - 1]!.name), "doc_store");
+  assert.equal(Number(rows[rows.length - 1]!.version), 65);
+  assert.equal(String(rows[rows.length - 1]!.name), "document_template_drafts");
 
   const tables = await pool.query(
     `select table_name from information_schema.tables
@@ -189,7 +189,7 @@ test("pg: migrations 0001-0064 applied by the real runner, doc_store tables exis
   // Weryfikacja checksumów runnera: verify-path planu nie zgłasza rozjazdu.
   const status = await migrationStatus(pool as never);
   assert.equal(status.pending.length, 0);
-  assert.equal(status.currentVersion, 64);
+  assert.equal(status.currentVersion, 65);
 });
 
 test("pg: shadow store writes chunks to PG + storage and reconstructs bit-for-bit", opts, async () => {
