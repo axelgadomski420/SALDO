@@ -40,7 +40,8 @@
     "storage:migrate-to-s3": "node scripts/migrate-documents-to-s3.mjs",
     "worker": "node scripts/worker.mjs",
     "a11y:audit": "node scripts/a11y-audit.mjs",
-    "test:services": "node --experimental-transform-types --test tests/services-db.test.ts"
+    "test:services": "node --experimental-transform-types --test tests/services-db.test.ts",
+    "test:doc-store-pg": "node --experimental-transform-types --test tests/doc-store-pg.test.ts"
   },
   "version": "0.1.0",
   "type": "module"

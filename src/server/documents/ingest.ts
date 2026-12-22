@@ -8,6 +8,7 @@ import {
 import { appendAudit } from "@/server/audit";
 import { isUniqueViolation } from "@/server/db";
 import { getDocumentStorage } from "./storage.ts";
+import { maybeShadowDocument } from "./docStoreShadow.ts";
 import { extractPurchaseInvoiceForDocument } from "@/server/tax/extraction";
 
 export interface StoredDocument {
@@ -48,6 +49,16 @@ export async function storeDocumentBytes(
   );
   if (existing.rows.length > 0) {
     const row = existing.rows[0] as { id: string; evidence_id: string };
+    // Magazyn treści (E1, cień): duplikat też przechodzi przez cień —
+    // jest idempotentny po hashu treści, więc domyka cień dokumentom
+    // przyjętym, zanim flaga została włączona. Fire-and-forget jak
+    // ekstrakcja: cień nigdy nie blokuje przyjęcia.
+    void maybeShadowDocument(pool, getDocumentStorage(), {
+      organizationId: input.organizationId,
+      documentId: row.id,
+      bytes: input.bytes,
+      detected: validation.detected,
+    });
     await extractPurchaseInvoiceForDocument(
       pool, input.organizationId, row.id, input.bytes,
     ).catch(() => undefined);
@@ -101,6 +112,15 @@ export async function storeDocumentBytes(
         },
       });
       await client.query("commit");
+      // Magazyn treści (E1, cień): warstwa treści dokumentu zapisuje
+      // się obok, po zapisie właściwym; flaga DOC_STORE_SHADOW domyślnie
+      // wyłączona. Fire-and-forget — cień nigdy nie blokuje przyjęcia.
+      void maybeShadowDocument(pool, storage, {
+        organizationId: input.organizationId,
+        documentId: id,
+        bytes: input.bytes,
+        detected: validation.detected,
+      });
       // Deterministic FA XML extraction for the Tax Engine; a failure is
       // recorded on the extraction row and never blocks document intake.
       await extractPurchaseInvoiceForDocument(

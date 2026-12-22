@@ -1,5 +1,5 @@
 {
- "generatedFrom": "pg introspection of migrations 0001-0061 + ręczne dopisanie tabel migracji 0063 (beneficial_owners, organization_service_firms, organization_people) w tym samym formacie — do regeneracji skryptem gen-d1-schema.mjs po zastosowaniu 0062-0063 na PG",
+ "generatedFrom": "pg introspection of migrations 0001-0061 + ręczne dopisanie tabel migracji 0063 (beneficial_owners, organization_service_firms, organization_people) w tym samym formacie — do regeneracji skryptem gen-d1-schema.mjs po zastosowaniu 0062-0063 na PG + ręczne dopisanie tabel migracji 0064 (doc_store_org_keys, doc_store_chunks, doc_store_versions, doc_store_chunk_refs, doc_store_journal) w tym samym formacie — do regeneracji skryptem gen-d1-schema.mjs po zastosowaniu 0064 na PG",
  "tables": {
   "accounting_periods": {
    "organization_id": "uuid",
@@ -4341,6 +4341,61 @@
    "capital_source": "text",
    "created_at": "timestamptz",
    "updated_at": "timestamptz"
+  },
+  "doc_store_org_keys": {
+   "organization_id": "uuid",
+   "key_id": "uuid",
+   "wrapped_key": "text",
+   "enc_alg": "text",
+   "created_at": "timestamptz",
+   "rotated_at": "timestamptz"
+  },
+  "doc_store_chunks": {
+   "organization_id": "uuid",
+   "sha256": "text",
+   "size_raw": "int4",
+   "size_stored": "int4",
+   "storage_key": "text",
+   "refcount": "int4",
+   "compression": "text",
+   "dict_version": "text",
+   "enc_alg": "text",
+   "key_id": "uuid",
+   "created_at": "timestamptz"
+  },
+  "doc_store_versions": {
+   "id": "uuid",
+   "organization_id": "uuid",
+   "document_id": "uuid",
+   "version_no": "int4",
+   "status": "text",
+   "canonical_sha256": "text",
+   "canonical_size": "int8",
+   "chunk_count": "int4",
+   "new_chunk_count": "int4",
+   "new_bytes": "int4",
+   "merkle_root": "text",
+   "manifest": "jsonb",
+   "key_id": "uuid",
+   "created_at": "timestamptz"
+  },
+  "doc_store_chunk_refs": {
+   "version_id": "uuid",
+   "ordinal": "int4",
+   "sha256": "text",
+   "size_bytes": "int8"
+  },
+  "doc_store_journal": {
+   "id": "uuid",
+   "organization_id": "uuid",
+   "sequence": "int8",
+   "event": "text",
+   "document_id": "uuid",
+   "version_id": "uuid",
+   "details": "jsonb",
+   "previous_hash": "text",
+   "hash": "text",
+   "created_at": "timestamptz"
   }
  },
  "columns": {
@@ -5659,7 +5714,25 @@
   "initial_capital_minor": "int8",
   "subaccount_minor": "int8",
   "capital_as_of": "date",
-  "capital_source": "text"
+  "capital_source": "text",
+  "key_id": "uuid",
+  "event": "text",
+  "version_no": "int4",
+  "refcount": "int4",
+  "compression": "text",
+  "dict_version": "text",
+  "enc_alg": "text",
+  "wrapped_key": "text",
+  "rotated_at": "timestamptz",
+  "canonical_sha256": "text",
+  "canonical_size": "int8",
+  "chunk_count": "int4",
+  "new_chunk_count": "int4",
+  "new_bytes": "int4",
+  "merkle_root": "text",
+  "size_raw": "int4",
+  "size_stored": "int4",
+  "version_id": "uuid"
  },
  "columnTypeConflicts": [
   {
