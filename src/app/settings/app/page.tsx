@@ -3,6 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ph } from "@/app/i18n-client";
+import {
+  LOOK_COOKIE,
+  LOOK_DEFINITIONS,
+  LOOKS,
+  normalizeLook,
+  type Look,
+} from "@/domain/looks";
 import { THEME_COOKIE } from "@/domain/pwa";
 import {
   enqueue,
@@ -38,6 +45,16 @@ function currentTheme(): Theme {
     : "system";
 }
 
+function currentLook(): Look {
+  const match = document.cookie
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${LOOK_COOKIE}=`))
+    ?.slice(LOOK_COOKIE.length + 1);
+  // Brak cookie = Wygląd 3, domyślny rodziny (AETHER §13.8 pkt 3).
+  return normalizeLook(match);
+}
+
 /**
  * App & accessibility settings: theme (system/light/dark/high
  * contrast), PWA installation, Web Push consent per device and the
@@ -46,6 +63,7 @@ function currentTheme(): Theme {
  */
 export default function AppSettingsPage() {
   const [theme, setTheme] = useState<Theme>("system");
+  const [look, setLook] = useState<Look>("look3");
   const [push, setPush] = useState<PushState | null>(null);
   const [pushSupported, setPushSupported] = useState(true);
   const [subscribedHere, setSubscribedHere] = useState(false);
@@ -62,6 +80,7 @@ export default function AppSettingsPage() {
 
   useEffect(() => {
     setTheme(currentTheme());
+    setLook(currentLook());
     setInstalled(
       window.matchMedia("(display-mode: standalone)").matches ||
         (navigator as { standalone?: boolean }).standalone === true,
@@ -95,6 +114,18 @@ export default function AppSettingsPage() {
       document.documentElement.setAttribute("data-theme", next);
     }
     setNotice(ph("Motyw zapisany na tym urządzeniu."));
+  };
+
+  // Wygląd (look3/look1/look2) zmienia się tą samą drogą co wariant
+  // motywu: cookie na urządzeniu + atrybut data-look na żywo, bez
+  // przeładowania. Docelowo zmiana wyglądu idzie rozmową z CORE
+  // (protokół AETHER §3.3); ten przełącznik to istniejący mechanizm
+  // SALDO, do którego Wygląd 3 się dopasowuje (§13.8 pkt 4).
+  const chooseLook = (next: Look) => {
+    setLook(next);
+    document.cookie = `${LOOK_COOKIE}=${next}; path=/; max-age=${365 * 24 * 3600}; samesite=lax`;
+    document.documentElement.setAttribute("data-look", next);
+    setNotice(ph("Wygląd zapisany na tym urządzeniu."));
   };
 
   const enablePush = async () => {
@@ -228,6 +259,28 @@ export default function AppSettingsPage() {
                 <span>{option.label}</span>
               </label>
             ))}
+          </fieldset>
+          <h3 id="look-heading">{ph("Wygląd")}</h3>
+          <fieldset>
+            <legend className="visually-hidden">{ph("Wygląd")}</legend>
+            {LOOKS.map((value) => {
+              const definition = LOOK_DEFINITIONS[value];
+              return (
+                <label key={value} className="checkbox-field">
+                  <input
+                    type="radio"
+                    name="saldo-look"
+                    value={value}
+                    checked={look === value}
+                    onChange={() => chooseLook(value)}
+                  />
+                  <span>
+                    {ph(definition.labelPl)}
+                    <small className="row-meta">{ph(definition.hintPl)}</small>
+                  </span>
+                </label>
+              );
+            })}
           </fieldset>
         </section>
 

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { languageOf, t } from "@/domain/i18n";
+import { normalizeLook, LOOK_COOKIE } from "@/domain/looks";
 import { normalizeTheme, THEME_COOKIE } from "@/domain/pwa";
 import { translatePhrase } from "@/domain/phrase";
 import { getPool } from "@/server/db";
@@ -18,6 +19,7 @@ import SiteFooter from "./SiteFooter";
 import "./globals.css";
 import "./aether.css";
 import "./surface.css";
+import "./look3.css";
 
 /** Zoom is never disabled (WCAG 1.4.4); theme colour follows the OS. */
 export const viewport: Viewport = {
@@ -59,11 +61,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     () => "pl-PL" as const,
   );
   const theme = normalizeTheme((await cookies()).get(THEME_COOKIE)?.value);
+  // Wygląd (AETHER §13.8): brak cookie = Wygląd 3 (domyślny rodziny);
+  // zapisany look1/look2 przechodzi bez zmian — wybór użytkownika zostaje.
+  const look = normalizeLook((await cookies()).get(LOOK_COOKIE)?.value);
   const activeProfile = await activeProfileContext().catch(() => null);
   return (
     <html
       lang={languageOf(locale)}
       data-theme={theme === "system" ? undefined : theme}
+      data-look={look}
       data-profile={activeProfile?.profile}
       data-org-variant={activeProfile?.colorVariant ?? undefined}
     >

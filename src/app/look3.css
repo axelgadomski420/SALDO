@@ -1,0 +1,261 @@
+/* =====================================================================
+ * WYGLĄD 3 „Meta Muse Apple" — warstwa powierzchni SALDO
+ * (standard AETHER §13, decyzja właściciela 2026-12-22 01:11:
+ * motyw GŁÓWNY i DOMYŚLNY rodziny AXUI).
+ *
+ * Arkusz osobny, importowany PO surface.css (wzór aether.css):
+ * globals.css zostaje nietknięty, bo jego tokeny pinują testy
+ * tożsamości. Cała warstwa żyje wyłącznie pod [data-look="look3"]
+ * (albo przy braku atrybutu — layout stawia go zawsze, a brak znaczy
+ * profil sprzed przyrostu, czyli domyślność §13.8 pkt 3). Wygląd 1
+ * (look1) i Wygląd 2 (look2) wyłączają tę warstwę w całości i wracają
+ * do powierzchni bazowej — bez zmian.
+ *
+ * Podział ról (§13.3, wiążący):
+ *  - Muse = struktura rozmowy: strumień i dymki są osią ekranu,
+ *    hojny oddech między wymianami (gap w siatce 8 pt).
+ *  - Meta = kształty społeczne: piguły akcji, kręgi awatarów,
+ *    karty-wyspy, pływający dock zamiast przyklejonego paska.
+ *  - Apple = wykończenie: aura gradient-mesh TYLKO jako przygaszone
+ *    tło za treścią (nigdy pod tekstem pracy), szkło = blur +
+ *    saturacja + krawędź 1 px, typografia systemowa z ciasnym
+ *    trackingiem nagłówków, siatka 8 pt, zero dekoracji bez funkcji.
+ *
+ * Kolor podmiotu SALDO (§5.4/§13.6): szmaragd #0a6e4f / akcent
+ * #3fe0a8 jako znak orientacji — aura, dymek użytkownika, akcja
+ * główna, aktywny stan docka, linia sygnatury. Akcent profili
+ * (PRIVATE/JDG/COMPANY/FOUNDATION) zostaje tam, gdzie był: to inna
+ * oś tożsamości (docs/PROFILE_THEMES.md) i ten arkusz jej nie rusza.
+ *
+ * Kontrasty (§13.5): tekst stoi na szkle o znanym kryciu nad znaną
+ * bazą; pary efektywne liczy tests/looks.test.ts na wartościach
+ * z src/domain/looks.ts (LOOK3_SURFACES), które są 1:1 wartościami
+ * poniżej. Ciemna baza to grafit w tonacji szmaragdu #101613 —
+ * czysta czerń #000000 jest zakazana jako tło pracy Wyglądu 3.
+ *
+ * Zakazy §13.7 w tej warstwie: brak liczników presji, plakietek
+ * FOMO i mechanik wciągania — warstwa jest czysto wizualna i nie
+ * dokłada żadnej mechaniki społecznej ponad kształty.
+ * ===================================================================== */
+
+/* ---- Tokeny Wyglądu 3: wariant ciemny (domyślny :root) ------------ */
+
+:root:is([data-look="look3"], :not([data-look])) {
+  --saldo-main: #0a6e4f;
+  --saldo-accent: #3fe0a8;
+  --look3-bg: #101613;
+  --look3-glass: #161c18;
+  --look3-glass-alpha: 88%;
+  --look3-edge: rgba(230, 244, 239, 0.16);
+  --look3-hi: rgba(255, 255, 255, 0.06);
+  --look3-lo: rgba(255, 255, 255, 0.02);
+  --look3-sign: #3fe0a8;
+  --look3-aura-a: rgba(10, 110, 79, 0.16);
+  --look3-aura-b: rgba(61, 52, 139, 0.14);
+  /* Siatka 8 pt (§13.3): promienie Wyglądu 3 nadpisują skalę bazową. */
+  --r-md: 16px;
+  --r-lg: 24px;
+  --r-xl: 32px;
+}
+
+/* ---- Tokeny: wariant jasny ---------------------------------------- */
+
+@media (prefers-color-scheme: light) {
+  :root:is([data-look="look3"], :not([data-look])):not([data-theme="dark"]):not([data-theme="contrast"]) {
+    --look3-bg: #f4f6f5;
+    --look3-glass: #ffffff;
+    --look3-glass-alpha: 90%;
+    --look3-edge: rgba(16, 19, 26, 0.1);
+    --look3-hi: rgba(255, 255, 255, 0.55);
+    --look3-lo: rgba(16, 19, 26, 0.02);
+    --look3-sign: #0a6e4f;
+    --look3-aura-a: rgba(10, 110, 79, 0.1);
+    --look3-aura-b: rgba(61, 52, 139, 0.07);
+  }
+}
+
+:root[data-look="look3"][data-theme="light"],
+:root:not([data-look])[data-theme="light"] {
+  --look3-bg: #f4f6f5;
+  --look3-glass: #ffffff;
+  --look3-glass-alpha: 90%;
+  --look3-edge: rgba(16, 19, 26, 0.1);
+  --look3-hi: rgba(255, 255, 255, 0.55);
+  --look3-lo: rgba(16, 19, 26, 0.02);
+  --look3-sign: #0a6e4f;
+  --look3-aura-a: rgba(10, 110, 79, 0.1);
+  --look3-aura-b: rgba(61, 52, 139, 0.07);
+}
+
+/* ---- Aura: przygaszony gradient-mesh za treścią -------------------- */
+/* Aura jest tonacją podmiotu, nie tłem pracy: tekst roboczy stoi na
+ * szkle wysp (poniżej), a sama aura ma niskie krycie i żadnej treści. */
+
+:root:is([data-look="look3"], :not([data-look])) body {
+  background:
+    radial-gradient(900px 520px at 85% -10%, var(--look3-aura-a), transparent 65%),
+    radial-gradient(820px 560px at -10% 105%, var(--look3-aura-b), transparent 65%),
+    var(--look3-bg);
+}
+
+/* ---- Karty-wyspy: szkło z krawędzią 1 px --------------------------- */
+
+:root:is([data-look="look3"], :not([data-look])) :is(
+  .panel, .card, .settings-card, .plan, .stat-card, .offer-card,
+  .modules li, .stream-decision, .stream-action
+) {
+  background:
+    linear-gradient(180deg, var(--look3-hi), var(--look3-lo) 42%, transparent),
+    color-mix(in srgb, var(--look3-glass) var(--look3-glass-alpha), transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid var(--look3-edge);
+  border-radius: 24px;
+  box-shadow: inset 0 1px 0 var(--look3-hi), var(--shadow-1);
+}
+
+/* Karta decyzji: linia sygnatury płynie górną krawędzią wyspy
+ * (§13.4 pkt 7) — znak podmiotu przy decyzji, bez osobnego banera. */
+:root:is([data-look="look3"], :not([data-look])) .stream-decision {
+  box-shadow:
+    inset 0 2px 0 var(--look3-sign),
+    inset 0 1px 0 var(--look3-hi),
+    var(--shadow-2);
+}
+
+/* ---- Pływający dock zamiast przyklejonego paska -------------------- */
+
+:root:is([data-look="look3"], :not([data-look])) .appnav {
+  top: 8px;
+  width: min(1120px, calc(100% - 16px));
+  margin-inline: auto;
+  border: 1px solid var(--look3-edge);
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, var(--look3-hi), var(--look3-lo)),
+    color-mix(in srgb, var(--look3-glass) var(--look3-glass-alpha), transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: inset 0 1px 0 var(--look3-hi), var(--shadow-2);
+}
+
+/* Aktywna destynacja docka: kolor główny podmiotu + biały tekst
+ * (6,26:1, §5.10) — kolor nigdy sam: aktywny link ma też etykietę
+ * tekstową i kształt piguły (P-6). */
+:root:is([data-look="look3"], :not([data-look])) .appnav-link-active {
+  background: var(--saldo-main);
+  color: #ffffff;
+}
+
+/* Composer jako druga pływająca wyspa-dock nad dolną krawędzią;
+ * treść ma pod nim margines bezpieczeństwa (.shell-stream ma
+ * padding-bottom w surface.css). */
+:root:is([data-look="look3"], :not([data-look])) .composer-dock {
+  border: 1px solid var(--look3-edge);
+  border-radius: 32px;
+  background:
+    linear-gradient(180deg, var(--look3-hi), var(--look3-lo)),
+    color-mix(in srgb, var(--look3-glass) var(--look3-glass-alpha), transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: inset 0 1px 0 var(--look3-hi), var(--shadow-2);
+}
+
+/* ---- Dymki rozmowy (Muse = struktura) ------------------------------ */
+
+:root:is([data-look="look3"], :not([data-look])) .stream {
+  gap: 32px;
+}
+
+:root:is([data-look="look3"], :not([data-look])) .stream-msg {
+  padding: 12px 16px;
+  border: 1px solid var(--look3-edge);
+  border-radius: 24px;
+  border-bottom-left-radius: 8px;
+  background:
+    linear-gradient(180deg, var(--look3-hi), var(--look3-lo) 42%, transparent),
+    color-mix(in srgb, var(--look3-glass) var(--look3-glass-alpha), transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+
+/* Dymek użytkownika niesie kolor podmiotu-gospodarza (§13.4 pkt 3):
+ * szmaragd SALDO z białym tekstem (6,26:1, §5.10, reguła P-4). */
+:root:is([data-look="look3"], :not([data-look])) .stream-msg-user {
+  border-color: transparent;
+  border-bottom-left-radius: 24px;
+  border-bottom-right-radius: 8px;
+  background: var(--saldo-main);
+  color: #ffffff;
+}
+:root:is([data-look="look3"], :not([data-look])) .stream-msg-user .row-meta {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+/* ---- Piguły akcji i awatary (Meta = kształty społeczne) ------------- */
+
+:root:is([data-look="look3"], :not([data-look])) :is(
+  .button, .button-secondary, .badge, .identity-chip, .autonomy-chip
+) {
+  border-radius: 999px;
+}
+
+/* Jedna akcja główna ekranu (§1.2 pkt 3): wypełniona piguła w kolorze
+ * głównym podmiotu, biały tekst (P-4). */
+:root:is([data-look="look3"], :not([data-look])) .button {
+  background: var(--saldo-main);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+/* Awatary i znaczniki podmiotów: kręgi (§13.4 pkt 4). */
+:root:is([data-look="look3"], :not([data-look])) :is(.module-dot, .org-color-dot) {
+  border-radius: 50%;
+}
+
+/* ---- Typografia: ciasny tracking nagłówków (Apple) ------------------ */
+
+:root:is([data-look="look3"], :not([data-look])) :is(h1, .stream-head h1, .hero h1) {
+  letter-spacing: -0.03em;
+}
+
+/* Fokus widoczny także na szkle (§7 pkt 6): obrys w kolorze znaku
+ * podmiotu wzmocniony neutralną krawędzią. */
+:root:is([data-look="look3"], :not([data-look])) :focus-visible {
+  outline: 2px solid var(--look3-sign);
+  outline-offset: 2px;
+}
+
+/* ---- Wariant kontrastowy: szkło i aura WYŁĄCZONE -------------------- */
+/* Jak w AETHER pkt 6: strukturę niosą obrysy, nie materiał. */
+
+:root[data-look="look3"][data-theme="contrast"] body,
+:root:not([data-look])[data-theme="contrast"] body {
+  background: #000000;
+}
+
+:root[data-look="look3"][data-theme="contrast"] :is(
+  .panel, .card, .settings-card, .plan, .stat-card, .offer-card,
+  .modules li, .stream-decision, .stream-action, .stream-msg,
+  .appnav, .composer-dock
+),
+:root:not([data-look])[data-theme="contrast"] :is(
+  .panel, .card, .settings-card, .plan, .stat-card, .offer-card,
+  .modules li, .stream-decision, .stream-action, .stream-msg,
+  .appnav, .composer-dock
+) {
+  background: #000000;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* ---- Ruch: profil spokoju Wyglądu 3 --------------------------------- */
+/* Warstwa nie dokłada ruchu tła ani aury; przy reduced-motion znika
+ * także mikroprzejście kart odziedziczone po surface.css. */
+
+@media (prefers-reduced-motion: reduce) {
+  :root:is([data-look="look3"], :not([data-look])) .stream-action {
+    transition: none;
+  }
+}
