@@ -2266,6 +2266,7 @@ export const plUiPhrases = {
   "CIT-8 z ksiąg roku z korektami NKUP i dochodami zwolnionymi, PIT-36, PIT-36L i PIT-28 dla JDG. Zatwierdzenie owner+MFA; podpis i wysyłka e-Deklaracji poza SALDO.": "CIT-8 z ksiąg roku z korektami NKUP i dochodami zwolnionymi, PIT-36, PIT-36L i PIT-28 dla JDG. Zatwierdzenie owner+MFA; podpis i wysyłka e-Deklaracji poza SALDO.",
   "Rok podatkowy": "Rok podatkowy",
   "Formularz": "Formularz",
+  "Formularz zgłoszeń": "Formularz zgłoszeń",
   "Automatycznie z formy opodatkowania": "Automatycznie z formy opodatkowania",
   "CIT-8 (spółka / NGO)": "CIT-8 (spółka / NGO)",
   "PIT-36 (skala)": "PIT-36 (skala)",

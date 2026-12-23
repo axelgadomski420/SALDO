@@ -6,7 +6,7 @@ Wersja: 2026-12-12-draft.1
 
 ## 1. Administrator i kontakt
 
-Administratorem danych konta jest [PODMIOT]. Kontakt w sprawach prywatności: [EMAIL RODO]. Inspektor ochrony danych: [IOD / BRAK — decyzja i dane].
+Administratorem danych konta jest [PODMIOT]. Kontakt w sprawach prywatności: axui@axui.pl. Inspektor ochrony danych: [IOD / BRAK — decyzja i dane].
 
 Dane finansowe organizacji klient powierza SALDO jako podmiotowi przetwarzającemu na podstawie umowy powierzenia (DPA); administratorem tych danych jest klient.
 
@@ -42,7 +42,7 @@ Pakiet eksportu jest dostępny przez jednorazowy link ważny 24 godziny i kasowa
 
 Masz prawo dostępu, sprostowania, usunięcia, ograniczenia, przenoszenia danych (eksport ZIP/CSV w ustawieniach prywatności) i sprzeciwu. Zgodę marketingową możesz wycofać w każdej chwili.
 
-Skargę możesz wnieść do Prezesa Urzędu Ochrony Danych Osobowych. Kontakt w sprawie praw: [EMAIL RODO], odpowiedź co do zasady w ciągu miesiąca.
+Skargę możesz wnieść do Prezesa Urzędu Ochrony Danych Osobowych. Kontakt w sprawie praw: axui@axui.pl, odpowiedź co do zasady w ciągu miesiąca.
 
 ## 6. Bezpieczeństwo
 

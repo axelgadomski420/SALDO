@@ -6,7 +6,7 @@ Wersja: 2026-12-12-draft.1
 
 ## 1. Postanowienia ogólne
 
-Usługodawcą jest [PODMIOT: nazwa, forma prawna, adres, NIP, KRS/CEIDG], dalej „SALDO”. Kontakt: [EMAIL KONTAKTOWY], [TELEFON].
+Usługodawcą jest [PODMIOT: nazwa, forma prawna, adres, NIP, KRS/CEIDG], dalej „SALDO”. Kontakt: axui@axui.pl, [TELEFON].
 
 SALDO jest platformą finansowo-księgową dla JDG, spółek oraz fundacji i stowarzyszeń. Regulamin określa zasady korzystania z usługi, pakiety PRO, płatności, odpowiedzialność i reklamacje.
 
@@ -38,7 +38,7 @@ Odpowiedzialność SALDO jest ograniczona do [ZAKRES — prawnik], z wyłączeni
 
 ## 5. Reklamacje i zmiany regulaminu
 
-Reklamacje: [EMAIL], odpowiedź w ciągu [TERMIN] dni roboczych.
+Reklamacje: axui@axui.pl, odpowiedź w ciągu [TERMIN] dni roboczych.
 
 Zmiana regulaminu wymaga powiadomienia z wyprzedzeniem [TERMIN] i ponownej akceptacji nowej wersji przy logowaniu. Brak akceptacji uprawnia do zakończenia umowy i eksportu danych.
 

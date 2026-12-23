@@ -2264,6 +2264,7 @@ export const enUiPhrases: Record<UiPhraseKey, string> = {
   "CIT-8 z ksiąg roku z korektami NKUP i dochodami zwolnionymi, PIT-36, PIT-36L i PIT-28 dla JDG. Zatwierdzenie owner+MFA; podpis i wysyłka e-Deklaracji poza SALDO.": "CIT-8 from the year's books with NKUP adjustments and exempt income, PIT-36, PIT-36L and PIT-28 for sole traders. Owner+MFA approval; signing and e-Deklaracje filing outside SALDO.",
   "Rok podatkowy": "Tax year",
   "Formularz": "Form",
+  "Formularz zgłoszeń": "Submission form",
   "Automatycznie z formy opodatkowania": "Automatically from the taxation form",
   "CIT-8 (spółka / NGO)": "CIT-8 (company / NGO)",
   "PIT-36 (skala)": "PIT-36 (tax scale)",
