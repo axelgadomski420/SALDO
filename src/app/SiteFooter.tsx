@@ -26,6 +26,10 @@ export default function SiteFooter() {
         </button>
       </nav>
       <p className="status-empty">
+        Kontakt: <a href="mailto:axui@axui.pl">axui@axui.pl</a> ·{" "}
+        <a href="https://axui.pl/#formularz">Formularz zgłoszeń</a>
+      </p>
+      <p className="status-empty">
         {ph("SALDO — dokumenty prawne w aplikacji są szkicami do weryfikacji prawnika.")}
       </p>
       <p className="status-empty">

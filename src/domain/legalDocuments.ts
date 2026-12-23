@@ -36,7 +36,7 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
       {
         heading: "1. Postanowienia ogólne",
         body: [
-          "Usługodawcą jest [PODMIOT: nazwa, forma prawna, adres, NIP, KRS/CEIDG], dalej „SALDO”. Kontakt: [EMAIL KONTAKTOWY], [TELEFON].",
+          "Usługodawcą jest [PODMIOT: nazwa, forma prawna, adres, NIP, KRS/CEIDG], dalej „SALDO”. Kontakt: axui@axui.pl, [TELEFON].",
           "SALDO jest platformą finansowo-księgową dla JDG, spółek oraz fundacji i stowarzyszeń. Regulamin określa zasady korzystania z usługi, pakiety PRO, płatności, odpowiedzialność i reklamacje.",
           "Klientem jest przedsiębiorca albo organizacja. Konsumentów dotyczą przepisy bezwzględnie obowiązujące; postanowienia sprzeczne z nimi nie wiążą konsumenta. [PRAWNIK: zweryfikować zakres B2B/B2C.]",
         ],
@@ -68,7 +68,7 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
       {
         heading: "5. Reklamacje i zmiany regulaminu",
         body: [
-          "Reklamacje: [EMAIL], odpowiedź w ciągu [TERMIN] dni roboczych.",
+          "Reklamacje: axui@axui.pl, odpowiedź w ciągu [TERMIN] dni roboczych.",
           "Zmiana regulaminu wymaga powiadomienia z wyprzedzeniem [TERMIN] i ponownej akceptacji nowej wersji przy logowaniu. Brak akceptacji uprawnia do zakończenia umowy i eksportu danych.",
           "Prawo właściwe: polskie. Sąd właściwy: [MIEJSCOWOŚĆ — prawnik].",
         ],
@@ -98,7 +98,7 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
       {
         heading: "1. Administrator i kontakt",
         body: [
-          "Administratorem danych konta jest [PODMIOT]. Kontakt w sprawach prywatności: [EMAIL RODO]. Inspektor ochrony danych: [IOD / BRAK — decyzja i dane].",
+          "Administratorem danych konta jest [PODMIOT]. Kontakt w sprawach prywatności: axui@axui.pl. Inspektor ochrony danych: [IOD / BRAK — decyzja i dane].",
           "Dane finansowe organizacji klient powierza SALDO jako podmiotowi przetwarzającemu na podstawie umowy powierzenia (DPA); administratorem tych danych jest klient.",
         ],
       },
@@ -132,7 +132,7 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
         heading: "5. Twoje prawa",
         body: [
           "Masz prawo dostępu, sprostowania, usunięcia, ograniczenia, przenoszenia danych (eksport ZIP/CSV w ustawieniach prywatności) i sprzeciwu. Zgodę marketingową możesz wycofać w każdej chwili.",
-          "Skargę możesz wnieść do Prezesa Urzędu Ochrony Danych Osobowych. Kontakt w sprawie praw: [EMAIL RODO], odpowiedź co do zasady w ciągu miesiąca.",
+          "Skargę możesz wnieść do Prezesa Urzędu Ochrony Danych Osobowych. Kontakt w sprawie praw: axui@axui.pl, odpowiedź co do zasady w ciągu miesiąca.",
         ],
       },
       {
