@@ -393,10 +393,10 @@ test("public/sw.js: zakaz cache /api, powłoka, push, sync, SKIP_WAITING", () =>
   assert.ok(sw.includes('"saldo-sync-queue"'));
 });
 
-test("public/icons/icon.svg: ciemne tło, turkusowe S, title SALDO", () => {
+test("public/icons/icon.svg: szmaragdowe tło SALDO, biały znak AXUI, title SALDO", () => {
   const svg = readFileSync(new URL("../public/icons/icon.svg", import.meta.url), "utf8");
   assert.ok(svg.includes("<title>SALDO</title>"));
   assert.ok(svg.includes('viewBox="0 0 512 512"'));
-  assert.ok(svg.includes("#0a0c10"));
-  assert.ok(svg.includes("#4fd8c8"));
+  assert.ok(svg.includes("#0a6e4f"));
+  assert.ok(svg.includes("#ffffff"));
 });

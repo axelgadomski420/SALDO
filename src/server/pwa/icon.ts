@@ -1,27 +1,52 @@
 // Generator ikon PNG SALDO bez zależności: własny enkoder PNG
-// (node:zlib deflateSync + CRC32) i deterministyczny rysunek znaku "S"
-// z prostokątów siatki 5×7 na grafitowym tle, turkus #4fd8c8.
+// (node:zlib deflateSync + CRC32) i deterministyczny rysunek znaku AXUI
+// (wariant B, monogram AX — dwa poligony siatki 1324x1000, test
+// punkt-w-poligonie) białym na tle w kolorze SALDO #0a6e4f (szmaragd
+// z rejestru podmiotów AXUI; wzór brand sheetu znaku §3).
 
 import { deflateSync } from "node:zlib";
 
 export const ICON_SIZES = [72, 96, 128, 144, 152, 180, 192, 384, 512] as const;
 export type IconSize = (typeof ICON_SIZES)[number];
 
-const BACKGROUND = { r: 0x0a, g: 0x0c, b: 0x10 } as const;
-const GLYPH = { r: 0x4f, g: 0xd8, b: 0xc8 } as const;
+const BACKGROUND = { r: 0x0a, g: 0x6e, b: 0x4f } as const;
+const GLYPH = { r: 0xff, g: 0xff, b: 0xff } as const;
 
-/** Znak "S" w siatce 5×7 (1 = wypełniona komórka). */
-const GLYPH_ROWS = [
-  "01110",
-  "10001",
-  "10000",
-  "01110",
-  "00001",
-  "10001",
-  "01110",
+/** Znak AXUI (wariant B): dwa poligony w siatce 1324x1000 — geometria
+ * 1:1 z pliku axui-znak-mono (pakiet znaku 2026-12-18). */
+const SIGN_VIEWBOX = { w: 1324, h: 1000 } as const;
+const SIGN_POLYGONS: readonly (readonly (readonly [number, number])[])[] = [
+  [
+    [615, 0],
+    [1280, 1000],
+    [1046, 1000],
+    [623, 363],
+    [231, 1000],
+    [0, 1000],
+  ],
+  [
+    [1087, 170],
+    [1323, 170],
+    [684, 1000],
+    [445, 1000],
+  ],
 ] as const;
-const GLYPH_COLUMNS = 5;
-const GLYPH_ROW_COUNT = 7;
+
+/** Test punkt-w-poligonie (parzystość promienia) dla znaku AX. */
+function signContains(x: number, y: number): boolean {
+  for (const poly of SIGN_POLYGONS) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i]!;
+      const [xj, yj] = poly[j]!;
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+        inside = !inside;
+      }
+    }
+    if (inside) return true;
+  }
+  return false;
+}
 
 /** Promień zaokrąglenia rogów wariantu "any" jako ułamek rozmiaru. */
 const CORNER_RADIUS = 0.18;
@@ -81,18 +106,17 @@ function sampleAt(u: number, v: number, maskable: boolean): Sample {
   }
 
   const glyphHeight = maskable ? GLYPH_HEIGHT_MASKABLE : GLYPH_HEIGHT_ANY;
-  const cell = glyphHeight / GLYPH_ROW_COUNT;
-  const glyphWidth = cell * GLYPH_COLUMNS;
+  const glyphWidth = glyphHeight * (SIGN_VIEWBOX.w / SIGN_VIEWBOX.h);
   const originX = (1 - glyphWidth) / 2;
   const originY = (1 - glyphHeight) / 2;
-  const column = Math.floor((u - originX) / cell);
-  const row = Math.floor((v - originY) / cell);
+  const signX = ((u - originX) / glyphWidth) * SIGN_VIEWBOX.w;
+  const signY = ((v - originY) / glyphHeight) * SIGN_VIEWBOX.h;
   if (
-    column >= 0 &&
-    column < GLYPH_COLUMNS &&
-    row >= 0 &&
-    row < GLYPH_ROW_COUNT &&
-    GLYPH_ROWS[row][column] === "1"
+    signX >= 0 &&
+    signX < SIGN_VIEWBOX.w &&
+    signY >= 0 &&
+    signY < SIGN_VIEWBOX.h &&
+    signContains(signX, signY)
   ) {
     return { ...GLYPH, covered: true };
   }

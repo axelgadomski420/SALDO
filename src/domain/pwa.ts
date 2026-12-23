@@ -7,7 +7,7 @@
 // ikony PNG pod /api/pwa/icon/*, wpisane jawnie na listę powłoki w sw.js;
 // klasyfikacja żądań nadal traktuje je jak każde /api/* (api-network-only).
 
-export const PWA_CACHE_VERSION = "saldo-shell-v1";
+export const PWA_CACHE_VERSION = "saldo-shell-v2";
 
 /** Rozmiary ikon PNG w manifeście (purpose "any"). */
 export const PWA_ICON_SIZES = [72, 96, 128, 144, 152, 192, 384, 512] as const;

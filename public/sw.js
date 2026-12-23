@@ -7,9 +7,9 @@
 // manifest, ikony) oraz haszowane assety /_next/static/*.
 //
 // CACHE_NAME musi być zsynchronizowany z PWA_CACHE_VERSION
-// w src/domain/pwa.ts ("saldo-shell-v1") — przy zmianie powłoki podnieś
+// w src/domain/pwa.ts ("saldo-shell-v2") — przy zmianie powłoki podnieś
 // wersję w obu miejscach.
-const CACHE_NAME = "saldo-shell-v1";
+const CACHE_NAME = "saldo-shell-v2";
 const API_PREFIX = "/api/";
 const SHELL_URLS = [
   "/offline",
