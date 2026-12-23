@@ -35,10 +35,37 @@ export async function generateMetadata(): Promise<Metadata> {
   const locale = await requestLocale(getPool() ?? undefined).catch(
     () => "pl-PL" as const,
   );
+  const description = t(locale, "home.metaDescription");
+  const ogDescription =
+    "SALDO to platforma finansowo-księgowa ekosystemu AXUI: faktury, podatki i terminy pilnowane na bieżąco, zanim problem się pojawi. Kontakt: axui@axui.pl.";
   return {
-    title: "SALDO — Autonomous Financial Intelligence",
-    description: t(locale, "home.metaDescription"),
+    metadataBase: new URL("https://saldo.axui.pl"),
+    title: "SALDO — finanse i księgowość, które same pilnują terminów",
+    description,
     applicationName: "SALDO",
+    alternates: { canonical: "/" },
+    openGraph: {
+      type: "website",
+      siteName: "AXUI",
+      locale: "pl_PL",
+      url: "https://saldo.axui.pl/",
+      title: "SALDO — finanse i księgowość, które same pilnują terminów",
+      description: ogDescription,
+      images: [
+        {
+          url: "/og.png",
+          width: 1200,
+          height: 628,
+          alt: "Znak AXUI w kolorze SALDO — finanse i księgowość",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: "SALDO — finanse i księgowość, które same pilnują terminów",
+      description: ogDescription,
+      images: ["/og.png"],
+    },
     manifest: "/manifest.webmanifest",
     appleWebApp: {
       capable: true,
@@ -74,6 +101,36 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       data-org-variant={activeProfile?.colorVariant ?? undefined}
     >
       <body>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "SoftwareApplication",
+              name: "SALDO",
+              url: "https://saldo.axui.pl/",
+              applicationCategory: "FinanceApplication",
+              operatingSystem: "Web",
+              inLanguage: "pl",
+              description:
+                "SALDO — platforma finansowo-księgowa ekosystemu AXUI: faktury, podatki i terminy pilnowane na bieżąco przez deterministyczny silnik i mózg CORE.",
+              publisher: {
+                "@type": "Organization",
+                name: "AXUI",
+                url: "https://axui.pl/",
+                email: "axui@axui.pl",
+              },
+              offers: {
+                "@type": "AggregateOffer",
+                priceCurrency: "PLN",
+                lowPrice: "99",
+                highPrice: "499",
+                description:
+                  "Abonamenty miesięczne brutto wg profilu: PRIVATE 99 zł, JDG 149 zł, COMPANY 499 zł, FOUNDATION 499 zł.",
+              },
+            }),
+          }}
+        />
         <a className="skip-link" href="#main">
           {translatePhrase(languageOf(locale), "Przejdź do treści głównej")}
         </a>
